@@ -47,12 +47,39 @@ def priority(exposed, exploited, automatable, total, targeted=False):
     return {"priority": "P4", "rule": "not exploited, not reachable from the internet, partial impact"}
 
 
-def prioritize(exposed, exploited, automatable, total, targeted=False, magnitude=1.0, epss=None, cap=None):
+# Asset criticality (SSVC Mission Prevalence levels, set per device in the inventory): how much the
+# business depends on the device. Steps it moves a priority: never more than one (spec #16, story 27).
+CRITICALITY = {"essential": -1, "support": 0, "minimal": 1}
+
+
+def adjust(p, criticality, exposed, exploited, targeted):
+    """Move the rule's priority one level for an essential (up) or minimal (down) device. A P1 that
+    is actively exploited and reachable from the internet, or targeted here, is never dropped.
+    Untagged (None) or support: no change."""
+    if criticality is None:
+        return p
+    if criticality not in CRITICALITY:
+        raise ValueError(f"asset criticality must be one of {', '.join(CRITICALITY)}, not {criticality!r}")
+    step = CRITICALITY[criticality]
+    i = PRIORITIES.index(p["priority"])
+    new = min(max(i + step, 0), len(PRIORITIES) - 1)
+    if step > 0 and p["priority"] == "P1" and (targeted or (exploited and exposed)):
+        return {**p, "rule": p["rule"] + f" (kept at P1 on a {criticality} device: never dropped)"}
+    if new == i:
+        return p
+    verb = "raised" if new < i else "lowered"
+    return {"priority": PRIORITIES[new], "rule": p["rule"] + f" ({verb} to {PRIORITIES[new]}: {criticality} device)"}
+
+
+def prioritize(exposed, exploited, automatable, total, targeted=False, magnitude=1.0, epss=None, cap=None,
+               criticality=None):
     """Priority, score and drivers for one finding on one device.
     magnitude: 0..1, the CVE's severity (CVSS base score / 10) or an event finding's volume.
     epss: 0..1 percentile, kept only as the tie-breaker (sort_key), never in the score.
-    cap: never above this priority (house rule: a blocked spike, a not-affected call)."""
-    p = priority(exposed, exploited, automatable, total, targeted)
+    cap: never above this priority (house rule: a blocked spike, a not-affected call). Applied after
+    criticality, so criticality never lifts a finding past its cap.
+    criticality: the device's asset criticality (essential, support, minimal) or None (untagged)."""
+    p = adjust(priority(exposed, exploited, automatable, total, targeted), criticality, exposed, exploited, targeted)
     if cap and PRIORITIES.index(p["priority"]) < PRIORITIES.index(cap):
         p = {"priority": cap, "rule": p["rule"] + f" (capped at {cap})"}
     lo, hi = PRIORITY_BANDS[p["priority"]]
@@ -65,8 +92,9 @@ def prioritize(exposed, exploited, automatable, total, targeted=False, magnitude
             "epss_percentile": epss,
             "inputs": {"publicly_exposed": bool(exposed), "actively_exploited": bool(exploited),
                        "targeted": bool(targeted), "automatable": bool(automatable),
-                       "technical_impact": "total" if total else "partial"},
-            "drivers": {"exposure": "reachable from the internet" if exposed else "not reachable from the internet",
+                       "technical_impact": "total" if total else "partial", "criticality": criticality},
+            "drivers": {"criticality": criticality or "not tagged",
+                        "exposure": "reachable from the internet" if exposed else "not reachable from the internet",
                         "exploitation": "targeted on this network" if targeted else
                         "actively exploited" if exploited else "not known exploited",
                         "automatable": "yes" if automatable else "no",

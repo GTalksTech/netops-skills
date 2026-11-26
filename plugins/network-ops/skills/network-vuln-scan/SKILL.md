@@ -36,6 +36,24 @@ them, say so.
   `unconfirmed`, with the check commands) or **not affected** (in `not_affected`, the appendix).
   Quote the call's `proof` when you explain it. Never turn an unconfirmed call into affected or
   not affected yourself: give the user the check commands instead.
+- Untagged devices (no `criticality` or `exposure` in the inventory) are listed in every report
+  under `untagged`, with a suggested tag and its evidence, or a question. Show the user each
+  suggestion with its evidence and ask the question where there is no evidence. Never pick a
+  criticality yourself, and never run `tag --write` before the user approves that exact tag.
+
+## Tags
+
+Each inventory device can carry `criticality: essential|support|minimal` (how much the business
+depends on it) and `exposure: public|internal`. Criticality moves a priority by at most one level
+(`SCORING.md`). To set a tag the user approved, first show the change, then write it:
+
+```
+python <skill folder>/scripts/vulnscan.py tag --device D [--criticality C] [--exposure E] [--repo DIR]
+python <skill folder>/scripts/vulnscan.py tag --device D [--criticality C] [--exposure E] --write
+```
+
+The inventory is the only file this skill changes, and only with `--write`. Comments and layout
+stay; if the edit can't be made safely it writes nothing and says what to add by hand.
 
 ## Run
 

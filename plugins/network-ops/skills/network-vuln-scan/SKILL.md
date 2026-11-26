@@ -114,7 +114,9 @@ see. Mention those limits when they affect a finding.
 | `fortinet` (FortiGate) | `references/fortinet.md` |
 | `paloalto_panos` | `references/palo-alto.md` |
 | `juniper_junos` | `references/juniper.md` |
-| `arista_eos`, `cisco_nxos`, `aruba_aoscx`, `dell_os10`, `extreme_exos`, `hp_procurve`, `huawei_vrp`, `nokia_sros` | `references/version-only.md` |
+| `aruba_aoscx`, `hp_procurve` (ArubaOS-Switch), `aruba_os` (ArubaOS 8 / AOS 10) | `references/hpe-aruba.md` |
+| `sonicwall_sonicos` | `references/sonicwall.md` |
+| `arista_eos`, `cisco_nxos`, `dell_os10`, `extreme_exos`, `huawei_vrp`, `nokia_sros` | `references/version-only.md` |
 
 Other vendors (Check Point, SonicWall, Sophos, pfSense/OPNsense, Ubiquiti) are not covered
 yet. Say so if the inventory has them.

@@ -7,12 +7,14 @@
 # Sources:      CVE.org records (vendor affected versions, CISA Vulnrichment), NVD API 2.0
 #               (finding CVE IDs per product), CISA KEV, FIRST EPSS. Vendor sources first where a
 #               platform names one (advisory_source in settings/platforms.yaml): Palo Alto's
-#               advisory JSON and Fortinet PSIRT CSAF. CVE.org is the fallback for both.
+#               advisory JSON, Fortinet PSIRT CSAF, HPE Aruba Networking CSAF and SonicWall's
+#               PSIRT JSON. CVE.org is the fallback for all of them.
 # Author:       G Talks Tech
 # Notes:        Public data only. Nothing about the user's network is sent out: queries name
 #               a product (e.g. "FortiOS") or a CVE or advisory ID, never a device, address or version.
 # ============================================================
 import datetime as dt
+import html as _html
 import json
 import os
 import re
@@ -37,6 +39,11 @@ FORTINET_ADVISORY = "https://fortiguard.fortinet.com/psirt/"
 # CSAF files are only ever fetched from Fortinet's file store, whatever a page or feed links to.
 FORTINET_CSAF = re.compile(r"https://filestore\.fortinet\.com/fortiguard/psirt/csaf_[\w.-]+\.json")
 FG_IR = re.compile(r"FG-IR-\d{2}-\d{2,}", re.I)
+ARUBA_CSAF = "https://csaf.arubanetworking.hpe.com/"     # index.txt and YYYY/*.json; no provider-metadata
+SNWL_API = "https://psirtapi.global.sonicwall.com/api/v1/"
+SNWL_LIST = SNWL_API + "vulnsummary/?srch="
+SNWL_DETAIL = SNWL_API + "vulndetail/?advisory_id="
+SNWL_ADVISORY = "https://psirt.global.sonicwall.com/vuln-detail/"
 EXPLOITED = re.compile(r"aware of (?:[\w-]+ ){0,8}exploit|actively exploited|exploited in the wild|"
                        r"(?:limited|malicious|active) exploitation|attempts? to exploit .* in the wild", re.I)
 NOT_EXPLOITED = re.compile(r"\bnot (?:aware|seen|observed)\b|\bno (?:known|evidence|reports?)\b|\bunaware\b", re.I)
@@ -259,40 +266,355 @@ def fortinet_csaf_url_from_page(html):
     return m.group(0) if m else None
 
 
-def fortinet_advisory_id(record):
-    """The FG-IR advisory a CVE.org record points to."""
+def _ref_id(record, rx):
+    """The first advisory ID (rx) among a CVE.org record's references, upper-cased, or None."""
     for r in ((record or {}).get("containers", {}).get("cna", {}).get("references") or []):
-        m = FG_IR.search(r.get("url", ""))
+        m = rx.search(r.get("url", ""))
         if m:
             return m.group(0).upper()
     return None
+
+
+def fortinet_advisory_id(record):
+    """The FG-IR advisory a CVE.org record points to."""
+    return _ref_id(record, FG_IR)
+
+
+class _Once:
+    """fn(key) run once per key for a fetch run, even when several CVE threads ask for the same
+    advisory at once. A call that raises is not kept: the next asker tries again."""
+
+    def __init__(self):
+        self.lock, self.locks, self.done = threading.Lock(), {}, {}
+
+    def get(self, key, fn):
+        with self.lock:
+            klock = self.locks.setdefault(key, threading.Lock())
+        with klock:
+            if key not in self.done:
+                self.done[key] = fn(key)
+            return self.done[key]
 
 
 class _Fortinet:
     """Finds and caches one CSAF per advisory for a fetch run: RSS first, else the advisory page."""
 
     def __init__(self, log=print):
-        self.lock, self.links, self.docs, self.log = threading.Lock(), None, {}, log
+        self.once, self.log = _Once(), log
 
-    def csaf(self, aid):
-        with self.lock:
-            if self.links is None:
-                try:
-                    body = http_get(FORTINET_RSS)
-                    self.links = fortinet_csaf_links(body.decode("utf-8")) if body else {}
-                except (OSError, RuntimeError, ET.ParseError) as e:
-                    self.links = {}     # the advisory pages still give each CSAF link
-                    self.log(f"Fortinet PSIRT RSS unreadable ({e}); using the advisory pages")
-            if aid in self.docs:
-                return self.docs[aid]
-        url = self.links.get(aid)
+    def _links(self, _):
+        try:
+            body = http_get(FORTINET_RSS)
+            return fortinet_csaf_links(body.decode("utf-8")) if body else {}
+        except (OSError, RuntimeError, ET.ParseError) as e:
+            self.log(f"Fortinet PSIRT RSS unreadable ({e}); using the advisory pages")
+            return {}   # the advisory pages still give each CSAF link
+
+    def _csaf(self, aid):
+        url = self.once.get("rss", self._links).get(aid)
         if not url:
             page = http_get(FORTINET_ADVISORY + aid)
             url = fortinet_csaf_url_from_page(page.decode("utf-8", "replace")) if page else None
-        doc = http_json(url) if url else None
-        with self.lock:
-            self.docs[aid] = doc
-        return doc
+        return http_json(url) if url else None
+
+    def csaf(self, aid):
+        return self.once.get(aid, self._csaf)
+
+
+# ---------- HPE Aruba Networking CSAF (AOS-CX, ArubaOS-Switch, ArubaOS 8 and 10) ----------
+
+def aruba_versions(expr):
+    """One HPE Aruba CSAF product ID or range as a CVE 5 versions[] entry, or None when it cannot
+    be read exactly. HPE writes 'vers:semver/>=10.17.0000|<=10.17.1021', '16.11.0032', and for
+    ArubaOS-Switch keeps the hardware trains in the version: '>=KB/WC/YA/YB/YC.16.11.0000|<=
+    KB/WC/YA/YB/YC.16.11.0012'. The trains are split off (x_trains, the union of both bounds,
+    since HPE's bounds sometimes list different trains); 'A.15.16' names no train, so it is
+    every 15.16 train."""
+    e = re.sub(r"^vers:semver/", "", str(expr).strip(), flags=re.I)
+    out, trains = {}, set()
+    for part in e.split("|"):
+        m = re.fullmatch(r"(>=|<=|<)?\s*((?:[A-Za-z]{1,3}/)*[A-Za-z]{1,3}\.)?(\d+(?:\.\d+)+)", part.strip())
+        if not m:
+            return None
+        trains |= set(versions.train_prefixes(m.group(2) + "0")) if m.group(2) else set()
+        key = {">=": "version", "<=": "lessThanOrEqual", "<": "lessThan", None: "version"}[m.group(1)]
+        if key in out:
+            return None
+        out[key] = m.group(3)
+    if "version" not in out:
+        out["version"] = "0"
+    trains.discard("A")
+    if trains:
+        out["x_trains"] = sorted(trains)
+    return {**out, "status": "affected"}
+
+
+def _entry_train(entry):
+    """The train a versions[] entry is on (its upper bound's, else its start's)."""
+    return versions.train(entry.get("lessThanOrEqual") or entry.get("lessThan") or entry["version"])
+
+
+# "versions that have reached End of Maintenance (EoM) are presumed to be affected" (HPESBNW05134),
+# "versions that are End of Maintenance (EoM) are affected by these vulnerabilities" (HPESBNW04987)
+HPE_EOM = re.compile(r"End of Maintenance.{0,40}?\bare (?:presumed to be )?affected", re.I | re.S)
+
+
+def _hpe_note(doc, title):
+    return next((n.get("text", "") for n in doc.get("notes", []) if (n.get("title") or "").lower() == title), "")
+
+
+def from_aruba_csaf(csaf, cid, product_rx):
+    """HPE Aruba Networking CSAF 2.0 for one advisory. Only known_affected product IDs count (HPE
+    copies every range of the advisory into each CVE's scores, so those are not used). Any range
+    that cannot be read exactly means None, so the CVE falls back to CVE.org. Where the advisory
+    says End of Maintenance software is presumed affected, an unlisted older train is presumed
+    affected too (versions.eom_presumed)."""
+    vulns = [v for v in csaf.get("vulnerabilities", []) if v.get("cve") == cid]
+    rx = re.compile(product_rx, re.I)
+    prods = _csaf_products(csaf.get("product_tree", {}))
+    blocks = {}
+    for v in vulns:
+        for pid in (v.get("product_status") or {}).get("known_affected", []):
+            if pid not in prods:
+                return None
+            name, expr = prods[pid]
+            entry = aruba_versions(expr)
+            if entry is None:
+                return None
+            blocks.setdefault(name, []).append(entry)
+    if not any(rx.search(p) for p in blocks):
+        return None
+    doc = csaf.get("document", {})
+    # the advisory ID: tracking.id, which some files leave as "1", else the original advisory link
+    aid = next((m.group(0).upper() for t in [doc.get("tracking", {}).get("id") or ""] +
+                [r.get("url", "") for r in doc.get("references", [])] for m in [ARUBA_ID.search(t)] if m), "")
+    texts = [n.get("text", "") for n in doc.get("notes", [])] + \
+            [r.get("details", "") for v in vulns for r in v.get("remediations", [])]
+    eom = any(HPE_EOM.search(t) for t in texts)
+    affected = []
+    for name, vs in blocks.items():
+        b = {"product": name, "versions": vs, "defaultStatus": "unaffected"}
+        if eom:
+            newest = max(_entry_train(x) for x in vs)
+            # the trains HPE still maintains for this product: every train the advisory lists for
+            # it under any CVE, affected or fixed
+            maintained = sorted({_entry_train(e) for v in csaf.get("vulnerabilities", [])
+                                 for k in ("known_affected", "fixed") for pid in (v.get("product_status") or {}).get(k, [])
+                                 if prods.get(pid, ("",))[0] == name
+                                 for e in [aruba_versions(prods[pid][1])] if e and _entry_train(e)})
+            b.update({"x_eom_presumed": True, "x_maintained": [list(t) for t in maintained],
+                      "x_newest_train": list(newest)})
+        affected.append(b)
+    mine = vulns[0]
+    score = next((s["cvss_v3"] for s in mine.get("scores", []) if "cvss_v3" in s), None)
+    rating = (score or {}).get("baseSeverity") or (doc.get("aggregate_severity") or {}).get("text")
+    details = " ".join(n.get("text", "") for n in mine.get("notes", []) if n.get("category") == "description"
+                       or (n.get("title") or "").lower() == "details")
+    work = [r.get("details", "") for r in mine.get("remediations", []) if r.get("category") in ("workaround", "mitigation")]
+    refs = [r["url"] for r in doc.get("references", []) if re.search(aid, r.get("url", ""), re.I)] if aid else []
+    return {"source": f"HPE Aruba Networking CSAF {aid}", "affected": affected,
+            "cvss": {"version": score.get("version"), "score": score.get("baseScore"),
+                     "vector": score.get("vectorString"), "severity": score.get("baseSeverity")} if score else None,
+            "severity": {"rating": rating.strip().capitalize(), "source": f"HPE Aruba Networking {aid}"}
+            if rating and rating.strip().upper() != "N/A" else None,
+            # which devices and releases the advisory covers: the vendor's own condition text
+            "configurations": _squash(_hpe_note(doc, "affected products"), 400),
+            "workarounds": " ".join(work), "title": mine.get("title", "").strip() or doc.get("title"),
+            "exploited": exploited_text(details, _hpe_note(doc, "exploitation and public discussion")),
+            "refs": refs}
+
+
+ARUBA_ID = re.compile(r"ARUBA-PSA-\d{4}-\d{3,4}|HPESB[A-Z]{2}\d{5}", re.I)
+
+
+def aruba_advisory_id(record):
+    """The HPE Aruba advisory (ARUBA-PSA-2023-013, HPESBNW05134) a CVE.org record points to."""
+    return _ref_id(record, ARUBA_ID)
+
+
+def aruba_csaf_path(index_text, aid):
+    """The CSAF file for an advisory, from HPE's index.txt: ARUBA-PSA-2023-013 is
+    2023/hpe_aruba_networking_-_2023-013.json, HPESBNW05134 is 2026/hpe_networking_-_hpesbnw05134.json.
+    Only plain YYYY/name.json paths are taken."""
+    aid = aid.lower()
+    m = re.fullmatch(r"aruba-psa-(\d{4})-0*(\d{3})", aid)
+    want = f"_-_{m.group(1)}-{m.group(2)}.json" if m else f"_-_{aid}.json"
+    for line in index_text.splitlines():
+        p = line.strip()
+        if re.fullmatch(r"\d{4}/[\w.-]+\.json", p) and p.lower().endswith(want):
+            return p
+    return None
+
+
+class _Aruba:
+    """Finds and caches one CSAF per advisory for a fetch run, through HPE's index.txt."""
+
+    def __init__(self, log=print):
+        self.once, self.log = _Once(), log
+
+    def _index(self, _):
+        try:
+            body = http_get(ARUBA_CSAF + "index.txt")
+            return body.decode("utf-8", "replace") if body else ""
+        except (OSError, RuntimeError) as e:
+            self.log(f"HPE Aruba CSAF index.txt unreadable ({e}); HPE CVEs use CVE.org this run")
+            return e    # kept, so the index is tried once a run, and every HPE CVE is retried next fetch
+
+    def _csaf(self, aid):
+        index = self.once.get("index.txt", self._index)
+        if isinstance(index, Exception):
+            raise RuntimeError(f"HPE Aruba CSAF index.txt: {index}")
+        path = aruba_csaf_path(index, aid)
+        return http_json(ARUBA_CSAF + path) if path else None
+
+    def csaf(self, aid):
+        return self.once.get(aid, self._csaf)
+
+
+# ---------- SonicWall PSIRT (SonicOS) ----------
+
+SNWL_ID = re.compile(r"SNWLID-\d{4}-\d{4}", re.I)
+SNWL_VER = r"\d+(?:\.\d+){2,3}-\d+[a-z]?"
+CVE_ID = re.compile(r"CVE-\d{4}-\d{4,}", re.I)
+
+
+def _text(html_text):
+    t = re.sub(r"<br\s*/?>|</p>|</li>|</td>|</th>", " \n", html_text or "", flags=re.I)
+    return re.sub(r"[ \t\r\f\v]+", " ", _html.unescape(re.sub(r"<[^>]+>", " ", t))).strip()
+
+
+def sonicwall_versions(cell):
+    """Version entries from one cell of a SonicWall 'affected products' table, or None when the
+    cell names a version the scan cannot read. SonicWall writes '7.0.1-5035 and older versions',
+    '7.1.x (7.1.1-7058 and older versions of 7.1.x only)', 'TZ80 Version 8.0.0-8035', and
+    '7.3.0-7012 and older versions (7.0.1 branch is not affected)'. 'X and older' runs from the
+    start of X's major version (Gen7 is 7.x), or from the train the cell names ('7.1.x ... only')."""
+    out = []
+    for m in re.finditer(rf"({SNWL_VER})(\s+and\s+(?:older|earlier|below|lower|prior))?", cell, re.I):
+        v = m.group(1)
+        if not m.group(2):
+            out.append({"version": v, "status": "affected"})
+            continue
+        only = re.search(r"(\d+\.\d+)\.x\b[^.]*\bonly\b", cell[m.start():m.start() + 80] + cell[max(0, m.start() - 40):m.start()])
+        start = only.group(1) if only and versions.train(only.group(1) + ".0") == versions.train(v) else \
+            str(versions.tokens(v)[0])
+        entry = {"version": start, "lessThanOrEqual": v, "status": "affected"}
+        skip = re.findall(r"(\d+\.\d+\.\d+) branch(?:es)? (?:is|are) not affected", cell, re.I)
+        if skip:
+            entry["changes"] = [c for b in skip for c in (
+                {"at": b, "status": "unaffected"},
+                {"at": ".".join(map(str, versions.tokens(b)[:2] + (versions.tokens(b)[2] + 1,))), "status": "affected"})]
+        out.append(entry)
+    if not out and re.search(r"\d+\.\d+\.\d+", cell):
+        return None     # a version the scan cannot read
+    return out
+
+
+def _sonicwall_rows(html_text):
+    rows = []
+    for r in re.findall(r"<tr\b.*?</tr>", html_text or "", re.S | re.I):
+        rows.append([_text(c) for c in re.findall(r"<t[dh]\b.*?</t[dh]>", r, re.S | re.I)])
+    return rows
+
+
+def _sonicwall_cve_section(summary, cid):
+    """The part of a multi-CVE advisory summary about one CVE ('2) CVE-2024-53704 - ...')."""
+    parts = re.split(r"(?:^|\s)\d+\)\s+(?=CVE-)", summary)
+    return next((p for p in parts if p.upper().startswith(cid.upper())), None)
+
+
+def _cvss_rating(score):
+    """The CVSS v3 qualitative rating of a base score."""
+    return "CRITICAL" if score >= 9 else "HIGH" if score >= 7 else "MEDIUM" if score >= 4 else \
+        "LOW" if score > 0 else "NONE"
+
+
+def from_sonicwall(detail, cid):
+    """SonicWall PSIRT advisory detail (psirtapi.global.sonicwall.com vulndetail) for one CVE.
+    The affected-products table gives the versions; where it has a vulnerability column, a row
+    counts only for the CVEs it names (the CVE cell spans the rows below it). Any version the scan
+    cannot read means None, so the CVE falls back to CVE.org."""
+    if not detail or cid.upper() not in {c.upper() for c in CVE_ID.findall(detail.get("cve") or "")}:
+        return None
+    entries, scope = [], None
+    for cells in _sonicwall_rows(detail.get("affected_products")):
+        if not cells or not re.search(r"\d+\.\d+\.\d+", " ".join(cells)):
+            continue        # the header row
+        named = CVE_ID.findall(cells[0])
+        if named:
+            scope, cells = {c.upper() for c in named}, cells[1:]
+        if scope is not None and cid.upper() not in scope:
+            continue
+        for cell in cells:
+            got = sonicwall_versions(cell)
+            if got is None:
+                return None
+            entries += got
+    entries = [e for i, e in enumerate(entries) if e not in entries[:i]]    # Gen7 hardware and NSv rows repeat
+    if not entries:
+        return None
+    aid = (detail.get("advisory_id") or "").upper()
+    summary = _text(detail.get("summary"))
+    mine = _sonicwall_cve_section(summary, cid) if len(CVE_ID.findall(detail.get("cve") or "")) > 1 else summary
+    score = re.search(r"CVSS Score:\s*(\d+(?:\.\d+)?)", mine or "")
+    vector = re.search(r"CVSS Vector:\s*(CVSS:[\w.:/]+)", mine or "")
+    if score:
+        cvss = {"score": float(score.group(1)), "vector": vector.group(1) if vector else None}
+    elif detail.get("cvss"):
+        cvss = {"score": float(detail["cvss"]), "vector": detail.get("cvss_vector")}
+    else:
+        cvss = None
+    if cvss:
+        m = re.match(r"CVSS:(\d\.\d)", cvss["vector"] or "")
+        cvss["version"] = m.group(1) if m else None
+        cvss["severity"] = _cvss_rating(cvss["score"])
+    # SonicWall's own impact word is per advisory; a multi-CVE advisory scores each CVE in its
+    # summary, so that CVE's rating is read off SonicWall's own score (CVSS qualitative scale)
+    impact = (detail.get("impact") or "").replace("_", " ")
+    rating = cvss["severity"].capitalize() if score and cvss else impact.capitalize() if impact and impact != "not defined" else None
+    return {"source": f"SonicWall PSIRT {aid}",
+            "affected": [{"product": "SonicOS", "versions": entries, "defaultStatus": "unaffected"}],
+            "cvss": cvss, "severity": {"rating": rating, "source": f"SonicWall PSIRT {aid}"} if rating else None,
+            "configurations": _squash(" ".join(s for s in re.split(r"(?<=\.)\s+", mine or summary)
+                                               if re.search(r"\bonly\b|\bif (?:enabled|in use)\b", s, re.I)), 400),
+            "workarounds": _text(detail.get("workaround")),
+            # a multi-CVE advisory's title covers them all: CVE.org's own title is kept instead
+            "title": detail.get("title") if mine is summary else None,
+            "exploited": exploited_text(mine or summary),
+            "refs": [SNWL_ADVISORY + aid]}
+
+
+def sonicwall_advisory_ids(summary_list):
+    """CVE -> SNWLID from SonicWall's advisory list (vulnsummary)."""
+    out = {}
+    for a in summary_list or []:
+        for c in CVE_ID.findall(a.get("cve") or ""):
+            if SNWL_ID.fullmatch(a.get("advisory_id") or ""):
+                out.setdefault(c.upper(), a["advisory_id"].upper())
+    return out
+
+
+def sonicwall_advisory_id(record):
+    """The SNWLID a CVE.org record points to."""
+    return _ref_id(record, SNWL_ID)
+
+
+class _SonicWall:
+    """The advisory list (CVE -> SNWLID) once per fetch run, then one detail per advisory."""
+
+    def __init__(self, log=print):
+        self.once, self.log = _Once(), log
+
+    def _ids(self, _):
+        try:
+            return sonicwall_advisory_ids(http_json(SNWL_LIST))
+        except (OSError, RuntimeError, ValueError) as e:
+            self.log(f"SonicWall PSIRT advisory list unreadable ({e}); using CVE.org references")
+            return {}   # CVE.org's reference still names the advisory
+
+    def detail(self, cid, rec):
+        aid = self.once.get("list", self._ids).get(cid.upper()) or sonicwall_advisory_id(rec)
+        return self.once.get(aid, lambda a: http_json(SNWL_DETAIL + a)) if aid else None
 
 
 def _vendor(source, cid, rec, pcfg, ctx):
@@ -302,6 +624,12 @@ def _vendor(source, cid, rec, pcfg, ctx):
         aid = fortinet_advisory_id(rec)
         doc = ctx["fortinet"].csaf(aid) if aid else None
         return from_fortinet_csaf(doc, cid, pcfg.get("cna_product", ".")) if doc else None
+    if source == "hpe_aruba_csaf":
+        aid = aruba_advisory_id(rec)
+        doc = ctx["aruba"].csaf(aid) if aid else None
+        return from_aruba_csaf(doc, cid, pcfg.get("cna_product", ".")) if doc else None
+    if source == "sonicwall_psirt":
+        return from_sonicwall(ctx["sonicwall"].detail(cid, rec), cid)
     raise ValueError(f"unknown advisory_source {source!r} in settings/platforms.yaml")
 
 
@@ -394,7 +722,8 @@ def fetch(platforms, used, out_dir, only=None, max_age_days=30, log=print):
                 vendor_for.setdefault(cid, []).append((platforms[p]["advisory_source"], platforms[p]))
     sources = {"vendor": {s: 0 for s in {platforms[p].get("advisory_source") for p in used} - {None}},
                "cve_org_fallback": 0, "errors": []}
-    ctx, lock = {"fortinet": _Fortinet(log)}, threading.Lock()
+    ctx = {"fortinet": _Fortinet(log), "aruba": _Aruba(log), "sonicwall": _SonicWall(log)}
+    lock = threading.Lock()
     cutoff = time.time() - max_age_days * 86400
 
     def fresh(f):
@@ -499,6 +828,8 @@ def match(device, pcfg, cache):
         stats["checked"] += 1
         state, product = versions.affected_by(ver, rec["affected"], pcfg["cna_product"])
         how = rec.get("source") or "vendor CVE record"     # caches from before the source was kept
+        if state == "affected" and versions.affected_only_by_eom(ver, rec["affected"], pcfg["cna_product"]):
+            how += " (release train not listed: HPE presumes End of Maintenance releases affected)"
         alt = rec.get("cve_org_affected")
         if alt is not None:
             alt_state, alt_product = versions.affected_by(ver, alt, pcfg["cna_product"])

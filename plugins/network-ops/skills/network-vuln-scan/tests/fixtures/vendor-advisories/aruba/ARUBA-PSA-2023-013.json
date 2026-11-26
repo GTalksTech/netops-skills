@@ -1,0 +1,1393 @@
+{
+  "document": {
+    "category": "csaf_security_advisory",
+    "csaf_version": "2.0",
+    "tracking": {
+      "current_release_date": "2023-08-29T17:00:00.000Z",
+      "id": "1",
+      "initial_release_date": "2023-08-29T17:00:00.000Z",
+      "status": "final",
+      "version": "1",
+      "revision_history": [
+        {
+          "date": "2023-08-29T17:00:00.000Z",
+          "number": "1",
+          "summary": "Initial Release\n"
+        }
+      ]
+    },
+    "publisher": {
+      "category": "vendor",
+      "namespace": "https://www.arubanetworks.com/support-services/sirt/",
+      "name": "HPE Aruba Networking",
+      "issuing_authority": "Aruba’s Security Incident Response Team (SIRT) is responsible for receiving, tracking, managing, and disclosing vulnerabilities in Aruba products. The Aruba SIRT actively works with industry, non-profit, government organizations, and the security community when vulnerabilities are reported. A security vulnerability is defined as any weakness in a product that allows an attacker to compromise the confidentiality, integrity, or availability of a product, customer infrastructure, or IT system through an Aruba product in that environment.",
+      "contact_details": "Email: sirt@arubanetworks.com - For further details please see https://www.arubanetworks.com/support-services/sirt/"
+    },
+    "lang": "en-US",
+    "title": "ArubaOS-Switch Switches Multiple Vulnerabilities",
+    "notes": [
+      {
+        "category": "summary",
+        "text": "HPE Aruba Networking has released updates for wired switching products running ArubaOS-Switch that address multiple security vulnerabilities.  ",
+        "title": "Summary"
+      },
+      {
+        "category": "general",
+        "title": "Affected Products",
+        "text": "HPE Aruba Networking Switch Models:\n  - Aruba 5400R Series Switches\n  - Aruba 3810 Series Switches\n  - Aruba 2920 Series Switches\n  - Aruba 2930F Series Switches\n  - Aruba 2930M Series Switches\n  - Aruba 2530 Series Switches\n  - Aruba 2540 Series Switches\n\nSoftware Branch Versions:\n  - ArubaOS-Switch 16.11.xxxx: KB/WC/YA/YB/YC.16.11.0012 and below.\n  - ArubaOS-Switch 16.10.xxxx: KB/WC/YA/YB/YC.16.10.0025 and below.\n  - ArubaOS-Switch 16.10.xxxx: WB.16.10.23 and below.\n  - ArubaOS-Switch 16.09.xxxx: All versions.\n  - ArubaOS-Switch 16.08.xxxx: KB/WB/WC/YA/YB/YC.16.08.0026 and below.\n  - ArubaOS-Switch 16.07.xxxx: All versions.\n  - ArubaOS-Switch 16.06.xxxx: All versions.\n  - ArubaOS-Switch 16.05.xxxx: All versions.\n  - ArubaOS-Switch 16.04.xxxx: KA/RA.16.04.0026 and below.\n  - ArubaOS-Switch 16.03.xxxx: All versions.\n  - ArubaOS-Switch 16.02.xxxx: All versions.\n  - ArubaOS-Switch 16.01.xxxx: All versions.\n  - ArubaOS-Switch 15.xx.xxxx: 15.16.0025 and below."
+      },
+      {
+        "category": "general",
+        "title": "Unaffected Products",
+        "text": "Any other HPE Aruba Networking products not listed above including AOS-CX Switches, Aruba Intelligent Edge Switches, and HPE OfficeConnect Switches are not affected by these vulnerabilities.  "
+      },
+      {
+        "category": "other",
+        "title": "Exploitation and Public Discussion",
+        "text": "CVE-2023-39266 has been publicly disclosed. More information can be found at: \nhttps://cybir.com/2022/cve/layer7mattersatlayer2-coolhandluke/\n\nHPE Aruba Networking is not aware of any public discussion or exploit code that target the other vulnerabilities in this advisory as of the publishing date of the advisory.  "
+      },
+      {
+        "category": "general",
+        "title": "Aruba SIRT Security Procedures",
+        "text": "Complete information on reporting security vulnerabilities in HPE\nAruba Networking products and obtaining assistance with security\nincidents is available at:\n\nhttps://www.arubanetworks.com/support-services/security-bulletins/\n\nFor reporting *NEW* HPE Aruba Networking security issues, email\ncan be sent to aruba-sirt(at)hpe.com. For sensitive information\nwe encourage the use of PGP encryption. Our public keys can be\nfound at:\n\nhttps://www.arubanetworks.com/support-services/security-bulletins/"
+      },
+      {
+        "category": "legal_disclaimer",
+        "text": "(c) Copyright 2023 by Hewlett Packard Enterprise Development LP. This advisory may be redistributed freely after the release date given at the top of the text, provided that the redistributed copies are complete and unmodified, including all data and version information.",
+        "title": "Legal Disclaimer"
+      }
+    ],
+    "aggregate_severity": {
+      "text": "High",
+      "namespace": "https://www.first.org/cvss/v3.1/specification-document#Qualitative-Severity-Rating-Scale"
+    },
+    "references": [
+      {
+        "summary": "Original Advisory",
+        "url": "https://www.arubanetworks.com/assets/alert/ARUBA-PSA-2023-013.txt"
+      },
+      {
+        "summary": "HPE Aruba Networking Security Advisory Archive",
+        "url": "https://www.arubanetworks.com/support-services/security-bulletins/"
+      },
+      {
+        "summary": "HPE Aruba Networking Product Security Incident Response Policy",
+        "url": "https://www.arubanetworks.com/support-services/sirt/"
+      }
+    ],
+    "distribution": {
+      "tlp": {
+        "label": "WHITE",
+        "url": "https://www.first.org/tlp/"
+      }
+    }
+  },
+  "vulnerabilities": [
+    {
+      "title": "Unauthenticated Stored Cross-Site Scripting in AOS-S Switches ",
+      "acknowledgments": [
+        {
+          "names": [
+            "Ken Pyle - Partner & Exploit Developer, CYBIR & Graduate Professor of Cybersecurity at Chestnut Hill College"
+          ],
+          "organization": "CYBIR & Chestnut Hill College"
+        }
+      ],
+      "notes": [
+        {
+          "category": "details",
+          "title": "Details",
+          "text": "A vulnerability in the ArubaOS-Switch web management interface could allow an unauthenticated remote attacker to conduct a stored cross-site scripting (XSS) attack against a user of the interface provided certain configuration options are present. \nA successful exploit could allow an attacker to execute arbitrary script code in a victim’s browser in the context of the affected interface. "
+        },
+        {
+          "category": "other",
+          "title": "Internal Reference",
+          "text": "APVOS-13"
+        }
+      ],
+      "product_status": {
+        "known_affected": [
+          ">=A.15.16.0000|<=A.15.16.0024",
+          ">=16.01.0000|<=16.01.9999",
+          ">=K.16.02.0000|<=K.16.02.0035",
+          ">=16.03.0000|<=16.03.9999",
+          ">=KA.16.04.0000|<=KA.16.04.0025",
+          ">=RA.16.04.0000|<=RA.16.04.0025",
+          ">=16.05.0000|<=16.05.9999",
+          ">=16.06.0000|<=16.06.9999",
+          ">=16.07.0000|<=16.07.9999",
+          ">=KB/WB/WC/YA/YB/YC.16.08.0000|<=KB/WB/WC/YA/YB/YC.16.08.0026",
+          ">=KB/WB/WC/YA/YB/YC.16.09.0000|<=KB/WB/WC/YA/YB/YC.16.09.0021",
+          ">=KB/WC/YA/YB/YC.16.11.0000|<=KB/WC/YA/YB/YC.16.11.0005"
+        ],
+        "fixed": [
+          "A.15.16.0025",
+          "KB/WC/YA/YB/YC.16.11.0006",
+          "KB/WB/WC/YA/YB/YC.16.10.0022",
+          "KB/WB/WC/YA/YB/YC.16.09.0022",
+          "KB/WB/WC/YA/YB/YC.16.08.0027",
+          "KA.16.04.0026",
+          "RA.16.04.0026",
+          "K.16.02.0036"
+        ]
+      },
+      "scores": [
+        {
+          "cvss_v3": {
+            "attackVector": "NETWORK",
+            "attackComplexity": "HIGH",
+            "privilegesRequired": "NONE",
+            "userInteraction": "REQUIRED",
+            "scope": "CHANGED",
+            "confidentialityImpact": "HIGH",
+            "integrityImpact": "HIGH",
+            "availabilityImpact": "HIGH",
+            "version": "3.1",
+            "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:C/C:H/I:H/A:H",
+            "baseSeverity": "HIGH",
+            "temporalSeverity": "HIGH",
+            "environmentalSeverity": "HIGH",
+            "baseScore": 8.3,
+            "temporalScore": 8.3,
+            "environmentalScore": 8.4
+          },
+          "products": [
+            ">=A.15.16.0000|<=A.15.16.0024",
+            ">=16.01.0000|<=16.01.9999",
+            ">=K.16.02.0000|<=K.16.02.0035",
+            ">=16.03.0000|<=16.03.9999",
+            ">=KA.16.04.0000|<=KA.16.04.0025",
+            ">=RA.16.04.0000|<=RA.16.04.0025",
+            ">=16.05.0000|<=16.05.9999",
+            ">=16.06.0000|<=16.06.9999",
+            ">=16.07.0000|<=16.07.9999",
+            ">=KB/WB/WC/YA/YB/YC.16.08.0000|<=KB/WB/WC/YA/YB/YC.16.08.0026",
+            ">=KB/WB/WC/YA/YB/YC.16.09.0000|<=KB/WB/WC/YA/YB/YC.16.09.0021",
+            ">=KB/WB/WC/YA/YB/YC.16.10.0000|<=KB/WB/WC/YA/YB/YC.16.10.0021",
+            ">=KB/WC/YA/YB/YC.16.11.0000|<=KB/WC/YA/YB/YC.16.11.0005"
+          ]
+        }
+      ],
+      "remediations": [
+        {
+          "product_ids": [
+            "A.15.16.0025",
+            "KB/WC/YA/YB/YC.16.11.0006",
+            "KB/WB/WC/YA/YB/YC.16.10.0022",
+            "KB/WB/WC/YA/YB/YC.16.09.0022",
+            "KB/WB/WC/YA/YB/YC.16.08.0027",
+            "KA.16.04.0026",
+            "RA.16.04.0026",
+            "K.16.02.0036"
+          ],
+          "category": "vendor_fix",
+          "date": "2023-08-29T17:00:00.000Z",
+          "details": "To address the vulnerabilities described above for the    \n\naffected release branches, it is recommended to upgrade the software   \n\nto the following versions:  \n\n \n\n- ArubaOS-Switch 16.11.xxxx: KB/WC/YA/YB/YC.16.11.0013 and above. \n\n- ArubaOS-Switch 16.10.xxxx: WB.16.10.0024 and above. \n\n- ArubaOS-Switch 16.08.xxxx: KB/WB/WC/YA/YB/YC.16.08.0027 and above. \n\n- ArubaOS-Switch 16.04.xxxx: KA/RA.16.04.0027 and above. \n\n- ArubaOS-Switch 15.xx.xxxx: A.15.16.0026 and above. \n\n \nNote: 16.10.xxxx:KB/WC/YA/YB/YC will not receive fixes for these vulnerabilities. Upgrading to KB/WC/YA/YB/YC.16.11.0013 and above will address these vulnerabilities. \n\n \n\nThe software versions listed in the Resolution section are the supported branches as of the publication date of this advisory.  "
+        },
+        {
+          "category": "workaround",
+          "details": "With configuration changes, such as setting an operator password on the switch and enforcing the use of HTTPS prevents this attack. Please see the ArubaOS-Switch hardening guide at https://support.hpe.com/hpesc/public/docDisplay?docId=a00056155en_us \nfor details. Additionally, disabling the web management interface prevents this attack. Contact HPE Services - Aruba Networking TAC for any configuration Assistance.\n",
+          "date": "2023-08-29T17:00:00.000Z",
+          "product_ids": [
+            ">=A.15.16.0000|<=A.15.16.0024",
+            ">=16.01.0000|<=16.01.9999",
+            ">=K.16.02.0000|<=K.16.02.0035",
+            ">=16.03.0000|<=16.03.9999",
+            ">=KA.16.04.0000|<=KA.16.04.0025",
+            ">=RA.16.04.0000|<=RA.16.04.0025",
+            ">=16.05.0000|<=16.05.9999",
+            ">=16.06.0000|<=16.06.9999",
+            ">=16.07.0000|<=16.07.9999",
+            ">=KB/WB/WC/YA/YB/YC.16.08.0000|<=KB/WB/WC/YA/YB/YC.16.08.0026",
+            ">=KB/WB/WC/YA/YB/YC.16.09.0000|<=KB/WB/WC/YA/YB/YC.16.09.0021",
+            ">=KB/WB/WC/YA/YB/YC.16.10.0000|<=KB/WB/WC/YA/YB/YC.16.10.0021",
+            ">=KB/WC/YA/YB/YC.16.11.0000|<=KB/WC/YA/YB/YC.16.11.0005"
+          ]
+        }
+      ],
+      "cve": "CVE-2023-39266"
+    },
+    {
+      "title": "Authenticated Denial of Service Vulnerability in AOS-S Command Line Interface",
+      "cve": "CVE-2023-39267",
+      "scores": [
+        {
+          "cvss_v3": {
+            "version": "3.1",
+            "vectorString": "CVSS:3.1/AV:N/AC:H/PR:H/UI:N/S:C/C:N/I:H/A:L",
+            "baseScore": 6.6,
+            "baseSeverity": "MEDIUM",
+            "temporalScore": 6.6,
+            "temporalSeverity": "MEDIUM",
+            "environmentalScore": 6.6,
+            "environmentalSeverity": "MEDIUM",
+            "attackVector": "NETWORK",
+            "attackComplexity": "HIGH",
+            "privilegesRequired": "HIGH",
+            "userInteraction": "NONE",
+            "scope": "CHANGED",
+            "confidentialityImpact": "NONE",
+            "integrityImpact": "HIGH",
+            "availabilityImpact": "LOW"
+          },
+          "products": [
+            ">=A.15.16.0000|<=A.15.16.0025",
+            ">=16.01.0000|<=16.01.9999",
+            ">=K.16.02.0000|<=K.16.02.0035",
+            ">=16.03.0000|<=16.03.9999",
+            ">=KA.16.04.0000|<=KA.16.04.0025",
+            ">=RA.16.04.0000|<=RA.16.04.0025",
+            ">=16.05.0000|<=16.05.9999",
+            ">=16.06.0000|<=16.06.9999",
+            ">=16.07.0000|<=16.07.9999",
+            ">=KB/WB/WC/YA/YB/YC.16.08.0000|<=KB/WB/WC/YA/YB/YC.16.08.0026",
+            ">=KB/WB/WC/YA/YB/YC.16.09.0000|<=KB/WB/WC/YA/YB/YC.16.09.0021",
+            ">=KB/WB/WC/YA/YB/YC.16.10.0000|<=KB/WB/WC/YA/YB/YC.16.10.0023",
+            ">=KB/WC/YA/YB/YC.16.11.0000|<=KB/WC/YA/YB/YC.16.11.0012"
+          ]
+        }
+      ],
+      "notes": [
+        {
+          "category": "details",
+          "title": "Details",
+          "text": " An authenticated remote code execution vulnerability exists in the command line interface in AOS-S. Successful exploitation results  in a Denial-of-Service (DoS) condition in the switch running AOS-S. "
+        },
+        {
+          "category": "other",
+          "title": "Internal Reference",
+          "text": "APVOS-18"
+        }
+      ],
+      "product_status": {
+        "known_affected": [
+          ">=A.15.16.0000|<=A.15.16.0025",
+          ">=16.01.0000|<=16.01.9999",
+          ">=16.02.0000|<=16.02.9999",
+          ">=16.03.0000|<=16.03.9999",
+          ">=KA.16.04.0000|<=KA.16.04.0025",
+          ">=RA.16.04.0000|<=RA.16.04.0025",
+          ">=16.05.0000|<=16.05.9999",
+          ">=16.06.0000|<=16.06.9999",
+          ">=16.07.0000|<=16.07.9999",
+          ">=KB/WB/WC/YA/YB/YC.16.08.0000|<=KB/WB/WC/YA/YB/YC.16.08.0026",
+          ">=KB/WB/WC/YA/YB/YC.16.09.0000|<=KB/WB/WC/YA/YB/YC.16.09.9999",
+          ">=KB/WB/WC/YA/YB/YC.16.10.0000|<=KB/WB/WC/YA/YB/YC.16.10.0023",
+          ">=KB/WC/YA/YB/YC.16.11.0000|<=KB/WC/YA/YB/YC.16.11.0012"
+        ],
+        "fixed": [
+          "A.15.16.0026",
+          "KB/WC/YA/YB/YC.16.11.0013",
+          "WB.16.10.0024",
+          "KB/WB/WC/YA/YB/YC.16.08.0027",
+          "KA.16.04.0027",
+          "RA.16.04.0027"
+        ]
+      },
+      "remediations": [
+        {
+          "product_ids": [
+            "A.15.16.0026",
+            "KB/WC/YA/YB/YC.16.11.0013",
+            "WB.16.10.0024",
+            "KB/WB/WC/YA/YB/YC.16.08.0027",
+            "KA.16.04.0027",
+            "RA.16.04.0027"
+          ],
+          "category": "vendor_fix",
+          "details": "To address the vulnerabilities described above for the    \n\naffected release branches, it is recommended to upgrade the software   \n\nto the following versions:  \n\n \n\n- ArubaOS-Switch 16.11.xxxx: KB/WC/YA/YB/YC.16.11.0013 and above. \n\n- ArubaOS-Switch 16.10.xxxx: WB.16.10.0024 and above. \n\n- ArubaOS-Switch 16.08.xxxx: KB/WB/WC/YA/YB/YC.16.08.0027 and above. \n\n- ArubaOS-Switch 16.04.xxxx: KA/RA.16.04.0027 and above. \n\n- ArubaOS-Switch 15.xx.xxxx: A.15.16.0026 and above. \n\n \nNote: 16.10.xxxx:KB/WC/YA/YB/YC will not receive fixes for these vulnerabilities. Upgrading to KB/WC/YA/YB/YC.16.11.0013 and above will address these vulnerabilities. \n\nThe software versions listed in the Resolution section are the supported branches as of the publication date of this advisory.  ",
+          "date": "2023-08-29T17:00:00.000Z"
+        }
+      ],
+      "acknowledgments": [
+        {
+          "organization": "DTS Systeme GmbH",
+          "names": [
+            "Lino Mirgeler"
+          ]
+        }
+      ]
+    },
+    {
+      "title": " Memory Corruption Vulnerability in AOS-Switches",
+      "notes": [
+        {
+          "category": "details",
+          "title": "Details",
+          "text": " There is a memory corruption vulnerability in AOS-S switches that could lead to unauthenticated remote code execution by sending specially crafted packets. Successful exploitation of these vulnerabilities results in the ability to execute arbitrary code as a privileged user on the underlying operating system. "
+        },
+        {
+          "title": "Internal Reference",
+          "category": "other",
+          "text": "APVOS-17"
+        }
+      ],
+      "scores": [
+        {
+          "cvss_v3": {
+            "version": "3.1",
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:H/UI:R/S:U/C:N/I:N/A:H",
+            "baseScore": 4.5,
+            "baseSeverity": "MEDIUM",
+            "temporalScore": 4.5,
+            "temporalSeverity": "MEDIUM",
+            "environmentalScore": 4.5,
+            "environmentalSeverity": "MEDIUM",
+            "attackVector": "NETWORK",
+            "attackComplexity": "LOW",
+            "privilegesRequired": "HIGH",
+            "userInteraction": "REQUIRED",
+            "scope": "UNCHANGED",
+            "confidentialityImpact": "NONE",
+            "integrityImpact": "NONE",
+            "availabilityImpact": "HIGH"
+          },
+          "products": [
+            ">=16.01.0000|<=16.01.9999",
+            ">=K.16.02.0000|<=K.16.02.0035",
+            ">=16.03.0000|<=16.03.9999",
+            ">=16.05.0000|<=16.05.9999",
+            ">=16.06.0000|<=16.06.9999",
+            ">=16.07.0000|<=16.07.9999",
+            ">=KA.16.04.0000|<=KA.16.04.0025",
+            ">=RA.16.04.0000|<=RA.16.04.0025",
+            ">=KB/WB/WC/YA/YB/YC.16.08.0000|<=KB/WB/WC/YA/YB/YC.16.08.0026",
+            ">=KB/WB/WC/YA/YB/YC.16.09.0000|<=KB/WB/WC/YA/YB/YC.16.09.0021",
+            ">=KB/WB/WC/YA/YB/YC.16.10.0000|<=KB/WB/WC/YA/YB/YC.16.10.0021",
+            ">=KB/WC/YA/YB/YC.16.11.0000|<=KB/WC/YA/YB/YC.16.11.0005",
+            ">=A.15.16.0000|<=A.15.16.0024"
+          ]
+        }
+      ],
+      "cve": "CVE-2023-39268",
+      "product_status": {
+        "fixed": [
+          "A.15.16.0025",
+          "KB/WC/YA/YB/YC.16.11.0007",
+          "KB/WB/WC/YA/YB/YC.16.10.0023",
+          "KB/WB/WC/YA/YB/YC.16.09.0022",
+          "KB/WB/WC/YA/YB/YC.16.08.0027",
+          "KA.16.04.0026",
+          "RA.16.04.0026",
+          "K.16.02.0036"
+        ],
+        "known_affected": [
+          ">=A.15.16.0000|<=A.15.16.0024",
+          ">=16.01.0000|<=16.01.9999",
+          ">=K.16.02.0000|<=K.16.02.0035",
+          ">=16.03.0000|<=16.03.9999",
+          ">=KA.16.04.0000|<=KA.16.04.0025",
+          ">=RA.16.04.0000|<=RA.16.04.0025",
+          ">=16.05.0000|<=16.05.9999",
+          ">=16.06.0000|<=16.06.9999",
+          ">=16.07.0000|<=16.07.9999",
+          ">=KB/WB/WC/YA/YB/YC.16.08.0000|<=KB/WB/WC/YA/YB/YC.16.08.0026",
+          ">=KB/WB/WC/YA/YB/YC.16.09.0000|<=KB/WB/WC/YA/YB/YC.16.09.0021",
+          ">=KB/WB/WC/YA/YB/YC.16.10.0000|<=KB/WB/WC/YA/YB/YC.16.10.0022",
+          ">=KB/WC/YA/YB/YC.16.11.0000|<=KB/WC/YA/YB/YC.16.11.0006"
+        ]
+      },
+      "remediations": [
+        {
+          "date": "2023-08-29T17:00:00.000Z",
+          "details": "To address the vulnerabilities described above for the affected release branches, it is recommended to upgrade the software to the following versions: \n\n- ArubaOS-Switch 16.11.xxxx: KB/WC/YA/YB/YC.16.11.0013 and above. \n\n- ArubaOS-Switch 16.10.xxxx: WB.16.10.0024 and above. \n\n- ArubaOS-Switch 16.08.xxxx: KB/WB/WC/YA/YB/YC.16.08.0027 and above. \n\n- ArubaOS-Switch 16.04.xxxx: KA/RA.16.04.0027 and above. \n\n- ArubaOS-Switch 15.xx.xxxx: A.15.16.0026 and above. \n\n \nNote: 16.10.xxxx:KB/WC/YA/YB/YC will not receive fixes for these vulnerabilities. Upgrading to KB/WC/YA/YB/YC.16.11.0013 and above will address these vulnerabilities. \n\n \n\nThe software versions listed in the Resolution section are the supported branches as of the publication date of this advisory.  ",
+          "category": "vendor_fix",
+          "product_ids": [
+            "A.15.16.0025",
+            "KB/WC/YA/YB/YC.16.11.0007",
+            "KB/WB/WC/YA/YB/YC.16.10.0023",
+            "KB/WB/WC/YA/YB/YC.16.09.0022",
+            "KB/WB/WC/YA/YB/YC.16.08.0027",
+            "KA.16.04.0026",
+            "RA.16.04.0026",
+            "K.16.02.0036"
+          ]
+        }
+      ],
+      "acknowledgments": [
+        {
+          "names": [
+            "Ken Pyle - Partner & Exploit Developer, CYBIR & Graduate Professor of Cybersecurity at Chestnut Hill College"
+          ],
+          "organization": "CYBIR & Chestnut Hill College"
+        }
+      ]
+    }
+  ],
+  "product_tree": {
+    "branches": [
+      {
+        "category": "vendor",
+        "name": "HPE Aruba Networking",
+        "branches": [
+          {
+            "category": "product_name",
+            "name": "ArubaOS-S Switch",
+            "branches": [
+              {
+                "category": "product_version",
+                "name": "A.15.16.0026",
+                "product": {
+                  "product_id": "A.15.16.0026",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version",
+                "name": "A.15.16.0025",
+                "product": {
+                  "product_id": "A.15.16.0025",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version_range",
+                "name": "vers:semver/>=A.15.16.0000|<=A.15.16.0024",
+                "product": {
+                  "product_id": ">=A.15.16.0000|<=A.15.16.0024",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version_range",
+                "name": "vers:semver/>=A.15.16.0000|<=A.15.16.0025",
+                "product": {
+                  "product_id": ">=A.15.16.0000|<=A.15.16.0025",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version_range",
+                "name": "vers:semver/>=16.01.0000|<=16.01.9999",
+                "product": {
+                  "product_id": ">=16.01.0000|<=16.01.9999",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version",
+                "name": "K.16.02.0036",
+                "product": {
+                  "product_id": "K.16.02.0036",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version_range",
+                "name": "vers:semver/>=K.16.02.0000|<=K.16.02.0035",
+                "product": {
+                  "product_id": ">=K.16.02.0000|<=K.16.02.0035",
+                  "name": "Aruba OS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version_range",
+                "name": "vers:semver/>=16.02.0000|<=16.02.9999",
+                "product": {
+                  "product_id": ">=16.02.0000|<=16.02.9999",
+                  "name": "Aruba OS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version_range",
+                "name": "vers:semver/>=16.03.0000|<=16.03.9999",
+                "product": {
+                  "product_id": ">=16.03.0000|<=16.03.9999",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version",
+                "name": "KA.16.04.0027",
+                "product": {
+                  "product_id": "KA.16.04.0027",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version_range",
+                "name": "vers:semver/>=KA.16.04.0000|<=KA.16.04.0027",
+                "product": {
+                  "product_id": ">=KA.16.04.0000|<=KA.16.04.0027",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version",
+                "name": "RA.16.04.0027",
+                "product": {
+                  "product_id": "RA.16.04.0027",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version",
+                "name": "RA.16.04.0026",
+                "product": {
+                  "product_id": "RA.16.04.0026",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version",
+                "name": "KA.16.04.0026",
+                "product": {
+                  "product_id": "KA.16.04.0026",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version_range",
+                "name": "vers:semver/>=RA.16.04.0000|<=RA.16.04.0026",
+                "product": {
+                  "product_id": ">=RA.16.04.0000|<=RA.16.04.0026",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version_range",
+                "name": "vers:semver/>=KA.16.04.0000|<=KA.16.04.0025",
+                "product": {
+                  "product_id": ">=KA.16.04.0000|<=KA.16.04.0025",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version_range",
+                "name": "vers:semver/>=RA.16.04.0000|<=RA.16.04.0025",
+                "product": {
+                  "product_id": ">=RA.16.04.0000|<=RA.16.04.0025",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version_range",
+                "name": "vers:semver/>=16.05.0000|<=16.05.9999",
+                "product": {
+                  "product_id": ">=16.05.0000|<=16.05.9999",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version_range",
+                "name": "vers:semver/>=16.06.0000|<=16.06.9999",
+                "product": {
+                  "product_id": ">=16.06.0000|<=16.06.9999",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version_range",
+                "name": "vers:semver/>=16.07.0000|<=16.07.9999",
+                "product": {
+                  "product_id": ">=16.07.0000|<=16.07.9999",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version",
+                "name": "KB/WB/WC/YA/YB/YC.16.08.0027",
+                "product": {
+                  "product_id": "KB/WB/WC/YA/YB/YC.16.08.0027",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version_range",
+                "name": "vers:semver/>=KB/WB/WC/YA/YB/YC.16.08.0000|<=KB/WB/WC/YA/YB/YC.16.08.0026",
+                "product": {
+                  "product_id": ">=KB/WB/WC/YA/YB/YC.16.08.0000|<=KB/WB/WC/YA/YB/YC.16.08.0026",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version",
+                "name": "KB/WB/WC/YA/YB/YC.16.09.0022",
+                "product": {
+                  "product_id": "KB/WB/WC/YA/YB/YC.16.09.0022",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version_range",
+                "name": "vers:semver/>=KB/WB/WC/YA/YB/YC.16.09.0000|<=KB/WB/WC/YA/YB/YC.16.09.0021",
+                "product": {
+                  "product_id": ">=KB/WB/WC/YA/YB/YC.16.09.0000|<=KB/WB/WC/YA/YB/YC.16.09.0021",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version_range",
+                "name": "vers:semver/>=KB/WB/WC/YA/YB/YC.16.09.0000|<=KB/WB/WC/YA/YB/YC.16.09.9999",
+                "product": {
+                  "product_id": ">=KB/WB/WC/YA/YB/YC.16.09.0000|<=KB/WB/WC/YA/YB/YC.16.09.9999",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version",
+                "name": "KB/WB/WC/YA/YB/YC.16.10.0022",
+                "product": {
+                  "product_id": "KB/WB/WC/YA/YB/YC.16.10.0022",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version",
+                "name": "KB/WB/WC/YA/YB/YC.16.10.0023",
+                "product": {
+                  "product_id": "KB/WB/WC/YA/YB/YC.16.10.0023",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version",
+                "name": "WB.16.10.0024",
+                "product": {
+                  "product_id": "WB.16.10.0024",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version_range",
+                "name": "vers:semver/>=KB/WC/YA/YB/YC.16.10.0000|<=KB/WB/WC/YA/YB/YC.16.10.0021",
+                "product": {
+                  "product_id": ">=KB/WC/YA/YB/YC.16.10.0000|<=KB/WB/WC/YA/YB/YC.16.10.0021",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version_range",
+                "name": "vers:semver/>=KB/WB/WC/YA/YB/YC.16.10.0000|<=KB/WB/WC/YA/YB/YC.16.10.0022",
+                "product": {
+                  "product_id": ">=KB/WB/WC/YA/YB/YC.16.10.0000|<=KB/WB/WC/YA/YB/YC.16.10.0022",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version_range",
+                "name": "vers:semver/>=KB/WB/WC/YA/YB/YC.16.10.0000|<=KB/WB/WC/YA/YB/YC.16.10.0023",
+                "product": {
+                  "product_id": ">=KB/WB/WC/YA/YB/YC.16.10.0000|<=KB/WB/WC/YA/YB/YC.16.10.0023",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version_range",
+                "name": "vers:semver/>=KB/WC/YA/YB/YC.16.10.0000|<=KB/WC/YA/YB/YC.16.10.9999",
+                "product": {
+                  "product_id": ">=KB/WC/YA/YB/YC.16.10.0000|<=KB/WC/YA/YB/YC.16.10.9999",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version_range",
+                "name": "vers:semver/>=KB/WB/WC/YA/YB/YC.16.10.0000|<=KB/WB/WC/YA/YB/YC.16.10.0021",
+                "product": {
+                  "product_id": ">=KB/WB/WC/YA/YB/YC.16.10.0000|<=KB/WB/WC/YA/YB/YC.16.10.0021",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version_range",
+                "name": "vers:semver/>=WB.16.10.0000|<=WB.16.10.0023",
+                "product": {
+                  "product_id": ">=WB.16.10.0000|<=WB.16.10.0023",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version",
+                "name": "KB/WC/YA/YB/YC.16.11.0013",
+                "product": {
+                  "product_id": "KB/WC/YA/YB/YC.16.11.0013",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version",
+                "name": "KB/WC/YA/YB/YC.16.11.0007",
+                "product": {
+                  "product_id": "KB/WC/YA/YB/YC.16.11.0007",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version",
+                "name": "KB/WC/YA/YB/YC.16.11.0006",
+                "product": {
+                  "product_id": "KB/WC/YA/YB/YC.16.11.0006",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version_range",
+                "name": "vers:semver/>=KB/WC/YA/YB/YC.16.11.0000|<=KB/WC/YA/YB/YC.16.11.0012",
+                "product": {
+                  "product_id": ">=KB/WC/YA/YB/YC.16.11.0000|<=KB/WC/YA/YB/YC.16.11.0012",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version_range",
+                "name": "vers:semver/>=KB/WC/YA/YB/YC.16.11.0000|<=KB/WC/YA/YB/YC.16.11.0006",
+                "product": {
+                  "product_id": ">=KB/WC/YA/YB/YC.16.11.0000|<=KB/WC/YA/YB/YC.16.11.0006",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              },
+              {
+                "category": "product_version_range",
+                "name": "vers:semver/>=KB/WC/YA/YB/YC.16.11.0000|<=KB/WC/YA/YB/YC.16.11.0005",
+                "product": {
+                  "product_id": ">=KB/WC/YA/YB/YC.16.11.0000|<=KB/WC/YA/YB/YC.16.11.0005",
+                  "name": "ArubaOS-S Switch",
+                  "product_identification_helper": {
+                    "model_numbers": [
+                      "Aruba 2530 Series Switches",
+                      "Aruba 2540 Series Switches",
+                      "Aruba 2615 Series Switches",
+                      "Aruba 2620 Series Switches",
+                      "Aruba 2915 Series Switches",
+                      "Aruba 2920 Series Switches",
+                      "Aruba 2930F Series Switches",
+                      "Aruba 2930M Series Switches",
+                      "Aruba 3800 Series Switches",
+                      "Aruba 3810 Series Switches",
+                      "Aruba 5400 Series Switches",
+                      "Aruba 5400R Series Switches"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

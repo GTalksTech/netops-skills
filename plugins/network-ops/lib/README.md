@@ -10,7 +10,7 @@ One Python package per job, each a folder directly under `lib/`:
 
 | Package | What it does | Used by |
 |---|---|---|
-| `devicefacts/` | Device facts from saved snapshot files: version, model, internet-facing interfaces, features on / off / unknown, each with the lines that prove it | network-vuln-scan |
+| `devicefacts/` | Device facts from saved snapshot files (and, for FTD, saved FMC device records): version, model, internet-facing interfaces, features on / off / unknown, each with the lines that prove it | network-vuln-scan |
 | `credentials/` | A device password by credential name: environment variable, then the inventory's command, then the OS credential store | network-snapshot, network-push |
 
 Rules for a new package:
@@ -70,6 +70,28 @@ Readers: `ios.py` (IOS, IOS-XE), `asa.py`, `fortios.py`, `panos.py`, `junos.py`;
 `read(text, dev) -> facts` and a `FEATURES` tuple. Text parsers are in `parsers.py`, address
 and naming rules in `net.py` and `naming.yaml` (the interface names that mean "internet" or
 "segment": edit for your naming), secret masking in `mask.py`.
+
+### FTD through FMC (`devicefacts.fmc`)
+
+Cisco FTD is managed through its Firewall Management Center, so its facts do not come from a
+snapshot folder. The inventory lists each FMC under `fmc:` (next to `devices:`, which
+network-snapshot reads; it ignores `fmc:`):
+
+```python
+entries, problems = devicefacts.fmc.entries(inventory)     # [{name, host, site, username, ...}], [why left out]
+recs = devicefacts.fmc.read(entry, saved, platforms, inventory.get("defaults"))
+tags_entry = devicefacts.fmc.ftd_entry(entry, rec["name"], inventory.get("defaults"))
+```
+
+`saved` is that FMC's device records as network-vuln-scan saved them from FMC's read-only REST
+API (`skills/network-vuln-scan/scripts/fmc_api.py`, to `<out>/fmc/<fmc name>.json`):
+`{fmc, collected, server_version, domains, tls, devices: [{id, name, domain, sw_version, model,
+model_number, ftd_mode}]}`. Each FTD gets a normal record (platform `cisco_ftd`, `version` from
+`sw_version` with the FMC and read time as its evidence, `model`), plus `source: fmc`,
+`managed_by`, `collected` and `domain`. There is no config: `features` is empty and exposure is
+the FTD's `exposure` tag (under the fmc entry's `ftd: {<name>: {criticality, exposure}}`), else
+a firewall's assumed edge. `cisco_ftd` in `platforms.yaml` has `source: fmc` and no `version` or
+`config` block; `read_device` on one listed under `devices:` returns a note saying to use `fmc:`.
 
 Adding a platform: an entry in `devicefacts/platforms.yaml` (version file and regex, config file,
 `parser: none` until a reader exists). A new reader is a module with `read(text, dev)` added to

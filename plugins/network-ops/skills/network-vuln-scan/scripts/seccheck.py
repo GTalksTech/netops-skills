@@ -280,7 +280,7 @@ def check_settings(platforms, checks):
         bad += [f"{cid}: source '{s}' not in research/sources.md" for s in c.get("sources", []) if s not in keys]
     for p, cfg in platforms.items():
         for k in ("vendor", "kind", "version", "config", "cpe", "cna_product"):
-            if k not in cfg:
+            if k not in cfg and not (k in ("version", "config") and cfg.get("source") == "fmc"):   # FTD via FMC
                 bad.append(f"platform {p}: missing {k}")
     bad += lifecycle.validate(lifecycle.load(), keys)
     print("\n".join(bad) or f"OK: {len(checks)} checks, {len(platforms)} platforms, every check sourced")

@@ -640,12 +640,6 @@ PSIRT_KEY = ("cisco-psirt-client-id", "cisco-psirt-client-secret")
 SETTINGS = Path(__file__).resolve().parent.parent / "settings"
 
 
-def with_defaults(platforms):
-    """platforms as they are. Cisco's sources (advisory_source, openvuln_os) are named in
-    settings/platforms.yaml since issue #27; kept until vulnscan.load_platforms stops calling it."""
-    return dict(platforms)
-
-
 def for_device(pcfg, dev):
     """The platform settings for this device: the platform's, with what differs for the OS the device
     runs laid over them (by_os in platforms.yaml, keyed by the device facts' os). Classic IOS and
@@ -660,7 +654,7 @@ def is_cisco(pcfg):
 
 def asks_openvuln(pcfg):
     """Whether Cisco's openVuln API (the Software Checker's data) covers this platform: IOS, IOS XE,
-    ASA and NX-OS do; IOS XR and ISE do not."""
+    ASA, FTD and NX-OS do; IOS XR and ISE do not."""
     return bool((pcfg or {}).get("openvuln_os"))
 
 
@@ -988,7 +982,6 @@ def fetch(platforms, used, out_dir, only=None, max_age_days=30, log=print, versi
     """Refresh the cache for the platforms in use. only: list of CVE IDs (for tests/fixtures).
     versions_in_use: {platform: [software versions]} (Cisco's openVuln is asked per version);
     creds: the shared credential lookup (credentials.Credentials), where the Cisco PSIRT key is read."""
-    platforms = with_defaults(platforms)
     out_dir = Path(out_dir)
     rec_dir = out_dir / "cve"
     rec_dir.mkdir(parents=True, exist_ok=True)

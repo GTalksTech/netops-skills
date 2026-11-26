@@ -1,0 +1,47 @@
+{
+ "_fixture": "SYNTHETIC, not recorded from a real FMC: page 1 of GET /api/fmc_config/v1/domain/{Global}/devices/devicerecords?expanded=true&limit=2&offset=0, shaped like the Device record in Cisco's FMC REST API reference (id, type, name, model, modelId, modelNumber, modelType, sw_version, healthStatus, ftdMode, hostName, metadata, links, paging). Names, IDs and addresses are made up (192.0.2.0/24 is a documentation range).",
+ "links": {
+  "self": "https://fmc.example.net/api/fmc_config/v1/domain/e276abec-e0f2-11e3-8169-6d9ed49b625f/devices/devicerecords?offset=0&limit=2&expanded=true",
+  "next": ["https://fmc.example.net/api/fmc_config/v1/domain/e276abec-e0f2-11e3-8169-6d9ed49b625f/devices/devicerecords?offset=2&limit=2&expanded=true"]
+ },
+ "items": [
+  {
+   "id": "1f7c9a52-0a1e-11ee-9c0d-6b4f3a2e1d01",
+   "type": "Device",
+   "name": "hq-ftd-01",
+   "description": "HQ edge",
+   "model": "Cisco Secure Firewall 3110 Threat Defense",
+   "modelId": "D",
+   "modelNumber": "80",
+   "modelType": "Sensor",
+   "healthStatus": "green",
+   "sw_version": "7.2.5",
+   "healthPolicy": {"id": "00000000-0000-0ed3-0000-000000000001", "type": "HealthPolicy", "name": "Initial_Health_Policy"},
+   "accessPolicy": {"id": "00505683-0000-0ed3-0000-000000000002", "type": "AccessPolicy", "name": "HQ-ACP"},
+   "hostName": "192.0.2.21",
+   "license_caps": ["MALWARE", "URLFilter", "PROTECT", "CONTROL"],
+   "keepLocalEvents": false,
+   "prohibitPacketTransfer": false,
+   "ftdMode": "ROUTED",
+   "metadata": {"readOnly": {"state": false}, "inventoryData": {"cpuCores": "1 CPU (16 cores)", "memoryInMB": "65536"},
+                "deviceSerialNumber": "FJZ00000T01", "domain": {"name": "Global", "id": "e276abec-e0f2-11e3-8169-6d9ed49b625f", "type": "Domain"}},
+   "links": {"self": "https://fmc.example.net/api/fmc_config/v1/domain/e276abec-e0f2-11e3-8169-6d9ed49b625f/devices/devicerecords/1f7c9a52-0a1e-11ee-9c0d-6b4f3a2e1d01"}
+  },
+  {
+   "id": "2a8d0b63-0a1e-11ee-9c0d-6b4f3a2e1d02",
+   "type": "Device",
+   "name": "dc-ftd-01",
+   "model": "Cisco Firepower Threat Defense for VMware",
+   "modelId": "A",
+   "modelNumber": "75",
+   "modelType": "Sensor",
+   "healthStatus": "green",
+   "sw_version": "7.4.2",
+   "hostName": "192.0.2.22",
+   "ftdMode": "ROUTED",
+   "metadata": {"readOnly": {"state": false}, "domain": {"name": "Global", "id": "e276abec-e0f2-11e3-8169-6d9ed49b625f", "type": "Domain"}},
+   "links": {"self": "https://fmc.example.net/api/fmc_config/v1/domain/e276abec-e0f2-11e3-8169-6d9ed49b625f/devices/devicerecords/2a8d0b63-0a1e-11ee-9c0d-6b4f3a2e1d02"}
+  }
+ ],
+ "paging": {"offset": 0, "limit": 2, "count": 3, "next": ["https://fmc.example.net/api/fmc_config/v1/domain/e276abec-e0f2-11e3-8169-6d9ed49b625f/devices/devicerecords?offset=2&limit=2&expanded=true"], "pages": 2}
+}

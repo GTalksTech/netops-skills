@@ -20,7 +20,8 @@ confirmed.
   release against each firewall family; the scan reads the release), then CVE.org records for
   "Adaptive Security Appliance", CVE IDs found through NVD
   (`cisco:adaptive_security_appliance_software`). Several of these advisories cover ASA and
-  FTD together; the scan reads ASA versions only (FTD is not covered yet).
+  FTD together; each platform reads its own family's releases. FTD is read through its FMC
+  (`cisco-ftd.md`).
 
 ## Internet-facing
 

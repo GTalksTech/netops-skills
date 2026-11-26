@@ -17,7 +17,7 @@
 # with depth: full in platforms.yaml (IOS-XE, FortiOS), a CVE with no condition the scan can read
 # is unconfirmed.
 # On a platform with depth: version (PAN-OS, AOS-CX, ArubaOS-Switch, ArubaOS, SonicOS,
-# Cisco ASA, NX-OS, IOS XR, ISE, and classic IOS through by_os)
+# Cisco ASA, FTD, NX-OS, IOS XR, ISE, and classic IOS through by_os)
 # every match is unconfirmed: these entries give the vendor's condition and the check commands,
 # and the feature states stay a lead only. Never write features: [] on such a platform unless the
 # advisory truly names no condition: it makes the call affected on version alone.
@@ -282,6 +282,19 @@ cisco_asa:
       workaround: 'Allow ASDM (http) only from trusted management hosts on the management interface, or no http server enable.'
     snmp:
       check: ['show running-config snmp-server']
+
+cisco_ftd:
+  # FTD's configuration lives in FMC: check in the FMC UI, or on the FTD CLI (show running-config
+  # works there and shows the deployed ASA-style config)
+  config_check: ['show running-config', 'FMC: Devices > Device Management > the device']
+  features:
+    webvpn:
+      check: ['FMC: Devices > Remote Access (an RA VPN policy assigned to the device)', 'show running-config webvpn']
+      workaround: 'Remove the Remote Access VPN policy from internet-facing interfaces until upgraded, per the advisory.'
+    mgmt_http:
+      check: ['FMC: Devices > Platform Settings > HTTP Access', 'show running-config http']
+    snmp:
+      check: ['FMC: Devices > Platform Settings > SNMP', 'show running-config snmp-server']
 
 cisco_nxos:
   config_check: ['show running-config']

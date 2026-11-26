@@ -11,7 +11,9 @@
 # Notes:        Run history lives in <out>/history/coverage-gaps.json (out: the scan's --out, default
 #               ~/network-security), next to the reports. The scan reads it; only a finished run
 #               (write_history) or the approved profile command writes anything. Gap keys are stable
-#               (kind, device, command or feature) so a gap is tracked across runs.
+#               (kind, device, command or feature) so a gap is tracked across runs. FMC gaps (an
+#               FMC that could not be read for its FTD versions) name the FMC as their device and
+#               count as checked only on a run that tried the FMC (issue #30).
 # ============================================================
 import datetime as dt
 import json
@@ -33,7 +35,7 @@ RUNS_KEPT = 50
 
 # Report order: what blocks the most first.
 KIND_LABEL = {"unreachable": "device not reached", "no_snapshot": "no snapshot",
-              "rejected": "command not allowed", "command_failed": "command failed",
+              "rejected": "command not allowed", "api_access": "API access", "command_failed": "command failed",
               "output": "output missing or unreadable", "advisories": "advisory data",
               "key": "missing key", "condition": "condition not in the saved output",
               "by_hand": "checked by hand only"}
@@ -203,14 +205,14 @@ def _reach_fix(err, dev):
 
 
 def gaps(facts, devices, unconfirmed, cache, platforms, conds, snap, repo, labels=None, no_cves=False,
-         profiles=None):
+         profiles=None, fmc=None):
     """Every coverage gap of this run, worst kind first: [{key, kind, devices, what, fix, cves,
     source, and for a condition a show command could settle: proposal {platform, command}}].
 
     facts: the device facts records; devices: their inventory entries; unconfirmed: the unconfirmed
     CVE findings; cache: the advisory cache (None: none); platforms: the merged platform settings;
     conds: applicability.load_conditions(); snap: load_snapshot_report(repo); labels: feature ->
-    readable name."""
+    readable name; fmc: the FMC reads of this run (vulnscan.fmc_state), for the FTDs they manage."""
     labels = labels or {}
     hints = role_hints()
     inv = {d["name"]: d for d in devices}
@@ -245,6 +247,13 @@ def gaps(facts, devices, unconfirmed, cache, platforms, conds, snap, repo, label
         notes = d.get("notes") or []
         blocked = set()      # files whose command the device rejected or that failed
         lost[n] = []
+        if d.get("source") == "fmc":       # an FTD read from FMC: no snapshot files (fmc_gaps)
+            if not d.get("version"):
+                out.add(f"output:{n}:fmc", "output", [n], f"FMC {d.get('managed_by')} lists no software version "
+                        f"for {n}: no CVE could be matched", f"check {n} in FMC (Devices > Device Management): if "
+                        "it is registered and its version shows there, report it with the device record "
+                        "(GET .../devices/devicerecords/<id>, sanitized)", source="fmc")
+            continue
 
         if n in fails:
             out.add(f"unreachable:{n}", "unreachable", [n], f"the last network-snapshot run did not reach "
@@ -324,6 +333,8 @@ def gaps(facts, devices, unconfirmed, cache, platforms, conds, snap, repo, label
                 lost[n].append(key)
         if cfg_file in blocked and gone(cfg_file):
             lost[n].append(gone(cfg_file))
+
+    fmc_gaps(out, fmc)
 
     # advisory data
     in_scope = [d for d in facts if d.get("version")]
@@ -428,6 +439,60 @@ def _condition_gap(out, n, d, p, feat, conds, labels, saved, config_cmd, repo):
            if held else f"the profile {p} now saves '{pending[0]}': run network-snapshot again for {n}, then "
            "check its output" if pending else f"the saved output does not settle it: run {by_hand} on {n} by hand")
     out.add(key, "condition", [n], what, fix, feature=feat)
+
+
+# ---------- FMC (FTD versions) ----------
+FMC_ROLE = ("a read-only role is enough: in FMC, System > Users > User Roles, copy a role that has Devices > "
+            "Device Management and clear every Modify permission, then give it to the API user")
+FMC_USER = "Use a dedicated API user for the scan, not a person's GUI login (Cisco advises separate users)"
+
+
+def fmc_gaps(out, fmc):
+    """The gaps of each FMC read (vulnscan.fmc_state): the FMC could not be reached, refused the user
+    or the role, has no stored password, listed no device, or was never read. Each names the FMC as
+    its device, and says when the FTD versions the scan used were read."""
+    import credentials
+    for f in fmc or []:
+        n, acct, err = f["name"], f.get("account") or f.get("username"), f.get("error") or {}
+        kind, text = err.get("kind"), err.get("text") or ""
+        used = (f" The scan used the FTD versions read {str(f['read_at'])[:16].replace('T', ' ')}."
+                if f.get("read_at") else " No FTD version from it is known yet.")
+        port = f.get("port") or 443
+        if kind == "key":
+            out.add(f"key:fmc:{n}", "key", [n], f"no password found for the FMC API user '{acct}' of {n}.{used}",
+                    f"store it the way device passwords are stored: python snapshot.py --set-credential {acct}, or "
+                    f"the environment variable {credentials.env_name(str(acct))}, or the inventory's credentials "
+                    f"command. {FMC_USER}; {FMC_ROLE}.", source="fmc")
+        elif kind in ("unreachable", "tls"):
+            fix = (f"FMC's certificate could not be checked ({text}): set ca_file: <the CA certificate that signed "
+                   f"it> on the fmc entry {n} in the inventory (verify_tls: false only in a lab)" if kind == "tls" else
+                   f"make {f.get('host')} reachable over HTTPS (TCP {port}) from the machine that runs the scan, "
+                   "then run the scan again")
+            out.add(f"unreachable:fmc:{n}", "unreachable", [n], f"FMC {n} could not be reached: {text}.{used}", fix,
+                    source="fmc")
+        elif kind == "auth":
+            out.add(f"api_access:fmc:{n}", "api_access", [n], f"FMC {n} refused the API user '{f.get('username')}' "
+                    f"({text}).{used}", f"check username: on the fmc entry {n} in the inventory and the stored "
+                    f"password ('{acct}'), and that the REST API is on (System > Configuration > REST API "
+                    f"Preferences). {FMC_USER}.", source="fmc")
+        elif kind == "permission":
+            out.add(f"api_access:fmc:{n}", "api_access", [n], f"FMC {n} would not let '{f.get('username')}' read its "
+                    f"devices ({text}).{used}", f"give '{f.get('username')}' a role that may read Device "
+                    f"Management: {FMC_ROLE}.", source="fmc")
+        elif kind:
+            out.add(f"api_access:fmc:{n}", "api_access", [n], f"FMC {n} could not be read: {text}.{used}",
+                    "run the scan again; if it fails the same way, report it with this error", source="fmc")
+        elif f.get("tried") and not f.get("devices"):
+            out.add(f"api_access:fmc:{n}", "api_access", [n], f"FMC {n} listed no managed device to "
+                    f"'{f.get('username')}': no FTD version was read",
+                    f"if {n} manages FTD devices, give '{f.get('username')}' access to the domains they are in "
+                    "(System > Users > the user > Domains), with a role that may read Device Management",
+                    source="fmc")
+        elif not f.get("tried") and not f.get("read_at"):
+            out.add(f"no_snapshot:fmc:{n}", "no_snapshot", [n], f"the FTD devices of FMC {n} have never been read: "
+                    "no FTD version is known", "run the scan without --offline: it reads FMC's device records "
+                    "over its REST API (GET only); if an earlier run reported an FMC gap for it, close that first",
+                    source="fmc")
 
 
 # ---------- snapshot profile proposals ----------

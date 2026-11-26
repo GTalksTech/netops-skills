@@ -1,0 +1,22 @@
+{
+ "_fixture": "SYNTHETIC, not recorded from a real FMC: page 2 (offset=2) of the Global domain's device records; this FTD lives in the child domain Global/East, which the parent domain lists too. Shaped like Cisco's published Device record.",
+ "links": {"self": "https://fmc.example.net/api/fmc_config/v1/domain/e276abec-e0f2-11e3-8169-6d9ed49b625f/devices/devicerecords?offset=2&limit=2&expanded=true"},
+ "items": [
+  {
+   "id": "3b9e1c74-0a1e-11ee-9c0d-6b4f3a2e1d03",
+   "type": "Device",
+   "name": "east-ftd-01",
+   "model": "Cisco Firepower 1120 Threat Defense",
+   "modelId": "B",
+   "modelNumber": "77",
+   "modelType": "Sensor",
+   "healthStatus": "yellow",
+   "sw_version": "7.0.6.1",
+   "hostName": "192.0.2.23",
+   "ftdMode": "TRANSPARENT",
+   "metadata": {"readOnly": {"state": false}, "domain": {"name": "East", "id": "5c1d4a0e-7d3b-4a43-9a64-0a1b2c3d4e5f", "type": "Domain"}},
+   "links": {"self": "https://fmc.example.net/api/fmc_config/v1/domain/5c1d4a0e-7d3b-4a43-9a64-0a1b2c3d4e5f/devices/devicerecords/3b9e1c74-0a1e-11ee-9c0d-6b4f3a2e1d03"}
+  }
+ ],
+ "paging": {"offset": 2, "limit": 2, "count": 3, "pages": 2}
+}

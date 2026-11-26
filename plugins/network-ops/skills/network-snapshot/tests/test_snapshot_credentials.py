@@ -31,7 +31,7 @@ class FakeConn:
 
 @pytest.fixture
 def lab(tmp_path, monkeypatch):
-    sys.modules["netmiko"] = types.SimpleNamespace(ConnectHandler=FakeConn)
+    monkeypatch.setitem(sys.modules, "netmiko", types.SimpleNamespace(ConnectHandler=FakeConn))
     FakeConn.logins = []
     saved = {}
     monkeypatch.setattr(snapshot.credentials.keyring, "get_password", lambda s, u: saved.get((s, u)))

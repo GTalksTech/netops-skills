@@ -25,8 +25,8 @@
 # GitHub:       github.com/GTalksTech/netops-skills (plugins/network-ops)
 # Notes:        Shares the network-snapshot skill's inventory, vendor profiles and
 #               credential lookup (environment variable, the inventory's credentials
-#               command, then the OS credential store). `push` is one device per run, so every impactful
-#               push is its own approval. `batch` puts several devices under one
+#               command, then the OS credential store). `push` is one device per
+#               run, so every impactful push is its own approval. `batch` puts several devices under one
 #               approval and is refused unless every line is an interface
 #               description. Pushes only on tested profiles (cisco_ios). Refuses
 #               destructive lines (reload, erase, format, delete) and a trunk
@@ -166,6 +166,10 @@ def do_push(dev, lines, log_dir):
     record(log_dir, f"{dev['name']}.txt", f"# {stamp} pushed as {dev['username']}\n" + "\n".join(lines))
     try:
         conn = connect(dev)
+    except credentials.CredentialError as e:
+        print(f"FAILED {dev['name']}: {e}. Nothing was sent.")
+        record(log_dir, "push-log.md", f"## {stamp} push {dev['name']}: NO PASSWORD ({e})")
+        return 1
     except Exception as e:
         print(f"FAILED to connect to {dev['name']} ({dev['host']}): {e}. Nothing was sent.")
         record(log_dir, "push-log.md", f"## {stamp} push {dev['name']}: NOT CONNECTED ({e})")
@@ -192,6 +196,9 @@ def do_push(dev, lines, log_dir):
 def do_save(dev, log_dir):
     try:
         conn = connect(dev)
+    except credentials.CredentialError as e:
+        print(f"FAILED {dev['name']}: {e}. Not saved.")
+        return 1
     except Exception as e:
         print(f"FAILED to connect to {dev['name']} ({dev['host']}): {e}. Not saved.")
         return 1

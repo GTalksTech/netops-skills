@@ -1,4 +1,5 @@
 """Shared credential lookup: environment variable, then a configured command, then the OS store."""
+import os
 import sys
 from pathlib import Path
 
@@ -21,7 +22,7 @@ def store(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch):
-    for k in list(__import__("os").environ):
+    for k in list(os.environ):
         if k.startswith("NETOPS_SECRET_"):
             monkeypatch.delenv(k)
 
@@ -35,7 +36,6 @@ def test_environment_variable_named_after_the_credential(monkeypatch, store):
     monkeypatch.setenv("NETOPS_SECRET_SVC_NETOPS_RO", SECRET)
     creds = credentials.Credentials()
     assert creds.get("svc-netops-ro") == SECRET
-    assert creds.source("svc-netops-ro") == "environment variable NETOPS_SECRET_SVC_NETOPS_RO"
 
 
 def test_configured_command_prints_the_secret_for_the_named_credential(store):
@@ -43,7 +43,6 @@ def test_configured_command_prints_the_secret_for_the_named_credential(store):
     cmd = py("import sys; print({'svc-netops-ro': '" + SECRET + "'}[sys.argv[1]])") + ["{name}"]
     creds = credentials.Credentials({"command": cmd})
     assert creds.get("svc-netops-ro") == SECRET
-    assert creds.source("svc-netops-ro") == "command"
 
 
 def test_command_given_as_one_line(store, tmp_path):
@@ -57,11 +56,10 @@ def test_os_credential_store_under_the_shared_service(store):
     store[("netops-skills", "claude-ro")] = SECRET
     creds = credentials.Credentials()
     assert creds.get("claude-ro") == SECRET
-    assert creds.source("claude-ro") == "OS credential store"
 
 
 def test_methods_are_tried_in_order(monkeypatch, store):
-    cmd = py(f"print('from-command')")
+    cmd = py("print('from-command')")
     store[("netops-skills", "a")] = "from-store"
     store[("netops-skills", "b")] = "from-store"
     store[("netops-skills", "c")] = "from-store"
@@ -133,3 +131,24 @@ def test_store_saves_to_the_os_credential_store(store):
 def test_settings_are_checked(store):
     with pytest.raises(credentials.CredentialError, match="unknown"):
         credentials.Credentials({"comand": "bw get password {name}"})
+
+
+def test_command_error_text_never_reaches_the_message(store):
+    # a CLI may echo a token or session key on stderr with nothing on stdout
+    creds = credentials.Credentials({"command": py(f"import sys; sys.exit('token {SECRET}')")})
+    with pytest.raises(credentials.CredentialError) as e:
+        creds.get("claude-ro")
+    assert "exit 1" in str(e.value) and SECRET not in str(e.value)
+
+
+def test_non_ascii_password_from_a_command_is_read_as_utf8(store):
+    pw = "pässé-€"
+    cmd = py(f"import sys; sys.stdout.buffer.write({pw!r}.encode('utf-8') + b'\\n')")
+    assert credentials.Credentials({"command": cmd}).get("claude-ro") == pw
+
+
+@pytest.mark.parametrize("settings", ["bw get password {name}", {"timeout": "30"}, {"timeout": 0},
+                                      {"command": {"bw": "get"}}])
+def test_bad_settings_are_refused_up_front(settings):
+    with pytest.raises(credentials.CredentialError):
+        credentials.Credentials(settings)

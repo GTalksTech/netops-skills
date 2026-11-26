@@ -11,7 +11,7 @@ One Python package per job, each a folder directly under `lib/`:
 | Package | What it does | Used by |
 |---|---|---|
 | `devicefacts/` | Device facts from saved snapshot files: version, model, internet-facing interfaces, features on / off / unknown, each with the lines that prove it | network-vuln-scan |
-| `credentials/` | A device password or API key by credential name: environment variable, then the inventory's command, then the OS credential store | network-snapshot, network-push |
+| `credentials/` | A device password by credential name: environment variable, then the inventory's command, then the OS credential store | network-snapshot, network-push |
 
 Rules for a new package:
 
@@ -79,7 +79,6 @@ Adding a platform: an entry in `devicefacts/platforms.yaml` (version file and re
 ```python
 creds = credentials.Credentials(inventory.get("credentials"))   # CredentialError on a bad setting
 pw = creds.get(name)          # the secret, or CredentialError naming each method tried
-creds.source(name)            # "environment variable NETOPS_SECRET_...", "command" or "OS credential store"
 credentials.store(name, pw)   # what --set-credential does: into the OS store
 ```
 
@@ -88,10 +87,11 @@ in order, and the first that has a secret wins:
 
 1. `NETOPS_SECRET_<NAME>` (`credentials.env_name(name)`: capitals, other characters as `_`).
 2. The inventory's `credentials.command` (argv list, or one line split like a shell), with
-   `{name}` replaced. Run with no shell, stdin closed, `credentials.timeout` seconds (30). Its
-   stdout minus the trailing newline is the secret. A non-zero exit, empty output, a timeout or a
-   missing program passes to the next method; the reason keeps the exit code and the first line of
-   stderr, never stdout.
+   `{name}` replaced. Run with no shell, stdin closed, `credentials.timeout` seconds (30; on
+   timeout the command and its children are killed). Its stdout, read as UTF-8, minus the
+   trailing newline is the secret. A non-zero exit, empty or non-UTF-8 output, a timeout or a
+   missing program passes to the next method; the reason keeps only the exit code or the kind of
+   failure, never anything the command printed on stdout or stderr.
 3. The OS credential store via `keyring`, service `netops-skills` (the same entries network-snapshot
    and network-push always used).
 

@@ -52,6 +52,28 @@ security fixes.
   `profile --write` before the user approves that exact command, and never edit a network-snapshot
   profile by hand.
 
+- Accepted risk is the user's decision. Never accept a CVE for them and never edit
+  `vuln-exceptions.yaml` yourself; when they ask, draft the entry (Accepted risk, below) for them
+  to add. Report the section's "Not applied" lines (rejected or expired entries) as written.
+
+## Accepted risk
+
+An affected CVE the user decides to accept goes in `vuln-exceptions.yaml` in the snapshot repo,
+next to `inventory.yaml` (format: `vuln-exceptions.example.yaml` in this folder):
+
+```yaml
+- cve: CVE-2025-20352
+  device: hq-acc-sw-01        # or "*" for every device
+  reason: SNMP only from the management subnet. Upgrade in the Q1 window.
+  expires: 2027-02-01         # required
+  owner: network team         # optional
+```
+
+The call leaves the findings, counts, top actions and upgrade plan and is listed under "Accepted
+risk" (`accepted_risk` in the JSON) with its proof. An entry without an expiry or with a bad date
+is rejected; an expired one stops applying. Both, and entries that match nothing, are listed under
+"Not applied" (`exceptions`). The parked config checks' `exceptions.yaml` is a different file.
+
 ## Tags
 
 Each inventory device can carry `criticality: essential|support|minimal` (how much the business
@@ -112,7 +134,9 @@ One command does the whole scan, in this order:
 3. **The scan** itself, which never touches a device. It prints a short JSON summary and writes
    the full report to `~/network-security/reports/`: `<date>.json` (the source of truth, also
    `last-report.json`), `<date>.md` and `<date>.html` (one self-contained file that opens offline
-   in any browser). It also reads network-snapshot's own report of its last run
+   in any browser), all three in the same order: setup tips and coverage gaps, what changed,
+   summary, upgrade plan, findings P1 to P4, accepted risk, unconfirmed, untagged devices, what the
+   scan could not see, and the not-affected appendix. It also reads network-snapshot's own report of its last run
    (`<repo>/.snapshot/last-report.json`) for devices it could not reach and commands they
    rejected. Each report also says what changed since the last run (`changes`).
 

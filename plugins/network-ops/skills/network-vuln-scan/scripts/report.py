@@ -12,6 +12,7 @@ import html
 import re
 from collections import OrderedDict
 
+import accepted_risk
 import freshness
 import lifecycle
 import scoring
@@ -450,6 +451,9 @@ def _summary_note(rep, hyg):
     if unc or off:
         txt += (f" Not counted here: {_plural(unc, 'unconfirmed CVE')} (their own section, with the commands "
                 f"to check them) and {_plural(off, 'CVE')} ruled out as not affected (appendix).")
+    acc = len(rep.get("accepted_risk") or [])
+    if acc and _scan_only(rep):
+        txt += f" {acc} accepted as risk: listed under Accepted risk with reason and expiry, not counted here."
     return txt
 
 
@@ -981,30 +985,24 @@ def _html_changes(rep):
     return H
 
 
-def _leads_with_changes(rep):
-    """Unattended reports open with what changed; interactive ones with the coverage gaps."""
-    return rep.get("mode") == "unattended"
+def _md_tips(rep):
+    tips = rep.get("setup_tips") or []
+    if not tips:
+        return []
+    return ([f"## Setup tips ({len(tips)})\n"] + [f"- {t['text'].rstrip('.')}. {t.get('fix', '')}".rstrip() for t in tips]
+            + [""])
 
 
-def _md_top(rep):
-    """Setup tips and coverage gaps, printed before the summary, with the changes since the last
-    run before them (unattended) or after them."""
-    first = _leads_with_changes(rep)
-    return (_md_changes(rep) if first else []) + _md_gaps(rep) + ([] if first else _md_changes(rep))
-
-
-def _html_top(rep):
-    first = _leads_with_changes(rep)
-    return (_html_changes(rep) if first else []) + _html_gaps(rep) + ([] if first else _html_changes(rep))
+def _html_tips(rep):
+    tips = rep.get("setup_tips") or []
+    if not tips:
+        return []
+    return [f"<h2>Setup tips ({len(tips)})</h2><ul class=\"tight\">"
+            + "".join(f"<li>{_e(t['text'])} {_e(t.get('fix', ''))}</li>" for t in tips) + "</ul>"]
 
 
 def _md_gaps(rep):
     L = []
-    tips = rep.get("setup_tips") or []
-    if tips:
-        L.append(f"## Setup tips ({len(tips)})\n")
-        L += [f"- {t['text'].rstrip('.')}. {t.get('fix', '')}".rstrip() for t in tips]
-        L.append("")
     cv = coverage_items(rep)
     if cv is None:
         return L
@@ -1030,10 +1028,6 @@ def _md_gaps(rep):
 
 def _html_gaps(rep):
     H = []
-    tips = rep.get("setup_tips") or []
-    if tips:
-        H.append(f"<h2>Setup tips ({len(tips)})</h2><ul class=\"tight\">"
-                 + "".join(f"<li>{_e(t['text'])} {_e(t.get('fix', ''))}</li>" for t in tips) + "</ul>")
     cv = coverage_items(rep)
     if cv is None:
         return H
@@ -1129,7 +1123,8 @@ def _not_seen(rep, checks):
         for n in d.get("notes", []):
             notes.setdefault(n, []).append(d["name"])
     note_lines = [f"{device_phrase(v, order)}: {_clip(k, 300)}" for k, v in notes.items()]
-    note_lines += [_clip(n, 300) for n in dict.fromkeys(rep.get("notes") or [])]
+    shown = set(accepted_risk.problems(rep.get("exceptions")))      # listed under Accepted risk
+    note_lines += [_clip(n, 300) for n in dict.fromkeys(rep.get("notes") or []) if n not in shown]
     fixture_hits = sorted({f["id"] for f in rep["findings"] if f["type"] != "cve"
                            and _check_meta(checks, f["id"]).get("validated") == "fixture"})
     rc = rep.get("result_counts") or {}
@@ -1151,6 +1146,130 @@ def _not_seen(rep, checks):
     return out
 
 
+# ---------- the report's sections, in order (markdown, HTML and JSON) ----------
+# The agreed order of a vulnerability scan report (spec #16 story 52, issue #37): setup tips and
+# coverage gaps, summary by priority, upgrade targets, P1 to P4 findings, unconfirmed, then not
+# affected. Where the rest sits: what changed since the last run follows the coverage gaps, or
+# opens an unattended report (story 56); accepted risk follows the findings it was taken from
+# (story 54); untagged devices (story 28) and what the scan could not see come before the
+# not-affected appendix, which stays last.
+SCAN_SECTIONS = ("setup_tips", "coverage", "changes", "summary", "upgrade_plan", "findings", "accepted_risk",
+                 "unconfirmed", "untagged", "notes", "not_affected")
+# The parked config check (seccheck.py) keeps its own layout, with its config-only sections.
+PARKED_SECTIONS = ("changes", "setup_tips", "coverage", "summary", "upgrade_plan", "posture", "findings",
+                   "unconfirmed", "untagged", "hygiene", "accepted_risk", "good", "notes", "not_affected",
+                   "controls")
+# The JSON report: the run's own facts first, then each section's keys in the same order, then the
+# per-device detail and anything else.
+JSON_HEAD = ("kind", "ranking", "generated", "mode", "repo", "snapshot", "snapshot_freshness", "advisory_cache",
+             "events")
+JSON_KEYS = {"summary": ("summary", "counts", "counts_unique"),
+             "upgrade_plan": ("upgrade_plan", "end_of_security_support"),
+             "findings": ("findings", "findings_unique"), "accepted_risk": ("accepted_risk", "exceptions")}
+
+
+def sections(rep):
+    """The report's sections in print order."""
+    if not _scan_only(rep):
+        return PARKED_SECTIONS
+    if rep.get("mode") == "unattended":
+        return ("changes",) + tuple(s for s in SCAN_SECTIONS if s != "changes")
+    return SCAN_SECTIONS
+
+
+def ordered(rep):
+    """The JSON report with its keys in the section order the markdown and HTML reports use."""
+    keys = [k for k in JSON_HEAD if k in rep]
+    keys += [k for s in sections(rep) for k in JSON_KEYS.get(s, (s,)) if k in rep and k not in keys]
+    return {**{k: rep[k] for k in keys}, **{k: v for k, v in rep.items() if k not in keys}}
+
+
+FOOTER = ("CVE data: CVE.org, CISA KEV, FIRST EPSS. This product uses data from the NVD API but is not "
+          "endorsed or certified by the NVD.")
+
+
+def _footer(rep):
+    return FOOTER + (" Full detail per device: the JSON report (devices, and the proof on each call)."
+                     if _scan_only(rep) else " Full detail per device: the JSON report (devices[].results).")
+
+
+def _could_not_see(rep):
+    return "What the scan could not see" if _scan_only(rep) else "What the check could not see"
+
+
+# ---------- accepted risk ----------
+ACCEPTED_INTRO = ("Affected CVEs accepted in vuln-exceptions.yaml (NIST SP 800-53 CA-5, RA-7), each with its "
+                  "reason and expiry date. Still affected and listed here with the call's proof, but not counted "
+                  "in the priorities, top actions or upgrade plan until the exception expires.")
+WAIVER_INTRO = ("Waived in exceptions.yaml (NIST SP 800-53 CA-5, RA-7). Still open, not counted against a "
+                "deadline until the waiver expires.")
+
+
+def accepted_items(rep):
+    """Per accepted finding: what the report prints; and the exceptions not applied, in words."""
+    out = []
+    for f in rep.get("accepted_risk") or []:
+        a = f["accepted"]
+        x = {"id": f["id"], "device": f["device"], "score": f["score"], "band": f.get(_field(rep)),
+             "title": _clip(f.get("title"), 110).rstrip(". "), "reason": a["reason"], "owner": a.get("owner"),
+             "expires": a["expires"], "proof": [], "links": f.get("links") or {}}
+        if f.get("type") == "cve":
+            x["proof"] = [(d["device"], d["proof"]) for d in f.get("devices") or [] if d.get("proof")]
+        out.append(x)
+    return out, [mask(p, prose=True) for p in accepted_risk.problems(rep.get("exceptions"))]
+
+
+def _has_accepted(rep):
+    return bool(rep.get("accepted_risk")) or rep.get("exceptions") is not None
+
+
+def _md_accepted(rep):
+    if not _has_accepted(rep):
+        return []
+    items, problems = accepted_items(rep)
+    L = [f"## Accepted risk ({len(items)})\n", (ACCEPTED_INTRO if _scan_only(rep) else WAIVER_INTRO) + "\n"]
+    for x in items:
+        if _scan_only(rep):
+            L.append(f"- **{x['id']} on {x['device']}** ({x['band']}, score {x['score']}): {x['title']}. "
+                     f"Reason: {x['reason']}" + (f" Owner: {x['owner']}." if x["owner"] else "")
+                     + f" Expires {x['expires']}. {_md_links(x['links'].get('cve'), x['links'].get('advisory'))}.")
+            L += [_md_proof(d, p) for d, p in x["proof"]]
+        else:
+            L.append(f"- {x['id']} on {x['device']} (score {x['score']}): {x['reason']}"
+                     + (f" Owner: {x['owner']}." if x["owner"] else "") + f" Expires {x['expires']}.")
+    if problems:
+        L.append("\nNot applied:\n")
+        L += [f"- {p}" for p in problems]
+    return L + [""]
+
+
+def _html_accepted(rep):
+    if not _has_accepted(rep):
+        return []
+    items, problems = accepted_items(rep)
+    H = [f"<h2>Accepted risk ({len(items)})</h2>"
+         f"<p class=\"muted\">{_e(ACCEPTED_INTRO if _scan_only(rep) else WAIVER_INTRO)}</p>"]
+    if items:
+        H.append("<ul class=\"tight\">")
+        for x in items:
+            if _scan_only(rep):
+                proof = "".join(_html_proof(d, p) for d, p in x["proof"])
+                H.append(f"<li><span class=\"tag {_CLS.get(x['band'], 'b-none')}\">{_e(x['band'])}</span>"
+                         f"<strong>{_e(x['id'])} on {_e(x['device'])}</strong> (score {_e(x['score'])}): "
+                         f"{_e(x['title'])}. Reason: {_e(x['reason'])}"
+                         + (f" Owner: {_e(x['owner'])}." if x["owner"] else "")
+                         + f" Expires {_e(x['expires'])}. {_alink('CVE record', x['links'].get('cve'))}, "
+                         f"{_alink('vendor advisory', x['links'].get('advisory'))}."
+                         + (f"<ul>{proof}</ul>" if proof else "") + "</li>")
+            else:
+                H.append(f"<li>{_e(x['id'])} on {_e(x['device'])} (score {x['score']}): {_e(x['reason'])}"
+                         + (f" Owner: {_e(x['owner'])}." if x["owner"] else "") + f" Expires {_e(x['expires'])}.</li>")
+        H.append("</ul>")
+    if problems:
+        H.append("<p>Not applied:</p><ul class=\"tight\">" + "".join(f"<li>{_e(p)}</li>" for p in problems) + "</ul>")
+    return H
+
+
 # ---------- markdown ----------
 def _md_cell(c):
     if not c["fail"] and not c["pass"]:
@@ -1159,7 +1278,10 @@ def _md_cell(c):
     return f"**{txt}**" if c["worst"] in ("3d+triage", "3d", "14d") else txt
 
 
-def _md_posture(p):
+def _md_posture(rep, checks=None):
+    if _scan_only(rep):        # config check results per plane: none in a vulnerability scan
+        return []
+    p = rep["posture"]
     L = ["## Posture by plane\n",
          "Each cell: failing checks / passing checks. **Bold**: a finding there is due within 14 days. "
          "CVEs: open CVEs on the device. `-`: nothing checked.\n",
@@ -1188,45 +1310,26 @@ def _title(rep):
     return "Network vulnerability scan" if _scan_only(rep) else "Network security check"
 
 
-def markdown(rep, checks):
-    rep = _ensure(rep, checks)
-    order = [d["name"] for d in rep["devices"]]
-    L = [f"# {_title(rep)}, {rep['generated'][:16].replace('T', ' ')}", ""]
-    L += [f"- **{k}:** {v}" for k, v in _scope(rep)]
-    L += ["", _method(rep), ""]
-
-    # 1b. setup tips and coverage gaps: what the run could not get, with the fix
-    L += _md_top(rep)
-
-    # 2. summary
-    s = rep["summary"]
-    c = _unique_counts(rep)
-    hyg = _hygiene(rep, checks)
-    L.append("## Summary\n")
+def _md_summary(rep, checks):
+    s, c = rep["summary"], _unique_counts(rep)
     F, bands = _field(rep), _bands(rep)
-    L.append(f"| {F.capitalize()} | Problems |\n|---|---|")
-    for b in bands:
-        L.append(f"| {_band_title(b)} | {c.get(b, 0)} |")
-    rc = rep.get("result_counts") or {}
-    L.append("")
-    L.append(_summary_note(rep, hyg))
-    L.append("")
+    L = ["## Summary\n", f"| {F.capitalize()} | Problems |\n|---|---|"]
+    L += [f"| {_band_title(b)} | {c.get(b, 0)} |" for b in bands]
+    L += ["", _summary_note(rep, _hygiene(rep, checks)), ""]
     if not _scan_only(rep):
+        rc = rep.get("result_counts") or {}
         L.append(f"Config check results: {rc.get('fail', 0)} fail, {rc.get('pass', 0)} pass, "
                  f"{rc.get('n/a', 0)} n/a, {rc.get('not-visible', 0)} not visible."
                  + (f" {s['accepted']} finding(s) accepted as risk, not counted above." if s["accepted"] else ""))
     L.append("\n### Top actions\n")
-    for i, a in enumerate(s["top_actions"], 1):
-        L.append(f"{i}. **{SHORT[a[F]]}**: {a['action']}. {'; '.join(a['reasons'])}.")
-    L.append("")
-    L += _md_upgrade(rep)
+    L += [f"{i}. **{SHORT[a[F]]}**: {a['action']}. {'; '.join(a['reasons'])}." for i, a in enumerate(s["top_actions"], 1)]
+    return L + [""]
 
-    # 3. posture (config check results per plane: none in a vulnerability scan)
-    if not _scan_only(rep):
-        L += _md_posture(rep["posture"])
 
-    # 4. findings
-    L.append(f"## Findings by {F}\n")
+def _md_findings(rep, checks):
+    order = [d["name"] for d in rep["devices"]]
+    c, F, bands = _unique_counts(rep), _field(rep), _bands(rep)
+    L = [f"## Findings by {F}\n"]
     for b in bands:
         if not c.get(b):
             continue
@@ -1272,75 +1375,74 @@ def markdown(rep, checks):
                 ids = ", ".join(_md_link(i, u) for i, u in x["cve_links"])
                 L.append(f"- **{ids}** ({x['facts']}): {_cve_text(x)}"
                          + (f" {_md_link('Vendor advisory', x['ref'])}." if x["ref"] else ""))
-                if not compact:
-                    L += [_md_proof(d, p) for d, p in x["proof"]]
+                L += [_md_proof(d, p) for d, p in x["proof"]]
                 L += _md_extra(x)
             L.append("")
+    return L
 
-    # 4a. unconfirmed (version match, condition not in the saved output)
-    L += _md_calls(rep, "unconfirmed")
 
-    # 4a'. untagged devices (asset criticality, exposure), with suggestions
-    L += _md_untagged(rep)
+def _md_hygiene(rep, checks):
+    hyg = _hygiene(rep, checks)
+    if not hyg:
+        return []
+    return [f"## Hygiene notes ({len(hyg)})\n", HYGIENE_INTRO + "\n"] + [f"- {_hygiene_text(g)}" for g in hyg] + [""]
 
-    # 4b. hygiene notes (tier: advisory)
-    if hyg:
-        L.append(f"## Hygiene notes ({len(hyg)})\n")
-        L.append(HYGIENE_INTRO + "\n")
-        L += [f"- {_hygiene_text(g)}" for g in hyg]
-        L.append("")
 
-    # 5. accepted risk
-    if rep.get("accepted_risk"):
-        L.append(f"## Accepted risk ({len(rep['accepted_risk'])})\n")
-        L.append("Waived in exceptions.yaml (NIST SP 800-53 CA-5, RA-7). Still open, not counted against a "
-                 "deadline until the waiver expires.\n")
-        for f in rep["accepted_risk"]:
-            a = f["accepted"]
-            L.append(f"- {f['id']} on {f['device']} (score {f['score']}): {a['reason']}"
-                     + (f" Owner: {a['owner']}." if a.get("owner") else "") + f" Expires {a['expires']}.")
-        L.append("")
-
-    # 6. what is good
+def _md_good(rep, checks):
     good = _good(rep, checks)
-    if good:
-        L.append("## What is good\n")
-        L.append("Checks that passed on every device they apply to: the problem each one looks for was not found.\n")
-        for plane, items in good.items():
-            L.append(f"- **{PLANE_LABEL.get(plane, plane)}**")
-            L += [f"  - Not found on {_plural(n, 'device')}: {_first_sentence(t, 90)} ({cid})" for cid, t, n in items]
-        L.append("")
+    if not good:
+        return []
+    L = ["## What is good\n",
+         "Checks that passed on every device they apply to: the problem each one looks for was not found.\n"]
+    for plane, items in good.items():
+        L.append(f"- **{PLANE_LABEL.get(plane, plane)}**")
+        L += [f"  - Not found on {_plural(n, 'device')}: {_first_sentence(t, 90)} ({cid})" for cid, t, n in items]
+    return L + [""]
 
-    # 7. could not see
+
+def _md_not_seen(rep, checks):
     ns = _not_seen(rep, checks)
-    if ns:
-        L.append("## What the check could not see\n")
-        for head, lines in ns:
-            L.append(f"**{head}**")
-            L += [f"- {x}" for x in lines]
-            L.append("")
+    if not ns:
+        return []
+    L = [f"## {_could_not_see(rep)}\n"]
+    for head, lines in ns:
+        L += [f"**{head}**"] + [f"- {x}" for x in lines] + [""]
+    return L
 
-    # 7b. not affected (version match ruled out by the config), with proof
-    L += _md_calls(rep, "not_affected")
 
-    # 8. control map
+def _md_controls(rep, checks=None):
     ctl = rep["controls"]
-    if ctl["nist_800_53r5"]:
-        L.append("## Appendix: control map\n")
-        L.append(ctl["note"] + "\n")
-        L.append("NIST SP 800-53r5, per control: failing checks / passing checks.\n")
-        L.append("| Family | Controls |\n|---|---|")
-        fam = OrderedDict()
-        for k, v in ctl["nist_800_53r5"].items():
-            fam.setdefault(k.split("-")[0], []).append(f"{k} {len(v['fail'])} / {len(v['pass'])}")
-        L += [f"| {k} | {', '.join(v)} |" for k, v in fam.items()]
-        L.append("")
-        L.append("| CISA ZTMM pillar | Failing checks | Passing checks |\n|---|---|---|")
-        for k, v in ctl["cisa_ztmm"].items():
-            L.append(f"| {k} | {len(v['fail'])} | {len(v['pass'])} |")
-        L.append("")
-    L.append("CVE data: CVE.org, CISA KEV, FIRST EPSS. This product uses data from the NVD API but is not "
-             "endorsed or certified by the NVD. Full detail per device: the JSON report (devices[].results).")
+    if not ctl["nist_800_53r5"]:
+        return []
+    L = ["## Appendix: control map\n", ctl["note"] + "\n",
+         "NIST SP 800-53r5, per control: failing checks / passing checks.\n", "| Family | Controls |\n|---|---|"]
+    fam = OrderedDict()
+    for k, v in ctl["nist_800_53r5"].items():
+        fam.setdefault(k.split("-")[0], []).append(f"{k} {len(v['fail'])} / {len(v['pass'])}")
+    L += [f"| {k} | {', '.join(v)} |" for k, v in fam.items()]
+    L += ["", "| CISA ZTMM pillar | Failing checks | Passing checks |\n|---|---|---|"]
+    L += [f"| {k} | {len(v['fail'])} | {len(v['pass'])} |" for k, v in ctl["cisa_ztmm"].items()]
+    return L + [""]
+
+
+MD_SECTIONS = {
+    "changes": lambda r, c: _md_changes(r), "setup_tips": lambda r, c: _md_tips(r),
+    "coverage": lambda r, c: _md_gaps(r), "summary": _md_summary, "upgrade_plan": lambda r, c: _md_upgrade(r),
+    "posture": _md_posture, "findings": _md_findings, "accepted_risk": lambda r, c: _md_accepted(r),
+    "unconfirmed": lambda r, c: _md_calls(r, "unconfirmed"), "untagged": lambda r, c: _md_untagged(r),
+    "hygiene": _md_hygiene, "good": _md_good, "notes": _md_not_seen,
+    "not_affected": lambda r, c: _md_calls(r, "not_affected"), "controls": _md_controls,
+}
+
+
+def markdown(rep, checks):
+    rep = _ensure(rep, checks)
+    L = [f"# {_title(rep)}, {rep['generated'][:16].replace('T', ' ')}", ""]
+    L += [f"- **{k}:** {v}" for k, v in _scope(rep)]
+    L += ["", _method(rep), ""]
+    for s in sections(rep):
+        L += MD_SECTIONS[s](rep, checks)
+    L.append(_footer(rep))
     return "\n".join(L) + "\n"
 
 
@@ -1432,51 +1534,34 @@ def _html_posture(p):
     return H
 
 
-def html_report(rep, checks):
-    rep = _ensure(rep, checks)
-    order = [d["name"] for d in rep["devices"]]
-    c = _unique_counts(rep)
-    s = rep["summary"]
-    hyg = _hygiene(rep, checks)
-    H = ["<!doctype html>", '<html lang="en"><head><meta charset="utf-8">',
-         '<meta name="viewport" content="width=device-width, initial-scale=1">',
-         f"<title>{_title(rep)} {_e(rep['generated'][:10])}</title>",
-         f"<style>{CSS}</style></head><body><main>",
-         f"<h1>{_title(rep)}, {_e(rep['generated'][:16].replace('T', ' '))}</h1>", '<dl class="scope">']
-    H += [f"<dt>{_e(k)}</dt><dd>{_e(v)}</dd>" for k, v in _scope(rep)]
-    H += ["</dl>", f'<p class="muted">{_e(_method(rep))}</p>']
-    H += _html_top(rep)
-
-    # summary
-    H.append("<h2>Summary</h2>")
+def _html_summary(rep, checks):
+    s, c = rep["summary"], _unique_counts(rep)
     F, bands = _field(rep), _bands(rep)
     mx = max([c.get(b, 0) for b in bands] + [1])
-    H.append('<div class="bars">')
+    H = ["<h2>Summary</h2>", '<div class="bars">']
     for b in bands:
         n = c.get(b, 0)
         H.append(f"<div>{_e(_band_title(b))}</div><div><div class=\"bar {_CLS[b] if n else 'zero'}\" "
                  f"style=\"width:{(n / mx * 100) if n else 0:.1f}%\"></div></div><div class=\"num\">{n}</div>")
     H.append("</div>")
-    H.append(f'<p class="muted">{_e(_summary_note(rep, hyg))}</p>')
-    rc = rep.get("result_counts") or {}
+    H.append(f'<p class="muted">{_e(_summary_note(rep, _hygiene(rep, checks)))}</p>')
     if not _scan_only(rep):
+        rc = rep.get("result_counts") or {}
         H.append(f"<p>Config check results: {rc.get('fail', 0)} fail, {rc.get('pass', 0)} pass, "
                  f"{rc.get('n/a', 0)} n/a, {rc.get('not-visible', 0)} not visible."
                  + (f" {s['accepted']} finding(s) accepted as risk, not counted above." if s["accepted"] else "")
                  + "</p>")
     H.append("<h3>Top actions</h3><ol class=\"actions\">")
-    for a in s["top_actions"]:
-        H.append(f"<li><span class=\"tag {_CLS[a[F]]}\">{_e(SHORT[a[F]])}</span>"
-                 f"<strong>{_e(a['action'])}</strong>. {_e('; '.join(a['reasons']))}.</li>")
+    H += [f"<li><span class=\"tag {_CLS[a[F]]}\">{_e(SHORT[a[F]])}</span>"
+          f"<strong>{_e(a['action'])}</strong>. {_e('; '.join(a['reasons']))}.</li>" for a in s["top_actions"]]
     H.append("</ol>")
-    H += _html_upgrade(rep)
+    return H
 
-    # posture (config check results per plane: none in a vulnerability scan)
-    if not _scan_only(rep):
-        H += _html_posture(rep["posture"])
 
-    # findings
-    H.append(f"<h2>Findings by {F}</h2>")
+def _html_findings(rep, checks):
+    order = [d["name"] for d in rep["devices"]]
+    c, F, bands = _unique_counts(rep), _field(rep), _bands(rep)
+    H = [f"<h2>Findings by {F}</h2>"]
     for b in bands:
         if not c.get(b):
             continue
@@ -1509,61 +1594,85 @@ def html_report(rep, checks):
                          f"{_e(_cve_text(x))}" + (f" Advisory: {_link(x['ref'])}" if x["ref"] else "")
                          + (f"<ul>{proof}</ul>" if proof else "") + "</li>")
             H.append("</ul></div></details>")
+    return H
 
-    H += _html_calls(rep, "unconfirmed")
-    H += _html_untagged(rep)
 
-    if hyg:
-        H.append(f"<h2>Hygiene notes ({len(hyg)})</h2><p class=\"muted\">{_e(HYGIENE_INTRO.split(' Fixes:')[0])}</p>")
-        for g in hyg:
-            meta = _check_meta(checks, g["id"])
-            H.append(f"<details><summary>{_e(_hygiene_text(g))}</summary><div><ul>"
-                     f"<li>Why: {_e(_first_sentence(meta.get('why', ''), 220))}.</li>"
-                     f"<li>Fix: {_e(meta.get('fix', ''))}</li></ul></div></details>")
+def _html_hygiene(rep, checks):
+    hyg = _hygiene(rep, checks)
+    if not hyg:
+        return []
+    H = [f"<h2>Hygiene notes ({len(hyg)})</h2><p class=\"muted\">{_e(HYGIENE_INTRO.split(' Fixes:')[0])}</p>"]
+    for g in hyg:
+        meta = _check_meta(checks, g["id"])
+        H.append(f"<details><summary>{_e(_hygiene_text(g))}</summary><div><ul>"
+                 f"<li>Why: {_e(_first_sentence(meta.get('why', ''), 220))}.</li>"
+                 f"<li>Fix: {_e(meta.get('fix', ''))}</li></ul></div></details>")
+    return H
 
-    if rep.get("accepted_risk"):
-        H.append(f"<h2>Accepted risk ({len(rep['accepted_risk'])})</h2><p>Waived in exceptions.yaml (NIST SP 800-53 "
-                 "CA-5, RA-7). Still open, not counted against a deadline until the waiver expires.</p><ul>")
-        for f in rep["accepted_risk"]:
-            a = f["accepted"]
-            H.append(f"<li>{_e(f['id'])} on {_e(f['device'])} (score {f['score']}): {_e(a['reason'])}"
-                     + (f" Owner: {_e(a['owner'])}." if a.get("owner") else "") + f" Expires {_e(a['expires'])}.</li>")
-        H.append("</ul>")
 
+def _html_good(rep, checks):
     good = _good(rep, checks)
-    if good:
-        H.append("<h2>What is good</h2><p class=\"muted\">Checks that passed on every device they apply to "
-                 "the problem each one looks for was not found.</p>")
-        for plane, items in good.items():
-            H.append(f"<details><summary><strong>{_e(PLANE_LABEL.get(plane, plane))}</strong> "
-                     f"<span class=\"muted\">({len(items)} checks)</span></summary><div><ul class=\"tight\">")
-            H += [f"<li>Not found on {_plural(n, 'device')}: {_e(_first_sentence(t, 90))} "
-                  f"<span class=\"muted\">({_e(cid)})</span></li>" for cid, t, n in items]
-            H.append("</ul></div></details>")
+    if not good:
+        return []
+    H = ["<h2>What is good</h2><p class=\"muted\">Checks that passed on every device they apply to "
+         "the problem each one looks for was not found.</p>"]
+    for plane, items in good.items():
+        H.append(f"<details><summary><strong>{_e(PLANE_LABEL.get(plane, plane))}</strong> "
+                 f"<span class=\"muted\">({len(items)} checks)</span></summary><div><ul class=\"tight\">")
+        H += [f"<li>Not found on {_plural(n, 'device')}: {_e(_first_sentence(t, 90))} "
+              f"<span class=\"muted\">({_e(cid)})</span></li>" for cid, t, n in items]
+        H.append("</ul></div></details>")
+    return H
 
+
+def _html_not_seen(rep, checks):
     ns = _not_seen(rep, checks)
-    if ns:
-        H.append("<h2>What the check could not see</h2>")
-        for head, lines in ns:
-            H.append(f"<h3>{_e(head)}</h3><ul class=\"tight\">" + "".join(f"<li>{_e(x)}</li>" for x in lines) + "</ul>")
+    if not ns:
+        return []
+    return [f"<h2>{_could_not_see(rep)}</h2>"] + [
+        f"<h3>{_e(head)}</h3><ul class=\"tight\">" + "".join(f"<li>{_e(x)}</li>" for x in lines) + "</ul>"
+        for head, lines in ns]
 
-    H += _html_calls(rep, "not_affected")
 
+def _html_controls(rep, checks=None):
     ctl = rep["controls"]
-    if ctl["nist_800_53r5"]:
-        H.append(f"<h2>Appendix: control map</h2><p class=\"muted\">{_e(ctl['note'])}</p>")
-        H.append("<details><summary><strong>NIST SP 800-53r5</strong> "
-                 f"<span class=\"muted\">({len(ctl['nist_800_53r5'])} controls)</span></summary><div class=\"wrap\">"
-                 "<table><tr><th>Control</th><th>Failing</th><th>Passing</th><th>Failing checks</th></tr>")
-        for k, v in ctl["nist_800_53r5"].items():
-            H.append(f"<tr><td>{_e(k)}</td><td>{len(v['fail'])}</td><td>{len(v['pass'])}</td>"
-                     f"<td class=\"dev\">{_e(', '.join(v['fail']))}</td></tr>")
-        H.append("</table></div></details>")
-        H.append("<table><tr><th>CISA ZTMM pillar</th><th>Failing checks</th><th>Passing checks</th></tr>")
-        for k, v in ctl["cisa_ztmm"].items():
-            H.append(f"<tr><td>{_e(k)}</td><td>{len(v['fail'])}</td><td>{len(v['pass'])}</td></tr>")
-        H.append("</table>")
-    H.append("<footer>CVE data: CVE.org, CISA KEV, FIRST EPSS. This product uses data from the NVD API but is not "
-             "endorsed or certified by the NVD. Full detail per device: the JSON report (devices[].results). "
-             "This report names real weaknesses: keep it local.</footer></main></body></html>")
+    if not ctl["nist_800_53r5"]:
+        return []
+    H = [f"<h2>Appendix: control map</h2><p class=\"muted\">{_e(ctl['note'])}</p>",
+         "<details><summary><strong>NIST SP 800-53r5</strong> "
+         f"<span class=\"muted\">({len(ctl['nist_800_53r5'])} controls)</span></summary><div class=\"wrap\">"
+         "<table><tr><th>Control</th><th>Failing</th><th>Passing</th><th>Failing checks</th></tr>"]
+    H += [f"<tr><td>{_e(k)}</td><td>{len(v['fail'])}</td><td>{len(v['pass'])}</td>"
+          f"<td class=\"dev\">{_e(', '.join(v['fail']))}</td></tr>" for k, v in ctl["nist_800_53r5"].items()]
+    H.append("</table></div></details>")
+    H.append("<table><tr><th>CISA ZTMM pillar</th><th>Failing checks</th><th>Passing checks</th></tr>")
+    H += [f"<tr><td>{_e(k)}</td><td>{len(v['fail'])}</td><td>{len(v['pass'])}</td></tr>"
+          for k, v in ctl["cisa_ztmm"].items()]
+    H.append("</table>")
+    return H
+
+
+HTML_SECTIONS = {
+    "changes": lambda r, c: _html_changes(r), "setup_tips": lambda r, c: _html_tips(r),
+    "coverage": lambda r, c: _html_gaps(r), "summary": _html_summary, "upgrade_plan": lambda r, c: _html_upgrade(r),
+    "posture": lambda r, c: [] if _scan_only(r) else _html_posture(r["posture"]), "findings": _html_findings,
+    "accepted_risk": lambda r, c: _html_accepted(r), "unconfirmed": lambda r, c: _html_calls(r, "unconfirmed"),
+    "untagged": lambda r, c: _html_untagged(r), "hygiene": _html_hygiene, "good": _html_good,
+    "notes": _html_not_seen, "not_affected": lambda r, c: _html_calls(r, "not_affected"), "controls": _html_controls,
+}
+
+
+def html_report(rep, checks):
+    rep = _ensure(rep, checks)
+    H = ["<!doctype html>", '<html lang="en"><head><meta charset="utf-8">',
+         '<meta name="viewport" content="width=device-width, initial-scale=1">',
+         f"<title>{_title(rep)} {_e(rep['generated'][:10])}</title>",
+         f"<style>{CSS}</style></head><body><main>",
+         f"<h1>{_title(rep)}, {_e(rep['generated'][:16].replace('T', ' '))}</h1>", '<dl class="scope">']
+    H += [f"<dt>{_e(k)}</dt><dd>{_e(v)}</dd>" for k, v in _scope(rep)]
+    H += ["</dl>", f'<p class="muted">{_e(_method(rep))}</p>']
+    for s in sections(rep):
+        H += HTML_SECTIONS[s](rep, checks)
+    H.append(f"<footer>{_e(_footer(rep))} This report names real weaknesses: keep it local.</footer>"
+             "</main></body></html>")
     return "\n".join(H) + "\n"

@@ -1,0 +1,30 @@
+# Accepted risk for network-vuln-scan. Copy to vuln-exceptions.yaml in the snapshot repo (next to
+# inventory.yaml) and edit. Optional: without the file nothing is accepted.
+#
+# An entry accepts one affected CVE on one device (or on every device with "*"). The call leaves
+# the findings, the priority counts, the top actions and the upgrade plan, and is listed in the
+# report's "Accepted risk" section with its proof, reason and expiry. Nothing is hidden: it is still
+# an affected call, and "Changed since the last run" never reports it as fixed.
+# NIST SP 800-53 Rev. 5 CA-5 (plan of action and milestones) and RA-7 (risk response): an
+# accepted risk is written down, has an owner and gets looked at again.
+#
+# Rules:
+#   - cve: the CVE ID (CVE-YYYY-NNNN). Only affected calls are accepted: an unconfirmed call is
+#     settled with its check commands, and attempts seen in your firewall logs (EV-TARGETS-VULNERABLE)
+#     stay P1 whatever this file says.
+#   - device: a device name from inventory.yaml, or "*" for every device.
+#   - reason and expires (YYYY-MM-DD): required. An entry with no expiry, a bad date or a missing
+#     field is rejected and listed under "Not applied" in the report. An expired entry stops
+#     applying on the day after its date, the CVE counts again and the report says so. Keep
+#     expiry dates close: 90 days or less is a good default.
+#   - owner: optional, who accepted the risk.
+#   - An entry that matches no affected CVE in a run is reported, so stale entries get removed.
+#
+# The parked configuration checks (seccheck.py) keep their own exceptions.yaml; this file is
+# never read by them, and the scan never reads theirs.
+
+- cve: CVE-2025-20352
+  device: hq-acc-sw-01
+  reason: SNMP is reachable only from the management subnet (ACL MGMT-ONLY). Upgrade in the Q1 window.
+  expires: 2027-02-01
+  owner: network team

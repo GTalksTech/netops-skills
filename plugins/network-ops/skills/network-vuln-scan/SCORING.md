@@ -7,7 +7,7 @@ work; the number only sorts findings that share a priority.
 The parked configuration checks (seccheck.py, the future network-hardening-audit and
 network-lifecycle-check skills, ADR 0001) still use the CISA BOD 26-04 deadline model described
 in the second half of this file. The parts about config findings (house rules 4, 5, 8, 10,
-accepted risk, and counting rules 11-13 beyond CVEs) belong to those checks. They are kept here
+the config waivers under accepted risk, and counting rules 11-13 beyond CVEs) belong to those checks. They are kept here
 because those skills will reuse the same method.
 
 ## Contents
@@ -355,12 +355,19 @@ PAN-OS, ASA and Junos a pass only means the search found nothing.
 
 ## Accepted risk
 
-A finding the owner decides to accept goes in `exceptions.yaml` in the snapshot repo (check,
-device or "*", reason, expiry date, owner). It moves to the report's "Accepted risk" section
-with its reason and expiry and leaves the deadline counts. Its score is unchanged. An expired
-waiver stops applying and the report says so. Only config findings can be waived: a CVE is
-cleared by patching, an event by blocking. Basis: NIST SP 800-53 Rev. 5 CA-5 (plan of action
-and milestones) and RA-7 (risk response).
+Basis for both: NIST SP 800-53 Rev. 5 CA-5 (plan of action and milestones) and RA-7 (risk
+response). An accepted risk is written down with a reason and a date to look at it again, and it
+is never dropped from the report.
+
+- **network-vuln-scan:** an affected CVE call the owner decides to accept goes in
+  `vuln-exceptions.yaml` in the snapshot repo (cve, device or "*", reason, required expiry date,
+  owner). It moves to the report's "Accepted risk" section with its proof, reason and expiry, and
+  leaves the priority counts, top actions and upgrade plan. Its priority and score are unchanged.
+  An entry without an expiry is rejected; an expired one stops applying. Both are reported. Event
+  findings are never accepted: attempts at a CVE in your own logs stay P1.
+- **Parked config checks:** a config finding goes in `exceptions.yaml` (check, device or "*",
+  reason, expiry date, owner) and leaves the deadline counts the same way. An expired waiver
+  stops applying and the report says so. CVE and event findings are not waived there.
 
 ## Counting: distinct problems, hygiene and dependent checks
 

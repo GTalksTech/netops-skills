@@ -30,6 +30,8 @@
 #               'run' refreshes the advisories first (offline: the cache, with its age), asks when the
 #               snapshot is older than the network's limit and runs network-snapshot's script only on
 #               yes or with --unattended (freshness.py); changes since the last run: changes.py.
+#               Accepted risk (<repo>/vuln-exceptions.yaml, required expiry): accepted_risk.py. The
+#               JSON report's keys follow the markdown and HTML section order (report.ordered).
 # ============================================================
 import argparse
 import datetime as dt
@@ -43,6 +45,7 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import accepted_risk  # noqa: E402
 import advisories  # noqa: E402
 import changes  # noqa: E402
 import coverage  # noqa: E402
@@ -69,7 +72,8 @@ FEATURE_LABELS = {"http_server": "the web UI (ip http server)", "smart_install":
                   "webauth": "Web Authentication", "nbar_capwap": "NBAR CAPWAP classification",
                   "beep": "BEEP (netconf beep listener)", "xmcp": "XMCP (service-routing xmcp)",
                   "meraki": "Meraki dashboard management", "ospf": "OSPF", "ibgp": "iBGP neighbors",
-                  "gcp_os_login": "GCP OS Login"}
+                  "gcp_os_login": "GCP OS Login", "nxapi": "NX-API", "cdp": "CDP", "lldp": "LLDP",
+                  "bgp_confed": "BGP confederations", "ers_api": "the ISE ERS API", "ssh": "SSH"}
 
 
 def load_platforms():
@@ -316,13 +320,19 @@ def split_calls(findings):
         for status, lst in out.items():
             devs = [x for x in f["devices"] if x["status"] == status]
             if devs:
-                names = {x["device"] for x in devs}
-                dis = [{**d, "devices": [n for n in d["devices"] if n in names]} for d in f.get("disagreements") or []
-                       if d["about"] != "versions" or names & set(d["devices"])]
-                lst.append(_cve_finding({**f, "disagreements": dis} if "disagreements" in f else f, devs))
+                lst.append(cve_subset(f, devs))
     for lst in out.values():
         lst.sort(key=lambda f: (*scoring.sort_key(f), f["id"]))
     return out[applicability.AFFECTED], out[applicability.UNCONFIRMED], out[applicability.NOT_AFFECTED]
+
+
+def cve_subset(f, devs):
+    """One CVE finding over some of its device entries, keeping only those devices' version
+    disagreements (severity ones hold for every device)."""
+    names = {x["device"] for x in devs}
+    dis = [{**d, "devices": [n for n in d["devices"] if n in names]} for d in f.get("disagreements") or []
+           if d["about"] != "versions" or names & set(d["devices"])]
+    return _cve_finding({**f, "disagreements": dis} if "disagreements" in f else f, devs)
 
 
 def _release_state(release, rec, pcfg):
@@ -445,6 +455,9 @@ def build(args):
     if ev_summary:     # attempts count only against CVEs a device here is affected by
         affected = {f["id"]: f for f in findings if f["type"] == "cve"}
         findings += event_findings(ev_summary, checks, affected, by_name, cache)
+    # accepted risk after the event findings: attempts at an accepted CVE still raise their P1
+    findings, accepted, exceptions = accepted_risk.apply(findings, accepted_risk.load(repo), cve_subset)
+    notes += accepted_risk.problems(exceptions)
     findings.sort(key=lambda f: (*scoring.sort_key(f), f["id"]))
     findings, hygiene = fleet.split_tiers(findings, checks)
     unique = fleet.unique(findings)
@@ -465,7 +478,9 @@ def build(args):
            "upgrade_plan": upgrade_plan(findings, facts, platforms, today=today, table=table),
            "end_of_security_support": support_warnings,
            "findings": findings, "findings_unique": unique, "unconfirmed": unconfirmed,
-           "not_affected": not_affected, "hygiene": hygiene, "accepted_risk": [],
+           "not_affected": not_affected, "hygiene": hygiene,
+           "accepted_risk": sorted(accepted, key=lambda f: (*scoring.sort_key(f), f["id"], f["device"])),
+           "exceptions": exceptions,
            "events": _ev_light(ev_summary), "notes": notes, "untagged": tags.untagged(facts),
            "setup_tips": coverage.setup_tips(facts, cache),
            "coverage": coverage_report(facts, devices, unconfirmed, cache, platforms, repo, out_dir, generated,
@@ -502,7 +517,7 @@ def snapshot_info(repo):
 
 
 def event_findings(summ, checks, cve_groups, by_name, cache, ranking="priority"):
-    """One finding per attack campaign. A signature tied to a CVE you are vulnerable to becomes
+    """One finding per attack campaign. A signature tied to a CVE a device here is affected by becomes
     one EV-TARGETS-VULNERABLE finding (targeted: P1) that carries its spike and not-blocked counts;
     spikes and not-blocked findings are only kept for what is left. ranking as in cve_findings."""
     out = []
@@ -534,7 +549,7 @@ def event_findings(summ, checks, cve_groups, by_name, cache, ranking="priority")
         not_blocked = e["count"] - e["blocked"]
         top_in = max(g["devices"], key=lambda x: x["score"])["inputs"]
         add("EV-TARGETS-VULNERABLE",
-            f"{e['count']} attempt(s) at {cid} ({e['signatures'][0]}); vulnerable: {', '.join(devs)}"
+            f"{e['count']} attempt(s) at {cid} ({e['signatures'][0]}); affected: {', '.join(devs)}"
             + (f", aimed at {', '.join(hit_dev)} directly" if hit_dev else "")
             + (f"; {not_blocked} NOT blocked" if not_blocked else "; all blocked"),
             e["public_source"], top_in.get("actively_exploited", False), top_in["automatable"],
@@ -621,10 +636,11 @@ def write_reports(rep, checks, out_dir):
     out = Path(out_dir).expanduser() / "reports"
     out.mkdir(parents=True, exist_ok=True)
     stamp = dt.datetime.now().strftime("%Y-%m-%d-%H%M")
-    (out / f"{stamp}.json").write_text(json.dumps(rep, indent=1, default=str), encoding="utf-8")
+    data = json.dumps(report.ordered(rep), indent=1, default=str)    # keys in the report's section order
+    (out / f"{stamp}.json").write_text(data, encoding="utf-8")
     (out / f"{stamp}.md").write_text(report.markdown(rep, checks), encoding="utf-8")
     (out / f"{stamp}.html").write_text(report.html_report(rep, checks), encoding="utf-8")
-    (out / "last-report.json").write_text(json.dumps(rep, indent=1, default=str), encoding="utf-8")
+    (out / "last-report.json").write_text(data, encoding="utf-8")
     if rep.get("coverage"):
         coverage.write_history(out_dir, rep["coverage"], rep["generated"], [d["name"] for d in rep["devices"]])
     return out, stamp
@@ -784,6 +800,8 @@ def scan(args):
                               for f in rep["findings"][:10]],
                       "upgrade_to": {r["device"]: r["upgrade_to"] for r in rep["upgrade_plan"]},
                       "end_of_security_support": [f"{w['device']}: {w['line']}" for w in rep["end_of_security_support"]],
+                      "accepted_risk": [f"{f['id']} on {f['device']} until {f['accepted']['expires']}"
+                                        for f in rep["accepted_risk"]],
                       "untagged": [u["device"] for u in rep["untagged"]],
                       "coverage_gaps": rep["coverage"]["counts"],
                       "profile_proposals": [p["apply"] for p in rep["coverage"]["proposals"]],

@@ -3,10 +3,12 @@
 ## Contents
 
 - Where to start
+- Report layout
 - Tell the user, in this order
 - Changes since the last run
 - Fields on a finding
 - The upgrade plan
+- Accepted risk
 - Fields on a device
 - Coverage gaps
 - Wrong score?
@@ -22,6 +24,25 @@ Point the user to the HTML file (`report_html` in the run output) for the full p
 finding grouped by priority, with its exposure reason, the rule that set its priority and the
 advisory link. In chat, keep to the
 summary below.
+
+## Report layout
+
+The markdown, HTML and JSON reports share one order, the order of the sections below (the JSON's
+top-level keys follow it, after the run's own facts: `kind`, `generated`, `mode`, `snapshot`,
+`advisory_cache`...):
+
+1. Setup tips (`setup_tips`) and coverage gaps (`coverage`).
+2. Changed since the last run (`changes`). An unattended report opens with it, before the tips.
+3. Summary by priority (`summary`, `counts`, `counts_unique`), with the top actions.
+4. Upgrade plan (`upgrade_plan`, `end_of_security_support`): one target per device.
+5. Findings P1 to P4 (`findings`, `findings_unique`).
+6. Accepted risk (`accepted_risk`, `exceptions`), only when `vuln-exceptions.yaml` exists.
+7. Unconfirmed (`unconfirmed`), ranked by the priority each would have if confirmed.
+8. Untagged devices (`untagged`).
+9. What the scan could not see (`notes`).
+10. Appendix: not affected (`not_affected`).
+
+The per-device facts (`devices`) and the rest follow the appendix in the JSON.
 
 ## Tell the user, in this order
 
@@ -45,6 +66,9 @@ summary below.
    where the action line leaves it out. For each upgrade, give the target release from
    `upgrade_plan` (below) and any end-of-security-support warning.
 5. **P4:** counts plus one line each for the top few. Don't list every low finding unless asked.
+   Then, if `accepted_risk` is not empty, one line: how many CVE calls are accepted and the
+   nearest expiry; and each `exceptions` entry not applied (rejected, expired, unused) as the
+   report words it.
 6. **Unconfirmed** (`unconfirmed`): CVEs that match the version but whose condition the saved
    output cannot show. Name the top few by the priority they would have if confirmed, the
    feature that is unknown, and the `check_commands` that settle it. Never call them affected
@@ -137,6 +161,17 @@ without one, check `now` (`not affected`: the condition is off now).
 
 Lead each upgrade with `upgrade_to` and what it clears; name the warning in the same line.
 End-of-support planning as a whole is the later network-lifecycle-check skill, not this scan.
+
+## Accepted risk
+
+`accepted_risk` lists each affected CVE call the user accepted in `vuln-exceptions.yaml`: the CVE
+finding over that one device (with its `priority`, `score` and `proof`, as in `findings`), its
+`device`, and `accepted`: `reason`, `expires`, `owner`. These calls are not in `findings`, the
+counts, `top_actions` or `upgrade_plan`. They are still affected: `changes` never lists them as
+resolved. `exceptions` (null without the file) has `file`, `applied`, and the entries not applied:
+`rejected` (with `problem`: a missing field, no expiry, a bad date or CVE ID), `expired` (with
+`expires`) and `unused` (matched no affected call this run). Each is also in `notes`. Never move a
+call in or out of accepted risk yourself: the user edits the file (SKILL.md, Accepted risk).
 
 ## Fields on a device
 

@@ -16,6 +16,7 @@ because those skills will reuse the same method.
 - Why this method
 - The questions
 - The priority rules
+- Asset criticality
 - How the priorities line up with BOD 26-04 Table 1
 - The score inside a priority
 - Checked against the lab
@@ -30,8 +31,8 @@ because those skills will reuse the same method.
 
 1. Answer the questions below about the finding on each device: reachable from the internet?
    actively exploited? targeted on this network? automatable? total control?
-2. The priority rules turn the answers into P1, P2, P3 or P4. Nothing else can move a finding to
-   another priority: not CVSS, not EPSS.
+2. The priority rules turn the answers into P1, P2, P3 or P4. Only the device's asset
+   criticality can then move it, by one level at most. Nothing else can: not CVSS, not EPSS.
 3. The score places the finding inside its priority's band: more of the decision factors and a
    higher severity score higher. EPSS breaks ties between equal scores and nothing else.
 
@@ -95,8 +96,7 @@ exploitation, automatable, technical impact), so the ranking can be explained to
 The report prints both on every CVE line ("Why P2: ... (drivers: ...)") and on every unconfirmed
 item. Targeted is decided per CVE: attempts at a CVE make it targeted on every device here that
 is affected by it, as CONTEXT.md defines the term.
-Asset criticality (essential, support, minimal) will move a priority by at most one level, and
-never drop an actively exploited, internet-reachable P1 (issue #22; not built yet).
+After the rules, the device's asset criticality can move the priority by one level (next section).
 
 Sources: CISA BOD 26-04 "Prioritizing Security Updates Based on Risk", 2026-06-10, Appendix A
 (the four decision factors: https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk);
@@ -105,6 +105,43 @@ technical impact: https://www.cisa.gov/sites/default/files/publications/cisa-ssv
 CISA KEV and CISA Vulnrichment (CC0) for the per-CVE answers. There is no published standard for
 P1 to P4 on vulnerabilities: the four levels and where each rule draws the line are our judgment
 on CISA's factors, set in spec #16 and written down here so you can disagree with them.
+
+## Asset criticality
+
+Each device can carry `criticality:` in the inventory: how much the business depends on it. The
+three levels are CISA SSVC's Mission Prevalence (CISA SSVC Guide, November 2022): **essential**
+(the business stops or is badly hurt without it), **support** and **minimal**. NIST CSF 2.0 ID.AM-05
+asks for assets to be prioritized by criticality; how far criticality may move a priority is our
+judgment (spec #16, story 27):
+
+| Criticality | Effect on the rule's priority |
+|---|---|
+| essential | one level up (P2 to P1, P3 to P2, P4 to P3) |
+| support | none |
+| minimal | one level down (P1 to P2, P2 to P3, P3 to P4) |
+| not tagged | none; the device is listed under "Untagged devices" in the report |
+
+- **Never more than one level**, and never below P4 or above P1.
+- **Never drops an actively exploited, internet-reachable P1.** A targeted P1 (attempts in this
+  network's own logs) is kept too (house rule): attackers are already trying it here.
+- **Never past a cap.** Criticality is applied before the caps, so a not-affected call stays at
+  P4 on an essential device.
+- Applies to CVE calls, per device. Event findings are not tied to one device and are not moved.
+- The finding says what happened: `rule` ends "(raised to P1: essential device)", "(lowered to
+  P3: minimal device)" or "(kept at P1 on a minimal device: never dropped)"; `inputs.criticality`,
+  `drivers.criticality` and `why.criticality` give the tag and where it came from. The score
+  follows the new priority's band.
+
+**Untagged devices and suggestions.** A device without `criticality` or `exposure` in the
+inventory is untagged. The report lists every one with a suggestion and the evidence behind it,
+or the question to answer when there is none; it never guesses:
+
+- Exposure: `public` when the config shows an internet-facing interface (its config lines are the
+  evidence), `internal` when the config parsed and shows none. When exposure was only assumed (no
+  config parser, an unreadable config) it asks; with no snapshot it points to network-snapshot.
+- Criticality: `essential` only for an internet edge, a device whose config shows the site's
+  internet link (those lines are the evidence). For any other device it asks.
+- Nothing is written until the user approves a tag; `vulnscan.py tag ... --write` then sets it.
 
 ## How the priorities line up with BOD 26-04 Table 1
 
@@ -344,5 +381,5 @@ problems that do. Nothing is dropped: every per device-check finding stays in th
 Each finding in the JSON report carries `inputs` (the answers), `why` (where each answer came
 from), and in the vulnerability scan `priority`, `rule` and `drivers`, so you can always see why
 something ranked the way it did. If an answer is wrong for your network, fix the input (inventory
-`exposure:`, a segment name in `lib/devicefacts/naming.yaml` at the network-ops plugin root), not
+`exposure:` or `criticality:`, a segment name in `lib/devicefacts/naming.yaml` at the network-ops plugin root), not
 the priority or the score.

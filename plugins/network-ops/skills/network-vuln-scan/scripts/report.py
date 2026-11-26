@@ -676,6 +676,83 @@ def _html_calls(rep, section):
     return H
 
 
+# ---------- untagged devices (asset criticality, exposure) ----------
+UNTAGGED_INTRO = ("Devices without an asset criticality or exposure tag in the inventory. Criticality is how "
+                  "much the business depends on a device: essential (it stops or is badly hurt without it), "
+                  "support (it carries on without it for a while) or minimal (little depends on it). It moves "
+                  "a priority by at most one level (essential up, minimal down; an actively exploited, "
+                  "internet-reachable P1 is never dropped); untagged devices are not adjusted. Suggestions "
+                  "show the evidence they rest on; where there is none, the question to answer. Nothing is "
+                  "written to the inventory until you approve a tag, then:")
+TAG_COMMAND = "vulnscan.py tag --device NAME [--criticality essential|support|minimal] [--exposure public|internal]"
+EVIDENCE_LINES = 4
+
+
+def untagged_items(rep):
+    """Per untagged device: what the report prints (the missing tags, each suggestion with its
+    evidence masked, or the question), and the tag command for the suggested values."""
+    out = []
+    for u in rep.get("untagged") or []:
+        parts, cmd = [], []
+        for tag in u["missing"]:
+            s = u["suggest"][tag]
+            if s.get("value"):
+                ev = [mask(x) for x in (s.get("evidence") or [])[:EVIDENCE_LINES]]
+                parts.append({"tag": tag, "value": s["value"], "why": s.get("why", ""), "evidence": ev})
+                cmd.append(f"--{tag} {s['value']}")
+            else:
+                parts.append({"tag": tag, "value": None, "ask": s["ask"]})
+        out.append({"device": u["device"], "site": u.get("site"), "missing": u["missing"], "parts": parts,
+                    "command": f"vulnscan.py tag --device {u['device']} {' '.join(cmd)}" if cmd else ""})
+    return out
+
+
+def _md_untagged(rep):
+    if "untagged" not in rep:          # a report from before tags (or the parked seccheck.py)
+        return []
+    items = untagged_items(rep)
+    L = [f"## Untagged devices ({len(items)})\n"]
+    if not items:
+        return L + ["Every device has a criticality and an exposure tag in the inventory.\n"]
+    L.append(f"{UNTAGGED_INTRO} `{TAG_COMMAND} --write` (without `--write` it only shows the change).\n")
+    for x in items:
+        bits = []
+        for p in x["parts"]:
+            if p["value"]:
+                ev = ", ".join(f"`{e}`" for e in p["evidence"])
+                bits.append(f"suggested {p['tag']}: {p['value']} ({p['why']}" + (f"; evidence: {ev}" if ev else "") + ")")
+            else:
+                bits.append(f"{p['tag']}: ask: {p['ask'].rstrip('.')}")
+        L.append(f"- **{x['device']}** ({x['site']}): no {' or '.join(x['missing'])} tag. " + "; ".join(bits)
+                 + (f". If approved: `{x['command']} --write`" if x["command"] else ""))
+    return L + [""]
+
+
+def _html_untagged(rep):
+    if "untagged" not in rep:
+        return []
+    items = untagged_items(rep)
+    H = [f"<h2>Untagged devices ({len(items)})</h2>"]
+    if not items:
+        return H + ["<p class=\"muted\">Every device has a criticality and an exposure tag in the inventory.</p>"]
+    H.append(f"<p class=\"muted\">{_e(UNTAGGED_INTRO)} <code>{_e(TAG_COMMAND)} --write</code> (without "
+             "<code>--write</code> it only shows the change).</p><ul class=\"tight\">")
+    for x in items:
+        lis = []
+        for p in x["parts"]:
+            if p["value"]:
+                ev = " ".join(f"<code>{_e(e)}</code>" for e in p["evidence"])
+                lis.append(f"<li>Suggested {_e(p['tag'])}: <strong>{_e(p['value'])}</strong> ({_e(p['why'])})"
+                           + (f". Evidence: {ev}" if ev else "") + "</li>")
+            else:
+                lis.append(f"<li>{_e(p['tag'].capitalize())}: ask. {_e(p['ask'])}</li>")
+        if x["command"]:
+            lis.append(f"<li>If approved: <code>{_e(x['command'])} --write</code></li>")
+        H.append(f"<li><strong>{_e(x['device'])}</strong> ({_e(x['site'])}): no {_e(' or '.join(x['missing']))} "
+                 f"tag<ul>{''.join(lis)}</ul></li>")
+    return H + ["</ul>"]
+
+
 def _rule_text(x):
     """The rule that set a priority and its drivers, in words ('' in the deadline model)."""
     if not x.get("rule"):
@@ -887,6 +964,9 @@ def markdown(rep, checks):
 
     # 4a. unconfirmed (version match, condition not in the saved output)
     L += _md_calls(rep, "unconfirmed")
+
+    # 4a'. untagged devices (asset criticality, exposure), with suggestions
+    L += _md_untagged(rep)
 
     # 4b. hygiene notes (tier: advisory)
     if hyg:
@@ -1113,6 +1193,7 @@ def html_report(rep, checks):
             H.append("</ul></div></details>")
 
     H += _html_calls(rep, "unconfirmed")
+    H += _html_untagged(rep)
 
     if hyg:
         H.append(f"<h2>Hygiene notes ({len(hyg)})</h2><p class=\"muted\">{_e(HYGIENE_INTRO.split(' Fixes:')[0])}</p>")

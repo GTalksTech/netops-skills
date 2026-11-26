@@ -35,9 +35,12 @@ summary below.
    output cannot show. Name the top few by the priority they would have if confirmed, the
    feature that is unknown, and the `check_commands` that settle it. Never call them affected
    or not affected yourself.
-6. **What the scan couldn't see:** devices with no version found, platforms matched by
+6. **Untagged devices** (`untagged`): name them. For each, show the suggested tag with its `why`
+   and `evidence`, and ask the `ask` question where there is no suggestion. Offer to set the tags
+   the user approves (SKILL.md, Tags); never choose a criticality for them.
+7. **What the scan couldn't see:** devices with no version found, platforms matched by
    version only, the `notes`, and anything marked "assumed".
-7. **Not affected** (`not_affected`): only when asked ("why didn't it flag CVE-X?"): quote the
+8. **Not affected** (`not_affected`): only when asked ("why didn't it flag CVE-X?"): quote the
    call's `proof` (the config lines, or the missing line, that rule it out).
 
 ## Fields on a finding
@@ -46,8 +49,10 @@ summary below.
   `priority` (P1 to P4), `score` (0-100, orders findings inside a priority), `rule` (the rule
   that set the priority, in words), `drivers` (exposure, exploitation, automatable, technical
   impact), `inputs` (the answers: `publicly_exposed`, `actively_exploited`, `targeted`,
-  `automatable`, `technical_impact`) and `why` (where each answer came from, plus `severity`:
-  the CVSS score used). The top-level priority and score are the worst device's.
+  `automatable`, `technical_impact`, `criticality`) and `why` (where each answer came from, plus
+  `severity`: the CVSS score used, and `criticality`: the inventory tag). The top-level priority
+  and score are the worst device's. A `rule` ending "(raised to ...)", "(lowered to ...)" or
+  "(kept at P1 ...)" was moved, or held, by the device's asset criticality (SCORING.md).
 - `epss_percentile` only breaks ties between findings with the same priority and score. Never
   present EPSS as a reason for a priority.
 - `kev` is the CISA KEV entry, `epss` the FIRST EPSS score, `refs` the CVE record's links,
@@ -78,6 +83,10 @@ Each entry under `devices` is the device facts the scan used, each with the line
 - `version` and `model`, with `version_evidence` and `model_evidence` (the show line read).
 - `internet_facing` and `exposure_reason`; `internet_interfaces` lists each internet-facing
   interface or zone with `why` and `evidence` (its config lines).
+- `criticality` and `tags` (`criticality`, `exposure`): the inventory tags, null when untagged.
+  `exposure_from_config` says whether the config showed the exposure or it was assumed.
+- `untagged` (top level): one entry per device missing a tag, with `missing` and `suggest`: per
+  tag either `value`, `why` and `evidence` (the lines it rests on), or `value: null` and `ask`.
 - `features`: per feature, `state` is `on`, `off` or `unknown`, with `evidence` and `detail`.
   `unknown` means the saved output cannot show it (a missing line, a config that did not parse).
   It is never read as off: a CVE is not affected only when every feature it names is known to be
@@ -90,6 +99,8 @@ The priority comes from the inputs. Find the one that is wrong:
 
 - **Exposure wrong** (a device that faces the internet shows as internal, or the reverse): add
   `exposure: public` or `exposure: internal` to that device in the inventory.
+- **Criticality wrong** (an essential device ranked like any other): set or fix its
+  `criticality:` tag with the user's approval (SKILL.md, Tags).
 - **An internet link not recognised** (an outside zone named "PROVIDER1"): add the word to
   `internet_names` in `lib/devicefacts/naming.yaml` at the network-ops plugin root (shared by
   every network-ops skill).

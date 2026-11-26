@@ -9,6 +9,8 @@
 # Usage:        python vulnscan.py fetch [--repo DIR] [--out DIR]
 #               python vulnscan.py run   [--repo DIR] [--out DIR] [--events FILE ...]
 #                                        [--site S | --device D]
+#               python vulnscan.py tag   [--repo DIR] --device D [--criticality C] [--exposure E]
+#                                        [--write]   (only after the user approved the tag)
 # Dependencies: Python 3.9+, pyyaml. fetch needs HTTPS to the public sources above.
 # Author:       G Talks Tech
 # GitHub:       github.com/GTalksTech/netops-skills (plugins/network-ops)
@@ -37,6 +39,7 @@ import pluginlib  # noqa: E402,F401  (puts the network-ops lib on the path)
 import report  # noqa: E402
 import rollup as fleet  # noqa: E402
 import scoring  # noqa: E402
+import tags  # noqa: E402
 import devicefacts  # noqa: E402  (after pluginlib, which puts it on the path)
 import applicability  # noqa: E402  (uses devicefacts)
 
@@ -82,8 +85,10 @@ def load_devices(repo, site=None, device=None):
 
 def device_facts(dev, repo, platforms):
     """What the scan keeps about one device: the shared device facts (lib/devicefacts), with
-    the parsed config dropped. No config check is run."""
+    the parsed config dropped, and the device's inventory tags (asset criticality, exposure) with
+    suggestions for the missing ones (tags.py). No config check is run."""
     out = devicefacts.read_device(dev, repo, platforms)
+    tags.read(dev, out)
     out.pop("_parsed", None)
     return out
 
@@ -153,10 +158,11 @@ def cve_inputs(hit, dev, pcfg, cache, attacked, named=None):
     return exposed, kev, targeted, auto, total, why, feature_off, named
 
 
-def score_cve(ranking, inputs, rec, epss, why, off):
+def score_cve(ranking, inputs, rec, epss, why, off, criticality=None):
     """Priority and score for one CVE call (ranking 'priority', network-vuln-scan), or the BOD 26-04
     deadline (ranking 'deadline', the parked seccheck.py, where attempts count as known exploited).
-    A not-affected call is capped at the lowest level: it is listed, never counted."""
+    A not-affected call is capped at the lowest level: it is listed, never counted. criticality:
+    the device's asset criticality from the inventory (priority ranking only), None when untagged."""
     exposed, kev, targeted, auto, total = inputs
     if ranking == "deadline":
         if targeted:
@@ -171,8 +177,10 @@ def score_cve(ranking, inputs, rec, epss, why, off):
         why["severity"] = f"CVSS {cvss['score']}" + (f" ({cvss['vector']})" if cvss.get("vector") else "")
     else:
         sev, why["severity"] = 1.0, "no CVSS score: assumed worst"
+    why["criticality"] = (f"set in inventory (criticality: {criticality})" if criticality else
+                          "not tagged in the inventory: priority not adjusted")
     return scoring.prioritize(exposed, kev, auto, total, targeted, magnitude=sev, epss=epss.get("percentile"),
-                              cap=scoring.PRIORITIES[-1] if off else None)
+                              cap=scoring.PRIORITIES[-1] if off else None, criticality=criticality)
 
 
 def cve_title(rec, cache):
@@ -240,7 +248,7 @@ def cve_findings(facts, platforms, cache, attacked, notes, ranking="priority"):
             off = c["status"] == applicability.NOT_AFFECTED
             epss = cache["epss"].get(cid, {})
             # Unconfirmed: scored as if the condition held (the priority it would have if confirmed).
-            s = score_cve(ranking, inputs, h["record"], epss, why, off)
+            s = score_cve(ranking, inputs, h["record"], epss, why, off, d.get("criticality"))
             g = cve_groups.setdefault(cid, {"type": "cve", "id": cid, "title": cve_title(h["record"], cache),
                                             "record": h["record"], "epss": epss, "links": c["links"],
                                             "kev": cache["kev"].get(cid), "devices": []})
@@ -333,7 +341,7 @@ def build(args):
            "upgrade_plan": upgrade_plan(findings, facts, platforms),
            "findings": findings, "findings_unique": unique, "unconfirmed": unconfirmed,
            "not_affected": not_affected, "hygiene": hygiene, "accepted_risk": [],
-           "events": _ev_light(ev_summary), "notes": notes}
+           "events": _ev_light(ev_summary), "notes": notes, "untagged": tags.untagged(facts)}
     rep.update(report.analysis(rep, checks))
     return rep
 
@@ -444,9 +452,23 @@ def write_reports(rep, checks, out_dir):
     return out, stamp
 
 
+def tag(args, ap):
+    """Set a device's criticality and/or exposure tag in the inventory. Without --write it only
+    prints the change; with --write (after the user approved it) it writes the inventory."""
+    if not args.device:
+        ap.error("tag needs --device NAME")
+    values = {k: getattr(args, k) for k in tags.TAGS if getattr(args, k)}
+    try:
+        out = tags.apply(Path(args.repo).expanduser() / "inventory.yaml", args.device, values, args.write)
+    except (tags.TagError, OSError) as e:
+        ap.exit(2, f"vulnscan.py tag: {e}\n")
+    print(json.dumps(out, indent=1))
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(description="Read-only vulnerability scan from snapshot files.")
-    ap.add_argument("action", choices=["fetch", "run"])
+    ap.add_argument("action", choices=["fetch", "run", "tag"])
     ap.add_argument("--repo", default="~/network-snapshots", help="network-snapshot repo")
     ap.add_argument("--out", default="~/network-security", help="advisory cache and reports")
     ap.add_argument("--site")
@@ -455,10 +477,16 @@ def main():
     ap.add_argument("--bucket-minutes", type=int, default=60)
     ap.add_argument("--cves", nargs="*", help="fetch only these CVE IDs (testing)")
     ap.add_argument("--max-age-days", type=int, default=30, help="refetch cached CVE records older than this")
+    ap.add_argument("--criticality", help="tag: asset criticality to set (essential, support, minimal)")
+    ap.add_argument("--exposure", help="tag: internet exposure to set (public, internal)")
+    ap.add_argument("--write", action="store_true",
+                    help="tag: write the change to the inventory (only after the user approved it)")
     args = ap.parse_args()
     args.no_cves = False
     if args.action == "fetch":
         return fetch(args, load_platforms())
+    if args.action == "tag":
+        return tag(args, ap)
     checks = load_checks()
     rep = build(args)
     out, stamp = write_reports(rep, checks, args.out)
@@ -469,6 +497,7 @@ def main():
                       "top_actions": [f"{a['priority']}: {a['action']}" for a in rep["summary"]["top_actions"]],
                       "top": [{k: f.get(k) for k in ("priority", "score", "type", "id", "device", "title")}
                               for f in rep["findings"][:10]],
+                      "untagged": [u["device"] for u in rep["untagged"]],
                       "notes": rep["notes"]}, indent=1, default=str))
 
 

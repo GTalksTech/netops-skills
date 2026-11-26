@@ -15,8 +15,9 @@
 # GitHub:       github.com/GTalksTech/netops-skills (plugins/network-snapshot)
 # Notes:        Never changes config. Every profile command must start with a
 #               read verb (show / get / display) or the profile is refused at load.
-#               Passwords come from the OS credential store (keyring), never from
-#               files, arguments or environment variables.
+#               Passwords come from the shared credential lookup (lib/credentials):
+#               an environment variable, the inventory's credentials command, then the
+#               OS credential store. Never from files or arguments; never printed.
 # ============================================================
 import argparse
 import datetime as dt
@@ -29,10 +30,11 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import keyring
 import yaml
 
-SERVICE = "netops-skills"
+import pluginlib  # noqa: F401  (puts plugins/network-ops/lib on sys.path)
+import credentials
+
 READ_VERBS = ("show", "get", "display")
 HERE = Path(__file__).resolve().parent
 PLATFORMS = HERE.parent / "platforms"
@@ -186,19 +188,21 @@ def run(args):
     last_up = json.loads(up_file.read_text()) if up_file.exists() else {}
 
     taken_iso = dt.datetime.now().isoformat(timespec="seconds")
+    try:
+        creds = credentials.Credentials(inv.get("credentials"))
+    except credentials.CredentialError as e:
+        sys.exit(f"{inv_path}: {e}")
     profiles, passwords, failures, results = {}, {}, [], {}
     for d in devices:
         try:
             profiles.setdefault(d["device_type"], load_profile(d["device_type"]))
         except ValueError as e:
             failures.append({"device": d["name"], "error": str(e)})
-        key = cred_key(d)
-        if key not in passwords:
-            passwords[key] = keyring.get_password(SERVICE, key)
-    for d in devices:
-        if passwords.get(cred_key(d)) is None and not any(f["device"] == d["name"] for f in failures):
-            failures.append({"device": d["name"],
-                             "error": f"no password stored for '{cred_key(d)}' (run --set-credential {cred_key(d)})"})
+            continue
+        try:
+            passwords[cred_key(d)] = creds.get(cred_key(d))  # one lookup per name, then cached
+        except credentials.CredentialError as e:
+            failures.append({"device": d["name"], "error": str(e)})
     failed = {f["device"] for f in failures}
     todo = [d for d in devices if d["name"] not in failed]
 
@@ -300,8 +304,8 @@ def main():
 
     if args.set_credential:
         pw = getpass.getpass(f"Password for {args.set_credential} (stored in the OS credential store): ")
-        keyring.set_password(SERVICE, args.set_credential, pw)
-        print(f"stored: service '{SERVICE}', user '{args.set_credential}'")
+        credentials.store(args.set_credential, pw)
+        print(f"stored: service '{credentials.SERVICE}', user '{args.set_credential}'")
         return
     if args.check_profiles:
         for p in sorted(PLATFORMS.glob("*.yaml")):

@@ -1,7 +1,8 @@
 # Rebuild the cached vendor-sourced records in advisories/cve from the recorded vendor and CVE.org
 # responses in vendor-advisories/ (fetched 2026-11-26), the way advisories.fetch() writes them: the
 # vendor's data first, CVE.org's kept as the fallback. FortiOS and PAN-OS (issue #28); ArubaOS-Switch
-# (issue #29: the HPE Aruba CSAF); Cisco IOS XE and ASA (issue #23: Cisco CSAF, fetched 2026-11-26).
+# (issue #29: the HPE Aruba CSAF); Cisco IOS XE and ASA (issue #23: Cisco CSAF, fetched 2026-11-26);
+# NX-OS, IOS XR and ISE (issue #27, fetched 2026-11-26).
 # The NVD cpe data already in each cached record is kept. Only
 # CVEs already in the cache are rewritten; the other recorded responses serve the tests directly.
 # Offline. Run from anywhere: py make_vendor_records.py
@@ -47,7 +48,7 @@ def vendor_for(cid, org):
     aid = advisories.cisco_advisory_id(org)
     csaf = REC / "cisco" / f"{aid.rsplit('-', 1)[1]}.json" if aid else None
     if csaf and csaf.exists():      # saved under the advisory ID's last part (Windows path limit)
-        for p in ("cisco_ios", "cisco_asa"):
+        for p in ("cisco_ios", "cisco_asa", "cisco_nxos", "cisco_xr", "cisco_ise"):
             got = advisories.from_cisco_csaf(load(csaf), cid, PLATFORMS[p]["cna_product"])
             if got:
                 return got

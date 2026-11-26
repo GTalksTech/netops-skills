@@ -264,3 +264,61 @@ sonicwall_sonicos:
       cves: [CVE-2026-19868]
       features: [sslvpn]
       condition: 'SSLVPN is enabled with SAML authentication, and an LDAP, RADIUS or TACACS+ server is also configured.'
+
+# Cisco at depth: version (issue #27): classic IOS (cisco_ios by_os, above), ASA, NX-OS, IOS XR and
+# ISE. Every match is unconfirmed with Cisco's own "Vulnerable Products" text from its CSAF as the
+# condition and these commands to check it; the ASA reader's feature states are a lead only.
+# Untested: written from Cisco docs, never run on a device.
+
+cisco_asa:
+  config_check: ['show running-config']
+  features:
+    webvpn:
+      check: ['show running-config webvpn', 'show running-config | include anyconnect|enable']
+      workaround: 'Turn off AnyConnect / WebVPN on internet-facing interfaces (no enable <nameif> under webvpn) until upgraded.'
+    mgmt_http:
+      check: ['show running-config http']
+      workaround: 'Allow ASDM (http) only from trusted management hosts on the management interface, or no http server enable.'
+    snmp:
+      check: ['show running-config snmp-server']
+
+cisco_nxos:
+  config_check: ['show running-config']
+  features:
+    snmp:
+      check: ['show running-config snmp']
+    nxapi:
+      check: ['show feature | include nxapi']
+      workaround: 'Turn NX-API off (no feature nxapi) where it is not used.'
+    cdp:
+      check: ['show cdp global']
+    lldp:
+      check: ['show feature | include lldp']
+
+cisco_xr:
+  config_check: ['show running-config']
+  features:
+    snmp:
+      check: ['show running-config snmp-server']
+    bgp_confed:
+      check: ['show running-config router bgp | include confederation']
+    ssh:
+      check: ['show running-config ssh']
+
+cisco_ise:
+  # ISE settings live in the admin portal; the CLI shows the node, not the policy
+  config_check: ['show running-config', 'admin portal: Administration > System > Settings']
+  features:
+    mgmt_web:
+      check: ['admin portal: Administration > System > Admin Access', 'show running-config']
+      workaround: 'Allow admin portal access only from trusted management networks.'
+    ers_api:
+      check: ['admin portal: Administration > System > Settings > API Settings (ERS read/write)']
+      workaround: 'Turn the ERS API off where it is not used.'
+  advisories:
+    # read 2026-11-26 (Cisco CSAF), research/sources.md cisco-sa-feature-conditions
+    cisco-sa-ise-unauth-rce-ZAd2GnJ6:
+      url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ise-unauth-rce-ZAd2GnJ6
+      cves: [CVE-2025-20281, CVE-2025-20337]
+      features: []    # Cisco: "regardless of device configuration"
+      condition: 'None: Cisco says these affect ISE and ISE-PIC 3.3 and 3.4 regardless of device configuration.'

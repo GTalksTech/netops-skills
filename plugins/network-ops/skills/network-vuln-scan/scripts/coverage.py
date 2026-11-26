@@ -124,7 +124,8 @@ PSIRT_FIX = ("To set it up: sign in at https://apiconsole.cisco.com, open My App
 
 
 def _cisco_devices(facts):
-    return [d["name"] for d in facts if d.get("platform") in advisories.CISCO_DEFAULTS]
+    cisco = advisories.openvuln_platforms()     # the key does nothing for IOS XR or ISE
+    return [d["name"] for d in facts if d.get("platform") in cisco]
 
 
 KEY_OK = ("used", "key set")      # the key was found (and used, or no version to ask about)
@@ -369,7 +370,7 @@ def gaps(facts, devices, unconfirmed, cache, platforms, conds, snap, repo, label
             n = x["device"]
             d = facts_by.get(n) or {}
             p = d.get("platform")
-            pcfg = platforms.get(p) or {}
+            pcfg = advisories.for_device(platforms.get(p) or {}, d)     # classic IOS: depth version
             if lost.get(n):
                 for k in lost[n]:
                     out.cve(k, f["id"])

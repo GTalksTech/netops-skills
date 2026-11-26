@@ -35,7 +35,8 @@ def read_device(dev, repo, platforms):
 
     platforms: load_platforms(), or a dict whose entries hold at least those keys (a skill may
     merge its own settings in). The record: name, site, platform, vendor, kind, hostname, version
-    and model (each with *_evidence, the show line that gave it), internet_facing and
+    and model (each with *_evidence, the show line that gave it), os (which OS the device runs
+    where one platform covers two, e.g. IOS or IOS XE; None elsewhere), internet_facing and
     exposure_reason, internet_interfaces ([{name, why, evidence}]), interface_ips, features
     ({name: {state, internet, where, evidence, detail}}) and notes (what could not be read).
 
@@ -43,7 +44,7 @@ def read_device(dev, repo, platforms):
     runs config checks on the same facts; drop it before saving the record."""
     out = {"name": dev["name"], "site": dev.get("site", "unassigned"), "platform": dev.get("device_type", ""),
            "hostname": None, "version": None, "version_evidence": None, "model": None, "model_evidence": None,
-           "features": {}, "notes": [], "interface_ips": [], "internet_interfaces": [], "_parsed": None}
+           "os": None, "os_evidence": None, "features": {}, "notes": [], "interface_ips": [], "internet_interfaces": [], "_parsed": None}
     p = out["platform"]
     pcfg = platforms.get(p)
     # The folder comes from inventory text: never let a name or site walk out of the snapshot repo.
@@ -120,8 +121,11 @@ def _version(out, folder, vcfg):
         txt = vf.read_text(encoding="utf-8", errors="replace")
         m = re.search(vcfg["regex"], txt, re.M)
         if m:
-            out["version"] = next(g for g in m.groups() if g)
-            out["version_evidence"] = f"{vf.name}: {_line_at(txt, m.start())}"
+            g = next(i for i, x in enumerate(m.groups(), 1) if x)
+            out["version"] = m.group(g)
+            out["version_evidence"] = f"{vf.name}: {_line_at(txt, m.start(g))}"   # the line the version is on
+            _suffix(out, txt, vcfg.get("suffix"))
+        _os(out, vf.name, txt, vcfg.get("os"))
         if vcfg.get("model"):
             mf = folder / vcfg.get("model_file", vcfg["file"])
             mtxt = mf.read_text(encoding="utf-8", errors="replace") if mf.exists() else ""
@@ -133,6 +137,32 @@ def _version(out, folder, vcfg):
     if not out["version"]:
         out["notes"].append(f"software version not found in {vf.name}: nothing can be matched by version "
                             "(CVEs, end of support)")
+
+
+def _suffix(out, txt, scfg):
+    """A part of the release printed on its own line, added to the version: ISE prints its patch
+    in a separate block ('Version : 2' under 'Cisco Identity Services Engine Patch'), and Cisco
+    names the release '3.3 Patch 2'. scfg: {regex (group 1 = a number), format ('{}' takes
+    it), label (for the proof)}. Several matches (one block per patch installed): the highest."""
+    if not scfg:
+        return
+    found = [(int(m.group(1)), m.start(1)) for m in re.finditer(scfg["regex"], txt, re.M)]
+    if found:
+        val, pos = max(found)
+        out["version"] += scfg["format"].format(val)
+        out["version_evidence"] += f"; {scfg.get('label', 'and')}: {_line_at(txt, pos)}"
+
+
+def _os(out, fname, txt, rules):
+    """Which OS the device runs, where one platform covers two (IOS and IOS XE share cisco_ios):
+    the first rule [{name, regex}] whose regex is found in the version file."""
+    for r in rules or []:
+        m = re.search(r["regex"], txt, re.M)
+        if m:
+            out["os"], out["os_evidence"] = r["name"], f"{fname}: {_line_at(txt, m.start())}"
+            return
+    if rules and out["version"]:
+        out["notes"].append(f"which OS this device runs is not clear from {fname}")
 
 
 def _line_at(text, pos):

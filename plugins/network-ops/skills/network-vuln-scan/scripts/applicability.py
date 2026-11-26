@@ -14,6 +14,7 @@ from pathlib import Path
 
 import yaml
 
+import advisories
 import devicefacts
 
 AFFECTED, UNCONFIRMED, NOT_AFFECTED = "affected", "unconfirmed", "not affected"
@@ -70,6 +71,7 @@ def call(rec, dev, pcfg, conds, labels, matched_by="version data"):
     Returns {status, named, proof: {version, version_match, condition, lines}, links, and for an
     unconfirmed call: unknown, conditions, workaround, check_commands; on a depth: version platform
     whose CVE names a feature, lead: the call full depth would make from the same output}."""
+    pcfg = advisories.for_device(pcfg, dev)     # by_os: classic IOS is at depth: version
     entry = (conds.get("by_cve") or {}).get(rec["id"])
     named = named_features(rec, pcfg, entry)
     feats = dev.get("features") or {}
@@ -114,7 +116,8 @@ def call(rec, dev, pcfg, conds, labels, matched_by="version data"):
                  NOT_AFFECTED: f"{lab(known)} looks off: {details(known)}"}.get(status) or
                 (cond if named else ""))
         status, lead_call = UNCONFIRMED, (status if named else None)   # no feature read: no lead
-        cond = f"version match only: {pcfg.get('vendor', 'this platform')} condition checks are not proven " \
+        who = " ".join(x for x in (pcfg.get("vendor", "this platform"), dev.get("os")) if x)   # "Cisco IOS"
+        cond = f"version match only: {who} condition checks are not proven " \
                "on real devices yet, so check the vendor's condition by hand" + (f". The saved output suggests: "
                                                                                  f"{lead}" if lead else "")
 

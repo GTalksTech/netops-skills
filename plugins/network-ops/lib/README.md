@@ -50,6 +50,7 @@ The record:
 |---|---|
 | `version`, `model` | Read from the show output named in `platforms.yaml` |
 | `version_evidence`, `model_evidence` | `<file>: <the line read>` |
+| `os`, `os_evidence` | Which OS the device runs where one platform covers two (`cisco_ios`: `IOS XE` or `IOS`), from the `os:` rules in `platforms.yaml`; `None` elsewhere |
 | `internet_facing`, `exposure_reason` | Whether the device faces the internet, and why (inventory override, interfaces, or an assumption for firewalls and unparsed configs) |
 | `internet_interfaces` | `[{name, why, evidence}]`: each internet-facing interface or zone and its config lines |
 | `interface_ips` | Every interface address (used to match event targets to a device) |

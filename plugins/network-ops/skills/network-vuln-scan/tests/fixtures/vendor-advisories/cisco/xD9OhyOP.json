@@ -1,0 +1,4093 @@
+{
+  "document": {
+    "acknowledgments": [
+      {
+        "summary": "Cisco would like to thank Sygnia for reporting this vulnerability. Tristan Van Egroo of the Cisco Advanced Security Initiatives Group (ASIG) investigated this vulnerability."
+      }
+    ],
+    "category": "csaf_security_advisory",
+    "csaf_version": "2.0",
+    "notes": [
+      {
+        "category": "summary",
+        "title": "Summary",
+        "text": "A vulnerability in the CLI of Cisco NX-OS Software could allow an authenticated user in possession of Administrator credentials to execute arbitrary commands as root on the underlying operating system of an affected device.\r\n\r\nThis vulnerability is due to insufficient validation of arguments that are passed to specific configuration CLI commands. An attacker could exploit this vulnerability by including crafted input as the argument of an affected configuration CLI command. A successful exploit could allow the attacker to execute arbitrary commands on the underlying operating system with the privileges of root.\r\n\r\nNote: To successfully exploit this vulnerability on a Cisco NX-OS device, an attacker must have Administrator credentials. The following Cisco devices already allow administrative users to access the underlying operating system through the bash-shell feature, so, for these devices, this vulnerability does not grant any additional privileges:\r\n\r\nNexus 3000 Series Switches\r\nNexus 7000 Series Switches that are running Cisco NX-OS Software releases 8.1(1) and later\r\nNexus 9000 Series Switches in standalone NX-OS mode\r\n\r\nCisco has released software updates that address this vulnerability. There are no workarounds that address this vulnerability.\r\n\r\n"
+      },
+      {
+        "category": "general",
+        "title": "Vulnerable Products",
+        "text": "At the time of publication, this vulnerability affected the following Cisco products if they were running a vulnerable release of Cisco NX-OS Software:\r\n\r\nMDS 9000 Series Multilayer Switches (CSCwj97007 [\"https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwj97007\"])\r\nNexus 3000 Series Switches (CSCwj97009 [\"https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwj97009\"])(<sup>1</sup>)\r\nNexus 5500 Platform Switches (CSCwj97011 [\"https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwj97011\"])\r\nNexus 5600 Platform Switches (CSCwj97011 [\"https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwj97011\"])\r\nNexus 6000 Series Switches (CSCwj97011 [\"https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwj97011\"])\r\nNexus 7000 Series Switches (CSCwj94682 [\"https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwj94682\"])(<sup>2</sup>)\r\nNexus 9000 Series Switches in standalone NX-OS mode (CSCwj97009 [\"https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwj97009\"])(<sup>1</sup>)\r\n\r\n1. For Cisco NX-OS Software releases that are running on Cisco Nexus 3000 Series Switches and Cisco Nexus 9000 Series Switches in standalone NX-OS mode, this vulnerability does not grant additional privileges due to the availability of the bash-shell feature. Cisco NX-OS Software releases 9.3(5) and later are not affected by this vulnerability, with the exception of the following Cisco platforms:\r\n\r\nNexus 3000 platforms that are fixed in Cisco NX-OS Software Release 9.3(14):\r\nN3K-C3048TP-1GE\r\nN3K-C3132Q-40GX\r\nN3K-C3172PQ-10GE\r\nN3K-C3172TQ-10GT\r\nN3K-C3172TQ-32T\r\nN3K-C3524P-10GX\r\nN3K-C3548P-10GX\r\n\r\nNexus 9000 platforms that are fixed in Cisco NX-OS Software releases 9.3(14), 10.3(6), 10.4(3), and later:\r\nN9K-C92348GC-X\r\n\r\n\r\n2. For Cisco NX-OS Software releases 8.1(1) and later that are running on Cisco Nexus 7000 Series Switches, this vulnerability does not grant additional privileges due to the availability of the bash-shell feature.\r\n\r\nFor more information about this vulnerability, see the Details [\"#details\"] section of this advisory.\r\n\r\nFor more information about which Cisco software releases are vulnerable, see the Fixed Software [\"#fs\"] section of this advisory."
+      },
+      {
+        "category": "general",
+        "title": "Products Confirmed Not Vulnerable",
+        "text": "Only products listed in the Vulnerable Products [\"#vp\"] section of this advisory are known to be affected by this vulnerability.\r\n\r\nCisco has confirmed that this vulnerability does not affect the following Cisco products:\r\n\r\nAdaptive Security Appliance (ASA) Software\r\nFirepower 1000 Series\r\nFirepower 2100 Series\r\nFirepower 4100 Series\r\nFirepower 9300 Security Appliances\r\nFirepower Threat Defense (FTD) Software\r\nNexus 1000 Virtual Edge for VMware vSphere\r\nNexus 1000V Switch for VMware vSphere\r\nNexus 9000 Series Fabric Switches in ACI mode\r\nSecure Firewall 3100 Series\r\nSecure Firewall 4200 Series\r\nSecure Firewall Management Center (FMC) Software\r\nUCS 6200 Series Fabric Interconnects\r\nUCS 6300 Series Fabric Interconnects\r\nUCS 6400 Series Fabric Interconnects\r\nUCS 6500 Series Fabric Interconnects"
+      },
+      {
+        "category": "general",
+        "title": "Details",
+        "text": "To exploit this vulnerability, an attacker must have Administrator privileges and have access to specific configuration commands.\r\n\r\nIf a device is running a Cisco NX-OS Software release that does not support the bash-shell feature, a user with Administrator privileges could exploit this vulnerability to execute arbitrary commands on the underlying operating system.\r\n\r\nIf a device is running a Cisco NX-OS Software release that supports the bash-shell feature, a user with Administrator privileges can already access the underlying operating system directly using the bash-shell feature. Therefore, this vulnerability does not grant any additional privileges on the device. However, this vulnerability does allow a user with Administrator privileges to execute commands on the underlying operating system without enabling the bash-shell feature and without triggering system syslog messages showing that the user executed the run bash CLI command. This could help a user with Administrator privileges hide the execution of shell commands on the device. However, because the affected CLI commands are configuration commands, the initial step for exploitation of this vulnerability would result in a syslog message reporting that a configuration change was applied to the device.\r\n\r\nThe bash-shell feature is available on all supported Cisco NX-OS Software releases for the following Cisco devices:\r\n\r\nNexus 3000 Series Switches\r\nNexus 7000 Series Switches that are running Cisco NX-OS Software releases 8.1(1) and later\r\nNexus 9000 Series Switches in standalone NX-OS mode\r\n\r\nAs a standard network practice, the credentials for the administrative users network-admin and vdc-admin should be monitored and changed frequently. The devices should also be monitored for any unexpected configuration changes."
+      },
+      {
+        "category": "general",
+        "title": "Workarounds",
+        "text": "There are no workarounds that address this vulnerability."
+      },
+      {
+        "category": "general",
+        "title": "Fixed Software",
+        "text": "When considering software upgrades [\"https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html#fixes\"], customers are advised to regularly consult the advisories for Cisco products, which are available from the Cisco Security Advisories page [\"https://www.cisco.com/go/psirt\"], to determine exposure and a complete upgrade solution.\r\n\r\nIn all cases, customers should ensure that the devices to be upgraded contain sufficient memory and confirm that current hardware and software configurations will continue to be supported properly by the new release. If the information is not clear, customers are advised to contact the Cisco Technical Assistance Center (TAC) or their contracted maintenance providers.\r\n      Cisco NX-OS Software\r\nTo help customers determine their exposure to vulnerabilities in Cisco NX-OS Software, Cisco provides the Cisco Software Checker [\"https://sec.cloudapps.cisco.com/security/center/softwarechecker.x\"]. This tool identifies any Cisco security advisories that impact a specific software release and the earliest release that fixes the vulnerabilities that are described in each advisory (���First Fixed���). If applicable, the tool also returns the earliest release that fixes all the vulnerabilities described in all the advisories that the Software Checker identifies (���Combined First Fixed���).\r\n\r\nTo use the tool, go to the Cisco Software Checker [\"https://sec.cloudapps.cisco.com/security/center/softwarechecker.x\"] page and follow the instructions. Alternatively, use the following form to search for vulnerabilities that affect a specific software release. To use the form, follow these steps:\r\n\r\nChoose which advisories the tool will search���only this advisory, only advisories with a Critical or High Security Impact Rating (SIR) [\"https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html#asr\"], or all advisories.\r\nChoose the appropriate software.\r\nChoose the appropriate platform.\r\nEnter a release number���for example, 7.0(3)I7(5) for Cisco Nexus 3000 Series Switches or 14.0(1h) for Cisco NX-OS Software in ACI mode.\r\nClick Check.\r\n\r\n       Only this advisory  All Critical and High advisories  All advisories    Cisco NX-OS Software  Cisco NX-OS Software in ACI Mode    Any Platform  MDS 9000 Series Multilayer Switches  Nexus 1000V Series Switches  Nexus 3000 Series Switches  Nexus 5000 Series Switches  Nexus 6000 Series Switches  Nexus 7000 Series Switches  Nexus 9000 Series Switches\r\n\r\n\r\n\r\n\r\n   Additional Resources\r\nFor help determining the best Cisco NX-OS Software release for a Cisco Nexus Switch, see the following Recommended Releases documents. If a security advisory recommends a later release, Cisco recommends following the advisory guidance.\r\n\r\n\r\nCisco MDS Series Switches [\"https://www.cisco.com/c/en/us/td/docs/switches/datacenter/mds9000/sw/b_MDS_NX-OS_Recommended_Releases.html\"]\r\nCisco Nexus 1000V for VMware Switch [\"http://www.cisco.com/c/en/us/td/docs/switches/datacenter/nexus1000/sw/recommended_releases/b_Cisco_N1KV_VMware_MinRecommendedReleases.html\"]\r\nCisco Nexus 3000 Series Switches [\"http://www.cisco.com/c/en/us/td/docs/switches/datacenter/nexus3000/sw/recommended_release/b_Minimum_and_Recommended_Cisco_NX-OS_Releases_for_Cisco_Nexus_3000_Series_Switches.html\"]\r\nCisco Nexus 5500 Platform Switches [\"http://www.cisco.com/c/en/us/td/docs/switches/datacenter/nexus5500/sw/release/recommended_releases/n5500_recommended_nx-os_releases.html\"]\r\nCisco Nexus 5600 Platform Switches [\"https://www.cisco.com/c/en/us/td/docs/switches/datacenter/nexus5600/sw/release/recommended_releases/n5600_recommended_nx-os_releases.html\"]\r\nCisco Nexus 6000 Series Switches [\"http://www.cisco.com/c/en/us/td/docs/switches/datacenter/nexus6000/sw/release/recommended_releases/recommended_nx-os_releases.html\"]\r\nCisco Nexus 7000 Series Switches [\"http://www.cisco.com/c/en/us/td/docs/switches/datacenter/sw/nx-os/recommended_releases/recommended_nx-os_releases.html\"]\r\nCisco Nexus 9000 Series Switches [\"http://www.cisco.com/c/en/us/td/docs/switches/datacenter/nexus9000/sw/recommended_release/b_Minimum_and_Recommended_Cisco_NX-OS_Releases_for_Cisco_Nexus_9000_Series_Switches.html\"]\r\nCisco Nexus 9000 Series ACI-Mode Switches [\"https://www.cisco.com/c/en/us/td/docs/switches/datacenter/aci/apic/sw/recommended-release/b_Recommended_Cisco_ACI_Releases.html\"]\r\n\r\nTo determine the best release for Cisco UCS Software, see the Recommended Releases documents in the release notes for the device."
+      },
+      {
+        "category": "general",
+        "title": "Vulnerability Policy",
+        "text": "To learn about Cisco security vulnerability disclosure policies and publications, see the Security Vulnerability Policy [\"http://www.cisco.com/web/about/security/psirt/security_vulnerability_policy.html\"]. This document also contains instructions for obtaining fixed software and receiving security vulnerability information from Cisco."
+      },
+      {
+        "category": "general",
+        "title": "Exploitation and Public Announcements",
+        "text": "In April 2024, the Cisco Product Security Incident Response Team (PSIRT) became aware of attempted exploitation of this vulnerability in the wild."
+      },
+      {
+        "category": "general",
+        "title": "Source",
+        "text": "Cisco would like to thank Sygnia for reporting this vulnerability. Tristan Van Egroo of the Cisco Advanced Security Initiatives Group (ASIG) investigated this vulnerability."
+      },
+      {
+        "category": "legal_disclaimer",
+        "title": "Legal Disclaimer",
+        "text": "THIS DOCUMENT IS PROVIDED ON AN \"AS IS\" BASIS AND DOES NOT IMPLY ANY KIND OF GUARANTEE OR WARRANTY, INCLUDING THE WARRANTIES OF MERCHANTABILITY OR FITNESS FOR A PARTICULAR USE. YOUR USE OF THE INFORMATION ON THE DOCUMENT OR MATERIALS LINKED FROM THE DOCUMENT IS AT YOUR OWN RISK. CISCO RESERVES THE RIGHT TO CHANGE OR UPDATE THIS DOCUMENT AT ANY TIME.\r\n\r\nA standalone copy or paraphrase of the text of this document that omits the distribution URL is an uncontrolled copy and may lack important information or contain factual errors. The information in this document is intended for end users of Cisco products."
+      }
+    ],
+    "publisher": {
+      "category": "vendor",
+      "contact_details": "psirt@cisco.com",
+      "issuing_authority": "Cisco PSIRT",
+      "name": "Cisco",
+      "namespace": "https://cisco.com"
+    },
+    "references": [
+      {
+        "category": "self",
+        "summary": "Cisco NX-OS Software CLI Command Injection Vulnerability",
+        "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-nxos-cmd-injection-xD9OhyOP"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Security Vulnerability Policy",
+        "url": "https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html"
+      },
+      {
+        "category": "external",
+        "summary": "CSCwj97007",
+        "url": "https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwj97007"
+      },
+      {
+        "category": "external",
+        "summary": "CSCwj97009",
+        "url": "https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwj97009"
+      },
+      {
+        "category": "external",
+        "summary": "CSCwj97011",
+        "url": "https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwj97011"
+      },
+      {
+        "category": "external",
+        "summary": "CSCwj94682",
+        "url": "https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwj94682"
+      },
+      {
+        "category": "external",
+        "summary": "considering software upgrades",
+        "url": "https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html#fixes"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Security Advisories page",
+        "url": "https://www.cisco.com/go/psirt"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Software Checker",
+        "url": "https://sec.cloudapps.cisco.com/security/center/softwarechecker.x"
+      },
+      {
+        "category": "external",
+        "summary": "Security Impact Rating (SIR)",
+        "url": "https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html#asr"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco MDS Series Switches",
+        "url": "https://www.cisco.com/c/en/us/td/docs/switches/datacenter/mds9000/sw/b_MDS_NX-OS_Recommended_Releases.html"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Nexus 1000V for VMware Switch",
+        "url": "http://www.cisco.com/c/en/us/td/docs/switches/datacenter/nexus1000/sw/recommended_releases/b_Cisco_N1KV_VMware_MinRecommendedReleases.html"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Nexus 3000 Series Switches",
+        "url": "http://www.cisco.com/c/en/us/td/docs/switches/datacenter/nexus3000/sw/recommended_release/b_Minimum_and_Recommended_Cisco_NX-OS_Releases_for_Cisco_Nexus_3000_Series_Switches.html"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Nexus 5500 Platform Switches",
+        "url": "http://www.cisco.com/c/en/us/td/docs/switches/datacenter/nexus5500/sw/release/recommended_releases/n5500_recommended_nx-os_releases.html"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Nexus 5600 Platform Switches",
+        "url": "https://www.cisco.com/c/en/us/td/docs/switches/datacenter/nexus5600/sw/release/recommended_releases/n5600_recommended_nx-os_releases.html"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Nexus 6000 Series Switches",
+        "url": "http://www.cisco.com/c/en/us/td/docs/switches/datacenter/nexus6000/sw/release/recommended_releases/recommended_nx-os_releases.html"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Nexus 7000 Series Switches",
+        "url": "http://www.cisco.com/c/en/us/td/docs/switches/datacenter/sw/nx-os/recommended_releases/recommended_nx-os_releases.html"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Nexus 9000 Series Switches",
+        "url": "http://www.cisco.com/c/en/us/td/docs/switches/datacenter/nexus9000/sw/recommended_release/b_Minimum_and_Recommended_Cisco_NX-OS_Releases_for_Cisco_Nexus_9000_Series_Switches.html"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Nexus 9000 Series ACI-Mode Switches",
+        "url": "https://www.cisco.com/c/en/us/td/docs/switches/datacenter/aci/apic/sw/recommended-release/b_Recommended_Cisco_ACI_Releases.html"
+      },
+      {
+        "category": "external",
+        "summary": "Security Vulnerability Policy",
+        "url": "http://www.cisco.com/web/about/security/psirt/security_vulnerability_policy.html"
+      }
+    ],
+    "title": "Cisco NX-OS Software CLI Command Injection Vulnerability",
+    "tracking": {
+      "current_release_date": "2024-09-17T18:05:20+00:00",
+      "generator": {
+        "date": "2026-11-14T02:48:36+00:00",
+        "engine": {
+          "name": "TVCE"
+        }
+      },
+      "id": "cisco-sa-nxos-cmd-injection-xD9OhyOP",
+      "initial_release_date": "2024-07-01T16:00:00+00:00",
+      "revision_history": [
+        {
+          "date": "2024-07-01T16:00:00+00:00",
+          "number": "1.0.0",
+          "summary": "Initial public release."
+        },
+        {
+          "date": "2024-07-02T19:01:28+00:00",
+          "number": "1.1.0",
+          "summary": "Updated to explain that fixes are available for some products and others will be released as they become available."
+        },
+        {
+          "date": "2024-07-03T18:36:29+00:00",
+          "number": "1.2.0",
+          "summary": "Further clarified the condition under which exploitation can occur and added products that are not vulnerable."
+        },
+        {
+          "date": "2024-09-17T18:05:20+00:00",
+          "number": "1.3.0",
+          "summary": "Removed references to upcoming fixed releases because they are all available now. Updated the list of vulnerable PIDs."
+        }
+      ],
+      "status": "final",
+      "version": "1.3.0"
+    }
+  },
+  "product_tree": {
+    "branches": [
+      {
+        "name": "Cisco",
+        "category": "vendor",
+        "branches": [
+          {
+            "name": "Cisco NX-OS Software",
+            "category": "product_family",
+            "branches": [
+              {
+                "name": "6.0(2)A8",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "6.0(2)A8(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "6.0(2)A8(1)",
+                      "product_id": "CSAFPID-239617"
+                    }
+                  },
+                  {
+                    "name": "6.0(2)A8(2)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "6.0(2)A8(2)",
+                      "product_id": "CSAFPID-239618"
+                    }
+                  },
+                  {
+                    "name": "6.0(2)A8(3)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "6.0(2)A8(3)",
+                      "product_id": "CSAFPID-239619"
+                    }
+                  },
+                  {
+                    "name": "6.0(2)A8(4)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "6.0(2)A8(4)",
+                      "product_id": "CSAFPID-239620"
+                    }
+                  },
+                  {
+                    "name": "6.0(2)A8(4a)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "6.0(2)A8(4a)",
+                      "product_id": "CSAFPID-239621"
+                    }
+                  },
+                  {
+                    "name": "6.0(2)A8(5)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "6.0(2)A8(5)",
+                      "product_id": "CSAFPID-239622"
+                    }
+                  },
+                  {
+                    "name": "6.0(2)A8(6)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "6.0(2)A8(6)",
+                      "product_id": "CSAFPID-239623"
+                    }
+                  },
+                  {
+                    "name": "6.0(2)A8(7)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "6.0(2)A8(7)",
+                      "product_id": "CSAFPID-239624"
+                    }
+                  },
+                  {
+                    "name": "6.0(2)A8(7a)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "6.0(2)A8(7a)",
+                      "product_id": "CSAFPID-239625"
+                    }
+                  },
+                  {
+                    "name": "6.0(2)A8(7b)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "6.0(2)A8(7b)",
+                      "product_id": "CSAFPID-239626"
+                    }
+                  },
+                  {
+                    "name": "6.0(2)A8(8)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "6.0(2)A8(8)",
+                      "product_id": "CSAFPID-239627"
+                    }
+                  },
+                  {
+                    "name": "6.0(2)A8(9)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "6.0(2)A8(9)",
+                      "product_id": "CSAFPID-239628"
+                    }
+                  },
+                  {
+                    "name": "6.0(2)A8(10a)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "6.0(2)A8(10a)",
+                      "product_id": "CSAFPID-256526"
+                    }
+                  },
+                  {
+                    "name": "6.0(2)A8(10)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "6.0(2)A8(10)",
+                      "product_id": "CSAFPID-256527"
+                    }
+                  },
+                  {
+                    "name": "6.0(2)A8(11)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "6.0(2)A8(11)",
+                      "product_id": "CSAFPID-265092"
+                    }
+                  },
+                  {
+                    "name": "6.0(2)A8(11a)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "6.0(2)A8(11a)",
+                      "product_id": "CSAFPID-265093"
+                    }
+                  },
+                  {
+                    "name": "6.0(2)A8(11b)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "6.0(2)A8(11b)",
+                      "product_id": "CSAFPID-266258"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "7.0(3)F3",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "7.0(3)F3(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)F3(1)",
+                      "product_id": "CSAFPID-239632"
+                    }
+                  },
+                  {
+                    "name": "7.0(3)F3(2)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)F3(2)",
+                      "product_id": "CSAFPID-239633"
+                    }
+                  },
+                  {
+                    "name": "7.0(3)F3(3)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)F3(3)",
+                      "product_id": "CSAFPID-239634"
+                    }
+                  },
+                  {
+                    "name": "7.0(3)F3(3a)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)F3(3a)",
+                      "product_id": "CSAFPID-239635"
+                    }
+                  },
+                  {
+                    "name": "7.0(3)F3(4)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)F3(4)",
+                      "product_id": "CSAFPID-239636"
+                    }
+                  },
+                  {
+                    "name": "7.0(3)F3(3c)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)F3(3c)",
+                      "product_id": "CSAFPID-248790"
+                    }
+                  },
+                  {
+                    "name": "7.0(3)F3(5)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)F3(5)",
+                      "product_id": "CSAFPID-256529"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "7.0(3)I4",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "7.0(3)I4(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)I4(1)",
+                      "product_id": "CSAFPID-220749"
+                    }
+                  },
+                  {
+                    "name": "7.0(3)I4(2)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)I4(2)",
+                      "product_id": "CSAFPID-220750"
+                    }
+                  },
+                  {
+                    "name": "7.0(3)I4(3)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)I4(3)",
+                      "product_id": "CSAFPID-220751"
+                    }
+                  },
+                  {
+                    "name": "7.0(3)I4(4)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)I4(4)",
+                      "product_id": "CSAFPID-230530"
+                    }
+                  },
+                  {
+                    "name": "7.0(3)I4(5)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)I4(5)",
+                      "product_id": "CSAFPID-230531"
+                    }
+                  },
+                  {
+                    "name": "7.0(3)I4(6)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)I4(6)",
+                      "product_id": "CSAFPID-230532"
+                    }
+                  },
+                  {
+                    "name": "7.0(3)I4(7)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)I4(7)",
+                      "product_id": "CSAFPID-230534"
+                    }
+                  },
+                  {
+                    "name": "7.0(3)I4(8)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)I4(8)",
+                      "product_id": "CSAFPID-239472"
+                    }
+                  },
+                  {
+                    "name": "7.0(3)I4(8a)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)I4(8a)",
+                      "product_id": "CSAFPID-256872"
+                    }
+                  },
+                  {
+                    "name": "7.0(3)I4(8b)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)I4(8b)",
+                      "product_id": "CSAFPID-256873"
+                    }
+                  },
+                  {
+                    "name": "7.0(3)I4(8z)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)I4(8z)",
+                      "product_id": "CSAFPID-256874"
+                    }
+                  },
+                  {
+                    "name": "7.0(3)I4(9)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)I4(9)",
+                      "product_id": "CSAFPID-265109"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "7.0(3)I5",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "7.0(3)I5(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)I5(1)",
+                      "product_id": "CSAFPID-230535"
+                    }
+                  },
+                  {
+                    "name": "7.0(3)I5(2)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)I5(2)",
+                      "product_id": "CSAFPID-230536"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "7.0(3)I6",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "7.0(3)I6(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)I6(1)",
+                      "product_id": "CSAFPID-230541"
+                    }
+                  },
+                  {
+                    "name": "7.0(3)I6(2)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)I6(2)",
+                      "product_id": "CSAFPID-239476"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "7.0(3)I7",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "7.0(3)I7(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)I7(1)",
+                      "product_id": "CSAFPID-230542"
+                    }
+                  },
+                  {
+                    "name": "7.0(3)I7(2)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)I7(2)",
+                      "product_id": "CSAFPID-239478"
+                    }
+                  },
+                  {
+                    "name": "7.0(3)I7(3)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)I7(3)",
+                      "product_id": "CSAFPID-239479"
+                    }
+                  },
+                  {
+                    "name": "7.0(3)I7(4)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)I7(4)",
+                      "product_id": "CSAFPID-248792"
+                    }
+                  },
+                  {
+                    "name": "7.0(3)I7(5)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)I7(5)",
+                      "product_id": "CSAFPID-253295"
+                    }
+                  },
+                  {
+                    "name": "7.0(3)I7(5a)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)I7(5a)",
+                      "product_id": "CSAFPID-256875"
+                    }
+                  },
+                  {
+                    "name": "7.0(3)I7(6)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)I7(6)",
+                      "product_id": "CSAFPID-265114"
+                    }
+                  },
+                  {
+                    "name": "7.0(3)I7(7)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)I7(7)",
+                      "product_id": "CSAFPID-267567"
+                    }
+                  },
+                  {
+                    "name": "7.0(3)I7(8)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)I7(8)",
+                      "product_id": "CSAFPID-277096"
+                    }
+                  },
+                  {
+                    "name": "7.0(3)I7(9)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)I7(9)",
+                      "product_id": "CSAFPID-279749"
+                    }
+                  },
+                  {
+                    "name": "7.0(3)I7(10)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.0(3)I7(10)",
+                      "product_id": "CSAFPID-284376"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "7.3(0)D1",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "7.3(0)D1(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.3(0)D1(1)",
+                      "product_id": "CSAFPID-230437"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "7.3(0)DX",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "7.3(0)DX(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.3(0)DX(1)",
+                      "product_id": "CSAFPID-230436"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "7.3(0)DY",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "7.3(0)DY(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.3(0)DY(1)",
+                      "product_id": "CSAFPID-230448"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "7.3(1)D1",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "7.3(1)D1(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.3(1)D1(1)",
+                      "product_id": "CSAFPID-230435"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "7.3(1)DY",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "7.3(1)DY(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.3(1)DY(1)",
+                      "product_id": "CSAFPID-230446"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "7.3(2)D1",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "7.3(2)D1(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.3(2)D1(1)",
+                      "product_id": "CSAFPID-230433"
+                    }
+                  },
+                  {
+                    "name": "7.3(2)D1(2)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.3(2)D1(2)",
+                      "product_id": "CSAFPID-239439"
+                    }
+                  },
+                  {
+                    "name": "7.3(2)D1(3)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.3(2)D1(3)",
+                      "product_id": "CSAFPID-256870"
+                    }
+                  },
+                  {
+                    "name": "7.3(2)D1(3a)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.3(2)D1(3a)",
+                      "product_id": "CSAFPID-256871"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "8.1",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "8.1(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.1(1)",
+                      "product_id": "CSAFPID-227356"
+                    }
+                  },
+                  {
+                    "name": "8.1(2)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.1(2)",
+                      "product_id": "CSAFPID-239440"
+                    }
+                  },
+                  {
+                    "name": "8.1(2a)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.1(2a)",
+                      "product_id": "CSAFPID-239441"
+                    }
+                  },
+                  {
+                    "name": "8.1(1a)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.1(1a)",
+                      "product_id": "CSAFPID-239510"
+                    }
+                  },
+                  {
+                    "name": "8.1(1b)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.1(1b)",
+                      "product_id": "CSAFPID-256209"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "8.2",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "8.2(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.2(1)",
+                      "product_id": "CSAFPID-230429"
+                    }
+                  },
+                  {
+                    "name": "8.2(2)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.2(2)",
+                      "product_id": "CSAFPID-239442"
+                    }
+                  },
+                  {
+                    "name": "8.2(3)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.2(3)",
+                      "product_id": "CSAFPID-265138"
+                    }
+                  },
+                  {
+                    "name": "8.2(4)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.2(4)",
+                      "product_id": "CSAFPID-265139"
+                    }
+                  },
+                  {
+                    "name": "8.2(5)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.2(5)",
+                      "product_id": "CSAFPID-272229"
+                    }
+                  },
+                  {
+                    "name": "8.2(6)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.2(6)",
+                      "product_id": "CSAFPID-279334"
+                    }
+                  },
+                  {
+                    "name": "8.2(7)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.2(7)",
+                      "product_id": "CSAFPID-282693"
+                    }
+                  },
+                  {
+                    "name": "8.2(7a)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.2(7a)",
+                      "product_id": "CSAFPID-284262"
+                    }
+                  },
+                  {
+                    "name": "8.2(8)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.2(8)",
+                      "product_id": "CSAFPID-286057"
+                    }
+                  },
+                  {
+                    "name": "8.2(9)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.2(9)",
+                      "product_id": "CSAFPID-290560"
+                    }
+                  },
+                  {
+                    "name": "8.2(10)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.2(10)",
+                      "product_id": "CSAFPID-295515"
+                    }
+                  },
+                  {
+                    "name": "8.2(11)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.2(11)",
+                      "product_id": "CSAFPID-301255"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "8.3",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "8.3(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.3(1)",
+                      "product_id": "CSAFPID-248859"
+                    }
+                  },
+                  {
+                    "name": "8.3(2)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.3(2)",
+                      "product_id": "CSAFPID-265140"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "9.2",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "9.2(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "9.2(1)",
+                      "product_id": "CSAFPID-248793"
+                    }
+                  },
+                  {
+                    "name": "9.2(2)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "9.2(2)",
+                      "product_id": "CSAFPID-265141"
+                    }
+                  },
+                  {
+                    "name": "9.2(2t)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "9.2(2t)",
+                      "product_id": "CSAFPID-265142"
+                    }
+                  },
+                  {
+                    "name": "9.2(3)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "9.2(3)",
+                      "product_id": "CSAFPID-265143"
+                    }
+                  },
+                  {
+                    "name": "9.2(4)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "9.2(4)",
+                      "product_id": "CSAFPID-267105"
+                    }
+                  },
+                  {
+                    "name": "9.2(2v)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "9.2(2v)",
+                      "product_id": "CSAFPID-268971"
+                    }
+                  },
+                  {
+                    "name": "9.2(1a)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "9.2(1a)",
+                      "product_id": "CSAFPID-289370"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "7.3(3)D1",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "7.3(3)D1(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.3(3)D1(1)",
+                      "product_id": "CSAFPID-257400"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "7.3(4)D1",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "7.3(4)D1(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.3(4)D1(1)",
+                      "product_id": "CSAFPID-265134"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "8.4",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "8.4(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.4(1)",
+                      "product_id": "CSAFPID-265563"
+                    }
+                  },
+                  {
+                    "name": "8.4(1a)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.4(1a)",
+                      "product_id": "CSAFPID-274260"
+                    }
+                  },
+                  {
+                    "name": "8.4(2)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.4(2)",
+                      "product_id": "CSAFPID-277193"
+                    }
+                  },
+                  {
+                    "name": "8.4(2a)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.4(2a)",
+                      "product_id": "CSAFPID-278401"
+                    }
+                  },
+                  {
+                    "name": "8.4(3)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.4(3)",
+                      "product_id": "CSAFPID-280329"
+                    }
+                  },
+                  {
+                    "name": "8.4(2b)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.4(2b)",
+                      "product_id": "CSAFPID-280554"
+                    }
+                  },
+                  {
+                    "name": "8.4(4)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.4(4)",
+                      "product_id": "CSAFPID-281562"
+                    }
+                  },
+                  {
+                    "name": "8.4(2c)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.4(2c)",
+                      "product_id": "CSAFPID-282652"
+                    }
+                  },
+                  {
+                    "name": "8.4(4a)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.4(4a)",
+                      "product_id": "CSAFPID-284263"
+                    }
+                  },
+                  {
+                    "name": "8.4(5)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.4(5)",
+                      "product_id": "CSAFPID-284561"
+                    }
+                  },
+                  {
+                    "name": "8.4(2d)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.4(2d)",
+                      "product_id": "CSAFPID-286480"
+                    }
+                  },
+                  {
+                    "name": "8.4(6)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.4(6)",
+                      "product_id": "CSAFPID-287071"
+                    }
+                  },
+                  {
+                    "name": "8.4(2e)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.4(2e)",
+                      "product_id": "CSAFPID-290584"
+                    }
+                  },
+                  {
+                    "name": "8.4(6a)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.4(6a)",
+                      "product_id": "CSAFPID-292557"
+                    }
+                  },
+                  {
+                    "name": "8.4(7)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.4(7)",
+                      "product_id": "CSAFPID-292870"
+                    }
+                  },
+                  {
+                    "name": "8.4(2f)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.4(2f)",
+                      "product_id": "CSAFPID-295304"
+                    }
+                  },
+                  {
+                    "name": "8.4(8)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.4(8)",
+                      "product_id": "CSAFPID-300275"
+                    }
+                  },
+                  {
+                    "name": "8.4(9)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.4(9)",
+                      "product_id": "CSAFPID-301105"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "9.3",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "9.3(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "9.3(1)",
+                      "product_id": "CSAFPID-265568"
+                    }
+                  },
+                  {
+                    "name": "9.3(2)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "9.3(2)",
+                      "product_id": "CSAFPID-271405"
+                    }
+                  },
+                  {
+                    "name": "9.3(3)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "9.3(3)",
+                      "product_id": "CSAFPID-274557"
+                    }
+                  },
+                  {
+                    "name": "9.3(4)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "9.3(4)",
+                      "product_id": "CSAFPID-277347"
+                    }
+                  },
+                  {
+                    "name": "9.3(5)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "9.3(5)",
+                      "product_id": "CSAFPID-278882"
+                    }
+                  },
+                  {
+                    "name": "9.3(6)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "9.3(6)",
+                      "product_id": "CSAFPID-280558"
+                    }
+                  },
+                  {
+                    "name": "9.3(7)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "9.3(7)",
+                      "product_id": "CSAFPID-281984"
+                    }
+                  },
+                  {
+                    "name": "9.3(7a)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "9.3(7a)",
+                      "product_id": "CSAFPID-284264"
+                    }
+                  },
+                  {
+                    "name": "9.3(8)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "9.3(8)",
+                      "product_id": "CSAFPID-284316"
+                    }
+                  },
+                  {
+                    "name": "9.3(9)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "9.3(9)",
+                      "product_id": "CSAFPID-286439"
+                    }
+                  },
+                  {
+                    "name": "9.3(10)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "9.3(10)",
+                      "product_id": "CSAFPID-288219"
+                    }
+                  },
+                  {
+                    "name": "9.3(11)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "9.3(11)",
+                      "product_id": "CSAFPID-292868"
+                    }
+                  },
+                  {
+                    "name": "9.3(2a)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "9.3(2a)",
+                      "product_id": "CSAFPID-295517"
+                    }
+                  },
+                  {
+                    "name": "9.3(12)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "9.3(12)",
+                      "product_id": "CSAFPID-299968"
+                    }
+                  },
+                  {
+                    "name": "9.3(13)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "9.3(13)",
+                      "product_id": "CSAFPID-301137"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "7.3(5)D1",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "7.3(5)D1(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.3(5)D1(1)",
+                      "product_id": "CSAFPID-272931"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "7.3(6)D1",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "7.3(6)D1(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.3(6)D1(1)",
+                      "product_id": "CSAFPID-277336"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "7.3(7)D1",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "7.3(7)D1(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.3(7)D1(1)",
+                      "product_id": "CSAFPID-280932"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "10.1",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "10.1(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "10.1(1)",
+                      "product_id": "CSAFPID-281488"
+                    }
+                  },
+                  {
+                    "name": "10.1(2)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "10.1(2)",
+                      "product_id": "CSAFPID-282666"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "8.5",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "8.5(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "8.5(1)",
+                      "product_id": "CSAFPID-281566"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "7.3(8)D1",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "7.3(8)D1(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.3(8)D1(1)",
+                      "product_id": "CSAFPID-284261"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "10.2",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "10.2(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "10.2(1)",
+                      "product_id": "CSAFPID-284574"
+                    }
+                  },
+                  {
+                    "name": "10.2(1q)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "10.2(1q)",
+                      "product_id": "CSAFPID-284892"
+                    }
+                  },
+                  {
+                    "name": "10.2(2)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "10.2(2)",
+                      "product_id": "CSAFPID-286098"
+                    }
+                  },
+                  {
+                    "name": "10.2(3)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "10.2(3)",
+                      "product_id": "CSAFPID-286833"
+                    }
+                  },
+                  {
+                    "name": "10.2(4)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "10.2(4)",
+                      "product_id": "CSAFPID-290620"
+                    }
+                  },
+                  {
+                    "name": "10.2(5)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "10.2(5)",
+                      "product_id": "CSAFPID-294841"
+                    }
+                  },
+                  {
+                    "name": "10.2(6)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "10.2(6)",
+                      "product_id": "CSAFPID-300748"
+                    }
+                  },
+                  {
+                    "name": "10.2(7)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "10.2(7)",
+                      "product_id": "CSAFPID-301277"
+                    }
+                  },
+                  {
+                    "name": "10.2(8)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "10.2(8)",
+                      "product_id": "CSAFPID-302635"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "7.3(9)D1",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "7.3(9)D1(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.3(9)D1(1)",
+                      "product_id": "CSAFPID-286466"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "10.3",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "10.3(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "10.3(1)",
+                      "product_id": "CSAFPID-289309"
+                    }
+                  },
+                  {
+                    "name": "10.3(2)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "10.3(2)",
+                      "product_id": "CSAFPID-292658"
+                    }
+                  },
+                  {
+                    "name": "10.3(3)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "10.3(3)",
+                      "product_id": "CSAFPID-295511"
+                    }
+                  },
+                  {
+                    "name": "10.3(4a)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "10.3(4a)",
+                      "product_id": "CSAFPID-300941"
+                    }
+                  },
+                  {
+                    "name": "10.3(5)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "10.3(5)",
+                      "product_id": "CSAFPID-301718"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "9.4",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "9.4(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "9.4(1)",
+                      "product_id": "CSAFPID-300349"
+                    }
+                  },
+                  {
+                    "name": "9.4(1a)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "9.4(1a)",
+                      "product_id": "CSAFPID-301217"
+                    }
+                  },
+                  {
+                    "name": "9.4(2)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "9.4(2)",
+                      "product_id": "CSAFPID-301719"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "10.4",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "10.4(1)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "10.4(1)",
+                      "product_id": "CSAFPID-300515"
+                    }
+                  },
+                  {
+                    "name": "10.4(2)",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "10.4(2)",
+                      "product_id": "CSAFPID-301115"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+            "category": "product_name",
+            "product": {
+              "name": "Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+              "product_id": "CSAFPID-265086"
+            }
+          },
+          {
+            "name": "Cisco Nexus 7000 Series Switches",
+            "category": "product_name",
+            "product": {
+              "name": "Cisco Nexus 7000 Series Switches",
+              "product_id": "CSAFPID-265088"
+            }
+          },
+          {
+            "name": "Cisco Nexus 3000 Series Switches",
+            "category": "product_name",
+            "product": {
+              "name": "Cisco Nexus 3000 Series Switches",
+              "product_id": "CSAFPID-265091"
+            }
+          },
+          {
+            "name": "Cisco Nexus 9000 Series Switches",
+            "category": "product_name",
+            "product": {
+              "name": "Cisco Nexus 9000 Series Switches",
+              "product_id": "CSAFPID-265096"
+            }
+          }
+        ]
+      }
+    ],
+    "relationships": [
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 6.0(2)A8(1) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-239617:265091"
+        },
+        "product_reference": "CSAFPID-239617",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 6.0(2)A8(2) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-239618:265091"
+        },
+        "product_reference": "CSAFPID-239618",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 6.0(2)A8(3) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-239619:265091"
+        },
+        "product_reference": "CSAFPID-239619",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 6.0(2)A8(4) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-239620:265091"
+        },
+        "product_reference": "CSAFPID-239620",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 6.0(2)A8(4a) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-239621:265091"
+        },
+        "product_reference": "CSAFPID-239621",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 6.0(2)A8(5) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-239622:265091"
+        },
+        "product_reference": "CSAFPID-239622",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 6.0(2)A8(6) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-239623:265091"
+        },
+        "product_reference": "CSAFPID-239623",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 6.0(2)A8(7) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-239624:265091"
+        },
+        "product_reference": "CSAFPID-239624",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 6.0(2)A8(7a) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-239625:265091"
+        },
+        "product_reference": "CSAFPID-239625",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 6.0(2)A8(7b) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-239626:265091"
+        },
+        "product_reference": "CSAFPID-239626",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 6.0(2)A8(8) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-239627:265091"
+        },
+        "product_reference": "CSAFPID-239627",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 6.0(2)A8(9) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-239628:265091"
+        },
+        "product_reference": "CSAFPID-239628",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 6.0(2)A8(10a) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-256526:265091"
+        },
+        "product_reference": "CSAFPID-256526",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 6.0(2)A8(10) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-256527:265091"
+        },
+        "product_reference": "CSAFPID-256527",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 6.0(2)A8(11) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-265092:265091"
+        },
+        "product_reference": "CSAFPID-265092",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 6.0(2)A8(11a) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-265093:265091"
+        },
+        "product_reference": "CSAFPID-265093",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 6.0(2)A8(11b) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-266258:265091"
+        },
+        "product_reference": "CSAFPID-266258",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)F3(1) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-239632:265091"
+        },
+        "product_reference": "CSAFPID-239632",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)F3(1) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-239632:265096"
+        },
+        "product_reference": "CSAFPID-239632",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)F3(2) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-239633:265091"
+        },
+        "product_reference": "CSAFPID-239633",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)F3(3) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-239634:265091"
+        },
+        "product_reference": "CSAFPID-239634",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)F3(3) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-239634:265096"
+        },
+        "product_reference": "CSAFPID-239634",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)F3(3a) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-239635:265091"
+        },
+        "product_reference": "CSAFPID-239635",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)F3(3a) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-239635:265096"
+        },
+        "product_reference": "CSAFPID-239635",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)F3(4) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-239636:265091"
+        },
+        "product_reference": "CSAFPID-239636",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)F3(4) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-239636:265096"
+        },
+        "product_reference": "CSAFPID-239636",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)F3(3c) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-248790:265091"
+        },
+        "product_reference": "CSAFPID-248790",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)F3(3c) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-248790:265096"
+        },
+        "product_reference": "CSAFPID-248790",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)F3(5) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-256529:265091"
+        },
+        "product_reference": "CSAFPID-256529",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)F3(5) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-256529:265096"
+        },
+        "product_reference": "CSAFPID-256529",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I4(1) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-220749:265091"
+        },
+        "product_reference": "CSAFPID-220749",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I4(1) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-220749:265096"
+        },
+        "product_reference": "CSAFPID-220749",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I4(2) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-220750:265091"
+        },
+        "product_reference": "CSAFPID-220750",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I4(2) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-220750:265096"
+        },
+        "product_reference": "CSAFPID-220750",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I4(3) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-220751:265091"
+        },
+        "product_reference": "CSAFPID-220751",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I4(3) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-220751:265096"
+        },
+        "product_reference": "CSAFPID-220751",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I4(4) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-230530:265091"
+        },
+        "product_reference": "CSAFPID-230530",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I4(4) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-230530:265096"
+        },
+        "product_reference": "CSAFPID-230530",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I4(5) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-230531:265091"
+        },
+        "product_reference": "CSAFPID-230531",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I4(5) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-230531:265096"
+        },
+        "product_reference": "CSAFPID-230531",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I4(6) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-230532:265091"
+        },
+        "product_reference": "CSAFPID-230532",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I4(6) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-230532:265096"
+        },
+        "product_reference": "CSAFPID-230532",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I4(7) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-230534:265091"
+        },
+        "product_reference": "CSAFPID-230534",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I4(7) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-230534:265096"
+        },
+        "product_reference": "CSAFPID-230534",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I4(8) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-239472:265091"
+        },
+        "product_reference": "CSAFPID-239472",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I4(8) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-239472:265096"
+        },
+        "product_reference": "CSAFPID-239472",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I4(8a) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-256872:265091"
+        },
+        "product_reference": "CSAFPID-256872",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I4(8a) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-256872:265096"
+        },
+        "product_reference": "CSAFPID-256872",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I4(8b) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-256873:265091"
+        },
+        "product_reference": "CSAFPID-256873",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I4(8b) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-256873:265096"
+        },
+        "product_reference": "CSAFPID-256873",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I4(8z) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-256874:265091"
+        },
+        "product_reference": "CSAFPID-256874",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I4(8z) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-256874:265096"
+        },
+        "product_reference": "CSAFPID-256874",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I4(9) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-265109:265091"
+        },
+        "product_reference": "CSAFPID-265109",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I4(9) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-265109:265096"
+        },
+        "product_reference": "CSAFPID-265109",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I5(1) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-230535:265091"
+        },
+        "product_reference": "CSAFPID-230535",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I5(1) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-230535:265096"
+        },
+        "product_reference": "CSAFPID-230535",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I5(2) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-230536:265091"
+        },
+        "product_reference": "CSAFPID-230536",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I5(2) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-230536:265096"
+        },
+        "product_reference": "CSAFPID-230536",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I6(1) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-230541:265091"
+        },
+        "product_reference": "CSAFPID-230541",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I6(1) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-230541:265096"
+        },
+        "product_reference": "CSAFPID-230541",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I6(2) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-239476:265091"
+        },
+        "product_reference": "CSAFPID-239476",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I6(2) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-239476:265096"
+        },
+        "product_reference": "CSAFPID-239476",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I7(1) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-230542:265091"
+        },
+        "product_reference": "CSAFPID-230542",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I7(1) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-230542:265096"
+        },
+        "product_reference": "CSAFPID-230542",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I7(2) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-239478:265091"
+        },
+        "product_reference": "CSAFPID-239478",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I7(2) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-239478:265096"
+        },
+        "product_reference": "CSAFPID-239478",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I7(3) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-239479:265091"
+        },
+        "product_reference": "CSAFPID-239479",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I7(3) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-239479:265096"
+        },
+        "product_reference": "CSAFPID-239479",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I7(4) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-248792:265091"
+        },
+        "product_reference": "CSAFPID-248792",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I7(4) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-248792:265096"
+        },
+        "product_reference": "CSAFPID-248792",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I7(5) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-253295:265091"
+        },
+        "product_reference": "CSAFPID-253295",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I7(5) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-253295:265096"
+        },
+        "product_reference": "CSAFPID-253295",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I7(5a) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-256875:265091"
+        },
+        "product_reference": "CSAFPID-256875",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I7(5a) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-256875:265096"
+        },
+        "product_reference": "CSAFPID-256875",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I7(6) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-265114:265091"
+        },
+        "product_reference": "CSAFPID-265114",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I7(6) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-265114:265096"
+        },
+        "product_reference": "CSAFPID-265114",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I7(7) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-267567:265091"
+        },
+        "product_reference": "CSAFPID-267567",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I7(7) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-267567:265096"
+        },
+        "product_reference": "CSAFPID-267567",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I7(8) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-277096:265091"
+        },
+        "product_reference": "CSAFPID-277096",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I7(8) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-277096:265096"
+        },
+        "product_reference": "CSAFPID-277096",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I7(9) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-279749:265091"
+        },
+        "product_reference": "CSAFPID-279749",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I7(9) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-279749:265096"
+        },
+        "product_reference": "CSAFPID-279749",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I7(10) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-284376:265091"
+        },
+        "product_reference": "CSAFPID-284376",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.0(3)I7(10) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-284376:265096"
+        },
+        "product_reference": "CSAFPID-284376",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.3(0)D1(1) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-230437:265086"
+        },
+        "product_reference": "CSAFPID-230437",
+        "relates_to_product_reference": "CSAFPID-265086"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.3(0)D1(1) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-230437:265088"
+        },
+        "product_reference": "CSAFPID-230437",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.3(0)DX(1) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-230436:265088"
+        },
+        "product_reference": "CSAFPID-230436",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.3(0)DY(1) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-230448:265086"
+        },
+        "product_reference": "CSAFPID-230448",
+        "relates_to_product_reference": "CSAFPID-265086"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.3(1)D1(1) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-230435:265086"
+        },
+        "product_reference": "CSAFPID-230435",
+        "relates_to_product_reference": "CSAFPID-265086"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.3(1)D1(1) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-230435:265088"
+        },
+        "product_reference": "CSAFPID-230435",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.3(1)DY(1) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-230446:265086"
+        },
+        "product_reference": "CSAFPID-230446",
+        "relates_to_product_reference": "CSAFPID-265086"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.3(2)D1(1) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-230433:265088"
+        },
+        "product_reference": "CSAFPID-230433",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.3(2)D1(2) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-239439:265088"
+        },
+        "product_reference": "CSAFPID-239439",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.3(2)D1(3) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-256870:265088"
+        },
+        "product_reference": "CSAFPID-256870",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.3(2)D1(3a) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-256871:265088"
+        },
+        "product_reference": "CSAFPID-256871",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.1(1) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-227356:265086"
+        },
+        "product_reference": "CSAFPID-227356",
+        "relates_to_product_reference": "CSAFPID-265086"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.1(1) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-227356:265088"
+        },
+        "product_reference": "CSAFPID-227356",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.1(2) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-239440:265088"
+        },
+        "product_reference": "CSAFPID-239440",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.1(2a) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-239441:265088"
+        },
+        "product_reference": "CSAFPID-239441",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.1(1a) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-239510:265086"
+        },
+        "product_reference": "CSAFPID-239510",
+        "relates_to_product_reference": "CSAFPID-265086"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.1(1b) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-256209:265086"
+        },
+        "product_reference": "CSAFPID-256209",
+        "relates_to_product_reference": "CSAFPID-265086"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.2(1) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-230429:265086"
+        },
+        "product_reference": "CSAFPID-230429",
+        "relates_to_product_reference": "CSAFPID-265086"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.2(1) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-230429:265088"
+        },
+        "product_reference": "CSAFPID-230429",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.2(2) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-239442:265086"
+        },
+        "product_reference": "CSAFPID-239442",
+        "relates_to_product_reference": "CSAFPID-265086"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.2(2) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-239442:265088"
+        },
+        "product_reference": "CSAFPID-239442",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.2(3) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-265138:265088"
+        },
+        "product_reference": "CSAFPID-265138",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.2(4) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-265139:265088"
+        },
+        "product_reference": "CSAFPID-265139",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.2(5) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-272229:265088"
+        },
+        "product_reference": "CSAFPID-272229",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.2(6) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-279334:265088"
+        },
+        "product_reference": "CSAFPID-279334",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.2(7) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-282693:265088"
+        },
+        "product_reference": "CSAFPID-282693",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.2(7a) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-284262:265088"
+        },
+        "product_reference": "CSAFPID-284262",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.2(8) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-286057:265088"
+        },
+        "product_reference": "CSAFPID-286057",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.2(9) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-290560:265088"
+        },
+        "product_reference": "CSAFPID-290560",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.2(10) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-295515:265088"
+        },
+        "product_reference": "CSAFPID-295515",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.2(11) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-301255:265088"
+        },
+        "product_reference": "CSAFPID-301255",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.3(1) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-248859:265086"
+        },
+        "product_reference": "CSAFPID-248859",
+        "relates_to_product_reference": "CSAFPID-265086"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.3(1) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-248859:265088"
+        },
+        "product_reference": "CSAFPID-248859",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.3(2) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-265140:265086"
+        },
+        "product_reference": "CSAFPID-265140",
+        "relates_to_product_reference": "CSAFPID-265086"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.3(2) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-265140:265088"
+        },
+        "product_reference": "CSAFPID-265140",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.2(1) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-248793:265086"
+        },
+        "product_reference": "CSAFPID-248793",
+        "relates_to_product_reference": "CSAFPID-265086"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.2(1) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-248793:265091"
+        },
+        "product_reference": "CSAFPID-248793",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.2(1) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-248793:265096"
+        },
+        "product_reference": "CSAFPID-248793",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.2(2) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-265141:265086"
+        },
+        "product_reference": "CSAFPID-265141",
+        "relates_to_product_reference": "CSAFPID-265086"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.2(2) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-265141:265091"
+        },
+        "product_reference": "CSAFPID-265141",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.2(2) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-265141:265096"
+        },
+        "product_reference": "CSAFPID-265141",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.2(2t) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-265142:265091"
+        },
+        "product_reference": "CSAFPID-265142",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.2(3) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-265143:265091"
+        },
+        "product_reference": "CSAFPID-265143",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.2(3) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-265143:265096"
+        },
+        "product_reference": "CSAFPID-265143",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.2(4) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-267105:265091"
+        },
+        "product_reference": "CSAFPID-267105",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.2(4) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-267105:265096"
+        },
+        "product_reference": "CSAFPID-267105",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.2(2v) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-268971:265091"
+        },
+        "product_reference": "CSAFPID-268971",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.2(1a) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-289370:265086"
+        },
+        "product_reference": "CSAFPID-289370",
+        "relates_to_product_reference": "CSAFPID-265086"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.3(3)D1(1) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-257400:265088"
+        },
+        "product_reference": "CSAFPID-257400",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.3(4)D1(1) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-265134:265088"
+        },
+        "product_reference": "CSAFPID-265134",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.4(1) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-265563:265086"
+        },
+        "product_reference": "CSAFPID-265563",
+        "relates_to_product_reference": "CSAFPID-265086"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.4(1) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-265563:265088"
+        },
+        "product_reference": "CSAFPID-265563",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.4(1a) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-274260:265086"
+        },
+        "product_reference": "CSAFPID-274260",
+        "relates_to_product_reference": "CSAFPID-265086"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.4(2) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-277193:265086"
+        },
+        "product_reference": "CSAFPID-277193",
+        "relates_to_product_reference": "CSAFPID-265086"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.4(2) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-277193:265088"
+        },
+        "product_reference": "CSAFPID-277193",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.4(2a) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-278401:265086"
+        },
+        "product_reference": "CSAFPID-278401",
+        "relates_to_product_reference": "CSAFPID-265086"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.4(3) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-280329:265088"
+        },
+        "product_reference": "CSAFPID-280329",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.4(2b) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-280554:265086"
+        },
+        "product_reference": "CSAFPID-280554",
+        "relates_to_product_reference": "CSAFPID-265086"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.4(4) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-281562:265088"
+        },
+        "product_reference": "CSAFPID-281562",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.4(2c) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-282652:265086"
+        },
+        "product_reference": "CSAFPID-282652",
+        "relates_to_product_reference": "CSAFPID-265086"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.4(4a) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-284263:265088"
+        },
+        "product_reference": "CSAFPID-284263",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.4(5) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-284561:265088"
+        },
+        "product_reference": "CSAFPID-284561",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.4(2d) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-286480:265086"
+        },
+        "product_reference": "CSAFPID-286480",
+        "relates_to_product_reference": "CSAFPID-265086"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.4(6) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-287071:265088"
+        },
+        "product_reference": "CSAFPID-287071",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.4(2e) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-290584:265086"
+        },
+        "product_reference": "CSAFPID-290584",
+        "relates_to_product_reference": "CSAFPID-265086"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.4(6a) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-292557:265088"
+        },
+        "product_reference": "CSAFPID-292557",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.4(7) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-292870:265088"
+        },
+        "product_reference": "CSAFPID-292870",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.4(2f) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-295304:265086"
+        },
+        "product_reference": "CSAFPID-295304",
+        "relates_to_product_reference": "CSAFPID-265086"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.4(8) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-300275:265088"
+        },
+        "product_reference": "CSAFPID-300275",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.4(9) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-301105:265088"
+        },
+        "product_reference": "CSAFPID-301105",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(1) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-265568:265086"
+        },
+        "product_reference": "CSAFPID-265568",
+        "relates_to_product_reference": "CSAFPID-265086"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(1) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-265568:265091"
+        },
+        "product_reference": "CSAFPID-265568",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(1) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-265568:265096"
+        },
+        "product_reference": "CSAFPID-265568",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(2) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-271405:265086"
+        },
+        "product_reference": "CSAFPID-271405",
+        "relates_to_product_reference": "CSAFPID-265086"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(2) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-271405:265091"
+        },
+        "product_reference": "CSAFPID-271405",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(2) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-271405:265096"
+        },
+        "product_reference": "CSAFPID-271405",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(3) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-274557:265091"
+        },
+        "product_reference": "CSAFPID-274557",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(3) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-274557:265096"
+        },
+        "product_reference": "CSAFPID-274557",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(4) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-277347:265091"
+        },
+        "product_reference": "CSAFPID-277347",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(4) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-277347:265096"
+        },
+        "product_reference": "CSAFPID-277347",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(5) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-278882:265091"
+        },
+        "product_reference": "CSAFPID-278882",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(5) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-278882:265096"
+        },
+        "product_reference": "CSAFPID-278882",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(6) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-280558:265091"
+        },
+        "product_reference": "CSAFPID-280558",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(6) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-280558:265096"
+        },
+        "product_reference": "CSAFPID-280558",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(7) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-281984:265091"
+        },
+        "product_reference": "CSAFPID-281984",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(7) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-281984:265096"
+        },
+        "product_reference": "CSAFPID-281984",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(7a) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-284264:265091"
+        },
+        "product_reference": "CSAFPID-284264",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(7a) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-284264:265096"
+        },
+        "product_reference": "CSAFPID-284264",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(8) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-284316:265091"
+        },
+        "product_reference": "CSAFPID-284316",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(8) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-284316:265096"
+        },
+        "product_reference": "CSAFPID-284316",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(9) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-286439:265091"
+        },
+        "product_reference": "CSAFPID-286439",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(9) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-286439:265096"
+        },
+        "product_reference": "CSAFPID-286439",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(10) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-288219:265091"
+        },
+        "product_reference": "CSAFPID-288219",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(10) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-288219:265096"
+        },
+        "product_reference": "CSAFPID-288219",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(11) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-292868:265091"
+        },
+        "product_reference": "CSAFPID-292868",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(11) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-292868:265096"
+        },
+        "product_reference": "CSAFPID-292868",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(2a) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-295517:265086"
+        },
+        "product_reference": "CSAFPID-295517",
+        "relates_to_product_reference": "CSAFPID-265086"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(12) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-299968:265091"
+        },
+        "product_reference": "CSAFPID-299968",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(12) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-299968:265096"
+        },
+        "product_reference": "CSAFPID-299968",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(13) when installed on Cisco Nexus 3000 Series Switches",
+          "product_id": "CSAFPID-301137:265091"
+        },
+        "product_reference": "CSAFPID-301137",
+        "relates_to_product_reference": "CSAFPID-265091"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.3(13) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-301137:265096"
+        },
+        "product_reference": "CSAFPID-301137",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.3(5)D1(1) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-272931:265088"
+        },
+        "product_reference": "CSAFPID-272931",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.3(6)D1(1) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-277336:265088"
+        },
+        "product_reference": "CSAFPID-277336",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.3(7)D1(1) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-280932:265088"
+        },
+        "product_reference": "CSAFPID-280932",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 10.1(1) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-281488:265096"
+        },
+        "product_reference": "CSAFPID-281488",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 10.1(2) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-282666:265096"
+        },
+        "product_reference": "CSAFPID-282666",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 8.5(1) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-281566:265086"
+        },
+        "product_reference": "CSAFPID-281566",
+        "relates_to_product_reference": "CSAFPID-265086"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.3(8)D1(1) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-284261:265088"
+        },
+        "product_reference": "CSAFPID-284261",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 10.2(1q) when installed on Cisco Nexus 9000 Series Switches",
+          "product_id": "CSAFPID-284892:265096"
+        },
+        "product_reference": "CSAFPID-284892",
+        "relates_to_product_reference": "CSAFPID-265096"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 7.3(9)D1(1) when installed on Cisco Nexus 7000 Series Switches",
+          "product_id": "CSAFPID-286466:265088"
+        },
+        "product_reference": "CSAFPID-286466",
+        "relates_to_product_reference": "CSAFPID-265088"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.4(1) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-300349:265086"
+        },
+        "product_reference": "CSAFPID-300349",
+        "relates_to_product_reference": "CSAFPID-265086"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.4(1a) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-301217:265086"
+        },
+        "product_reference": "CSAFPID-301217",
+        "relates_to_product_reference": "CSAFPID-265086"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco NX-OS Software 9.4(2) when installed on Cisco MDS 9000 Multilayer Directors and Fabric Switches",
+          "product_id": "CSAFPID-301719:265086"
+        },
+        "product_reference": "CSAFPID-301719",
+        "relates_to_product_reference": "CSAFPID-265086"
+      }
+    ]
+  },
+  "vulnerabilities": [
+    {
+      "cve": "CVE-2024-20399",
+      "ids": [
+        {
+          "system_name": "Cisco Bug ID",
+          "text": "CSCwj94682"
+        },
+        {
+          "system_name": "Cisco Bug ID",
+          "text": "CSCwj97011"
+        },
+        {
+          "system_name": "Cisco Bug ID",
+          "text": "CSCwj97007"
+        },
+        {
+          "system_name": "Cisco Bug ID",
+          "text": "CSCwj97009"
+        }
+      ],
+      "notes": [
+        {
+          "category": "other",
+          "title": "Affected Product Comprehensiveness",
+          "text": "Complete."
+        }
+      ],
+      "product_status": {
+        "known_affected": [
+          "CSAFPID-220749:265091",
+          "CSAFPID-220749:265096",
+          "CSAFPID-220750:265091",
+          "CSAFPID-220750:265096",
+          "CSAFPID-220751:265091",
+          "CSAFPID-220751:265096",
+          "CSAFPID-227356:265086",
+          "CSAFPID-227356:265088",
+          "CSAFPID-230429:265086",
+          "CSAFPID-230429:265088",
+          "CSAFPID-230433:265088",
+          "CSAFPID-230435:265086",
+          "CSAFPID-230435:265088",
+          "CSAFPID-230436:265088",
+          "CSAFPID-230437:265086",
+          "CSAFPID-230437:265088",
+          "CSAFPID-230446:265086",
+          "CSAFPID-230448:265086",
+          "CSAFPID-230530:265091",
+          "CSAFPID-230530:265096",
+          "CSAFPID-230531:265091",
+          "CSAFPID-230531:265096",
+          "CSAFPID-230532:265091",
+          "CSAFPID-230532:265096",
+          "CSAFPID-230534:265091",
+          "CSAFPID-230534:265096",
+          "CSAFPID-230535:265091",
+          "CSAFPID-230535:265096",
+          "CSAFPID-230536:265091",
+          "CSAFPID-230536:265096",
+          "CSAFPID-230541:265091",
+          "CSAFPID-230541:265096",
+          "CSAFPID-230542:265091",
+          "CSAFPID-230542:265096",
+          "CSAFPID-239439:265088",
+          "CSAFPID-239440:265088",
+          "CSAFPID-239441:265088",
+          "CSAFPID-239442:265086",
+          "CSAFPID-239442:265088",
+          "CSAFPID-239472:265091",
+          "CSAFPID-239472:265096",
+          "CSAFPID-239476:265091",
+          "CSAFPID-239476:265096",
+          "CSAFPID-239478:265091",
+          "CSAFPID-239478:265096",
+          "CSAFPID-239479:265091",
+          "CSAFPID-239479:265096",
+          "CSAFPID-239510:265086",
+          "CSAFPID-239617:265091",
+          "CSAFPID-239618:265091",
+          "CSAFPID-239619:265091",
+          "CSAFPID-239620:265091",
+          "CSAFPID-239621:265091",
+          "CSAFPID-239622:265091",
+          "CSAFPID-239623:265091",
+          "CSAFPID-239624:265091",
+          "CSAFPID-239625:265091",
+          "CSAFPID-239626:265091",
+          "CSAFPID-239627:265091",
+          "CSAFPID-239628:265091",
+          "CSAFPID-239632:265091",
+          "CSAFPID-239632:265096",
+          "CSAFPID-239633:265091",
+          "CSAFPID-239634:265091",
+          "CSAFPID-239634:265096",
+          "CSAFPID-239635:265091",
+          "CSAFPID-239635:265096",
+          "CSAFPID-239636:265091",
+          "CSAFPID-239636:265096",
+          "CSAFPID-248790:265091",
+          "CSAFPID-248790:265096",
+          "CSAFPID-248792:265091",
+          "CSAFPID-248792:265096",
+          "CSAFPID-248793:265086",
+          "CSAFPID-248793:265091",
+          "CSAFPID-248793:265096",
+          "CSAFPID-248859:265086",
+          "CSAFPID-248859:265088",
+          "CSAFPID-253295:265091",
+          "CSAFPID-253295:265096",
+          "CSAFPID-256209:265086",
+          "CSAFPID-256526:265091",
+          "CSAFPID-256527:265091",
+          "CSAFPID-256529:265091",
+          "CSAFPID-256529:265096",
+          "CSAFPID-256870:265088",
+          "CSAFPID-256871:265088",
+          "CSAFPID-256872:265091",
+          "CSAFPID-256872:265096",
+          "CSAFPID-256873:265091",
+          "CSAFPID-256873:265096",
+          "CSAFPID-256874:265091",
+          "CSAFPID-256874:265096",
+          "CSAFPID-256875:265091",
+          "CSAFPID-256875:265096",
+          "CSAFPID-257400:265088",
+          "CSAFPID-265092:265091",
+          "CSAFPID-265093:265091",
+          "CSAFPID-265109:265091",
+          "CSAFPID-265109:265096",
+          "CSAFPID-265114:265091",
+          "CSAFPID-265114:265096",
+          "CSAFPID-265134:265088",
+          "CSAFPID-265138:265088",
+          "CSAFPID-265139:265088",
+          "CSAFPID-265140:265086",
+          "CSAFPID-265140:265088",
+          "CSAFPID-265141:265086",
+          "CSAFPID-265141:265091",
+          "CSAFPID-265141:265096",
+          "CSAFPID-265142:265091",
+          "CSAFPID-265143:265091",
+          "CSAFPID-265143:265096",
+          "CSAFPID-265563:265086",
+          "CSAFPID-265563:265088",
+          "CSAFPID-265568:265086",
+          "CSAFPID-265568:265091",
+          "CSAFPID-265568:265096",
+          "CSAFPID-266258:265091",
+          "CSAFPID-267105:265091",
+          "CSAFPID-267105:265096",
+          "CSAFPID-267567:265091",
+          "CSAFPID-267567:265096",
+          "CSAFPID-268971:265091",
+          "CSAFPID-271405:265086",
+          "CSAFPID-271405:265091",
+          "CSAFPID-271405:265096",
+          "CSAFPID-272229:265088",
+          "CSAFPID-272931:265088",
+          "CSAFPID-274260:265086",
+          "CSAFPID-274557:265091",
+          "CSAFPID-274557:265096",
+          "CSAFPID-277096:265091",
+          "CSAFPID-277096:265096",
+          "CSAFPID-277193:265086",
+          "CSAFPID-277193:265088",
+          "CSAFPID-277336:265088",
+          "CSAFPID-277347:265091",
+          "CSAFPID-277347:265096",
+          "CSAFPID-278401:265086",
+          "CSAFPID-278882:265091",
+          "CSAFPID-278882:265096",
+          "CSAFPID-279334:265088",
+          "CSAFPID-279749:265091",
+          "CSAFPID-279749:265096",
+          "CSAFPID-280329:265088",
+          "CSAFPID-280554:265086",
+          "CSAFPID-280558:265091",
+          "CSAFPID-280558:265096",
+          "CSAFPID-280932:265088",
+          "CSAFPID-281488:265096",
+          "CSAFPID-281562:265088",
+          "CSAFPID-281566:265086",
+          "CSAFPID-281984:265091",
+          "CSAFPID-281984:265096",
+          "CSAFPID-282652:265086",
+          "CSAFPID-282666:265096",
+          "CSAFPID-282693:265088",
+          "CSAFPID-284261:265088",
+          "CSAFPID-284262:265088",
+          "CSAFPID-284263:265088",
+          "CSAFPID-284264:265091",
+          "CSAFPID-284264:265096",
+          "CSAFPID-284316:265091",
+          "CSAFPID-284316:265096",
+          "CSAFPID-284376:265091",
+          "CSAFPID-284376:265096",
+          "CSAFPID-284561:265088",
+          "CSAFPID-284574",
+          "CSAFPID-284892:265096",
+          "CSAFPID-286057:265088",
+          "CSAFPID-286098",
+          "CSAFPID-286439:265091",
+          "CSAFPID-286439:265096",
+          "CSAFPID-286466:265088",
+          "CSAFPID-286480:265086",
+          "CSAFPID-286833",
+          "CSAFPID-287071:265088",
+          "CSAFPID-288219:265091",
+          "CSAFPID-288219:265096",
+          "CSAFPID-289309",
+          "CSAFPID-289370:265086",
+          "CSAFPID-290560:265088",
+          "CSAFPID-290584:265086",
+          "CSAFPID-290620",
+          "CSAFPID-292557:265088",
+          "CSAFPID-292658",
+          "CSAFPID-292868:265091",
+          "CSAFPID-292868:265096",
+          "CSAFPID-292870:265088",
+          "CSAFPID-294841",
+          "CSAFPID-295304:265086",
+          "CSAFPID-295511",
+          "CSAFPID-295515:265088",
+          "CSAFPID-295517:265086",
+          "CSAFPID-299968:265091",
+          "CSAFPID-299968:265096",
+          "CSAFPID-300275:265088",
+          "CSAFPID-300349:265086",
+          "CSAFPID-300515",
+          "CSAFPID-300748",
+          "CSAFPID-300941",
+          "CSAFPID-301105:265088",
+          "CSAFPID-301115",
+          "CSAFPID-301137:265091",
+          "CSAFPID-301137:265096",
+          "CSAFPID-301217:265086",
+          "CSAFPID-301255:265088",
+          "CSAFPID-301277",
+          "CSAFPID-301718",
+          "CSAFPID-301719:265086",
+          "CSAFPID-302635"
+        ]
+      },
+      "remediations": [
+        {
+          "category": "vendor_fix",
+          "details": "Cisco has released software updates that address this vulnerability.",
+          "product_ids": [
+            "CSAFPID-220749:265091",
+            "CSAFPID-220749:265096",
+            "CSAFPID-220750:265091",
+            "CSAFPID-220750:265096",
+            "CSAFPID-220751:265091",
+            "CSAFPID-220751:265096",
+            "CSAFPID-227356:265086",
+            "CSAFPID-227356:265088",
+            "CSAFPID-230429:265086",
+            "CSAFPID-230429:265088",
+            "CSAFPID-230433:265088",
+            "CSAFPID-230435:265086",
+            "CSAFPID-230435:265088",
+            "CSAFPID-230436:265088",
+            "CSAFPID-230437:265086",
+            "CSAFPID-230437:265088",
+            "CSAFPID-230446:265086",
+            "CSAFPID-230448:265086",
+            "CSAFPID-230530:265091",
+            "CSAFPID-230530:265096",
+            "CSAFPID-230531:265091",
+            "CSAFPID-230531:265096",
+            "CSAFPID-230532:265091",
+            "CSAFPID-230532:265096",
+            "CSAFPID-230534:265091",
+            "CSAFPID-230534:265096",
+            "CSAFPID-230535:265091",
+            "CSAFPID-230535:265096",
+            "CSAFPID-230536:265091",
+            "CSAFPID-230536:265096",
+            "CSAFPID-230541:265091",
+            "CSAFPID-230541:265096",
+            "CSAFPID-230542:265091",
+            "CSAFPID-230542:265096",
+            "CSAFPID-239439:265088",
+            "CSAFPID-239440:265088",
+            "CSAFPID-239441:265088",
+            "CSAFPID-239442:265086",
+            "CSAFPID-239442:265088",
+            "CSAFPID-239472:265091",
+            "CSAFPID-239472:265096",
+            "CSAFPID-239476:265091",
+            "CSAFPID-239476:265096",
+            "CSAFPID-239478:265091",
+            "CSAFPID-239478:265096",
+            "CSAFPID-239479:265091",
+            "CSAFPID-239479:265096",
+            "CSAFPID-239510:265086",
+            "CSAFPID-239617:265091",
+            "CSAFPID-239618:265091",
+            "CSAFPID-239619:265091",
+            "CSAFPID-239620:265091",
+            "CSAFPID-239621:265091",
+            "CSAFPID-239622:265091",
+            "CSAFPID-239623:265091",
+            "CSAFPID-239624:265091",
+            "CSAFPID-239625:265091",
+            "CSAFPID-239626:265091",
+            "CSAFPID-239627:265091",
+            "CSAFPID-239628:265091",
+            "CSAFPID-239632:265091",
+            "CSAFPID-239632:265096",
+            "CSAFPID-239633:265091",
+            "CSAFPID-239634:265091",
+            "CSAFPID-239634:265096",
+            "CSAFPID-239635:265091",
+            "CSAFPID-239635:265096",
+            "CSAFPID-239636:265091",
+            "CSAFPID-239636:265096",
+            "CSAFPID-248790:265091",
+            "CSAFPID-248790:265096",
+            "CSAFPID-248792:265091",
+            "CSAFPID-248792:265096",
+            "CSAFPID-248793:265086",
+            "CSAFPID-248793:265091",
+            "CSAFPID-248793:265096",
+            "CSAFPID-248859:265086",
+            "CSAFPID-248859:265088",
+            "CSAFPID-253295:265091",
+            "CSAFPID-253295:265096",
+            "CSAFPID-256209:265086",
+            "CSAFPID-256526:265091",
+            "CSAFPID-256527:265091",
+            "CSAFPID-256529:265091",
+            "CSAFPID-256529:265096",
+            "CSAFPID-256870:265088",
+            "CSAFPID-256871:265088",
+            "CSAFPID-256872:265091",
+            "CSAFPID-256872:265096",
+            "CSAFPID-256873:265091",
+            "CSAFPID-256873:265096",
+            "CSAFPID-256874:265091",
+            "CSAFPID-256874:265096",
+            "CSAFPID-256875:265091",
+            "CSAFPID-256875:265096",
+            "CSAFPID-257400:265088",
+            "CSAFPID-265092:265091",
+            "CSAFPID-265093:265091",
+            "CSAFPID-265109:265091",
+            "CSAFPID-265109:265096",
+            "CSAFPID-265114:265091",
+            "CSAFPID-265114:265096",
+            "CSAFPID-265134:265088",
+            "CSAFPID-265138:265088",
+            "CSAFPID-265139:265088",
+            "CSAFPID-265140:265086",
+            "CSAFPID-265140:265088",
+            "CSAFPID-265141:265086",
+            "CSAFPID-265141:265091",
+            "CSAFPID-265141:265096",
+            "CSAFPID-265142:265091",
+            "CSAFPID-265143:265091",
+            "CSAFPID-265143:265096",
+            "CSAFPID-265563:265086",
+            "CSAFPID-265563:265088",
+            "CSAFPID-265568:265086",
+            "CSAFPID-265568:265091",
+            "CSAFPID-265568:265096",
+            "CSAFPID-266258:265091",
+            "CSAFPID-267105:265091",
+            "CSAFPID-267105:265096",
+            "CSAFPID-267567:265091",
+            "CSAFPID-267567:265096",
+            "CSAFPID-268971:265091",
+            "CSAFPID-271405:265086",
+            "CSAFPID-271405:265091",
+            "CSAFPID-271405:265096",
+            "CSAFPID-272229:265088",
+            "CSAFPID-272931:265088",
+            "CSAFPID-274260:265086",
+            "CSAFPID-274557:265091",
+            "CSAFPID-274557:265096",
+            "CSAFPID-277096:265091",
+            "CSAFPID-277096:265096",
+            "CSAFPID-277193:265086",
+            "CSAFPID-277193:265088",
+            "CSAFPID-277336:265088",
+            "CSAFPID-277347:265091",
+            "CSAFPID-277347:265096",
+            "CSAFPID-278401:265086",
+            "CSAFPID-278882:265091",
+            "CSAFPID-278882:265096",
+            "CSAFPID-279334:265088",
+            "CSAFPID-279749:265091",
+            "CSAFPID-279749:265096",
+            "CSAFPID-280329:265088",
+            "CSAFPID-280554:265086",
+            "CSAFPID-280558:265091",
+            "CSAFPID-280558:265096",
+            "CSAFPID-280932:265088",
+            "CSAFPID-281488:265096",
+            "CSAFPID-281562:265088",
+            "CSAFPID-281566:265086",
+            "CSAFPID-281984:265091",
+            "CSAFPID-281984:265096",
+            "CSAFPID-282652:265086",
+            "CSAFPID-282666:265096",
+            "CSAFPID-282693:265088",
+            "CSAFPID-284261:265088",
+            "CSAFPID-284262:265088",
+            "CSAFPID-284263:265088",
+            "CSAFPID-284264:265091",
+            "CSAFPID-284264:265096",
+            "CSAFPID-284316:265091",
+            "CSAFPID-284316:265096",
+            "CSAFPID-284376:265091",
+            "CSAFPID-284376:265096",
+            "CSAFPID-284561:265088",
+            "CSAFPID-284574",
+            "CSAFPID-284892:265096",
+            "CSAFPID-286057:265088",
+            "CSAFPID-286098",
+            "CSAFPID-286439:265091",
+            "CSAFPID-286439:265096",
+            "CSAFPID-286466:265088",
+            "CSAFPID-286480:265086",
+            "CSAFPID-286833",
+            "CSAFPID-287071:265088",
+            "CSAFPID-288219:265091",
+            "CSAFPID-288219:265096",
+            "CSAFPID-289309",
+            "CSAFPID-289370:265086",
+            "CSAFPID-290560:265088",
+            "CSAFPID-290584:265086",
+            "CSAFPID-290620",
+            "CSAFPID-292557:265088",
+            "CSAFPID-292658",
+            "CSAFPID-292868:265091",
+            "CSAFPID-292868:265096",
+            "CSAFPID-292870:265088",
+            "CSAFPID-294841",
+            "CSAFPID-295304:265086",
+            "CSAFPID-295511",
+            "CSAFPID-295515:265088",
+            "CSAFPID-295517:265086",
+            "CSAFPID-299968:265091",
+            "CSAFPID-299968:265096",
+            "CSAFPID-300275:265088",
+            "CSAFPID-300349:265086",
+            "CSAFPID-300515",
+            "CSAFPID-300748",
+            "CSAFPID-300941",
+            "CSAFPID-301105:265088",
+            "CSAFPID-301115",
+            "CSAFPID-301137:265091",
+            "CSAFPID-301137:265096",
+            "CSAFPID-301217:265086",
+            "CSAFPID-301255:265088",
+            "CSAFPID-301277",
+            "CSAFPID-301718",
+            "CSAFPID-301719:265086",
+            "CSAFPID-302635"
+          ],
+          "url": "https://software.cisco.com"
+        }
+      ],
+      "scores": [
+        {
+          "cvss_v3": {
+            "baseScore": 6.0,
+            "baseSeverity": "MEDIUM",
+            "vectorString": "CVSS:3.1/AV:L/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:N",
+            "version": "3.1"
+          },
+          "products": [
+            "CSAFPID-220749:265091",
+            "CSAFPID-220749:265096",
+            "CSAFPID-220750:265091",
+            "CSAFPID-220750:265096",
+            "CSAFPID-220751:265091",
+            "CSAFPID-220751:265096",
+            "CSAFPID-227356:265086",
+            "CSAFPID-227356:265088",
+            "CSAFPID-230429:265086",
+            "CSAFPID-230429:265088",
+            "CSAFPID-230433:265088",
+            "CSAFPID-230435:265086",
+            "CSAFPID-230435:265088",
+            "CSAFPID-230436:265088",
+            "CSAFPID-230437:265086",
+            "CSAFPID-230437:265088",
+            "CSAFPID-230446:265086",
+            "CSAFPID-230448:265086",
+            "CSAFPID-230530:265091",
+            "CSAFPID-230530:265096",
+            "CSAFPID-230531:265091",
+            "CSAFPID-230531:265096",
+            "CSAFPID-230532:265091",
+            "CSAFPID-230532:265096",
+            "CSAFPID-230534:265091",
+            "CSAFPID-230534:265096",
+            "CSAFPID-230535:265091",
+            "CSAFPID-230535:265096",
+            "CSAFPID-230536:265091",
+            "CSAFPID-230536:265096",
+            "CSAFPID-230541:265091",
+            "CSAFPID-230541:265096",
+            "CSAFPID-230542:265091",
+            "CSAFPID-230542:265096",
+            "CSAFPID-239439:265088",
+            "CSAFPID-239440:265088",
+            "CSAFPID-239441:265088",
+            "CSAFPID-239442:265086",
+            "CSAFPID-239442:265088",
+            "CSAFPID-239472:265091",
+            "CSAFPID-239472:265096",
+            "CSAFPID-239476:265091",
+            "CSAFPID-239476:265096",
+            "CSAFPID-239478:265091",
+            "CSAFPID-239478:265096",
+            "CSAFPID-239479:265091",
+            "CSAFPID-239479:265096",
+            "CSAFPID-239510:265086",
+            "CSAFPID-239617:265091",
+            "CSAFPID-239618:265091",
+            "CSAFPID-239619:265091",
+            "CSAFPID-239620:265091",
+            "CSAFPID-239621:265091",
+            "CSAFPID-239622:265091",
+            "CSAFPID-239623:265091",
+            "CSAFPID-239624:265091",
+            "CSAFPID-239625:265091",
+            "CSAFPID-239626:265091",
+            "CSAFPID-239627:265091",
+            "CSAFPID-239628:265091",
+            "CSAFPID-239632:265091",
+            "CSAFPID-239632:265096",
+            "CSAFPID-239633:265091",
+            "CSAFPID-239634:265091",
+            "CSAFPID-239634:265096",
+            "CSAFPID-239635:265091",
+            "CSAFPID-239635:265096",
+            "CSAFPID-239636:265091",
+            "CSAFPID-239636:265096",
+            "CSAFPID-248790:265091",
+            "CSAFPID-248790:265096",
+            "CSAFPID-248792:265091",
+            "CSAFPID-248792:265096",
+            "CSAFPID-248793:265086",
+            "CSAFPID-248793:265091",
+            "CSAFPID-248793:265096",
+            "CSAFPID-248859:265086",
+            "CSAFPID-248859:265088",
+            "CSAFPID-253295:265091",
+            "CSAFPID-253295:265096",
+            "CSAFPID-256209:265086",
+            "CSAFPID-256526:265091",
+            "CSAFPID-256527:265091",
+            "CSAFPID-256529:265091",
+            "CSAFPID-256529:265096",
+            "CSAFPID-256870:265088",
+            "CSAFPID-256871:265088",
+            "CSAFPID-256872:265091",
+            "CSAFPID-256872:265096",
+            "CSAFPID-256873:265091",
+            "CSAFPID-256873:265096",
+            "CSAFPID-256874:265091",
+            "CSAFPID-256874:265096",
+            "CSAFPID-256875:265091",
+            "CSAFPID-256875:265096",
+            "CSAFPID-257400:265088",
+            "CSAFPID-265092:265091",
+            "CSAFPID-265093:265091",
+            "CSAFPID-265109:265091",
+            "CSAFPID-265109:265096",
+            "CSAFPID-265114:265091",
+            "CSAFPID-265114:265096",
+            "CSAFPID-265134:265088",
+            "CSAFPID-265138:265088",
+            "CSAFPID-265139:265088",
+            "CSAFPID-265140:265086",
+            "CSAFPID-265140:265088",
+            "CSAFPID-265141:265086",
+            "CSAFPID-265141:265091",
+            "CSAFPID-265141:265096",
+            "CSAFPID-265142:265091",
+            "CSAFPID-265143:265091",
+            "CSAFPID-265143:265096",
+            "CSAFPID-265563:265086",
+            "CSAFPID-265563:265088",
+            "CSAFPID-265568:265086",
+            "CSAFPID-265568:265091",
+            "CSAFPID-265568:265096",
+            "CSAFPID-266258:265091",
+            "CSAFPID-267105:265091",
+            "CSAFPID-267105:265096",
+            "CSAFPID-267567:265091",
+            "CSAFPID-267567:265096",
+            "CSAFPID-268971:265091",
+            "CSAFPID-271405:265086",
+            "CSAFPID-271405:265091",
+            "CSAFPID-271405:265096",
+            "CSAFPID-272229:265088",
+            "CSAFPID-272931:265088",
+            "CSAFPID-274260:265086",
+            "CSAFPID-274557:265091",
+            "CSAFPID-274557:265096",
+            "CSAFPID-277096:265091",
+            "CSAFPID-277096:265096",
+            "CSAFPID-277193:265086",
+            "CSAFPID-277193:265088",
+            "CSAFPID-277336:265088",
+            "CSAFPID-277347:265091",
+            "CSAFPID-277347:265096",
+            "CSAFPID-278401:265086",
+            "CSAFPID-278882:265091",
+            "CSAFPID-278882:265096",
+            "CSAFPID-279334:265088",
+            "CSAFPID-279749:265091",
+            "CSAFPID-279749:265096",
+            "CSAFPID-280329:265088",
+            "CSAFPID-280554:265086",
+            "CSAFPID-280558:265091",
+            "CSAFPID-280558:265096",
+            "CSAFPID-280932:265088",
+            "CSAFPID-281488:265096",
+            "CSAFPID-281562:265088",
+            "CSAFPID-281566:265086",
+            "CSAFPID-281984:265091",
+            "CSAFPID-281984:265096",
+            "CSAFPID-282652:265086",
+            "CSAFPID-282666:265096",
+            "CSAFPID-282693:265088",
+            "CSAFPID-284261:265088",
+            "CSAFPID-284262:265088",
+            "CSAFPID-284263:265088",
+            "CSAFPID-284264:265091",
+            "CSAFPID-284264:265096",
+            "CSAFPID-284316:265091",
+            "CSAFPID-284316:265096",
+            "CSAFPID-284376:265091",
+            "CSAFPID-284376:265096",
+            "CSAFPID-284561:265088",
+            "CSAFPID-284574",
+            "CSAFPID-284892:265096",
+            "CSAFPID-286057:265088",
+            "CSAFPID-286098",
+            "CSAFPID-286439:265091",
+            "CSAFPID-286439:265096",
+            "CSAFPID-286466:265088",
+            "CSAFPID-286480:265086",
+            "CSAFPID-286833",
+            "CSAFPID-287071:265088",
+            "CSAFPID-288219:265091",
+            "CSAFPID-288219:265096",
+            "CSAFPID-289309",
+            "CSAFPID-289370:265086",
+            "CSAFPID-290560:265088",
+            "CSAFPID-290584:265086",
+            "CSAFPID-290620",
+            "CSAFPID-292557:265088",
+            "CSAFPID-292658",
+            "CSAFPID-292868:265091",
+            "CSAFPID-292868:265096",
+            "CSAFPID-292870:265088",
+            "CSAFPID-294841",
+            "CSAFPID-295304:265086",
+            "CSAFPID-295511",
+            "CSAFPID-295515:265088",
+            "CSAFPID-295517:265086",
+            "CSAFPID-299968:265091",
+            "CSAFPID-299968:265096",
+            "CSAFPID-300275:265088",
+            "CSAFPID-300349:265086",
+            "CSAFPID-300515",
+            "CSAFPID-300748",
+            "CSAFPID-300941",
+            "CSAFPID-301105:265088",
+            "CSAFPID-301115",
+            "CSAFPID-301137:265091",
+            "CSAFPID-301137:265096",
+            "CSAFPID-301217:265086",
+            "CSAFPID-301255:265088",
+            "CSAFPID-301277",
+            "CSAFPID-301718",
+            "CSAFPID-301719:265086",
+            "CSAFPID-302635"
+          ]
+        }
+      ],
+      "title": "Cisco NX-OS Software CLI Command Injection Vulnerability"
+    }
+  ]
+}

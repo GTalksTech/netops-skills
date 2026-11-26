@@ -3,6 +3,24 @@
 Profile status for this scan: **lab-tested** on IOS-XE 17.16 (G Talks Tech lab v2, CML).
 Classic IOS uses the same parser and is untested.
 
+## IOS XE and classic IOS: told apart from `show version`
+
+Both share the `cisco_ios` profile. The device facts' `os` says which one a device runs: **IOS XE**
+when `show-version.txt` has "IOS XE", "IOS-XE" or "IOSXE" anywhere (16.x/17.x print "Cisco IOS
+XE Software, Version"; 3.x print "IOS-XE Software" on the IOS line; CML's IOL images print
+"[IOSXE]"), else **IOS** when it has "Cisco IOS Software" (`lib/devicefacts/platforms.yaml`,
+`os:`).
+
+- IOS XE is at full depth: affected, unconfirmed or not affected from the conditions below.
+- Classic IOS is at **depth: version** (`by_os` in `settings/platforms.yaml`, issue #27): every
+  match is unconfirmed, with Cisco's "Vulnerable Products" text as the condition and the check
+  commands below; what the saved config suggests (the same IOS reader) is shown as a lead only.
+  Cisco's CSAF and CVE.org name classic IOS "IOS", which `cna_product` matches; Cisco lists IOS
+  releases one by one (15.2(7)E8), so they never collide with IOS XE's.
+- Known limit: an ASR 1000 on IOS XE 3.x prints the IOSd release (15.4(3)S4) as its version;
+  it is read as IOS XE (the line names IOS-XE) but asked of openVuln as `ios`, since the OS type
+  there is told from the parenthesis in the version.
+
 ## What the scan reads
 
 - Version and model: `show-version.txt` ("Cisco IOS XE Software, Version ..." or "Cisco IOS

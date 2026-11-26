@@ -21,8 +21,12 @@ them, say so.
 
 ## Rules
 
-- Read-only. Never configure a device and never connect to one (no SSH, API or MCP calls to
-  devices). If the snapshot is missing or old, ask the user to run network-snapshot first.
+- Read-only. Never configure a device and never connect to one yourself (no SSH, API or MCP calls
+  to devices). The only device access is network-snapshot's own read-only script, which `run`
+  starts itself after the user answers yes to its freshness question, or in unattended mode.
+- When `run` prints `"status": "question"`, ask the user its `question` word for word, then run
+  the same command again with the flag of their answer (`answers.yes` or `answers.no`). Never
+  answer it for them, and never add `--refresh-snapshot` or `--unattended` on your own.
 - Don't send device names, addresses, configs or versions to any outside service. The fetch
   step only asks public sources about products and CVE IDs.
 - The report names real weaknesses on the user's network. Keep it local. Don't paste configs
@@ -82,21 +86,50 @@ keeps the coverage-gap history in `<--out>/history/coverage-gaps.json` (default
 ## Run
 
 ```
-python <skill folder>/scripts/vulnscan.py fetch [--repo ~/network-snapshots]
-python <skill folder>/scripts/vulnscan.py run   [--repo ~/network-snapshots] [--events FILE ...] [--site S | --device D]
+python <skill folder>/scripts/vulnscan.py run [--repo ~/network-snapshots] [--events FILE ...] [--site S | --device D]
 ```
 
-- `fetch` needs internet access and refreshes the advisory cache for the vendors in the
-  inventory. Run it if the cache is missing or `run` says it is over 7 days old. The first
-  fetch for a vendor takes several minutes (NVD allows 5 requests per 30 seconds without a
-  key). If the user has an NVD API key, they can set `NVD_API_KEY` in their own shell. Never
-  ask them for the key.
-- `run` works offline. It prints a short JSON summary and writes the full report to
-  `~/network-security/reports/`: `<date>.json` (the source of truth, also `last-report.json`),
-  `<date>.md` and `<date>.html` (one self-contained file that opens offline in any browser).
-  It also reads network-snapshot's own report of its last run (`<repo>/.snapshot/last-report.json`)
-  for devices it could not reach and commands they rejected.
-- Python 3.9+ with `pyyaml`. No other packages.
+One command does the whole scan, in this order:
+
+1. **Snapshot age.** If the saved snapshot of any scanned device is older than the network's
+   limit (default 24 hours), or its time is unknown, `run` scans nothing and prints the question
+   to ask (Rules). Yes: `--refresh-snapshot` (it runs network-snapshot for the same site or
+   device, then scans). No: `--keep-snapshot` (it scans the saved output and says how old it is).
+   The limit is per network, in the snapshot repo's `inventory.yaml`:
+   `vuln_scan: {snapshot_max_age_hours: 24}`.
+2. **Advisory data**, refreshed on every run (needs HTTPS to the public sources). Offline, or a
+   source down, it uses the last cache and the report says how old it is. `--offline` skips the
+   refresh. The first fetch for a vendor
+   takes several minutes (NVD allows 5 requests per 30 seconds without a key). If the user has an
+   NVD API key, they can set `NVD_API_KEY` in their own shell. Never ask them for the key.
+   `fetch` alone (`vulnscan.py fetch [--repo DIR]`) refreshes the cache without scanning.
+3. **The scan** itself, which never touches a device. It prints a short JSON summary and writes
+   the full report to `~/network-security/reports/`: `<date>.json` (the source of truth, also
+   `last-report.json`), `<date>.md` and `<date>.html` (one self-contained file that opens offline
+   in any browser). It also reads network-snapshot's own report of its last run
+   (`<repo>/.snapshot/last-report.json`) for devices it could not reach and commands they
+   rejected. Each report also says what changed since the last run (`changes`).
+
+Python 3.9+ with `pyyaml`. No other packages (`--refresh-snapshot` uses network-snapshot's).
+
+## Unattended runs
+
+`run --unattended` asks nothing and never waits for input: a stale snapshot is refreshed by
+network-snapshot (with no terminal attached), a failed refresh or advisory fetch is noted and the
+scan goes on with the saved data, and the report opens with what changed since the last run. It
+never writes a tag or a profile change. Only set it up when the user asks for a scheduled scan;
+they add it to their own scheduler (you may show them the line, never install it yourself):
+
+- Linux or macOS cron, every day at 06:00:
+  `0 6 * * * python3 <skill folder>/scripts/vulnscan.py run --unattended --repo ~/network-snapshots`
+- Windows Task Scheduler: `schtasks /Create /SC DAILY /ST 06:00 /TN network-vuln-scan /TR
+  "py <skill folder>\scripts\vulnscan.py run --unattended --repo %USERPROFILE%\network-snapshots"`
+
+Passwords must be readable with no one logged in: an environment variable
+`NETOPS_SECRET_<NAME>` or a vault `credentials: command:` (plugin README, Credentials), since an OS
+keychain may be locked for a scheduled job. A device whose password can't be found shows up as a
+coverage gap, never as a prompt. To read a scheduled run's results, open `last-report.json` and
+start with `changes`.
 
 ## Explain the report
 

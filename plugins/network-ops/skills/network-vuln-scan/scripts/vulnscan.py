@@ -8,7 +8,8 @@
 #               and gives each one a priority P1 to P4 and a 0-100 score inside it (SCORING.md).
 # Usage:        python vulnscan.py fetch [--repo DIR] [--out DIR]
 #               python vulnscan.py run   [--repo DIR] [--out DIR] [--events FILE ...]
-#                                        [--site S | --device D]
+#                                        [--site S | --device D] [--offline]
+#                                        [--refresh-snapshot | --keep-snapshot] [--unattended]
 #               python vulnscan.py tag   [--repo DIR] --device D [--criticality C] [--exposure E]
 #                                        [--write]   (only after the user approved the tag)
 #               python vulnscan.py profile --platform P --add-command "show ..."
@@ -23,6 +24,9 @@
 #               config findings. Version, model, exposure and feature states come from the
 #               shared device-facts library, plugins/network-ops/lib/devicefacts (issue #18).
 #               Coverage gaps and their run history (<out>/history/coverage-gaps.json): coverage.py.
+#               'run' refreshes the advisories first (offline: the cache, with its age), asks when the
+#               snapshot is older than the network's limit and runs network-snapshot's script only on
+#               yes or with --unattended (freshness.py); changes since the last run: changes.py.
 # ============================================================
 import argparse
 import datetime as dt
@@ -37,8 +41,10 @@ import yaml
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import advisories  # noqa: E402
+import changes  # noqa: E402
 import coverage  # noqa: E402
 import events as events_mod  # noqa: E402
+import freshness  # noqa: E402
 import pluginlib  # noqa: E402,F401  (puts the network-ops lib on the path)
 import report  # noqa: E402
 import rollup as fleet  # noqa: E402
@@ -48,6 +54,7 @@ import devicefacts  # noqa: E402  (after pluginlib, which puts it on the path)
 import applicability  # noqa: E402  (uses devicefacts)
 
 SETTINGS = HERE.parent / "settings"
+SNAPSHOT_SCRIPT = HERE.parent.parent / "network-snapshot" / "scripts" / "snapshot.py"
 EVENT_CHECK = re.compile(r"^EV-")   # the only entries in settings/checks.yaml the scan uses
 FEATURE_LABELS = {"http_server": "the web UI (ip http server)", "smart_install": "Smart Install",
                   "snmp": "SNMP", "webvpn": "AnyConnect / WebVPN", "mgmt_http": "ASDM (http server)",
@@ -336,7 +343,8 @@ def build(args):
     generated = dt.datetime.now().isoformat(timespec="seconds")
     rep = {"kind": "vuln-scan", "ranking": "priority", "generated": generated,
            "repo": str(repo), "snapshot": snapshot_info(repo),
-           "advisory_cache": {"fetched": cache["fetched"], "kev_version": cache["kev_version"]} if cache else None,
+           "advisory_cache": {"fetched": cache["fetched"], "kev_version": cache["kev_version"],
+                              "age_days": coverage.cache_age_days(cache)} if cache else None,
            "devices": [{k: v for k, v in d.items() if k != "findings"} for d in facts],
            "counts": count(findings), "counts_unique": count(unique),
            "upgrade_plan": upgrade_plan(findings, facts, platforms),
@@ -449,12 +457,17 @@ def _ev_light(s):
     return {k: s[k] for k in ("events", "rows", "buckets", "bucket_minutes", "first", "last", "top_signatures")}
 
 
-def fetch(args, platforms):
+def refresh_advisories(args, platforms):
+    """Refresh the advisory cache for the platforms in the inventory (needs the internet)."""
     repo = Path(args.repo).expanduser()
     used = sorted(p for p in {d.get("device_type") for d in load_devices(repo)} & set(platforms)
                   if platforms[p].get("cve_matching") != "manual")
-    idx = advisories.fetch(platforms, used, Path(args.out).expanduser() / "advisories", args.cves,
-                           args.max_age_days, log=lambda m: print(m, file=sys.stderr))
+    return advisories.fetch(platforms, used, Path(args.out).expanduser() / "advisories", args.cves,
+                            args.max_age_days, log=lambda m: print(m, file=sys.stderr))
+
+
+def fetch(args, platforms):
+    idx = refresh_advisories(args, platforms)
     print(json.dumps({"fetched": idx["fetched"], "kev_version": idx["kev_version"],
                       "platforms": {p: len(v) for p, v in idx["platform_cves"].items()}}, indent=1))
 
@@ -516,6 +529,14 @@ def main():
     ap.add_argument("--add-command", help="profile: the show command to add")
     ap.add_argument("--write", action="store_true",
                     help="tag, profile: write the change (only after the user approved it)")
+    snap = ap.add_mutually_exclusive_group()
+    snap.add_argument("--refresh-snapshot", action="store_true",
+                      help="run: the snapshot is too old and the user said yes: run network-snapshot first")
+    snap.add_argument("--keep-snapshot", action="store_true",
+                      help="run: the snapshot is too old and the user said no: scan the saved output as is")
+    ap.add_argument("--unattended", action="store_true",
+                    help="run: ask nothing, refresh a stale snapshot itself, lead with what changed since the last run")
+    ap.add_argument("--offline", action="store_true", help="run: do not refresh the advisory data first")
     args = ap.parse_args()
     args.no_cves = False
     if args.action == "fetch":
@@ -524,11 +545,87 @@ def main():
         return tag(args, ap)
     if args.action == "profile":
         return profile(args, ap)
+    return scan(args)
+
+
+def snapshot_step(args, repo, devices, inventory):
+    """The snapshot's age against the network's limit. Returns (freshness record, question): a
+    question when it is too old and nobody has answered yet (an interactive run with no answer flag).
+    Otherwise the snapshot is kept, or on yes or in unattended mode network-snapshot runs first."""
+    try:
+        limit, src = freshness.max_age_hours(inventory)
+    except ValueError as e:
+        raise SystemExit(f"vulnscan.py run: {e}")
+    fr = freshness.check(repo, devices, limit, coverage.load_snapshot_report(repo), limit_source=src)
+    if not fr["is_stale"]:
+        return {**fr, "decision": "fresh"}, None
+    if args.keep_snapshot:
+        return {**fr, "decision": "kept"}, None
+    if not (args.refresh_snapshot or args.unattended):
+        return fr, {"status": "question", "question": fr["question"], "answers": dict(freshness.ANSWERS),
+                    "how": "ask the user this question word for word, then run the same command again with the "
+                           "flag of their answer added",
+                    "snapshot": {k: fr[k] for k in ("oldest", "age_hours", "max_age_hours", "stale", "unknown")}}
+    ran = freshness.run_snapshot(SNAPSHOT_SCRIPT, repo, args.site, args.device)
+    after = freshness.check(repo, devices, limit, coverage.load_snapshot_report(repo), limit_source=src)
+    return {**after, "before": {k: fr[k] for k in ("oldest", "age_hours", "stale", "unknown")},
+            "decision": "refreshed" if ran["ok"] else "refresh failed",
+            "refresh": {k: ran[k] for k in ("ok", "command", "error")}}, None
+
+
+def advisory_step(args):
+    """Refresh the advisory data (every run, unless --offline). Returns (refreshed, error)."""
+    if args.offline:
+        return False, None
+    try:
+        refresh_advisories(args, load_platforms())
+    except (OSError, RuntimeError, ValueError) as e:     # offline, or a source is down: use the cache
+        return False, str(e)[:300]
+    return True, None
+
+
+def annotate(rep, fr, refreshed, err, offline):
+    """Say in the report how old the snapshot and the advisory data are, and why."""
+    cache = rep.get("advisory_cache")
+    if cache is not None:
+        cache.update(refreshed=refreshed, refresh_error=err, offline=offline)
+    used = (f"used the cache fetched {cache['fetched'][:10]}, {cache['age_days']} day(s) old" if cache
+            else "no advisory cache")
+    if err:
+        rep["notes"].append(f"advisory refresh failed ({err}): {used}")
+    elif offline:
+        rep["notes"].append(f"advisories not refreshed (--offline): {used}")
+    old = (f"{fr['age_hours']:g} hours old (taken {str(fr['oldest']).replace('T', ' ')})"
+           if fr.get("oldest") and fr.get("age_hours") is not None else "")
+    if fr["decision"] == "kept":
+        rep["notes"].append(f"the snapshot is older than this network's limit of {fr['max_age_hours']:g} hours"
+                            + (f": {old}" if old else "") + "; scanned as saved (--keep-snapshot)")
+    elif fr["decision"] == "refresh failed":
+        rep["notes"].append(f"network-snapshot could not refresh the snapshot ({fr['refresh']['error']}): "
+                            "scanned the saved output" + (f", {old}" if old else ""))
+
+
+def scan(args):
+    """The 'run' command: the snapshot's age (ask, keep or refresh), the advisory refresh, the scan
+    and what changed since the last run. Unattended: never asks, refreshes a stale snapshot itself."""
+    repo = Path(args.repo).expanduser()
+    inventory = yaml.safe_load((repo / "inventory.yaml").read_text(encoding="utf-8")) or {}
+    devices = load_devices(repo, args.site, args.device)
+    fr, ask = snapshot_step(args, repo, devices, inventory)
+    if ask:
+        print(json.dumps(ask, indent=1))
+        return 0
+    refreshed, err = advisory_step(args)
     checks = load_checks()
     rep = build(args)
+    rep["mode"] = "unattended" if args.unattended else "interactive"
+    rep["snapshot_freshness"] = fr
+    annotate(rep, fr, refreshed, err, args.offline)
+    rep["changes"] = changes.compare(changes.load_previous(args.out), rep)   # before last-report.json is replaced
     out, stamp = write_reports(rep, checks, args.out)
-    print(json.dumps({"report_json": str(out / f"{stamp}.json"), "report_md": str(out / f"{stamp}.md"),
-                      "report_html": str(out / f"{stamp}.html"),
+    lead = {"changes": rep["changes"]} if args.unattended else {}
+    print(json.dumps({**lead, "report_json": str(out / f"{stamp}.json"), "report_md": str(out / f"{stamp}.md"),
+                      "report_html": str(out / f"{stamp}.html"), "mode": rep["mode"],
                       "counts": rep["counts"], "counts_unique": rep["counts_unique"],
                       "findings": len(rep["findings"]),
                       "top_actions": [f"{a['priority']}: {a['action']}" for a in rep["summary"]["top_actions"]],
@@ -537,7 +634,11 @@ def main():
                       "untagged": [u["device"] for u in rep["untagged"]],
                       "coverage_gaps": rep["coverage"]["counts"],
                       "profile_proposals": [p["apply"] for p in rep["coverage"]["proposals"]],
+                      "snapshot": {k: fr.get(k) for k in ("decision", "oldest", "age_hours", "max_age_hours")},
+                      "advisories": rep["advisory_cache"],
+                      **({} if args.unattended else {"changes": rep["changes"]["lines"]}),
                       "notes": rep["notes"]}, indent=1, default=str))
+    return 0
 
 
 if __name__ == "__main__":

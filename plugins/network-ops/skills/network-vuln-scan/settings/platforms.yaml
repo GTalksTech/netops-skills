@@ -16,9 +16,11 @@
 #   advisory_ref: regex picking the vendor advisory among a CVE record's references (the
 #                advisory link on every call). Without it, the first https reference.
 #   advisory_source: the vendor's own machine-readable advisories, read before CVE.org (which
-#                stays the fallback): paloalto_json (security.paloaltonetworks.com/json) or
+#                stays the fallback): paloalto_json (security.paloaltonetworks.com/json),
 #                fortinet_csaf (FortiGuard PSIRT CSAF, found through the RSS feed or the advisory
-#                page). Without it, CVE.org only. scripts/advisories.py.
+#                page), hpe_aruba_csaf (csaf.arubanetworking.hpe.com, found through index.txt) or
+#                sonicwall_psirt (psirtapi.global.sonicwall.com advisory list and detail JSON).
+#                Without it, CVE.org only. scripts/advisories.py.
 #   depth:       full = every version match gets a proven call (affected, unconfirmed or not
 #                affected from the conditions in conditions.yaml and the device facts).
 #                version = every version match is unconfirmed until the platform has full depth,
@@ -129,7 +131,12 @@ aruba_aoscx:
   cna_product: 'AOS-CX|ArubaOS-CX'
   nvd_keyword: 'AOS-CX'
   kev: '(Aruba|HPE).*:.*(AOS-CX|ArubaOS-CX)'
+  features:
+    mgmt_web: 'web[- ]based management|web management interface|management interface|rest api'
   psirt: https://networkingsupport.hpe.com/notifications/security
+  advisory_source: hpe_aruba_csaf
+  advisory_ref: 'hpesb\w{2}\d{5}|ARUBA-PSA-\d{4}-\d{3}'
+  depth: version      # unconfirmed until condition checks are proven on a device (spec #16)
   checks: none
 
 dell_os10:
@@ -149,13 +156,52 @@ extreme_exos:
   checks: none
 
 hp_procurve:
-  # HPE's CVE records write ArubaOS-Switch versions as prose ("K.16.02.0033 and below"),
-  # so matching falls back to NVD CPE data.
+  # ArubaOS-Switch. HPE's older CVE records write versions as prose ("K.16.02.0033 and below"),
+  # so the HPE Aruba CSAF comes first; its ranges keep the hardware trains
+  # ("KB/WC/YA.16.11.0012"), which the scan splits off and matches against the device's train.
   cpe: ['hpe:arubaos-switch', 'hp:procurve_switch_software']
-  cna_product: 'ArubaOS-Switch'
+  cna_product: 'ArubaOS-Switch|ArubaOS-S\b|Aruba ?OS-S\b|AOS-S\b|AOS-Switch'
   nvd_keyword: 'ArubaOS-Switch'
   kev: '(HP|Aruba).*(ProCurve|ArubaOS-Switch)'
+  features:
+    mgmt_web: 'web[- ]based management|web management interface|management interface'
   psirt: https://networkingsupport.hpe.com/notifications/security
+  advisory_source: hpe_aruba_csaf
+  advisory_ref: 'hpesb\w{2}\d{5}|ARUBA-PSA-\d{4}-\d{3}'
+  depth: version      # unconfirmed until condition checks are proven on a device (spec #16)
+  checks: none
+
+aruba_os:
+  # HPE Aruba wireless: ArubaOS 8 and AOS 10 Mobility Conductors, Controllers and Gateways, and
+  # Instant APs. HPE names the product "ArubaOS (AOS)" for controllers and APs alike, so a
+  # controller can match an AP-only CVE: the call is unconfirmed, with the advisory's own
+  # affected-products text as the condition.
+  cpe: ['arubanetworks:arubaos', 'hpe:arubaos', 'arubanetworks:instant']
+  cna_product: '^Aruba ?OS( \(AOS\))?$|^AOS$|^AOS[- ]?(8|10)\b|Wi-Fi Controllers|Mobility Controllers|Controllers and Gateways|WLAN Gateways|InstantOS|Instant AOS|Access Points running ArubaOS'
+  nvd_keyword: 'ArubaOS'
+  kev: '(Aruba|HPE).*:(ArubaOS|.*InstantOS)$'
+  features:
+    mgmt_web: 'web[- ]based management|web management interface|management interface'
+  psirt: https://networkingsupport.hpe.com/notifications/security
+  advisory_source: hpe_aruba_csaf
+  advisory_ref: 'hpesb\w{2}\d{5}|ARUBA-PSA-\d{4}-\d{3}'
+  depth: version      # unconfirmed until condition checks are proven on a device (spec #16)
+  checks: none
+
+sonicwall_sonicos:
+  # SonicWall firewalls (Gen5 to Gen8). SonicWall's CVE.org records write versions as prose
+  # ("7.0.1-5035 and older versions"), read as a range within that major version.
+  cpe: ['sonicwall:sonicos']
+  cna_product: '^SonicOS$'
+  nvd_keyword: 'SonicOS'
+  kev: 'SonicWall:SonicOS'
+  features:
+    sslvpn: 'ssl.?vpn'
+    mgmt_web: 'management (access|interface)|web management'
+  psirt: https://psirt.global.sonicwall.com/vuln-list
+  advisory_source: sonicwall_psirt
+  advisory_ref: 'psirt\.global\.sonicwall\.com/vuln-detail/SNWLID-'
+  depth: version      # unconfirmed until condition checks are proven on a device (spec #16)
   checks: none
 
 huawei_vrp:

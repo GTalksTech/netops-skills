@@ -15,8 +15,10 @@
 #
 # A CVE in neither place is matched to features by the keywords in platforms.yaml. On a platform
 # with depth: full in platforms.yaml, a CVE with no condition the scan can read is unconfirmed.
-# On a platform with depth: version (FortiOS, PAN-OS) every match is unconfirmed: these entries
-# give the vendor's condition and the check commands, and the feature states stay a lead only.
+# On a platform with depth: version (FortiOS, PAN-OS, AOS-CX, ArubaOS-Switch, ArubaOS, SonicOS)
+# every match is unconfirmed: these entries give the vendor's condition and the check commands,
+# and the feature states stay a lead only. Never write features: [] on such a platform unless the
+# advisory truly names no condition: it makes the call affected on version alone.
 
 cisco_ios:
   # shown on an unconfirmed call whose CVE names no condition the scan knows
@@ -160,3 +162,74 @@ paloalto_panos:
     mgmt_web:
       check: ['show config running | match permitted-ip', 'show config running | match interface-management-profile']
       workaround: 'Allow management access only from trusted internal addresses: permitted-ip on the management interface and on every interface management profile that allows http or https.'
+
+# HPE Aruba and SonicWall: no config reader yet, so every feature is unknown and every call is
+# unconfirmed with these check commands. Untested: written from vendor docs, never run on a device.
+# Advisory conditions read 2026-11-26 from the vendor's own advisory (HPE Aruba CSAF, SonicWall
+# PSIRT), research/sources.md hpe-aruba-csaf and sonicwall-psirt. HPE's CSAF "Affected Products"
+# text is shown as the condition for every other HPE CVE.
+
+aruba_aoscx:
+  config_check: ['show running-config']
+  features:
+    mgmt_web:
+      check: ['show https-server', 'show running-config | include https-server|ssh server|rest']
+      workaround: 'HPE: restrict the CLI and web-based management interfaces to a dedicated layer 2 segment/VLAN or limit them with firewall policies.'
+
+hp_procurve:
+  config_check: ['show running-config']
+  features:
+    mgmt_web:
+      check: ['show running-config | include web-management|ip authorized-managers']
+      workaround: 'HPE: restrict the CLI and web-based management interfaces to a dedicated layer 2 segment/VLAN or limit them with firewall policies (ip authorized-managers).'
+  advisories:
+    HPESBNW05156:
+      url: https://support.hpe.com/hpesc/public/docDisplay?docId=hpesbnw05156en_us&docLocale=en_US
+      cves: [CVE-2026-76742]
+      features: [mgmt_web]
+      condition: 'The web management interface is enabled (web-management in the config) and reachable by the attacker.'
+
+aruba_os:
+  config_check: ['show running-config']
+  features:
+    mgmt_web:
+      check: ['show web-server profile', 'show running-config | include web-server|mgmt-auth']
+      workaround: 'HPE: restrict the CLI and web-based management interfaces to a dedicated layer 2 segment/VLAN or limit them with firewall policies.'
+  advisories:
+    HPESBNW04987:
+      url: https://support.hpe.com/hpesc/public/docDisplay?docId=hpesbnw04987en_us&docLocale=en_US
+      cves: [CVE-2025-37169]
+      features: [mgmt_web]
+      condition: 'An AOS-10 Mobility Gateway whose web-based management interface the attacker can reach (an authenticated attacker).'
+
+sonicwall_sonicos:
+  # SonicOS 7 CLI and web UI paths
+  config_check: ['show current-config']
+  features:
+    sslvpn:
+      check: ['web UI: Network > SSL VPN > Server Settings (SSL VPN status per zone)', 'show current-config (ssl-vpn section)']
+      workaround: 'SonicWall: limit SSLVPN access to trusted sources, or disable SSLVPN access from the internet.'
+    mgmt_web:
+      check: ['web UI: Network > System > Interfaces (HTTPS management per interface)', 'show current-config (interface management settings)']
+      workaround: 'SonicWall: restrict firewall management to trusted sources, or disable WAN management from the internet.'
+  advisories:
+    SNWLID-2024-0015:
+      url: https://psirt.global.sonicwall.com/vuln-detail/SNWLID-2024-0015
+      cves: [CVE-2024-40766]
+      features: [mgmt_web, sslvpn]
+      condition: 'SonicOS management access or SSLVPN is reachable by the attacker (the flaw is in management access control and in SSLVPN).'
+    SNWLID-2025-0003:
+      url: https://psirt.global.sonicwall.com/vuln-detail/SNWLID-2025-0003
+      cves: [CVE-2024-53704]
+      features: [sslvpn]
+      condition: 'SSLVPN is enabled: the authentication bypass is in the SSLVPN authentication mechanism.'
+    SNWLID-2025-0016:
+      url: https://psirt.global.sonicwall.com/vuln-detail/SNWLID-2025-0016
+      cves: [CVE-2025-40601]
+      features: [sslvpn]
+      condition: 'The SonicOS SSLVPN interface or service is enabled.'
+    SNWLID-2026-0014:
+      url: https://psirt.global.sonicwall.com/vuln-detail/SNWLID-2026-0014
+      cves: [CVE-2026-19868]
+      features: [sslvpn]
+      condition: 'SSLVPN is enabled with SAML authentication, and an LDAP, RADIUS or TACACS+ server is also configured.'

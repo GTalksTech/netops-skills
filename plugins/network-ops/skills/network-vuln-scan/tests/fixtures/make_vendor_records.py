@@ -1,7 +1,9 @@
-# Rebuild the cached FortiOS and PAN-OS records in advisories/cve from the recorded vendor and
-# CVE.org responses in vendor-advisories/ (fetched 2026-11-26), the way advisories.fetch() writes
-# them: the vendor's data first, CVE.org's kept as the fallback. The NVD cpe data already in each
-# cached record is kept. Offline. Run from anywhere: py make_vendor_records.py
+# Rebuild the cached vendor-sourced records in advisories/cve from the recorded vendor and CVE.org
+# responses in vendor-advisories/ (fetched 2026-11-26), the way advisories.fetch() writes them: the
+# vendor's data first, CVE.org's kept as the fallback. FortiOS and PAN-OS (issue #28); ArubaOS-Switch
+# (issue #29: the HPE Aruba CSAF). The NVD cpe data already in each cached record is kept. Only
+# CVEs already in the cache are rewritten; the other recorded responses serve the tests directly.
+# Offline. Run from anywhere: py make_vendor_records.py
 import json
 import sys
 from pathlib import Path
@@ -12,27 +14,47 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent.parent / "scripts"))
 import advisories  # noqa: E402
 
-FORTIOS = yaml.safe_load((HERE.parent.parent / "settings" / "platforms.yaml").read_text(
-    encoding="utf-8"))["fortinet"]["cna_product"]
+PLATFORMS = yaml.safe_load((HERE.parent.parent / "settings" / "platforms.yaml").read_text(encoding="utf-8"))
 REC = HERE / "vendor-advisories"
 CACHE = HERE / "advisories" / "cve"
+
+
+def load(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def vendor_for(cid, org):
+    """The vendor's view of one CVE from the recorded files (renamed to short IDs: the vendors'
+    own file names are too long for Windows paths)."""
+    pan = REC / "paloalto" / f"{cid}.json"
+    if pan.exists():
+        return advisories.from_paloalto_json(load(pan))
+    aid = advisories.fortinet_advisory_id(org)
+    if aid:
+        return advisories.from_fortinet_csaf(load(REC / "fortinet" / f"{aid}.csaf.json"), cid,
+                                             PLATFORMS["fortinet"]["cna_product"])
+    aid = advisories.aruba_advisory_id(org)
+    if aid:
+        rx = next(p["cna_product"] for p in PLATFORMS.values() if p.get("advisory_source") == "hpe_aruba_csaf"
+                  and advisories.re.search(p["cna_product"], (org["containers"]["cna"]["affected"] or [{}])[0]
+                                           .get("product", ""), advisories.re.I))
+        return advisories.from_aruba_csaf(load(REC / "aruba" / f"{aid}.json"), cid, rx)
+    aid = advisories.sonicwall_advisory_id(org)
+    if aid:
+        return advisories.from_sonicwall(load(REC / "sonicwall" / f"{aid}.json"), cid)
+    return None
 
 
 def main():
     for f in sorted((REC / "cveorg").glob("CVE-*.json")):
         cid = f.stem
-        org = json.loads(f.read_text(encoding="utf-8"))
-        pan = REC / "paloalto" / f"{cid}.json"
-        if pan.exists():
-            vendor = advisories.from_paloalto_json(json.loads(pan.read_text(encoding="utf-8")))
-        else:
-            aid = advisories.fortinet_advisory_id(org)
-            doc = REC / "fortinet" / f"{aid}.csaf.json"     # renamed from Fortinet's long file name
-            vendor = advisories.from_fortinet_csaf(json.loads(doc.read_text(encoding="utf-8")), cid, FORTIOS)
-        vendor.pop("record", None)
         cached = CACHE / f"{cid}.json"
-        cpe = json.loads(cached.read_text(encoding="utf-8")).get("cpe") if cached.exists() else None
-        cached.write_text(json.dumps(advisories.trim(org, cpe, vendor)), encoding="utf-8")
+        if not cached.exists():
+            continue
+        org = load(f)
+        vendor = vendor_for(cid, org)
+        vendor.pop("record", None)
+        cached.write_text(json.dumps(advisories.trim(org, load(cached).get("cpe"), vendor)), encoding="utf-8")
         print(cid, vendor["source"])
 
 

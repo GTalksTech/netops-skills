@@ -96,10 +96,10 @@ SAMPLE = {
     # internal total control
     "P3": [("CVE-2023-43119", "exos-sw-01"), ("CVE-2025-20162", "hq-acc-sw-01"),
            ("CVE-2026-63695", "dell-sw-01"), ("CVE-2024-38486", "dell-sw-01")],
-    "P4": [("CVE-2024-37125", "dell-sw-01"), ("CVE-2023-39267", "hp-sw-01")],
+    "P4": [("CVE-2024-37125", "dell-sw-01")],
 }
-# FortiOS and PAN-OS calls are unconfirmed until full depth (issue #28), ranked by the priority they
-# would have if confirmed: the same as when they were affected findings.
+# FortiOS, PAN-OS (issue #28) and ArubaOS-Switch (issue #29) calls are unconfirmed until full depth,
+# ranked by the priority they would have if confirmed: the same as when they were affected findings.
 SAMPLE_UNCONFIRMED = {
     "P1": [("CVE-2024-0012", "pa-fw-01"), ("CVE-2024-21762", "fw-01"), ("CVE-2024-3400", "pa-fw-01"),
            ("CVE-2024-9474", "pa-fw-01")],
@@ -107,7 +107,7 @@ SAMPLE_UNCONFIRMED = {
     # P3 either way, but today on "total control, not reachable from the internet": the "fgfm looks off"
     # lead feeds publicly_exposed = false (story 15, open question for the user)
     "P3": [("CVE-2024-26010", "fw-01")],
-    "P4": [],
+    "P4": [("CVE-2023-39267", "hp-sw-01")],
 }
 
 

@@ -30,8 +30,9 @@ def scan(tmp_path, events=None):
     return json.loads(json.dumps(vulnscan.build(args), sort_keys=True, default=str))
 
 
-# FortiOS and PAN-OS are at depth: version (issue #28): every match on them is unconfirmed.
-VERSION_ONLY = {"fw-01", "pa-fw-01"}
+# FortiOS and PAN-OS (issue #28) and ArubaOS-Switch (issue #29) are at depth: version: every match
+# on them is unconfirmed.
+VERSION_ONLY = {"fw-01", "pa-fw-01", "hp-sw-01"}
 
 
 def _answers(i):

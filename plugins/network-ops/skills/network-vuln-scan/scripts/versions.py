@@ -3,20 +3,36 @@
 # Purpose:      Compare network OS versions the way vendors write them, and decide whether
 #               one version is affected by a CVE record. Handles IOS-XE (17.09.04a),
 #               ASA and NX-OS (9.18(3)56), PAN-OS (10.2.7-h3), FortiOS (7.4.2),
-#               Junos (21.4R3-S5.4), EOS (4.30.2F) and AOS-CX (FL.10.10.1000).
+#               Junos (21.4R3-S5.4), EOS (4.30.2F), AOS-CX (FL.10.10.1000), ArubaOS-Switch
+#               (WC.16.10.0012, with HPE's hardware trains kept apart), ArubaOS (8.10.0.12) and
+#               SonicOS (7.0.1-5035, 6.5.4.14-109n).
 # Author:       G Talks Tech
 # Notes:        Matching follows the CVE JSON 5 "affected" rules (version, lessThan,
 #               lessThanOrEqual, changes, defaultStatus). For PAN-OS, Palo Alto's own data
 #               is used instead: its list of affected releases (x_affectedList) OR its ranges
-#               read per maintenance release (x_per_release). See research/sources.md.
+#               read per maintenance release (x_per_release). HPE Aruba: x_trains and the End of
+#               Maintenance presumption (x_eom_presumed). Prose "X and older versions" entries
+#               (SonicWall's CVE.org records) are read as a range. See research/sources.md.
 # ============================================================
 import re
+
+
+TRAIN_PREFIX = re.compile(r"^((?:[A-Za-z]{1,3}/)*[A-Za-z]{1,3})\.(?=\d)")
+PROSE_OLDER = re.compile(r"^(?:version\s+)?(\d+(?:\.\d+)+(?:-\d+[a-z]?)?)\s+and\s+(?:older|earlier|below|lower|prior)"
+                         r"(?:\s+versions?)?\.?$", re.I)
+
+
+def train_prefixes(v):
+    """ArubaOS-Switch hardware-train prefixes of a version: 'WC.16.10.0012' -> ['WC'],
+    HPE's 'KB/WC/YA.16.11.0012' -> ['KB', 'WC', 'YA']. [] when there is none."""
+    m = TRAIN_PREFIX.match(str(v).strip())
+    return m.group(1).upper().split("/") if m else []
 
 
 def tokens(v):
     """Split a version into comparable parts. '17.09.04a' -> (17, 9, 4, 'a')."""
     v = str(v).strip().lower()
-    v = re.sub(r"^[a-z]{1,3}\.", "", v)          # platform prefix: FL.10.10.1000, WC.16.10.0012
+    v = TRAIN_PREFIX.sub("", v)                  # platform prefix: FL.10.10.1000, WC.16.10.0012, KB/WC.16.11.0012
     v = re.sub(r"^(pan-os|fortios|junos|eos)\s+", "", v)
     out = []
     for t in re.findall(r"\d+|[a-z]+", v):
@@ -88,9 +104,30 @@ def status_per_release(version, entry):
     return "affected" if _key(".".join(map(str, rel))) < _key(".".join(map(str, newest))) else "unaffected"
 
 
+def train(v):
+    """The release train: the first two numbers. 'FL.10.13.1090' -> (10, 13), '8.10.0.20' -> (8, 10)."""
+    return tuple(x for x in tokens(v) if isinstance(x, int))[:2]
+
+
+def from_prose(entry):
+    """A CVE 5 entry whose version is prose ('7.0.1-5035 and older versions', SonicWall's CVE.org
+    records) as a range from the start of the same major version up to that release. The same
+    major only: vendors write one such line per train (Gen6 6.5.4.x, Gen7 7.0.1-x), so an older
+    major is not covered by a newer one's line. Other entries are returned as they are."""
+    m = PROSE_OLDER.match(str(entry.get("version", "")).strip())
+    if not m or entry.get("lessThan") or entry.get("lessThanOrEqual"):
+        return entry
+    return {**entry, "version": str(tokens(m.group(1))[0]), "lessThanOrEqual": m.group(1)}
+
+
 def status_in_entry(version, entry):
     """Status ('affected' / 'unaffected') that one CVE 5 versions[] entry gives this version,
-    or None when the entry does not cover it."""
+    or None when the entry does not cover it. x_trains (ArubaOS-Switch hardware trains, from
+    HPE's 'KB/WC/YA.16.11.0012'): a version on another train is not covered."""
+    trains = entry.get("x_trains")
+    if trains and train_prefixes(version) and not set(train_prefixes(version)) & set(trains):
+        return None
+    entry = from_prose(entry)
     start = entry.get("version", "")
     upper_lt, upper_le = entry.get("lessThan"), entry.get("lessThanOrEqual")
     status = entry.get("status", "affected")
@@ -142,11 +179,33 @@ def affected_by(version, affected_blocks, product_regex):
                     break
         if result == "affected":
             return "affected", seen_product
-        if result is None and blk.get("defaultStatus") == "affected":
+        if result is None and (blk.get("defaultStatus") == "affected" or eom_presumed(version, blk)):
             return "affected", seen_product
     if seen_product:
         return "unaffected", seen_product
     return "unknown", None
+
+
+def eom_presumed(version, blk):
+    """HPE Aruba: 'software versions that have reached End of Maintenance are presumed to be
+    affected'. The advisory lists only the trains still maintained (x_maintained); a version on
+    another train older than the newest train this CVE affects (x_newest_train) is presumed
+    affected. A newer, unlisted train is not."""
+    if not blk.get("x_eom_presumed"):
+        return False
+    t = train(version)
+    listed = {tuple(x) for x in blk.get("x_maintained", [])}
+    return bool(t) and t not in listed and t < tuple(blk.get("x_newest_train") or ())
+
+
+def presumed_eom(version, affected_blocks, product_regex):
+    """True when the affected call on this version rests only on HPE's End of Maintenance
+    presumption (eom_presumed), not on a listed range."""
+    rx = re.compile(product_regex, re.I)
+    blocks = [b for b in affected_blocks if rx.search(b.get("product", ""))]
+    if not any(eom_presumed(version, b) for b in blocks):
+        return False
+    return not any(status_in_entry(version, e) == "affected" for b in blocks for e in b.get("versions", []))
 
 
 def affected_by_cpe(version, cpe_matches, cpe_prefixes):

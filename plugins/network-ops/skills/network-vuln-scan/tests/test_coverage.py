@@ -22,6 +22,8 @@ import vulnscan  # noqa: E402
 
 FX = HERE / "fixtures"
 FEATURE_LABELS = vulnscan.FEATURE_LABELS
+# a cache refreshed with the Cisco PSIRT key: no key gap among the gaps these tests look at
+PSIRT_USED = {"status": "used", "why": None}
 
 
 def repo_with(tmp_path, snap=None):
@@ -188,10 +190,9 @@ def test_gaps_are_at_the_top_of_the_report_with_fixed_since_last_run(tmp_path):
 
 
 def test_setup_tips_have_a_place_at_the_top(tmp_path):
+    # the sample network has Cisco gear and the recorded cache was fetched without a PSIRT key
     rep = run(tmp_path, repo_with(tmp_path), write=False)
-    assert rep["setup_tips"] == []
-    rep["setup_tips"] = [{"id": "psirt-key", "text": "Cisco devices without a PSIRT API key.",
-                          "fix": "Set CISCO_PSIRT_ID."}]
+    assert [t["id"] for t in rep["setup_tips"]] == ["cisco-psirt-key"]
     md = vulnscan.report.markdown(rep, vulnscan.load_checks())
     assert md.index("## Setup tips (1)") < md.index("## Coverage gaps") < md.index("## Summary")
     assert "Setup tips (1)" in vulnscan.report.html_report(rep, vulnscan.load_checks())
@@ -221,7 +222,8 @@ def build_gaps(tmp_path, facts, unconfirmed, platforms=None):
     from applicability import load_conditions
     plats = platforms or vulnscan.load_platforms()
     return coverage.gaps(facts, [{"name": d["name"]} for d in facts], unconfirmed,
-                         {"fetched": "2999-01-01T00:00:00", "platform_cves": {"cisco_ios": [], "fortinet": []}},
+                         {"fetched": "2999-01-01T00:00:00", "platform_cves": {"cisco_ios": [], "fortinet": []},
+                        "cisco_psirt": PSIRT_USED},
                          plats, load_conditions(), None, tmp_path, FEATURE_LABELS)
 
 
@@ -267,7 +269,7 @@ def test_a_saved_output_the_scan_does_not_read_is_named_in_the_fix(tmp_path):
     (profiles / "cisco_ios.yaml").write_text(
         "commands:\n  - cmd: show running-config view full\n  - cmd: show vstack config\n", encoding="utf-8")
     from applicability import load_conditions
-    gl = coverage.gaps(facts, [{"name": "sw-01"}], unc, {"fetched": "2999-01-01", "platform_cves": {"cisco_ios": []}},
+    gl = coverage.gaps(facts, [{"name": "sw-01"}], unc, {"fetched": "2999-01-01", "platform_cves": {"cisco_ios": []}, "cisco_psirt": PSIRT_USED},
                        vulnscan.load_platforms(), load_conditions(), None, tmp_path, FEATURE_LABELS,
                        profiles=profiles)
     g = gl[0]
@@ -298,7 +300,7 @@ def test_an_approved_command_not_yet_snapshotted_says_to_run_the_snapshot(tmp_pa
     (profiles / "cisco_ios.yaml").write_text(
         "commands:\n  - cmd: show running-config view full\n  - cmd: show vstack config\n", encoding="utf-8")
     from applicability import load_conditions
-    gl = coverage.gaps(facts, [{"name": "sw-01"}], unc, {"fetched": "2999-01-01", "platform_cves": {"cisco_ios": []}},
+    gl = coverage.gaps(facts, [{"name": "sw-01"}], unc, {"fetched": "2999-01-01", "platform_cves": {"cisco_ios": []}, "cisco_psirt": PSIRT_USED},
                        vulnscan.load_platforms(), load_conditions(), None, tmp_path, FEATURE_LABELS,
                        profiles=profiles)
     assert "proposal" not in gl[0] and "run network-snapshot again for sw-01" in gl[0]["fix"]

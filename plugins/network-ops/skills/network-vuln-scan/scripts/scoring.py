@@ -22,8 +22,8 @@ PRIORITY_ACTION = {
     "P3": "Plan the fix",
     "P4": "Fix at the next planned upgrade",
 }
-# Position inside a band: how many of the decision factors hold, then magnitude (a CVE's CVSS
-# severity, an event finding's volume). Weights sum to 1.
+# Position inside a band: how many of the decision factors hold, then magnitude (a CVE's severity:
+# the vendor's rating, refined by its CVSS score; an event finding's volume). Weights sum to 1.
 # EPSS is never part of it (FIRST: no universal EPSS threshold, never multiply it by CVSS).
 POSITION_WEIGHTS = {"targeted": 0.15, "exploited": 0.20, "exposed": 0.20, "automatable": 0.10,
                     "total": 0.10, "magnitude": 0.25}
@@ -164,6 +164,77 @@ def score(exposed, kev, automatable, total, tiebreak=0.0, cap=None, cve=True):
             "inputs": {"publicly_exposed": bool(exposed), "known_exploited": bool(kev),
                        "automatable": bool(automatable),
                        "technical_impact": "total" if total else "partial"}}
+
+
+# ---------- severity: the vendor's rating, else CVSS (issue #23) ----------
+# The CVSS v3/v4 qualitative bands (FIRST). Cisco's SIR, Fortinet's, Palo Alto's, HPE's and
+# SonicWall's ratings use the same words and, by their own policies, the same bands by default.
+RATING_BANDS = {"Critical": (9.0, 10.0), "High": (7.0, 8.9), "Medium": (4.0, 6.9), "Low": (0.1, 3.9),
+                "None": (0.0, 0.0)}
+RATING_WORDS = {"informational": "None", "info": "None", "none": "None", "moderate": "Medium",
+                "important": "High"}
+
+
+def rating_word(rating):
+    """A vendor's rating in the CVSS words ('CRITICAL', 'Informational' -> 'Critical', 'None'), or
+    None when it is not one of them."""
+    r = str(rating or "").strip().lower()
+    word = RATING_WORDS.get(r, r.capitalize())
+    return word if word in RATING_BANDS else None
+
+
+def cvss_rating(score):
+    """The CVSS qualitative rating of a base score."""
+    s = float(score)
+    return "Critical" if s >= 9 else "High" if s >= 7 else "Medium" if s >= 4 else "Low" if s > 0 else "None"
+
+
+def severity(rec):
+    """How bad the vulnerability is in the vendor's product: the vendor's own rating when it
+    publishes one (vendor_severity), else the CVSS base score with its vector. Returns {rating,
+    source, basis: 'vendor' | 'cvss' | 'none', cvss, vector, text}."""
+    cv = rec.get("cvss") or {}
+    score, vector = cv.get("score"), cv.get("vector")
+    vs = rec.get("vendor_severity") or {}
+    word = rating_word(vs.get("rating"))
+    cvss_txt = (f"CVSS {score}" + (f" ({vector})" if vector else "")) if score is not None else ""
+    if word:
+        return {"rating": word, "source": vs.get("source") or "vendor", "basis": "vendor", "cvss": score,
+                "vector": vector, "urgency": vs.get("urgency"),
+                "text": f"{word} ({vs.get('source') or 'vendor'})" + (f"; {cvss_txt}" if cvss_txt else "")}
+    if score is not None:
+        return {"rating": cvss_rating(score), "source": f"CVSS {cv.get('version') or ''}".strip(), "basis": "cvss",
+                "cvss": score, "vector": vector,
+                "text": f"{cvss_rating(score)} from {cvss_txt} (the vendor gives no rating of its own)"}
+    return {"rating": None, "source": None, "basis": "none", "cvss": None, "vector": None,
+            "text": "no vendor rating and no CVSS score: assumed worst"}
+
+
+def severity_disagreements(rec):
+    """Where the sources differ on how bad it is, in words: the vendor's rating against the CVSS
+    band of the score used, and the vendor's CVSS score against CVE.org's copy."""
+    out = []
+    sev = severity(rec)
+    if sev["basis"] == "vendor" and sev["cvss"] is not None and cvss_rating(sev["cvss"]) != sev["rating"]:
+        out.append(f"{sev['source']} rates it {sev['rating']}; its CVSS base score {sev['cvss']} is "
+                   f"{cvss_rating(sev['cvss'])}: the vendor's rating is used")
+    org = (rec.get("cve_org_cvss") or {}).get("score")
+    mine = (rec.get("cvss") or {}).get("score")
+    if org is not None and mine is not None and float(org) != float(mine):
+        out.append(f"{rec.get('source') or 'the vendor'} scores it CVSS {mine}; CVE.org's copy scores it "
+                   f"CVSS {org}" + (f" ({cvss_rating(org)})" if cvss_rating(org) != cvss_rating(mine) else ""))
+    return out
+
+
+def magnitude(sev):
+    """0..1 for the score inside a priority: the CVSS base score / 10, held inside the band of the
+    vendor's rating when the vendor rates it (its midpoint when there is no score). Neither: 1.0."""
+    score = sev.get("cvss")
+    if sev.get("basis") == "vendor":
+        lo, hi = RATING_BANDS[sev["rating"]]
+        s = (lo + hi) / 2 if score is None else min(max(float(score), lo), hi)
+        return s / 10
+    return float(score) / 10 if score is not None else 1.0
 
 
 def from_cvss(vector):

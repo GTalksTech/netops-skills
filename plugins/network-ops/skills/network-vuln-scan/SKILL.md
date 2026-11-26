@@ -102,6 +102,10 @@ One command does the whole scan, in this order:
    refresh. The first fetch for a vendor
    takes several minutes (NVD allows 5 requests per 30 seconds without a key). If the user has an
    NVD API key, they can set `NVD_API_KEY` in their own shell. Never ask them for the key.
+   With Cisco devices, a free Cisco PSIRT key makes Cisco matching exact and adds Cisco's own
+   severity rating and first fixed releases; without it, the run's `setup_tips` (printed first)
+   say what it adds and how to store it. Pass the tip on as written; never ask for the key or
+   handle it yourself: the user stores it (references/cisco-ios-xe.md).
    `fetch` alone (`vulnscan.py fetch [--repo DIR]`) refreshes the cache without scanning.
 3. **The scan** itself, which never touches a device. It prints a short JSON summary and writes
    the full report to `~/network-security/reports/`: `<date>.json` (the source of truth, also

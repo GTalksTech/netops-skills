@@ -15,6 +15,7 @@ from collections import OrderedDict
 import freshness
 import lifecycle
 import scoring
+import versions
 from common import mask
 from coverage import KIND_LABEL
 
@@ -182,6 +183,29 @@ def _check_meta(checks, cid):
     return checks.get(cid) or {}
 
 
+def first_fixed_hint(fixed):
+    """'first fixed in the same train: 17.9.5 (Cisco Software Checker)' when Cisco gave first fixed
+    releases for every CVE of one upgrade: the newest of them per train, since one upgrade has to
+    clear them all. '' when any CVE has none (the advisory is then the place to look)."""
+    if not fixed or not all(fixed.values()):
+        return ""
+    best = {}
+    for rels in fixed.values():
+        per = {}
+        for r in rels:
+            t = versions.train(r)
+            if t not in per or versions.cmp(r, per[t]) < 0:
+                per[t] = r                     # this CVE's earliest fix on each train
+        for t, r in per.items():
+            best.setdefault(t, []).append(r)
+    # a train that fixes every CVE, with the newest of those fixes
+    full = {t: max(rs, key=versions._key) for t, rs in best.items() if len(rs) == len(fixed)}
+    if not full:
+        return ""
+    picks = [full[t] for t in sorted(full)]
+    return f"first fixed for all its CVEs: {', '.join(picks)} (Cisco Software Checker)"
+
+
 def upgrade_actions(rep):
     """One action per (platform, running version): every CVE and end-of-support finding on those
     devices is cleared by one upgrade."""
@@ -213,6 +237,7 @@ def upgrade_actions(rep):
                 g = grp(x["device"], x["version"])
                 g["devices"].append(x["device"])
                 g["cves"].add(f["id"])
+                g.setdefault("fixed", {})[f["id"]] = x.get("first_fixed")
                 if f.get("kev"):
                     g["kev"].add(f["id"])
                 if _band_order(x[F]) < _band_order(g["worst"]):
@@ -243,7 +268,8 @@ def upgrade_actions(rep):
             reasons.append(_plural(len(g["cves"]), "CVE") + (f" ({len(g['kev'])} in CISA KEV)" if g["kev"] else ""))
         if exposed:
             reasons.append(f"{len(exposed)} internet-facing" if len(names) > 1 else "internet-facing")
-        hint = f" ({g['hint']})" if g["hint"] else " (fixed release: see the vendor advisory)"
+        fixed = first_fixed_hint(g.get("fixed") or {})
+        hint = f" ({g['hint']})" if g["hint"] else f" ({fixed})" if fixed else " (fixed release: see the vendor advisory)"
         out.append({"kind": "upgrade", "key": f"upgrade:{g['platform']}:{g['version']}",
                     "action": f"Upgrade {g['label_name']} {g['version']} on "
                               f"{short_devices(names, list(devs), plat_total.get(g['platform']))}{hint}",
@@ -569,6 +595,34 @@ def _range(vals, fmt="{}"):
     return fmt.format(lo) if lo == hi else f"{fmt.format(lo)}-{fmt.format(hi)}"
 
 
+def severity_fact(fs):
+    """'severity High (Cisco PSIRT cisco-sa-x (SIR)), CVSS 7.7' for one or a bundle of CVE findings:
+    the vendor's rating when it gives one, else the CVSS rating, with the CVSS score(s)."""
+    sevs = [f.get("severity") or {} for f in fs]
+    ratings = list(dict.fromkeys(s["rating"] for s in sevs if s.get("rating")))
+    vendor = list(dict.fromkeys(s["source"] for s in sevs if s.get("basis") == "vendor"))
+    cvss = f"CVSS {_range([(f.get('cvss') or {}).get('score') for f in fs])}"
+    if not ratings:
+        return cvss
+    src = f" ({vendor[0]})" if len(vendor) == 1 and len(fs) == 1 else " (vendor rating)" if vendor else " (from CVSS)"
+    return f"severity {'/'.join(ratings)}{src}, {cvss}"
+
+
+def disagreement_texts(f, order=None):
+    """Where the advisory sources disagree for one CVE finding, one line each."""
+    out = []
+    for d in f.get("disagreements") or []:
+        on = f" (on {device_phrase(d['devices'], order)})" if d.get("devices") else ""
+        out.append(mask(f"{d['about']}: {d['text']}{on}", prose=True))
+    return out
+
+
+def first_fixed_texts(devices):
+    """'hq-core-sw-01 (17.9.4): 17.9.5, 17.12.4' per device whose first fixed releases Cisco gave."""
+    return [f"{x['device']} ({x.get('version')}): {', '.join(x['first_fixed'])}" for x in devices
+            if x.get("first_fixed")]
+
+
 def cve_lines(cves, band, order, field="deadline"):
     """CVEs in one band, merged when they share title, devices and advisory (one vendor bundle).
     field: the band field on each device entry ('deadline' or 'priority')."""
@@ -584,8 +638,7 @@ def cve_lines(cves, band, order, field="deadline"):
         at = [x["device"] for x in f0["devices"] if x[field] == band]
         epss = [(f.get("epss") or {}).get("epss") for f in fs]
         epss = [e for e in epss if e is not None]
-        facts = [f"score {_range([f['score'] for f in fs])}",
-                 f"CVSS {_range([(f.get('cvss') or {}).get('score') for f in fs])}",
+        facts = [f"score {_range([f['score'] for f in fs])}", severity_fact(fs),
                  f"EPSS {max(epss):.3f}" if len(epss) == 1 else (f"EPSS up to {max(epss):.3f}" if epss else "EPSS n/a"),
                  ("in CISA KEV" if all(f.get("kev") for f in fs) else
                   "some in CISA KEV" if any(f.get("kev") for f in fs) else "not in KEV")]
@@ -603,7 +656,9 @@ def cve_lines(cves, band, order, field="deadline"):
                     "rule": f"{top['priority']}: {_rule_text(top)}" if top.get("rule") else "",
                     "ref": lk.get("advisory") or ref,
                     "cve_links": [(f["id"], (f.get("links") or {}).get("cve")) for f in fs],
-                    "proof": [(x["device"], x["proof"]) for x in f0["devices"] if x.get("proof")]})
+                    "proof": [(x["device"], x["proof"]) for x in f0["devices"] if x.get("proof")],
+                    "disagree": list(dict.fromkeys(t for f in fs for t in disagreement_texts(f, order))),
+                    "first_fixed": first_fixed_texts(f0["devices"])})
     return out
 
 
@@ -642,8 +697,23 @@ def call_items(rep, section):
                     "per_device": [(x["device"], x["proof"]) for x in f["devices"]],
                     "conditions": _clip(top.get("conditions"), 300), "workaround": _clip(top.get("workaround"), 300),
                     "check": list(dict.fromkeys(c for x in f["devices"] for c in x.get("check_commands") or [])),
-                    "cve_link": lk.get("cve"), "advisory": lk.get("advisory")})
+                    "cve_link": lk.get("cve"), "advisory": lk.get("advisory"), "severity": severity_fact([f]),
+                    "disagree": disagreement_texts(f, order), "first_fixed": first_fixed_texts(f["devices"])})
     return out
+
+
+FIRST_FIXED = "First fixed (Cisco Software Checker)"
+
+
+def _md_extra(x, indent="  "):
+    """The source disagreements and first fixed releases under one CVE line."""
+    return ([f"{indent}- Sources disagree on {t}" for t in x.get("disagree") or []]
+            + ([f"{indent}- {FIRST_FIXED}: " + "; ".join(x["first_fixed"])] if x.get("first_fixed") else []))
+
+
+def _html_extra(x):
+    return "".join(f"<li>Sources disagree on {_e(t)}</li>" for t in x.get("disagree") or []) + \
+        (f"<li>{FIRST_FIXED}: {_e('; '.join(x['first_fixed']))}</li>" if x.get("first_fixed") else "")
 
 
 def _md_link(text, url):
@@ -669,14 +739,16 @@ def _md_calls(rep, section):
         links = _md_links(x["cve_link"], x["advisory"])
         if section == "unconfirmed":
             L.append(f"- **{x['id']}**: {x['title']}. Devices: {x['devices']}. If confirmed: "
-                     f"{SHORT[x['band']]} (score {x['score']}{', in CISA KEV' if x['kev'] else ''})"
+                     f"{SHORT[x['band']]} (score {x['score']}, {x['severity']}{', in CISA KEV' if x['kev'] else ''})"
                      + (f", because {x['rule']}" if x["rule"] else "") + f". {links}.")
             L += [_md_proof(d, p) for d, p in x["per_device"]]
             L += [f"  - Vendor condition: {x['conditions']}", f"  - Workaround: {x['workaround']}",
                   "  - Check: " + ", ".join(f"`{c}`" for c in x["check"])]
+            L += _md_extra(x)
         else:
             L.append(f"- **{x['id']}**: {x['title']}. {links}.")
             L += [_md_proof(d, p) for d, p in x["per_device"]]
+            L += _md_extra(x)
     return L + [""]
 
 
@@ -697,11 +769,12 @@ def _html_calls(rep, section):
                if unc else "")
         H.append(f"<details{' open' if unc else ''}><summary><strong>{_e(x['id'])}</strong>: {_e(x['title'])}{tag}"
                  f"</summary><div><ul><li>Links: {_alink('CVE record', x['cve_link'])}, "
-                 f"{_alink('vendor advisory', x['advisory'])}</li>")
+                 f"{_alink('vendor advisory', x['advisory'])}</li><li>Severity: {_e(x['severity'])}</li>")
         H += [_html_proof(d, p) for d, p in x["per_device"]]
         if unc:
             H.append(f"<li>Vendor condition: {_e(x['conditions'])}</li><li>Workaround: {_e(x['workaround'])}</li>"
                      "<li>Check: " + " ".join(f"<code>{_e(c)}</code>" for c in x["check"]) + "</li>")
+        H.append(_html_extra(x))
         H.append("</ul></div></details>")
     return H
 
@@ -1131,6 +1204,7 @@ def markdown(rep, checks):
                          + (f" {_md_link('Vendor advisory', x['ref'])}." if x["ref"] else ""))
                 if not compact:
                     L += [_md_proof(d, p) for d, p in x["proof"]]
+                L += _md_extra(x)
             L.append("")
 
     # 4a. unconfirmed (version match, condition not in the saved output)
@@ -1359,7 +1433,7 @@ def html_report(rep, checks):
                      "<div><ul class=\"tight\">")
             for x in cve_lines(cves, b, order, F):
                 ids = ", ".join(_alink(i, u) for i, u in x["cve_links"])
-                proof = "".join(_html_proof(d, p) for d, p in x["proof"])
+                proof = "".join(_html_proof(d, p) for d, p in x["proof"]) + _html_extra(x)
                 H.append(f"<li><strong>{ids}</strong> <span class=\"muted\">({_e(x['facts'])})</span>: "
                          f"{_e(_cve_text(x))}" + (f" Advisory: {_link(x['ref'])}" if x["ref"] else "")
                          + (f"<ul>{proof}</ul>" if proof else "") + "</li>")

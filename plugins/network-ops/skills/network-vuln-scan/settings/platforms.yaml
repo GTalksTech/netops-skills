@@ -36,7 +36,7 @@
 #                reads stays affected on version alone.
 #   by_os:       settings that differ by the OS the device runs, where one profile covers two
 #                (cisco_ios: IOS XE and classic IOS). Keyed by the device facts' os (read from
-#                show version, lib/devicefacts/platforms.yaml); scripts/applicability.for_device.
+#                show version, lib/devicefacts/platforms.yaml); scripts/advisories.for_device.
 #   cpe entries are NVD vendor:product for an OS (cpe:2.3:o:...); prefix a: for an application.
 #   checks:      tested | untested | none. Config checks for this parser.
 #                untested = written from vendor docs, never run against a real device.
@@ -71,7 +71,7 @@ cisco_ios:
   by_os:
     # Classic IOS shares this profile (and its config reader) but its conditions are not proven
     # on a device: every match is unconfirmed (issue #27). The OS comes from show version.
-    IOS: {depth: version}
+    IOS: {depth: version, checks: untested}
   checks: tested
 
 cisco_asa:

@@ -16,7 +16,8 @@
 # A CVE in neither place is matched to features by the keywords in platforms.yaml. On a platform
 # with depth: full in platforms.yaml (IOS-XE, FortiOS), a CVE with no condition the scan can read
 # is unconfirmed.
-# On a platform with depth: version (PAN-OS, AOS-CX, ArubaOS-Switch, ArubaOS, SonicOS)
+# On a platform with depth: version (PAN-OS, AOS-CX, ArubaOS-Switch, ArubaOS, SonicOS,
+# Cisco ASA, NX-OS, IOS XR, ISE, and classic IOS through by_os)
 # every match is unconfirmed: these entries give the vendor's condition and the check commands,
 # and the feature states stay a lead only. Never write features: [] on such a platform unless the
 # advisory truly names no condition: it makes the call affected on version alone.
@@ -316,7 +317,7 @@ cisco_ise:
       check: ['admin portal: Administration > System > Settings > API Settings (ERS read/write)']
       workaround: 'Turn the ERS API off where it is not used.'
   advisories:
-    # read 2026-11-26 (Cisco CSAF), research/sources.md cisco-sa-feature-conditions
+    # read 2026-11-26 (Cisco CSAF), research/sources.md cisco-other-platforms
     cisco-sa-ise-unauth-rce-ZAd2GnJ6:
       url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ise-unauth-rce-ZAd2GnJ6
       cves: [CVE-2025-20281, CVE-2025-20337]

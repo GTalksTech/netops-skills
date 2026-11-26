@@ -276,8 +276,9 @@ public advisory data, and firewall event exports you give it. It never logs in t
   checks CISA KEV, FIRST EPSS and whether the affected feature faces the internet.
 - **Events:** attacks on a CVE you are vulnerable to, critical hits that were not blocked, and
   spikes per signature or per source.
-- **Score:** one 0-100 score and a deadline per finding, from CISA BOD 26-04's four questions
-  (exposed, known exploited, automatable, total control). The method is in
+- **Priority:** P1 to P4 per finding from fixed rules: P1 means actively exploited (CISA KEV or
+  the vendor) and reachable from the internet, or targeted in your own logs. A 0-100 score orders
+  findings inside a priority; EPSS only breaks ties. The method is in
   `skills/network-vuln-scan/SCORING.md`.
 
 ```

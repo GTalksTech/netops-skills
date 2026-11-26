@@ -22,8 +22,9 @@
 #               hardening, end-of-support and IPS-age checks are parked for network-hardening-audit
 #               and network-lifecycle-check (ADR 0001, seccheck.py): this scan does not call the
 #               check modules (vendor_*.py, ios_*.py, fgt_hardening.py, lifecycle checks) or score
-#               config findings. It reads lifecycle.py's vendor dates only, for the upgrade target's
-#               train choice and the one-line end-of-security-support warning (issue #24). Version, model, exposure and feature states come from the
+#               config findings. It reads lifecycle.py's vendor dates only, for the upgrade
+#               target's train choice and the end-of-security-support warning (issue #24).
+#               Version, model, exposure and feature states come from the
 #               shared device-facts library, plugins/network-ops/lib/devicefacts (issue #18).
 #               Coverage gaps and their run history (<out>/history/coverage-gaps.json): coverage.py.
 #               'run' refreshes the advisories first (offline: the cache, with its age), asks when the
@@ -382,13 +383,13 @@ def support_warning(d, table, today=None):
                          "device if it cannot run one"}
 
 
-def upgrade_plan(findings, facts, platforms, ranking="priority", today=None):
+def upgrade_plan(findings, facts, platforms, ranking="priority", today=None, table=None):
     """Per device: how many CVEs, how many in KEV, the worst priority (or deadline) among them, and
     one upgrade target: the release that fixes every affected CVE on it (versions.upgrade_target),
     with the per-CVE fixed releases as proof, the workaround of each CVE no fixed release covers,
     and the warning when the running release no longer receives security fixes."""
     field, order = ("deadline", scoring.ORDER) if ranking == "deadline" else ("priority", scoring.PRIORITIES)
-    table, today = _lifecycle_table(), today or _today()
+    table, today = _lifecycle_table() if table is None else table, today or _today()
     rollup = []
     for d in facts:
         mine = [(f, x) for f in findings if f["type"] == "cve" for x in f["devices"] if x["device"] == d["name"]]
@@ -402,6 +403,9 @@ def upgrade_plan(findings, facts, platforms, ranking="priority", today=None):
             return None if s is None else "past" if s["past"] else "supported"
         fixed = {f["id"]: x.get("fixed_releases") or [] for f, x in mine}
         t = versions.upgrade_target(d["version"], fixed, support)
+        # the vendor's workaround text: the record's, else the unconfirmed call's, else where to look
+        work = {f["id"]: f.get("workaround") or x.get("workaround") or "see the workarounds section of the advisory"
+                for f, x in mine}
         cves = {f["id"]: f for f, _ in mine}
         target_past = support(t["target"]) == "past" if t["target"] else False
         rollup.append({"device": d["name"], "version": d["version"], "model": d.get("model"), "cves": len(mine),
@@ -412,7 +416,7 @@ def upgrade_plan(findings, facts, platforms, ranking="priority", today=None):
                        "upgrade_options": t["options"],
                        "upgrade_to_past_support": target_past,
                        "fixed_per_cve": {c: rs for c, rs in sorted(fixed.items()) if rs},
-                       "no_fixed_release": [{"cve": c, "workaround": cves[c].get("workaround"),
+                       "no_fixed_release": [{"cve": c, "workaround": work[c],
                                              "advisory": (cves[c].get("links") or {}).get("advisory")}
                                             for c in t["no_fix"]],
                        "end_of_security_support": support_warning(d, table, today),
@@ -447,9 +451,9 @@ def build(args):
     count = lambda fs: fleet.counts(fs, "priority", scoring.PRIORITIES)  # noqa: E731
     generated = dt.datetime.now().isoformat(timespec="seconds")
     table, today = _lifecycle_table(), _today()
-    eoss = [{"device": d["name"], "version": d["version"], **w} for d in facts if d.get("version")
-            for w in [support_warning(d, table, today)] if w]
-    if eoss:    # the warnings rest on vendor dates: say when those were read long ago
+    support_warnings = [{"device": d["name"], "version": d["version"], **w} for d in facts if d.get("version")
+                        for w in [support_warning(d, table, today)] if w]
+    if support_warnings:    # the warnings rest on vendor dates: say when those were read long ago
         notes += lifecycle.stale_notes({p: v for p, v in table.items() if p in {d.get("platform") for d in facts}},
                                        today)
     rep = {"kind": "vuln-scan", "ranking": "priority", "generated": generated,
@@ -458,8 +462,8 @@ def build(args):
                               "age_days": coverage.cache_age_days(cache)} if cache else None,
            "devices": [{k: v for k, v in d.items() if k != "findings"} for d in facts],
            "counts": count(findings), "counts_unique": count(unique),
-           "upgrade_plan": upgrade_plan(findings, facts, platforms, today=today),
-           "end_of_security_support": eoss,
+           "upgrade_plan": upgrade_plan(findings, facts, platforms, today=today, table=table),
+           "end_of_security_support": support_warnings,
            "findings": findings, "findings_unique": unique, "unconfirmed": unconfirmed,
            "not_affected": not_affected, "hygiene": hygiene, "accepted_risk": [],
            "events": _ev_light(ev_summary), "notes": notes, "untagged": tags.untagged(facts),

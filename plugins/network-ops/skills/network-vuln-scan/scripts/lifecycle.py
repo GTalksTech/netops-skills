@@ -7,6 +7,8 @@
 # Author:       G Talks Tech
 # Notes:        Read-only, works from the version network-snapshot saved. Dates only come from
 #               vendor pages (research/sources.md). Hardware end of life is out of scope.
+#               The checks are parked (seccheck.py, ADR 0001); network-vuln-scan reads only the
+#               dates, through security_support, for its upgrade target and its one-line warning.
 # ============================================================
 import datetime as dt
 import re

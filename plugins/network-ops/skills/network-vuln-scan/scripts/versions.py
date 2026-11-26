@@ -212,8 +212,9 @@ def affected_only_by_eom(version, affected_blocks, product_regex):
 def fix_points(affected_blocks, product_regex, cpe_matches=(), cpe_prefixes=()):
     """The releases a record names where an affected range ends: the lessThan bound of an affected
     entry, an 'unaffected' change, NVD's versionEndExcluding. Wildcard bounds (21.1*) name no
-    release and are left out; a bound listing several releases gives each. Each is only a candidate: whether it really fixes a CVE is asked of
-    that CVE's own version data (the caller's job)."""
+    release and are left out; a bound listing several releases gives each. Each is only a
+    candidate: whether it really fixes a CVE is asked of that CVE's own version data (the
+    caller's job)."""
     rx = re.compile(product_regex, re.I)
     out = []
     for blk in affected_blocks or []:
@@ -253,7 +254,8 @@ def upgrade_target(running, fixed, support=None):
     fixed: {CVE: its first fixed release per train ([] or None when the advisory data names none)}.
     support: release -> 'supported', 'past' (no more security fixes) or None (not known).
     The candidates are the fixed releases themselves; the earliest one that clears every CVE wins,
-    on a train still receiving security fixes before one not known, before one past its end.
+    on a train still receiving security fixes (or the running train, when its end is not known)
+    before one not known, before one past its end.
     Returns {target, options (every train's earliest clearing release), no_fix (CVEs with no fixed
     release newer than the running one)}. target is None when no single release clears them all."""
     support = support or (lambda r: None)
@@ -264,7 +266,12 @@ def upgrade_target(running, fixed, support=None):
     options = first_per_train([r for r in pool if all(clears(r, rs) for rs in with_fix.values())]) \
         if with_fix else []
     rank = {"supported": 0, None: 1, "past": 2}
-    target = min(options, key=lambda r: (rank.get(support(r), 1), _key(r))) if options else None
+
+    def order(r):
+        s = support(r)
+        # the running train with no known end is as good as a supported one: no needless train jump
+        return (0 if s is None and train(r) == train(running) else rank.get(s, 1), _key(r))
+    target = min(options, key=order) if options else None
     return {"target": target, "options": options, "no_fix": no_fix}
 
 

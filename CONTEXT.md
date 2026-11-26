@@ -95,7 +95,7 @@ This network's own logs show attempts against a vulnerability that a device here
 _Avoid_: Attacked, exploited, hit
 
 **Upgrade target**:
-The one release a device should move to: the earliest named fixed release that clears every affected CVE on it, never older than the running release, on a train still receiving security fixes where one does.
+The one release a device should move to: the earliest named fixed release that clears every affected CVE on it, never older than the running release, and not on a train known to be past its end of security support where another fixes them.
 _Avoid_: Recommended version, fixed version (a fixed release belongs to one CVE)
 
 **End of security support**:

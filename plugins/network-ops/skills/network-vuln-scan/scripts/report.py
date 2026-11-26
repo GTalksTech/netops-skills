@@ -185,8 +185,10 @@ def _check_meta(checks, cid):
 def target_hint(rows):
     """The upgrade target for one Top action from the upgrade plan rows of its devices:
     'to 17.12.6: fixes all its CVEs'; '' when the rows name none."""
+    if not rows:
+        return ""
     targets = {r.get("upgrade_to") for r in rows}
-    if not rows or None in targets:
+    if None in targets:
         return ""
     if len(targets) > 1:
         return "target per device: see the upgrade plan"
@@ -806,7 +808,7 @@ def upgrade_items(rep):
         out.append({"device": r["device"], "version": r["version"], "headline": _upgrade_headline(r),
                     "warning": eos["line"] if eos else "",
                     "fixed": [f"{c}: {', '.join(rs)}" for c, rs in (r.get("fixed_per_cve") or {}).items()],
-                    "no_fix": [(x["cve"], _clip(x.get("workaround") or "none given in the advisory data", 300),
+                    "no_fix": [(x["cve"], _clip(x.get("workaround") or "see the workarounds section of the advisory", 300),
                                 x.get("advisory")) for x in r.get("no_fixed_release") or []]})
     planned = {r["device"] for r in rows}
     for w in rep.get("end_of_security_support") or []:

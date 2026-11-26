@@ -45,6 +45,19 @@ def test_target_prefers_a_train_still_getting_security_fixes():
     assert t["target"] == "17.15.4"
     # only past trains fix them: the earliest is still named
     assert versions.upgrade_target("17.9.4", {"A": ["17.9.8"]}, lambda r: "past")["target"] == "17.9.8"
+    # the running train with no known end is not left for a newer supported one (no needless jump)
+    t = versions.upgrade_target("17.13.1", {"A": ["17.13.2", "17.15.4"]},
+                                lambda r: {"17.15": "supported"}.get(lifecycle.train(r)))
+    assert t["target"] == "17.13.2"
+
+
+def test_vendor_style_releases_map_to_their_train():
+    """IOS-XE writes 17.09.05: the same train (17.9) and the same lifecycle row as 17.9.5."""
+    assert versions.clears("17.09.05", ["17.9.5"]) and not versions.clears("17.09.04", ["17.9.5"])
+    assert lifecycle.security_support("cisco_ios", "17.09.05", TABLE, TODAY)["train"] == "17.9"
+    t = versions.upgrade_target("17.09.04", {"A": ["17.09.05", "17.12.4"]},
+                                lambda r: "past" if lifecycle.train(r) == "17.9" else "supported")
+    assert t["target"] == "17.12.4"
 
 
 def test_cves_without_a_fixed_release_are_listed_not_blocking():
@@ -131,6 +144,10 @@ def test_no_fix_shows_the_vendor_workaround(rep):
     (nf,) = r["no_fixed_release"]
     assert nf["cve"] == "CVE-2024-21762" and nf["workaround"].startswith("Workaround : disable SSL VPN")
     assert nf["advisory"] == "https://fortiguard.fortinet.com/psirt/FG-IR-24-015"
+    # a record with no workaround text points to the advisory's section, never to nothing
+    asa = {x["cve"]: x for x in plan(rep)["asa-01"]["no_fixed_release"]}
+    assert asa["CVE-2024-20353"]["workaround"] == "see the workarounds section of the advisory"
+    assert asa["CVE-2024-20359"]["workaround"] == "There are no workarounds that address this vulnerability."
 
 
 def test_releases_past_security_support_carry_the_warning(rep):

@@ -75,5 +75,6 @@ see. Mention those limits when they affect a finding.
 Other vendors (Check Point, SonicWall, Sophos, pfSense/OPNsense, Ubiquiti) are not covered
 yet. Say so if the inventory has them.
 
-How each finding is scored (CISA BOD 26-04 Table 1 and the house rules): `SCORING.md`. The
-source behind every score input: `research/sources.md`.
+How each finding gets its priority P1 to P4 and score (CISA BOD 26-04 and SSVC factors, NIST
+SP 800-30 bands, the house rules): `SCORING.md`. The source behind every input:
+`research/sources.md`.

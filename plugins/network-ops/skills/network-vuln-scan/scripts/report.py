@@ -20,7 +20,15 @@ PLANES = ("management", "control", "data", "l2", "visibility", "lifecycle")
 PLANE_LABEL = {"management": "Management", "control": "Control", "data": "Data", "l2": "Layer 2",
                "visibility": "Visibility", "lifecycle": "Lifecycle"}
 SHORT = {"3d+triage": "3 days + compromise check", "3d": "3 days", "14d": "14 days", "60d": "60 days",
-         "upgrade": "next upgrade or window"}
+         "upgrade": "next upgrade or window", "P1": "P1", "P2": "P2", "P3": "P3", "P4": "P4"}
+# The vulnerability scan ranks by priority (scoring.priority); the parked seccheck.py by BOD 26-04
+# deadline. Band keys never collide, so the lookups above and below hold both.
+PRIORITY_TITLES = {
+    "P1": "P1, fix now: actively exploited and reachable from the internet, or targeted",
+    "P2": "P2, fix next: actively exploited inside, or internet-reachable with automatable total control",
+    "P3": "P3, plan the fix: other internet-reachable, or total control inside",
+    "P4": "P4, next planned upgrade",
+}
 LIFECYCLE_CHECKS = ("LIFECYCLE-EOS", "LIFECYCLE-SOON")
 TOP_ACTIONS = 7
 FULL_BLOCK_LIMIT = 6        # the lowest band gets full blocks only when it has this few groups
@@ -92,7 +100,16 @@ def _clip(text, limit):
 
 
 def _band_order(b):
-    return scoring.ORDER.index(b)
+    return scoring.PRIORITIES.index(b) if b in scoring.PRIORITIES else scoring.ORDER.index(b)
+
+
+def _field(rep):
+    """The finding field that holds the band: 'priority' (vulnerability scan) or 'deadline'."""
+    return "priority" if rep.get("ranking") == "priority" else "deadline"
+
+
+def _bands(rep):
+    return scoring.PRIORITIES if _field(rep) == "priority" else scoring.ORDER
 
 
 def collapse(names, order=None, limit=8):
@@ -167,6 +184,7 @@ def upgrade_actions(rep):
     """One action per (platform, running version): every CVE and end-of-support finding on those
     devices is cleared by one upgrade."""
     devs = {d["name"]: d for d in rep["devices"]}
+    F, lowest = _field(rep), _bands(rep)[-1]
     try:
         table = lifecycle.load()
     except Exception:  # noqa: BLE001 - a missing table only loses the upgrade hint
@@ -184,7 +202,7 @@ def upgrade_actions(rep):
                            "label_name": plat.get("name") or d.get("vendor") or d.get("platform") or "software",
                            "hint": note if re.search(r"recommend", note, re.I) else "",
                            "devices": [], "cves": set(), "kev": set(), "eos": [], "soon": [],
-                           "worst": "upgrade", "score": 0, "exposed": set()}
+                           "worst": lowest, "score": 0, "exposed": set()}
         return groups[key]
 
     for f in rep["findings"]:
@@ -195,16 +213,16 @@ def upgrade_actions(rep):
                 g["cves"].add(f["id"])
                 if f.get("kev"):
                     g["kev"].add(f["id"])
-                if _band_order(x["deadline"]) < _band_order(g["worst"]):
-                    g["worst"] = x["deadline"]
+                if _band_order(x[F]) < _band_order(g["worst"]):
+                    g["worst"] = x[F]
                 g["score"] = max(g["score"], x["score"])
         elif f["type"] == "config" and f["id"] in LIFECYCLE_CHECKS:
             d = devs.get(f["device"], {})
             g = grp(f["device"], d.get("version"))
             g["devices"].append(f["device"])
             g["eos" if f["id"] == "LIFECYCLE-EOS" else "soon"].append(f["device"])
-            if _band_order(f["deadline"]) < _band_order(g["worst"]):
-                g["worst"] = f["deadline"]
+            if _band_order(f[F]) < _band_order(g["worst"]):
+                g["worst"] = f[F]
             g["score"] = max(g["score"], f["score"])
     out = []
     plat_total = {}
@@ -227,7 +245,7 @@ def upgrade_actions(rep):
         out.append({"kind": "upgrade", "key": f"upgrade:{g['platform']}:{g['version']}",
                     "action": f"Upgrade {g['label_name']} {g['version']} on "
                               f"{short_devices(names, list(devs), plat_total.get(g['platform']))}{hint}",
-                    "reasons": _cap(reasons), "deadline": g["worst"], "score": g["score"], "devices": names,
+                    "reasons": _cap(reasons), F: g["worst"], "score": g["score"], "devices": names,
                     "internet_facing": len(exposed), "checks": [c for c in LIFECYCLE_CHECKS
                                                                 if (c == "LIFECYCLE-EOS" and g["eos"])
                                                                 or (c == "LIFECYCLE-SOON" and g["soon"])],
@@ -237,6 +255,7 @@ def upgrade_actions(rep):
 
 def config_actions(rep, checks):
     devs = {d["name"]: d for d in rep["devices"]}
+    F, lowest = _field(rep), _bands(rep)[-1]
     groups = OrderedDict()
     for f in rep["findings"]:
         if f["type"] == "cve" or f["id"] in LIFECYCLE_CHECKS:
@@ -245,7 +264,7 @@ def config_actions(rep, checks):
         theme = THEMES.get(f["id"]) or (L2_THEME if meta.get("plane") == "l2" else None)
         key = theme or f["id"]
         g = groups.setdefault(key, {"theme": theme, "checks": [], "devices": [], "exposed": set(),
-                                    "worst": "upgrade", "score": 0, "type": f["type"]})
+                                    "worst": lowest, "score": 0, "type": f["type"]})
         for cid in [f["id"]] + [a["id"] for a in f.get("also") or []]:
             if cid not in g["checks"]:
                 g["checks"].append(cid)
@@ -253,8 +272,8 @@ def config_actions(rep, checks):
             g["devices"].append(f["device"])
             if f["inputs"]["publicly_exposed"]:
                 g["exposed"].add(f["device"])
-        if _band_order(f["deadline"]) < _band_order(g["worst"]):
-            g["worst"] = f["deadline"]
+        if _band_order(f[F]) < _band_order(g["worst"]):
+            g["worst"] = f[F]
         g["score"] = max(g["score"], f["score"])
     out = []
     for key, g in groups.items():
@@ -271,32 +290,33 @@ def config_actions(rep, checks):
         if g["exposed"]:
             reasons.append(f"{len(g['exposed'])} internet-facing" if len(names) > 1 else "internet-facing")
         out.append({"kind": g["type"], "key": key, "action": action, "reasons": _cap(reasons),
-                    "deadline": g["worst"], "score": g["score"], "devices": names,
+                    F: g["worst"], "score": g["score"], "devices": names,
                     "internet_facing": len(g["exposed"]), "checks": g["checks"], "cves": [], "kev": []})
     return out
 
 
 def actions(rep, checks):
     acts = upgrade_actions(rep) + config_actions(rep, checks)
-    acts.sort(key=lambda a: (_band_order(a["deadline"]), -a["score"], -a["internet_facing"], -len(a["devices"])))
+    F = _field(rep)
+    acts.sort(key=lambda a: (_band_order(a[F]), -a["score"], -a["internet_facing"], -len(a["devices"])))
     return acts
 
 
 def posture(rep, checks):
     """Device x plane: fail and pass counts from devices[].results, plus the worst deadline of
     the open (not waived) findings in that cell. CVEs get their own column."""
-    worst = {}
+    worst, F = {}, _field(rep)
     for f in rep["findings"]:
         if f["type"] == "config":
             plane = _check_meta(checks, f["id"]).get("plane") or f.get("plane")
             k = (f["device"], plane)
-            if k not in worst or _band_order(f["deadline"]) < _band_order(worst[k]):
-                worst[k] = f["deadline"]
+            if k not in worst or _band_order(f[F]) < _band_order(worst[k]):
+                worst[k] = f[F]
         elif f["type"] == "cve":
             for x in f["devices"]:
                 k = (x["device"], "cves")
-                if k not in worst or _band_order(x["deadline"]) < _band_order(worst[k]):
-                    worst[k] = x["deadline"]
+                if k not in worst or _band_order(x[F]) < _band_order(worst[k]):
+                    worst[k] = x[F]
     cve_count = {}
     for f in rep["findings"]:
         if f["type"] == "cve":
@@ -361,9 +381,10 @@ def controls(rep, checks):
 def analysis(rep, checks):
     """The fields report.py adds to the JSON: summary, posture, controls."""
     acts = actions(rep, checks)
-    top = [a for a in acts if a["deadline"] != "upgrade"][:TOP_ACTIONS]
+    F, lowest = _field(rep), _bands(rep)[-1]
+    top = [a for a in acts if a[F] != lowest][:TOP_ACTIONS]
     if len(top) < 5:
-        top += [a for a in acts if a["deadline"] == "upgrade"][:5 - len(top)]
+        top += [a for a in acts if a[F] == lowest][:5 - len(top)]
     return {"summary": {"counts": rep["counts"], "counts_unique": _unique_counts(rep),
                         "hygiene": len(rep.get("hygiene") or []),
                         "accepted": len(rep.get("accepted_risk") or []),
@@ -447,7 +468,21 @@ METHOD = ("Method: each finding is scored on four questions (publicly exposed, i
           "files, no device was contacted.")
 
 
+METHOD_PRIORITY = ("Method: each affected CVE gets a priority from fixed rules: P1 actively exploited (CISA KEV "
+                   "or the vendor) and reachable from the internet, or targeted in your own logs; P2 actively "
+                   "exploited inside, or internet-reachable with automatable total control; P3 any other "
+                   "internet-reachable, or total control inside; P4 the rest. A 0-100 score orders findings "
+                   "inside a priority, EPSS only breaks ties. Read-only: built from snapshot files, no device "
+                   "was contacted.")
+
+
+def _method(rep):
+    return METHOD_PRIORITY if _field(rep) == "priority" else METHOD
+
+
 def _band_title(b):
+    if b in PRIORITY_TITLES:
+        return PRIORITY_TITLES[b]
     if b == "upgrade":
         return "Next planned upgrade (CVEs) or next maintenance window (config)"
     return scoring.BANDS[b][2]
@@ -458,8 +493,9 @@ def _band_groups(rep, checks, band):
     order = [d["name"] for d in rep["devices"]]
     groups = OrderedDict()
     cves = []
+    F = _field(rep)
     for f in rep["findings"]:
-        if f["deadline"] != band:
+        if f[F] != band:
             continue
         if f["type"] == "cve":
             cves.append(f)
@@ -503,8 +539,9 @@ def _range(vals, fmt="{}"):
     return fmt.format(lo) if lo == hi else f"{fmt.format(lo)}-{fmt.format(hi)}"
 
 
-def cve_lines(cves, band, order):
-    """CVEs in one band, merged when they share title, devices and advisory (one vendor bundle)."""
+def cve_lines(cves, band, order, field="deadline"):
+    """CVEs in one band, merged when they share title, devices and advisory (one vendor bundle).
+    field: the band field on each device entry ('deadline' or 'priority')."""
     groups = OrderedDict()
     for f in cves:
         ref = next((r for r in f.get("refs") or [] if str(r).startswith("https://")), "")
@@ -514,7 +551,7 @@ def cve_lines(cves, band, order):
     for (title, _, ref), fs in groups.items():
         f0 = fs[0]
         names = [x["device"] for x in f0["devices"]]
-        at = [x["device"] for x in f0["devices"] if x["deadline"] == band]
+        at = [x["device"] for x in f0["devices"] if x[field] == band]
         epss = [(f.get("epss") or {}).get("epss") for f in fs]
         epss = [e for e in epss if e is not None]
         facts = [f"score {_range([f['score'] for f in fs])}",
@@ -526,12 +563,14 @@ def cve_lines(cves, band, order):
             facts.append("attempts seen in your events")
         devices = device_phrase(names, order)
         if at and len(at) < len(names):
-            devices += f"; at this deadline on {collapse(at, order)}, later on the rest"
+            devices += (f"; {band} on {collapse(at, order)}, lower on the rest" if field == "priority" else
+                        f"; at this deadline on {collapse(at, order)}, later on the rest")
         top = f0["devices"][0]
         lk = f0.get("links") or {}
         out.append({"ids": [f["id"] for f in fs], "title": _clip(title, 110).rstrip(". "), "facts": ", ".join(facts),
                     "devices": devices, "exposure": _clip((top.get("why") or {}).get("publicly_exposed", ""), 120),
                     "exposure_device": top["device"] if len(names) > 1 else "",
+                    "rule": f"{top['priority']}: {_rule_text(top)}" if top.get("rule") else "",
                     "ref": lk.get("advisory") or ref,
                     "cve_links": [(f["id"], (f.get("links") or {}).get("cve")) for f in fs],
                     "proof": [(x["device"], x["proof"]) for x in f0["devices"] if x.get("proof")]})
@@ -541,7 +580,7 @@ def cve_lines(cves, band, order):
 # ---------- calls: proof, unconfirmed, not affected ----------
 CALL_INTRO = {
     "unconfirmed": "These CVEs match the software version, but the saved output cannot show whether the "
-                   "vulnerable condition holds. Ranked by the deadline each would have if confirmed: run the "
+                   "vulnerable condition holds. Ranked by the priority each would have if confirmed: run the "
                    "check commands on the device (or add them to the snapshot) to settle them.",
     "not_affected": "Version matches ruled out: the vulnerable condition is off in the config. Each shows the "
                     "lines that decided it. A feature the saved output cannot show is never taken as off.",
@@ -568,7 +607,8 @@ def call_items(rep, section):
         lk = f.get("links") or {}
         out.append({"id": f["id"], "title": _clip(f.get("title"), 110).rstrip(". "),
                     "devices": device_phrase([x["device"] for x in f["devices"]], order),
-                    "deadline": f["deadline"], "score": f["score"], "kev": bool(f.get("kev")),
+                    "band": f[_field(rep)], "score": f["score"], "kev": bool(f.get("kev")),
+                    "rule": _rule_text(f),
                     "per_device": [(x["device"], x["proof"]) for x in f["devices"]],
                     "conditions": _clip(top.get("conditions"), 300), "workaround": _clip(top.get("workaround"), 300),
                     "check": list(dict.fromkeys(c for x in f["devices"] for c in x.get("check_commands") or [])),
@@ -599,7 +639,8 @@ def _md_calls(rep, section):
         links = _md_links(x["cve_link"], x["advisory"])
         if section == "unconfirmed":
             L.append(f"- **{x['id']}**: {x['title']}. Devices: {x['devices']}. If confirmed: "
-                     f"{SHORT[x['deadline']]} (score {x['score']}{', in CISA KEV' if x['kev'] else ''}). {links}.")
+                     f"{SHORT[x['band']]} (score {x['score']}{', in CISA KEV' if x['kev'] else ''})"
+                     + (f", because {x['rule']}" if x["rule"] else "") + f". {links}.")
             L += [_md_proof(d, p) for d, p in x["per_device"]]
             L += [f"  - Vendor condition: {x['conditions']}", f"  - Workaround: {x['workaround']}",
                   "  - Check: " + ", ".join(f"`{c}`" for c in x["check"])]
@@ -622,7 +663,7 @@ def _html_calls(rep, section):
     unc = section == "unconfirmed"
     H = [f"<h2>{CALL_HEADS[section]} ({len(items)})</h2><p class=\"muted\">{_e(CALL_INTRO[section])}</p>"]
     for x in items:
-        tag = (f" <span class=\"tag {_CLS[x['deadline']]}\">if confirmed: {_e(SHORT[x['deadline']])}</span>"
+        tag = (f" <span class=\"tag {_CLS[x['band']]}\">if confirmed: {_e(SHORT[x['band']])}</span>"
                if unc else "")
         H.append(f"<details{' open' if unc else ''}><summary><strong>{_e(x['id'])}</strong>: {_e(x['title'])}{tag}"
                  f"</summary><div><ul><li>Links: {_alink('CVE record', x['cve_link'])}, "
@@ -635,9 +676,21 @@ def _html_calls(rep, section):
     return H
 
 
+def _rule_text(x):
+    """The rule that set a priority and its drivers, in words ('' in the deadline model)."""
+    if not x.get("rule"):
+        return ""
+    d = x.get("drivers") or {}
+    drv = "; ".join(v for v in (d.get("exposure"), d.get("exploitation"),
+                                f"automatable: {d['automatable']}" if d.get("automatable") else None,
+                                d.get("technical_impact")) if v)
+    return x["rule"] + (f" (drivers: {drv})" if drv else "")
+
+
 def _cve_text(x):
     exp = f"Exposure ({x['exposure_device']}): " if x["exposure_device"] else "Exposure: "
-    return f"{x['title']}. Devices: {x['devices']}. {exp}{x['exposure']}."
+    why = f" Why {x['rule']}." if x.get("rule") else ""
+    return f"{x['title']}. Devices: {x['devices']}. {exp}{x['exposure']}.{why}"
 
 
 def _lowest_cve_summary(rep, cves):
@@ -753,15 +806,16 @@ def markdown(rep, checks):
     order = [d["name"] for d in rep["devices"]]
     L = [f"# {_title(rep)}, {rep['generated'][:16].replace('T', ' ')}", ""]
     L += [f"- **{k}:** {v}" for k, v in _scope(rep)]
-    L += ["", METHOD, ""]
+    L += ["", _method(rep), ""]
 
     # 2. summary
     s = rep["summary"]
     c = _unique_counts(rep)
     hyg = _hygiene(rep, checks)
     L.append("## Summary\n")
-    L.append("| Deadline | Problems |\n|---|---|")
-    for b in scoring.ORDER:
+    F, bands = _field(rep), _bands(rep)
+    L.append(f"| {F.capitalize()} | Problems |\n|---|---|")
+    for b in bands:
         L.append(f"| {_band_title(b)} | {c.get(b, 0)} |")
     rc = rep.get("result_counts") or {}
     L.append("")
@@ -773,7 +827,7 @@ def markdown(rep, checks):
                  + (f" {s['accepted']} finding(s) accepted as risk, not counted above." if s["accepted"] else ""))
     L.append("\n### Top actions\n")
     for i, a in enumerate(s["top_actions"], 1):
-        L.append(f"{i}. **{SHORT[a['deadline']]}**: {a['action']}. {'; '.join(a['reasons'])}.")
+        L.append(f"{i}. **{SHORT[a[F]]}**: {a['action']}. {'; '.join(a['reasons'])}.")
     L.append("")
 
     # 3. posture (config check results per plane: none in a vulnerability scan)
@@ -781,13 +835,13 @@ def markdown(rep, checks):
         L += _md_posture(rep["posture"])
 
     # 4. findings
-    L.append("## Findings by deadline\n")
-    for b in scoring.ORDER:
+    L.append(f"## Findings by {F}\n")
+    for b in bands:
         if not c.get(b):
             continue
         groups, cves = _band_groups(rep, checks, b)
         L.append(f"### {_band_title(b)} ({c[b]})\n")
-        compact = b == "upgrade" and len(groups) + len(cves) > FULL_BLOCK_LIMIT
+        compact = b == bands[-1] and len(groups) + len(cves) > FULL_BLOCK_LIMIT
         if compact:
             for g in groups:
                 L.append(f"- {g['id']}: {g['title']} ({_plural(len(set(g['devices'])) or len(g['findings']), 'device')}"
@@ -823,7 +877,7 @@ def markdown(rep, checks):
             L.append("")
         if cves:
             L.append(f"CVEs ({len(cves)}):\n")
-            for x in cve_lines(cves, b, order):
+            for x in cve_lines(cves, b, order, F):
                 ids = ", ".join(_md_link(i, u) for i, u in x["cve_links"])
                 L.append(f"- **{ids}** ({x['facts']}): {_cve_text(x)}"
                          + (f" {_md_link('Vendor advisory', x['ref'])}." if x["ref"] else ""))
@@ -916,14 +970,17 @@ color:var(--ink);white-space:nowrap}
 th,td{border:1px solid var(--line);padding:4px 8px;text-align:center}th{background:var(--card)}td.dev{text-align:left;white-space:nowrap}
 .b-3dt{background:var(--d0);color:var(--ink)}.b-3d{background:var(--d1);color:var(--ink)}
 .b-14d{background:var(--d2);color:var(--ink)}.b-60d{background:var(--d3);color:var(--ink3)}
-.b-upgrade{background:var(--d4);color:var(--fg)}.b-ok{background:var(--ok);color:var(--ink)}.b-none{background:var(--none);color:var(--muted)}
+.b-upgrade{background:var(--d4);color:var(--fg)}
+.b-p1{background:var(--d0);color:var(--ink)}.b-p2{background:var(--d1);color:var(--ink)}
+.b-p3{background:var(--d2);color:var(--ink)}.b-p4{background:var(--d4);color:var(--fg)}.b-ok{background:var(--ok);color:var(--ink)}.b-none{background:var(--none);color:var(--muted)}
 details{border:1px solid var(--line);border-radius:6px;margin:6px 0;background:var(--card)}
 summary{cursor:pointer;padding:6px 10px}details>div{padding:0 12px 8px}details ul{margin:4px 0;padding-left:20px}
 .legend span{display:inline-block;padding:0 8px;margin:2px 4px 2px 0;border-radius:3px;font-size:12px}
 ul.tight li{margin:3px 0}footer{margin-top:40px;font-size:13px;color:var(--muted)}
 """
 
-_CLS = {"3d+triage": "b-3dt", "3d": "b-3d", "14d": "b-14d", "60d": "b-60d", "upgrade": "b-upgrade"}
+_CLS = {"3d+triage": "b-3dt", "3d": "b-3d", "14d": "b-14d", "60d": "b-60d", "upgrade": "b-upgrade",
+        "P1": "b-p1", "P2": "b-p2", "P3": "b-p3", "P4": "b-p4"}
 
 
 def _e(x):
@@ -991,13 +1048,14 @@ def html_report(rep, checks):
          f"<style>{CSS}</style></head><body><main>",
          f"<h1>{_title(rep)}, {_e(rep['generated'][:16].replace('T', ' '))}</h1>", '<dl class="scope">']
     H += [f"<dt>{_e(k)}</dt><dd>{_e(v)}</dd>" for k, v in _scope(rep)]
-    H += ["</dl>", f'<p class="muted">{_e(METHOD)}</p>']
+    H += ["</dl>", f'<p class="muted">{_e(_method(rep))}</p>']
 
     # summary
     H.append("<h2>Summary</h2>")
-    mx = max([c.get(b, 0) for b in scoring.ORDER] + [1])
+    F, bands = _field(rep), _bands(rep)
+    mx = max([c.get(b, 0) for b in bands] + [1])
     H.append('<div class="bars">')
-    for b in scoring.ORDER:
+    for b in bands:
         n = c.get(b, 0)
         H.append(f"<div>{_e(_band_title(b))}</div><div><div class=\"bar {_CLS[b] if n else 'zero'}\" "
                  f"style=\"width:{(n / mx * 100) if n else 0:.1f}%\"></div></div><div class=\"num\">{n}</div>")
@@ -1011,7 +1069,7 @@ def html_report(rep, checks):
                  + "</p>")
     H.append("<h3>Top actions</h3><ol class=\"actions\">")
     for a in s["top_actions"]:
-        H.append(f"<li><span class=\"tag {_CLS[a['deadline']]}\">{_e(SHORT[a['deadline']])}</span>"
+        H.append(f"<li><span class=\"tag {_CLS[a[F]]}\">{_e(SHORT[a[F]])}</span>"
                  f"<strong>{_e(a['action'])}</strong>. {_e('; '.join(a['reasons']))}.</li>")
     H.append("</ol>")
 
@@ -1020,13 +1078,13 @@ def html_report(rep, checks):
         H += _html_posture(rep["posture"])
 
     # findings
-    H.append("<h2>Findings by deadline</h2>")
-    for b in scoring.ORDER:
+    H.append(f"<h2>Findings by {F}</h2>")
+    for b in bands:
         if not c.get(b):
             continue
         groups, cves = _band_groups(rep, checks, b)
         H.append(f"<h3><span class=\"tag {_CLS[b]}\">{c[b]}</span>{_e(_band_title(b))}</h3>")
-        compact = b == "upgrade" and len(groups) + len(cves) > FULL_BLOCK_LIMIT
+        compact = b == bands[-1] and len(groups) + len(cves) > FULL_BLOCK_LIMIT
         for g in groups:
             rng = f"{g['lo']}" + (f"-{g['hi']}" if g["hi"] != g["lo"] else "")
             n = len(set(g["devices"]))
@@ -1046,7 +1104,7 @@ def html_report(rep, checks):
         if cves:
             H.append(f"<details{' open' if not compact else ''}><summary><strong>CVEs ({len(cves)})</strong></summary>"
                      "<div><ul class=\"tight\">")
-            for x in cve_lines(cves, b, order):
+            for x in cve_lines(cves, b, order, F):
                 ids = ", ".join(_alink(i, u) for i, u in x["cve_links"])
                 proof = "".join(_html_proof(d, p) for d, p in x["proof"])
                 H.append(f"<li><strong>{ids}</strong> <span class=\"muted\">({_e(x['facts'])})</span>: "

@@ -99,14 +99,14 @@ def test_condition_not_in_saved_output_is_unconfirmed_with_check_commands(tmp_pa
     assert x["check_commands"] == ["show running-config | include snmp-server"]
     assert x["conditions"].startswith("SNMP is enabled")
     assert x["proof"]["version"].endswith("Version 17.09.04")
-    # ranked by the deadline it would have if confirmed: in CISA KEV on a device assumed internal
-    # (no config, so no internet-facing interface is known)
-    assert x["inputs"]["known_exploited"] and not x["inputs"]["publicly_exposed"]
-    assert x["deadline"] == "14d"
+    # ranked by the priority it would have if confirmed: in CISA KEV on a device assumed internal
+    # (no config, so no internet-facing interface is known): P2
+    assert x["inputs"]["actively_exploited"] and not x["inputs"]["publicly_exposed"]
+    assert x["priority"] == "P2"
     md = vulnscan.report.markdown(rep, vulnscan.load_checks())
     unc = md.split("## Unconfirmed", 1)[1].split("\n## ", 1)[0]
     assert "CVE-2025-20352" in unc and "`show running-config | include snmp-server`" in unc
-    assert "Vendor condition: SNMP is enabled" in unc and "If confirmed: 14 days" in unc
+    assert "Vendor condition: SNMP is enabled" in unc and "If confirmed: P2" in unc
     page = vulnscan.report.html_report(rep, vulnscan.load_checks())
     assert "<code>show running-config | include snmp-server</code>" in page
 
@@ -155,6 +155,9 @@ def test_lab_iosxe_calls_checked_by_hand(tmp_path):
             assert x["proof"]["lines"] == ["snmp-server community <hidden> RO MGMT-ONLY"]
             assert x["proof"]["version"].endswith("Version 17.16.1a, RELEASE SOFTWARE (fc1)")
             assert not x["inputs"]["publicly_exposed"]
+            # issue #21, checked against the lab: in CISA KEV, SNMP not internet-reachable -> P2
+            assert x["priority"] == "P2" and x["rule"] == "actively exploited, not reachable from the internet"
+    assert rep["counts"] == {"P1": 0, "P2": 1, "P3": 0, "P4": 0}
     for f in rep["not_affected"]:
         for x in f["devices"]:
             assert x["proof"]["condition"] == "SD-WAN mode is off: no 'sdwan' line in the config"

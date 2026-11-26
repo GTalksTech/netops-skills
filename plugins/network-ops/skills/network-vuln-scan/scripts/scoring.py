@@ -1,12 +1,85 @@
 # ============================================================
 # Script:       scoring.py
-# Purpose:      One security impact score (0-100) for every finding: CVEs, misconfigurations
-#               and firewall events. The priority comes from CISA BOD 26-04 Table 1
-#               (Publicly Exposed, In the KEV, Automatable, Technical Impact -> deadline).
-#               The number inside each band only orders findings that share a deadline.
+# Purpose:      Two ranking methods over the same CISA decision factors (internet exposure,
+#               exploitation, automatable, technical impact):
+#               - priority(): P1 to P4 by fixed rules plus a 0-100 score inside each priority
+#                 (NIST SP 800-30 bands), EPSS only as the tie-breaker. Used by network-vuln-scan
+#                 (issue #21).
+#               - score(): the CISA BOD 26-04 Table 1 deadline model, kept for the parked config
+#                 checks (seccheck.py, future network-hardening-audit).
 # Author:       G Talks Tech
 # Notes:        Method and sources: SCORING.md in the skill folder. Keep the two in step.
 # ============================================================
+
+# ---------- priority P1 to P4 (network-vuln-scan) ----------
+PRIORITIES = ["P1", "P2", "P3", "P4"]
+# Score band per priority, from NIST SP 800-30 Rev. 1 Appendix I semi-quantitative values
+# (Very High 96-100, High 80-95, Moderate 21-79, Low 5-20, Very Low 0-4). P4 spans Low and Very Low.
+PRIORITY_BANDS = {"P1": (96, 100), "P2": (80, 95), "P3": (21, 79), "P4": (0, 20)}
+PRIORITY_ACTION = {
+    "P1": "Fix now",
+    "P2": "Fix next",
+    "P3": "Plan the fix",
+    "P4": "Fix at the next planned upgrade",
+}
+# Position inside a band: how many of the decision factors hold, then magnitude (a CVE's CVSS
+# severity, an event finding's volume). Weights sum to 1.
+# EPSS is never part of it (FIRST: no universal EPSS threshold, never multiply it by CVSS).
+POSITION_WEIGHTS = {"targeted": 0.15, "exploited": 0.20, "exposed": 0.20, "automatable": 0.10,
+                    "total": 0.10, "magnitude": 0.25}
+
+
+def priority(exposed, exploited, automatable, total, targeted=False):
+    """The fixed rules (SCORING.md). Returns {priority, rule}: the rule names the drivers that set it."""
+    exposed, exploited, automatable, total, targeted = map(bool, (exposed, exploited, automatable, total, targeted))
+    if targeted:
+        return {"priority": "P1", "rule": "targeted: this network's logs show attempts at it"}
+    if exploited and exposed:
+        return {"priority": "P1", "rule": "actively exploited and reachable from the internet"}
+    if exploited:
+        return {"priority": "P2", "rule": "actively exploited, not reachable from the internet"}
+    if exposed and automatable and total:
+        return {"priority": "P2", "rule": "reachable from the internet, automatable, total control"}
+    if exposed:
+        return {"priority": "P3", "rule": "reachable from the internet, not known exploited"}
+    if total:
+        return {"priority": "P3", "rule": "total control, not reachable from the internet"}
+    return {"priority": "P4", "rule": "not exploited, not reachable from the internet, partial impact"}
+
+
+def prioritize(exposed, exploited, automatable, total, targeted=False, magnitude=1.0, epss=None, cap=None):
+    """Priority, score and drivers for one finding on one device.
+    magnitude: 0..1, the CVE's severity (CVSS base score / 10) or an event finding's volume.
+    epss: 0..1 percentile, kept only as the tie-breaker (sort_key), never in the score.
+    cap: never above this priority (house rule: a blocked spike, a not-affected call)."""
+    p = priority(exposed, exploited, automatable, total, targeted)
+    if cap and PRIORITIES.index(p["priority"]) < PRIORITIES.index(cap):
+        p = {"priority": cap, "rule": p["rule"] + f" (capped at {cap})"}
+    lo, hi = PRIORITY_BANDS[p["priority"]]
+    mag = min(max(float(magnitude if magnitude is not None else 1.0), 0.0), 1.0)
+    w = POSITION_WEIGHTS
+    t = (w["targeted"] * bool(targeted) + w["exploited"] * bool(exploited) + w["exposed"] * bool(exposed)
+         + w["automatable"] * bool(automatable) + w["total"] * bool(total) + w["magnitude"] * mag)
+    return {"priority": p["priority"], "score": round(lo + (hi - lo) * min(t, 1.0)),
+            "action": PRIORITY_ACTION[p["priority"]], "rule": p["rule"],
+            "epss_percentile": epss,
+            "inputs": {"publicly_exposed": bool(exposed), "actively_exploited": bool(exploited),
+                       "targeted": bool(targeted), "automatable": bool(automatable),
+                       "technical_impact": "total" if total else "partial"},
+            "drivers": {"exposure": "reachable from the internet" if exposed else "not reachable from the internet",
+                        "exploitation": "targeted on this network" if targeted else
+                        "actively exploited" if exploited else "not known exploited",
+                        "automatable": "yes" if automatable else "no",
+                        "technical_impact": "total control" if total else "partial"}}
+
+
+def sort_key(s):
+    """Highest first: score, then EPSS percentile as the tie-breaker. Score bands never overlap in
+    either method, so this is also priority (or deadline) order."""
+    return -s["score"], -float(s.get("epss_percentile") or 0)
+
+
+# ---------- BOD 26-04 deadlines (parked config checks) ----------
 
 # BOD 26-04, Appendix A, Table 1: Remediation Timelines (CISA, 2026-06-10).
 # key: (publicly_exposed, in_kev, automatable, total_control) -> deadline

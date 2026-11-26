@@ -34,10 +34,17 @@ def scan(tmp_path, events=None):
 VERSION_ONLY = {"fw-01", "pa-fw-01"}
 
 
+def _answers(i):
+    """The decision inputs as the deadline model had them: since issue #21 attempts in your own logs
+    are 'targeted' instead of counting as known exploited."""
+    exploited = i.get("known_exploited", i.get("actively_exploited")) or i.get("targeted", False)
+    return json.dumps([i["publicly_exposed"], exploited, i["automatable"], i["technical_impact"]])
+
+
 def calls(findings, off=None, devices=None):
-    """(CVE, device, deadline, score, inputs) per device call, optionally only feature_off ones, and
-    only on these devices (default: every device but the version-only ones)."""
-    return sorted((f["id"], x["device"], x["deadline"], x["score"], json.dumps(x["inputs"], sort_keys=True))
+    """(CVE, device, inputs) per device call, optionally only feature_off ones, and only on these
+    devices (default: every device but the version-only ones)."""
+    return sorted((f["id"], x["device"], _answers(x["inputs"]))
                   for f in findings if f["type"] == "cve" for x in f["devices"]
                   if (off is None or x["feature_off"] == off)
                   and (x["device"] in devices if devices else x["device"] not in VERSION_ONLY))
@@ -46,10 +53,12 @@ def calls(findings, off=None, devices=None):
 @pytest.mark.parametrize("label,events", [("with_events", EVENTS), ("no_events", None)])
 def test_same_cve_calls_as_before_the_rename(tmp_path, label, events):
     """Issue #20: every device call from before the rename is kept, now split by the call. Those whose
-    feature was off are not affected (appendix only), the rest stay affected with the same scores.
+    feature was off are not affected (appendix only), the rest stay affected with the same inputs
+    (issue #21 replaced the deadline and score with a priority: test_priority.py).
     Issue #28: on FortiOS and PAN-OS every call is unconfirmed; those whose saved config does not
-    suggest the feature is off keep their scores (ranked as if confirmed). A "looks off" lead still
-    lowers the rank today (CVE-2024-26010 on fw-01: fgfm off): scoring is issue #21's to settle."""
+    suggest the feature is off keep their inputs (ranked as if confirmed). A "looks off" lead still
+    feeds publicly_exposed = false today (CVE-2024-26010 on fw-01: fgfm off; still P3, on the
+    internal rule): story 15, an open question for the user."""
     rep = scan(tmp_path, events)
     before = BEFORE[label]["cve_findings"]
     assert calls(rep["findings"]) == calls(before, off=False)

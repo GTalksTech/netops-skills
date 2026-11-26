@@ -11,6 +11,8 @@
 #                                        [--site S | --device D]
 #               python vulnscan.py tag   [--repo DIR] --device D [--criticality C] [--exposure E]
 #                                        [--write]   (only after the user approved the tag)
+#               python vulnscan.py profile --platform P --add-command "show ..."
+#                                        [--write]   (only after the user approved the command)
 # Dependencies: Python 3.9+, pyyaml. fetch needs HTTPS to the public sources above.
 # Author:       G Talks Tech
 # GitHub:       github.com/GTalksTech/netops-skills (plugins/network-ops)
@@ -20,6 +22,7 @@
 #               check modules (vendor_*.py, ios_*.py, fgt_hardening.py, lifecycle.py) or score
 #               config findings. Version, model, exposure and feature states come from the
 #               shared device-facts library, plugins/network-ops/lib/devicefacts (issue #18).
+#               Coverage gaps and their run history (<out>/history/coverage-gaps.json): coverage.py.
 # ============================================================
 import argparse
 import datetime as dt
@@ -34,6 +37,7 @@ import yaml
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import advisories  # noqa: E402
+import coverage  # noqa: E402
 import events as events_mod  # noqa: E402
 import pluginlib  # noqa: E402,F401  (puts the network-ops lib on the path)
 import report  # noqa: E402
@@ -218,14 +222,9 @@ def cve_findings(facts, platforms, cache, attacked, notes, ranking="priority"):
     cve_groups, findings = {}, []
     if not cache:
         return findings, cve_groups
-    try:
-        fetched = dt.datetime.fromisoformat(cache.get("fetched", ""))
-        fetched = fetched if fetched.tzinfo else fetched.replace(tzinfo=dt.timezone.utc)
-        age = dt.datetime.now(dt.timezone.utc) - fetched
-    except ValueError:
-        age = dt.timedelta(days=999)
-    if age.days > 7:
-        notes.append(f"advisory cache is {age.days} days old: run fetch again for current KEV and EPSS")
+    age = coverage.cache_age_days(cache)
+    if age > coverage.STALE_DAYS:
+        notes.append(f"advisory cache is {age} days old: run fetch again for current KEV and EPSS")
     conds = applicability.load_conditions()
     for d in facts:
         if not d.get("version"):
@@ -311,7 +310,8 @@ def upgrade_plan(findings, facts, platforms, ranking="priority"):
 
 
 def build(args):
-    """The scan: device facts, then events, then CVEs. No config check is run or reported."""
+    """The scan: device facts, then events, then CVEs, then what the run could not get (coverage
+    gaps, compared with the run history in out_dir). No config check is run or reported."""
     repo = Path(args.repo).expanduser()
     out_dir = Path(args.out).expanduser()
     platforms, checks = load_platforms(), load_checks()
@@ -333,7 +333,8 @@ def build(args):
     findings, hygiene = fleet.split_tiers(findings, checks)
     unique = fleet.unique(findings)
     count = lambda fs: fleet.counts(fs, "priority", scoring.PRIORITIES)  # noqa: E731
-    rep = {"kind": "vuln-scan", "ranking": "priority", "generated": dt.datetime.now().isoformat(timespec="seconds"),
+    generated = dt.datetime.now().isoformat(timespec="seconds")
+    rep = {"kind": "vuln-scan", "ranking": "priority", "generated": generated,
            "repo": str(repo), "snapshot": snapshot_info(repo),
            "advisory_cache": {"fetched": cache["fetched"], "kev_version": cache["kev_version"]} if cache else None,
            "devices": [{k: v for k, v in d.items() if k != "findings"} for d in facts],
@@ -341,9 +342,26 @@ def build(args):
            "upgrade_plan": upgrade_plan(findings, facts, platforms),
            "findings": findings, "findings_unique": unique, "unconfirmed": unconfirmed,
            "not_affected": not_affected, "hygiene": hygiene, "accepted_risk": [],
-           "events": _ev_light(ev_summary), "notes": notes, "untagged": tags.untagged(facts)}
+           "events": _ev_light(ev_summary), "notes": notes, "untagged": tags.untagged(facts),
+           "setup_tips": coverage.setup_tips(facts, cache),
+           "coverage": coverage_report(facts, devices, unconfirmed, cache, platforms, repo, out_dir, generated,
+                                       args.no_cves)}
     rep.update(report.analysis(rep, checks))
     return rep
+
+
+def coverage_report(facts, devices, unconfirmed, cache, platforms, repo, out_dir, at, no_cves=False):
+    """What the run could not get, each with its fix, compared with the last run (coverage.py)."""
+    snap = coverage.load_snapshot_report(repo)
+    gaps = coverage.gaps(facts, devices, unconfirmed, cache, platforms, applicability.load_conditions(), snap,
+                         repo, FEATURE_LABELS, no_cves)
+    snap_scope = None if snap is None else set(snap.get("devices_ok") or []) | \
+        {f.get("device") for f in snap.get("failures") or []}
+    cov = coverage.compare(gaps, coverage.load_history(out_dir), [d["name"] for d in facts], snap_scope, at)
+    cov["proposals"] = coverage.proposals(cov["gaps"])
+    cov["snapshot_report"] = {k: snap.get(k) for k in ("taken", "target", "commit")} if snap else None
+    cov["history"] = str(coverage.history_path(out_dir))
+    return cov
 
 
 def snapshot_info(repo):
@@ -449,6 +467,8 @@ def write_reports(rep, checks, out_dir):
     (out / f"{stamp}.md").write_text(report.markdown(rep, checks), encoding="utf-8")
     (out / f"{stamp}.html").write_text(report.html_report(rep, checks), encoding="utf-8")
     (out / "last-report.json").write_text(json.dumps(rep, indent=1, default=str), encoding="utf-8")
+    if rep.get("coverage"):
+        coverage.write_history(out_dir, rep["coverage"], rep["generated"], [d["name"] for d in rep["devices"]])
     return out, stamp
 
 
@@ -466,9 +486,22 @@ def tag(args, ap):
     return 0
 
 
+def profile(args, ap):
+    """Add a show command to a network-snapshot profile (a coverage gap's proposal). Without
+    --write it only prints the change; with --write (after the user approved it) it edits the profile."""
+    if not args.platform or not args.add_command:
+        ap.error('profile needs --platform NAME and --add-command "show ..."')
+    try:
+        out = coverage.add_command(args.platform, args.add_command, args.write)
+    except (coverage.ProfileError, OSError, yaml.YAMLError) as e:
+        ap.exit(2, f"vulnscan.py profile: {e}\n")
+    print(json.dumps(out, indent=1))
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(description="Read-only vulnerability scan from snapshot files.")
-    ap.add_argument("action", choices=["fetch", "run", "tag"])
+    ap.add_argument("action", choices=["fetch", "run", "tag", "profile"])
     ap.add_argument("--repo", default="~/network-snapshots", help="network-snapshot repo")
     ap.add_argument("--out", default="~/network-security", help="advisory cache and reports")
     ap.add_argument("--site")
@@ -479,14 +512,18 @@ def main():
     ap.add_argument("--max-age-days", type=int, default=30, help="refetch cached CVE records older than this")
     ap.add_argument("--criticality", help="tag: asset criticality to set (essential, support, minimal)")
     ap.add_argument("--exposure", help="tag: internet exposure to set (public, internal)")
+    ap.add_argument("--platform", help="profile: the network-snapshot profile (device_type) to add a command to")
+    ap.add_argument("--add-command", help="profile: the show command to add")
     ap.add_argument("--write", action="store_true",
-                    help="tag: write the change to the inventory (only after the user approved it)")
+                    help="tag, profile: write the change (only after the user approved it)")
     args = ap.parse_args()
     args.no_cves = False
     if args.action == "fetch":
         return fetch(args, load_platforms())
     if args.action == "tag":
         return tag(args, ap)
+    if args.action == "profile":
+        return profile(args, ap)
     checks = load_checks()
     rep = build(args)
     out, stamp = write_reports(rep, checks, args.out)
@@ -498,6 +535,8 @@ def main():
                       "top": [{k: f.get(k) for k in ("priority", "score", "type", "id", "device", "title")}
                               for f in rep["findings"][:10]],
                       "untagged": [u["device"] for u in rep["untagged"]],
+                      "coverage_gaps": rep["coverage"]["counts"],
+                      "profile_proposals": [p["apply"] for p in rep["coverage"]["proposals"]],
                       "notes": rep["notes"]}, indent=1, default=str))
 
 

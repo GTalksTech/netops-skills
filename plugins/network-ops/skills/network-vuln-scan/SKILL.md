@@ -40,6 +40,11 @@ them, say so.
   under `untagged`, with a suggested tag and its evidence, or a question. Show the user each
   suggestion with its evidence and ask the question where there is no evidence. Never pick a
   criticality yourself, and never run `tag --write` before the user approves that exact tag.
+- Every report opens with its coverage gaps: what the run could not get, each with the change that
+  closes it, marked new or still open against the last run, plus the gaps fixed since. Give the
+  user the gap's `fix` as written. Proposed snapshot profile commands are proposals: never run
+  `profile --write` before the user approves that exact command, and never edit a network-snapshot
+  profile by hand.
 
 ## Tags
 
@@ -52,8 +57,24 @@ python <skill folder>/scripts/vulnscan.py tag --device D [--criticality C] [--ex
 python <skill folder>/scripts/vulnscan.py tag --device D [--criticality C] [--exposure E] --write
 ```
 
-The inventory is the only file this skill changes, and only with `--write`. Comments and layout
-stay; if the edit can't be made safely it writes nothing and says what to add by hand.
+## Snapshot profile proposals
+
+When a condition stays unconfirmed because no saved output shows it, the report proposes a show
+command for the network-snapshot profile of that platform, with the exact command to apply it.
+Show the user the proposal (which CVEs and devices it settles), then, only after they approve it:
+
+```
+python <skill folder>/scripts/vulnscan.py profile --platform P --add-command "show ..."           # shows the change
+python <skill folder>/scripts/vulnscan.py profile --platform P --add-command "show ..." --write   # applies it
+```
+
+It accepts one read-only command (`show`, `get` or `display`) and adds it to the profile's
+`commands`. Then the user runs network-snapshot again.
+
+The inventory (`tag`) and the snapshot profiles (`profile`) are the only files this skill
+changes, and only with `--write`. Comments and layout stay; if the edit can't be made safely it
+writes nothing and says what to add by hand. Each `run` also keeps the coverage-gap history in
+`~/network-security/history/coverage-gaps.json` (next to the reports) to compare runs.
 
 ## Run
 
@@ -70,6 +91,8 @@ python <skill folder>/scripts/vulnscan.py run   [--repo ~/network-snapshots] [--
 - `run` works offline. It prints a short JSON summary and writes the full report to
   `~/network-security/reports/`: `<date>.json` (the source of truth, also `last-report.json`),
   `<date>.md` and `<date>.html` (one self-contained file that opens offline in any browser).
+  It also reads network-snapshot's own report of its last run (`<repo>/.snapshot/last-report.json`)
+  for devices it could not reach and commands they rejected.
 - Python 3.9+ with `pyyaml`. No other packages.
 
 ## Explain the report

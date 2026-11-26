@@ -1,0 +1,516 @@
+# ============================================================
+# Script:       coverage.py
+# Purpose:      Coverage gaps: what a vulnerability scan run could not get (a device the last
+#               snapshot did not reach, a command the account may not run, a missing output or
+#               advisory data, a condition no saved output shows), each with the exact change that
+#               closes it, compared with the last run (new, still open, fixed). Also proposes show
+#               commands for the network-snapshot profile when a condition stays unconfirmed for
+#               lack of one, and adds one to the profile only from the approved profile command
+#               (issue #25).
+# Author:       G Talks Tech
+# Notes:        Run history lives in <out>/history/coverage-gaps.json (out: the scan's --out, default
+#               ~/network-security), next to the reports. The scan reads it; only a finished run
+#               (write_history) or the approved profile command writes anything. Gap keys are stable
+#               (kind, device, command or feature) so a gap is tracked across runs.
+# ============================================================
+import datetime as dt
+import json
+import os
+import re
+from pathlib import Path
+
+import yaml
+
+HERE = Path(__file__).resolve().parent
+SETTINGS = HERE.parent / "settings"
+PROFILES = HERE.parent.parent / "network-snapshot" / "platforms"
+HISTORY = Path("history") / "coverage-gaps.json"
+READ_VERBS = ("show", "get", "display")      # network-snapshot refuses any other profile command
+STALE_DAYS = 7
+RUNS_KEPT = 50
+
+# Report order: what blocks the most first.
+KIND_LABEL = {"unreachable": "device not reached", "no_snapshot": "no snapshot",
+              "rejected": "command not allowed", "command_failed": "command failed",
+              "output": "output missing or unreadable", "advisories": "advisory data",
+              "key": "missing key", "condition": "condition not in the saved output",
+              "by_hand": "checked by hand only"}
+KINDS = tuple(KIND_LABEL)
+SNAPSHOT_KINDS = ("unreachable", "rejected", "command_failed")   # read from the snapshot's own report
+
+
+def slug(cmd):
+    """The file network-snapshot saves a command's output to (snapshot.py slug)."""
+    return re.sub(r"[^a-z0-9]+", "-", cmd.lower()).strip("-") + ".txt"
+
+
+def base(cmd):
+    """A check command without its output filter: what a snapshot profile would save."""
+    return cmd.split(" | ", 1)[0].strip()
+
+
+def role_hints():
+    return (yaml.safe_load((SETTINGS / "coverage.yaml").read_text(encoding="utf-8")) or {}).get("role_hint") or {}
+
+
+def _role(platform, cmd, hints):
+    return (hints.get(platform) or hints.get("default") or "let the account run '{cmd}'").format(cmd=cmd)
+
+
+# ---------- inputs ----------
+def load_snapshot_report(repo):
+    """network-snapshot's report of its last run (<repo>/.snapshot/last-report.json): per-device
+    failures, rejected commands and command errors. None when there is none or it can't be read."""
+    path = Path(repo) / ".snapshot" / "last-report.json"
+    try:
+        rep = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return rep if isinstance(rep, dict) else None
+
+
+def profile_commands(platform, profiles=None):
+    """The commands a network-snapshot profile saves, or None when there is no such profile."""
+    if not re.match(r"^[a-z0-9_]+$", str(platform or "")):
+        return None
+    try:
+        prof = yaml.safe_load((Path(profiles or PROFILES) / f"{platform}.yaml").read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        return None
+    return [str(c.get("cmd")) for c in prof.get("commands") or [] if isinstance(c, dict) and c.get("cmd")]
+
+
+def covered(cmd, saved, config_cmd=None):
+    """The profile command whose saved output holds cmd's output, or None. The same command, a
+    longer form of it (show running-config -> show running-config view full), or, for a section of
+    the config, the command that saves the whole config (FortiOS show -> show vpn ssl settings)."""
+    b = base(cmd).lower()
+    for c in saved or []:
+        if c.lower() == b or c.lower().startswith(b + " "):
+            return c
+    if config_cmd and b.startswith(config_cmd.lower() + " "):
+        return config_cmd
+    return None
+
+
+def cache_age_days(cache):
+    try:
+        fetched = dt.datetime.fromisoformat(cache.get("fetched", ""))
+    except (ValueError, TypeError):
+        return 999
+    fetched = fetched if fetched.tzinfo else fetched.replace(tzinfo=dt.timezone.utc)
+    return (dt.datetime.now(dt.timezone.utc) - fetched).days
+
+
+def setup_tips(facts, cache):
+    """One-time setup tips shown at the top of every report until done ({id, text, fix}). None
+    yet: the Cisco PSIRT key tip (issue #23) goes here."""
+    return []
+
+
+# ---------- the gaps ----------
+class _Gaps:
+    def __init__(self):
+        self.by_key = {}
+
+    def add(self, key, kind, devices, what, fix, source="scan", **extra):
+        g = self.by_key.get(key)
+        if g is None:
+            g = self.by_key[key] = {"key": key, "kind": kind, "devices": list(devices), "what": what, "fix": fix,
+                                    "cves": [], "source": source, **extra}
+        return g
+
+    def cve(self, key, cid):
+        g = self.by_key.get(key)
+        if g is not None and cid not in g["cves"]:
+            g["cves"].append(cid)
+
+    def sorted(self):
+        return sorted(self.by_key.values(), key=lambda g: (KINDS.index(g["kind"]), g["devices"][:1], g["key"]))
+
+
+def _reach_fix(err, dev):
+    host, acct = dev.get("host") or "the device", dev.get("credential") or dev.get("username") or "its account"
+    if re.search(r"no password found|credential", err, re.I):
+        return f"store the password for '{acct}': python snapshot.py --set-credential {acct}, then run network-snapshot"
+    if re.search(r"authenticat|permission denied|login", err, re.I):
+        return (f"the device refused the account '{acct}': check the username in the inventory and the stored "
+                f"password (python snapshot.py --set-credential {acct}), and that the account may log in over SSH")
+    if re.search(r"no profile for device_type", err, re.I):
+        return f"set a supported device_type for {dev.get('name')} in the inventory, or add a network-snapshot profile"
+    if re.search(r"time(d)? ?out|refused|unreachable|no route|getaddrinfo|errno|tcp|connect", err, re.I):
+        return (f"make {host} reachable over SSH (TCP 22) from the machine that runs network-snapshot, "
+                "then run network-snapshot again")
+    return f"fix what stopped the snapshot ('{err}'), then run network-snapshot again"
+
+
+def gaps(facts, devices, unconfirmed, cache, platforms, conds, snap, repo, labels=None, no_cves=False,
+         profiles=None):
+    """Every coverage gap of this run, worst kind first: [{key, kind, devices, what, fix, cves,
+    source, and for a condition a show command could settle: proposal {platform, command}}].
+
+    facts: the device facts records; devices: their inventory entries; unconfirmed: the unconfirmed
+    CVE findings; cache: the advisory cache (None: none); platforms: the merged platform settings;
+    conds: applicability.load_conditions(); snap: load_snapshot_report(repo); labels: feature ->
+    readable name."""
+    labels = labels or {}
+    hints = role_hints()
+    inv = {d["name"]: d for d in devices}
+    snap = snap or {}
+    fails = {f.get("device"): str(f.get("error") or "") for f in snap.get("failures") or []}
+    rejected = snap.get("unsupported_commands") or {}
+    errors = snap.get("command_errors") or {}
+    when = f" (snapshot of {snap['taken']})" if snap.get("taken") else ""
+    out = _Gaps()
+    lost = {}        # device -> keys of the device-level gaps that hide its conditions
+    profile_cache = {}
+
+    def saved_for(p):
+        if p not in profile_cache:
+            profile_cache[p] = profile_commands(p, profiles)
+        return profile_cache[p]
+
+    def config_of(p):
+        """The profile command that saves the config file the device facts read."""
+        file = ((platforms.get(p) or {}).get("config") or {}).get("file")
+        return next((c for c in saved_for(p) or [] if slug(c) == file), None)
+
+    for d in facts:
+        n, p = d["name"], d.get("platform")
+        dev, pcfg = inv.get(n, {"name": n}), platforms.get(p) or {}
+        folder = Path(repo) / str(d.get("site")) / n
+        vcfg, ccfg = pcfg.get("version") or {}, pcfg.get("config") or {}
+        files = {f for f in (vcfg.get("file"), vcfg.get("model_file"), ccfg.get("file")) if f}
+        fcfg = (conds.get(p) or {}).get("features") or {}
+        files |= {slug(base(c)) for f in fcfg.values() for c in f.get("check") or []}
+        saved = saved_for(p) or []
+        notes = d.get("notes") or []
+        blocked = set()      # files whose command the device rejected or that failed
+        lost[n] = []
+
+        if n in fails:
+            out.add(f"unreachable:{n}", "unreachable", [n], f"the last network-snapshot run did not reach "
+                    f"{n}{when}: {fails[n]}. The scan used older saved output, if any", _reach_fix(fails[n], dev),
+                    source="snapshot")
+        if any(x.startswith("no snapshot folder") for x in notes):
+            if n not in fails:
+                out.add(f"no_snapshot:{n}", "no_snapshot", [n], f"no saved output for {n}: nothing could be read",
+                        f"run network-snapshot for it (python snapshot.py --device {n})")
+            lost[n].append(f"unreachable:{n}" if n in fails else f"no_snapshot:{n}")
+            continue
+        for cmd in rejected.get(n) or []:
+            if slug(cmd) not in files:
+                continue                       # an output this scan doesn't read: not its gap
+            blocked.add(slug(cmd))
+            out.add(f"rejected:{n}:{cmd}", "rejected", [n], f"{n} rejected '{cmd}'{when}, so {slug(cmd)} is "
+                    "not in the snapshot", f"{_role(p, cmd, hints)}; if this software has no such command, "
+                    f"remove it from the network-snapshot profile {p}", source="snapshot", command=cmd)
+        for e in errors.get(n) or []:
+            cmd = str(e.get("cmd") or "")
+            if slug(cmd) not in files:
+                continue
+            blocked.add(slug(cmd))
+            err = str(e.get("error") or "")
+            fix = (f"give '{cmd}' more time: add 'timeout: 300' under it in the network-snapshot profile {p}, then "
+                   "run network-snapshot again" if re.search(r"time|pattern not detected", err, re.I) else
+                   f"run network-snapshot again; if '{cmd}' fails again ('{err}'), report it with the error")
+            out.add(f"command_failed:{n}:{cmd}", "command_failed", [n], f"'{cmd}' failed on {n}{when}: {err}", fix,
+                    source="snapshot", command=cmd)
+
+        def gone(file):
+            """The key of the gap that already explains a missing file, if any."""
+            for k in out.by_key:
+                if k.startswith(("rejected:", "command_failed:")) and k.split(":", 1)[1].startswith(f"{n}:") \
+                        and slug(k.split(":", 2)[2]) == file:
+                    return k
+            return None
+
+        cfg_file, cmd_for = ccfg.get("file"), (lambda f: next((c for c in saved if slug(c) == f), None))
+        for x in notes:
+            key = None
+            if x.startswith("config file") and "missing" in x:
+                key = gone(cfg_file) or out.add(
+                    f"output:{n}:{cfg_file}", "output", [n], f"{cfg_file} is not in the snapshot of {n}: feature "
+                    "conditions could not be read", f"run network-snapshot again for {n} (its profile saves it with "
+                    f"'{cmd_for(cfg_file) or 'the config command'}')")["key"]
+            elif x.startswith("software version not found"):
+                vf = vcfg.get("file")
+                if (folder / str(vf)).exists():
+                    g = out.add(f"output:{n}:{vf}", "output", [n], f"no software version line in {vf} of {n}: no "
+                                "CVE could be matched", f"check that {vf} holds the full '{cmd_for(vf) or 'version'}' "
+                                "output; if it does, report the format with a sanitized copy of the file")
+                    key = g["key"]
+                else:
+                    key = gone(vf) or out.add(
+                        f"output:{n}:{vf}", "output", [n], f"{vf} is not in the snapshot of {n}: no CVE could be "
+                        "matched", f"run network-snapshot again for {n} (its profile saves it with "
+                        f"'{cmd_for(vf) or 'the version command'}')")["key"]
+            elif x.startswith("config is nearly empty"):
+                c = cmd_for(cfg_file) or "the config command"
+                key = out.add(f"output:{n}:{cfg_file}", "output", [n], f"the saved config of {n} ({cfg_file}) is "
+                              "nearly empty: the account likely cannot see the configuration",
+                              f"{_role(p, c, hints)}, so it returns the whole configuration, then run "
+                              "network-snapshot again")["key"]
+            elif "parsed to no interfaces" in x:
+                key = out.add(f"output:{n}:{cfg_file}", "output", [n], f"the saved config of {n} parsed to no "
+                              "interfaces: feature conditions are unreliable", "save the config in the format the "
+                              "reader expects" + (": for PAN-OS, the default brace format, not 'set cli "
+                                                  "config-output-format set/json/xml'" if p == "paloalto_panos"
+                                                  else f" (the full '{cmd_for(cfg_file) or 'config'}' output)")
+                              + ", then run network-snapshot again")["key"]
+            elif x.startswith("config parser failed"):
+                key = out.add(f"output:{n}:{cfg_file}", "output", [n], f"the config reader failed on {n}: {x}",
+                              f"report it with a sanitized copy of {cfg_file}; until it is fixed, check the "
+                              "unconfirmed CVEs by hand")["key"]
+            if key:
+                lost[n].append(key)
+        if cfg_file in blocked and gone(cfg_file):
+            lost[n].append(gone(cfg_file))
+
+    # advisory data
+    in_scope = [d for d in facts if d.get("version")]
+    if not no_cves:
+        if cache is None:
+            out.add("advisories:cache", "advisories", [], "no advisory cache: no CVE was matched",
+                    "run 'vulnscan.py fetch' (needs HTTPS to CVE.org, NVD, CISA KEV, FIRST EPSS)")
+        else:
+            age = cache_age_days(cache)
+            if age > STALE_DAYS:
+                out.add("advisories:stale", "advisories", [], f"the advisory cache is {age} days old: newer KEV "
+                        "entries and EPSS scores are missing", "run 'vulnscan.py fetch'")
+            for p in sorted({d["platform"] for d in in_scope}):
+                pcfg = platforms.get(p) or {}
+                names = [d["name"] for d in in_scope if d["platform"] == p]
+                if pcfg.get("cve_matching") == "manual":
+                    for d in in_scope:
+                        if d["platform"] == p:
+                            out.add(f"by_hand:manual:{d['name']}", "by_hand", [d["name"]],
+                                    f"{pcfg.get('vendor', p)} publishes no machine-readable CVE records: no CVE was "
+                                    f"matched on {d['name']}", f"check version {d['version']} by hand at "
+                                    f"{pcfg.get('psirt')}")
+                elif p not in (cache.get("platform_cves") or {}):
+                    out.add(f"advisories:{p}", "advisories", names, f"no {pcfg.get('vendor', p)} advisory data in "
+                            "the cache: no CVE was matched on these devices", "run 'vulnscan.py fetch' (it fetches "
+                            "the platforms in the inventory)")
+
+    # conditions the saved output cannot show
+    facts_by = {d["name"]: d for d in facts}
+    for f in unconfirmed or []:
+        for x in f["devices"]:
+            n = x["device"]
+            d = facts_by.get(n) or {}
+            p = d.get("platform")
+            pcfg = platforms.get(p) or {}
+            if lost.get(n):
+                for k in lost[n]:
+                    out.cve(k, f["id"])
+                continue
+            checks = list(x.get("check_commands") or [])
+            if pcfg.get("depth") == "version":
+                g = out.add(f"by_hand:version:{n}", "by_hand", [n], f"{pcfg.get('vendor', p)} condition checks are "
+                            f"not proven on real devices yet: CVEs on {n} stay unconfirmed on the version match",
+                            "", commands=[])
+                g["commands"] = list(dict.fromkeys(g["commands"] + checks))
+                g["fix"] = "check each CVE's condition by hand (listed under Unconfirmed): " + \
+                    ", ".join(f"'{c}'" for c in g["commands"])
+                out.cve(g["key"], f["id"])
+            elif x.get("unknown"):
+                for feat in x["unknown"]:
+                    _condition_gap(out, n, d, p, feat, conds, labels, saved_for(p), config_of(p), repo)
+                    out.cve(f"condition:{n}:{feat}", f["id"])
+            else:
+                g = out.add(f"by_hand:unmapped:{n}", "by_hand", [n], f"no condition the scan can check for these "
+                            f"CVEs on {n}", f"read each advisory's vulnerable products section and check {n} by hand "
+                            f"({', '.join(repr(c) for c in checks) or 'its running config'}); report the CVE so its "
+                            "condition can be added to the scan")
+                out.cve(g["key"], f["id"])
+    return out.sorted()
+
+
+def _condition_gap(out, n, d, p, feat, conds, labels, saved, config_cmd, repo):
+    fcfg = ((conds.get(p) or {}).get("features") or {}).get(feat) or {}
+    checks = list(fcfg.get("check") or [])
+    label = labels.get(feat, feat)
+    detail = ((d.get("features") or {}).get(feat) or {}).get("detail") or "not read for this platform"
+    key = f"condition:{n}:{feat}"
+    if key in out.by_key:
+        return
+    saved = saved or []
+    missing = [base(c) for c in checks if not covered(c, saved, config_cmd)]
+    missing = list(dict.fromkeys(missing))
+    by_hand = ", ".join(f"'{c}'" for c in checks) or "the vendor's check"
+    what = f"whether {label} is on is not in the saved output of {n} ({detail})"
+    if missing and saved:
+        cmd = missing[0]
+        fix = (f"add '{cmd}' to the network-snapshot profile {p} (proposed below: nothing changes until you approve "
+               f"it), then run network-snapshot; until then, run {by_hand} by hand")
+        out.add(key, "condition", [n], what, fix, feature=feat, proposal={"platform": p, "command": cmd})
+        return
+    folder = Path(repo) / str(d.get("site")) / n
+    held = [f"{c} (saved as {slug(base(c))})" for c in checks if (folder / slug(base(c))).exists()
+            and slug(base(c)) != slug(config_cmd or "")]
+    fix = (f"the snapshot saves {', '.join(held)}, but the scan does not read it yet: check it there by hand"
+           if held else f"the saved output does not settle it: run {by_hand} on {n} by hand")
+    out.add(key, "condition", [n], what, fix, feature=feat)
+
+
+# ---------- snapshot profile proposals ----------
+def proposals(gap_list, profiles=None):
+    """One proposal per (profile, show command) the condition gaps ask for: [{platform, command,
+    profile, devices, features, cves, show, apply}]. Applied only by the approved profile command."""
+    by = {}
+    for g in gap_list:
+        pr = g.get("proposal")
+        if not pr:
+            continue
+        k = (pr["platform"], pr["command"])
+        e = by.setdefault(k, {"platform": pr["platform"], "command": pr["command"],
+                              "profile": str(Path(profiles or PROFILES) / f"{pr['platform']}.yaml"), "devices": [],
+                              "features": [],
+                              "cves": []})
+        for field, vals in (("devices", g["devices"]), ("features", [g.get("feature")]), ("cves", g["cves"])):
+            e[field] += [v for v in vals if v and v not in e[field]]
+    out = []
+    for e in by.values():
+        cmd = f'vulnscan.py profile --platform {e["platform"]} --add-command "{e["command"]}"'
+        out.append({**e, "show": cmd, "apply": cmd + " --write"})
+    return sorted(out, key=lambda e: (e["platform"], e["command"]))
+
+
+class ProfileError(Exception):
+    """A profile change the command can't make: nothing was changed."""
+
+
+def _scalar(text):
+    """text as a YAML scalar: plain when it reads back the same, else double-quoted."""
+    try:
+        if yaml.safe_load(f"x: {text}") == {"x": text}:
+            return text
+    except yaml.YAMLError:
+        pass
+    return json.dumps(text)
+
+
+def add_command(platform, command, write=False, profiles=None):
+    """Add one read-only show command to a network-snapshot profile's commands. Shows the change,
+    and writes it only when write=True (the user approved it). The file is edited as text, so its
+    comments and layout stay, then read back: if anything but that one command would change,
+    nothing is written. Returns {platform, profile, command, change, written, already}."""
+    command = " ".join(str(command or "").split())
+    if not re.match(r"^[a-z0-9_]+$", str(platform or "")):
+        raise ProfileError(f"not a profile name: {platform!r}")
+    path = Path(profiles or PROFILES) / f"{platform}.yaml"
+    if not path.exists():
+        raise ProfileError(f"no network-snapshot profile {path.name}")
+    if not command or command.split()[0].lower() not in READ_VERBS or re.search(r"[;\r\n`]", command):
+        raise ProfileError(f"refused: {command!r} is not one read-only command (it must start with "
+                           f"{', '.join(READ_VERBS)})")
+    with open(path, encoding="utf-8", newline="") as f:
+        text = f.read()
+    before = yaml.safe_load(text) or {}
+    cmds = before.get("commands") or []
+    line = f"- cmd: {_scalar(command)}"
+    out = {"platform": platform, "profile": str(path), "command": command, "change": f"commands: + {line}",
+           "written": False, "already": False}
+    if any(isinstance(c, dict) and str(c.get("cmd", "")).lower() == command.lower() for c in cmds):
+        out.update(already=True, change="none: the profile already saves it")
+        return out
+    if not write:
+        return out
+    new = _insert(text, line)
+    want = {**before, "commands": cmds + [{"cmd": command}]}
+    if new is None or (yaml.safe_load(new) or {}) != want:
+        raise ProfileError(f"could not edit {path.name} safely: add '  {line}' under commands: by hand")
+    tmp = path.with_name(path.name + ".editing")
+    with open(tmp, "w", encoding="utf-8", newline="") as f:
+        f.write(new)
+    os.replace(tmp, path)
+    out["written"] = True
+    return out
+
+
+def _insert(text, line):
+    """text with line added as the last item of the top-level commands: list, or None."""
+    lines = text.splitlines(keepends=True)
+    start = next((i for i, ln in enumerate(lines) if re.match(r"^commands:\s*(#.*)?$", ln.rstrip("\r\n"))), None)
+    if start is None:
+        return None
+    end = next((i for i in range(start + 1, len(lines)) if re.match(r"^[^\s#]", lines[i])), len(lines))
+    while end > start + 1 and (not lines[end - 1].strip() or lines[end - 1].startswith("#")):
+        end -= 1
+    item = next((re.match(r"^(\s*)-\s", lines[i]) for i in range(start + 1, end)
+                 if re.match(r"^\s*-\s", lines[i])), None)
+    if item is None:
+        return None
+    nl = "\r\n" if lines[start].endswith("\r\n") else "\n"
+    if not lines[end - 1].endswith("\n"):
+        lines[end - 1] += nl
+    lines.insert(end, f"{item.group(1)}{line}    # added by network-vuln-scan (approved){nl}")
+    return "".join(lines)
+
+
+# ---------- run history ----------
+def history_path(out_dir):
+    return Path(out_dir).expanduser() / HISTORY
+
+
+def load_history(out_dir):
+    try:
+        h = json.loads(history_path(out_dir).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return h if isinstance(h, dict) and isinstance(h.get("gaps"), dict) else None
+
+
+def compare(gap_list, history, scope, snap_scope, at):
+    """Mark each gap new or still open against the history, and list the gaps fixed since. scope:
+    the device names this run covered; snap_scope: those the last snapshot run tried (None: no
+    snapshot report). A gap on a device outside this run is left as it was. A snapshot gap on a
+    device the last snapshot run did not try is carried forward as still open (its saved output is
+    as old as the run that failed), not called fixed. Returns {gaps, fixed, previous_run, counts}."""
+    prev = (history or {}).get("gaps") or {}
+    current = {g["key"] for g in gap_list}
+    out = list(gap_list)
+    for g in out:
+        h = prev.get(g["key"])
+        if h and h.get("status") == "open":
+            g.update(since="still open", first_seen=h.get("first_seen"))
+        else:
+            g.update(since="new", first_seen=at)
+    fixed = []
+    for k, h in prev.items():
+        if h.get("status") != "open" or k in current:
+            continue
+        old = h.get("gap") or {}
+        devs = old.get("devices") or []
+        if devs and not set(devs) & set(scope):
+            continue                                   # not checked this run
+        if old.get("source") == "snapshot" and (snap_scope is None or not set(devs) & set(snap_scope)):
+            out.append({**old, "since": "still open", "first_seen": h.get("first_seen"),
+                        "carried": "the last network-snapshot run did not try this device"})
+            continue
+        fixed.append({**old, "since": "fixed", "first_seen": h.get("first_seen")})
+    out.sort(key=lambda g: (KINDS.index(g["kind"]) if g["kind"] in KINDS else len(KINDS), g["devices"][:1], g["key"]))
+    counts = {"new": sum(g["since"] == "new" for g in out), "still_open": sum(g["since"] == "still open" for g in out),
+              "fixed": len(fixed)}
+    return {"gaps": out, "fixed": fixed, "previous_run": (history or {}).get("last_run"), "counts": counts}
+
+
+def write_history(out_dir, cov, at, scope):
+    """Save this run's gaps to the history (after the report is written). Fixed gaps stay in it,
+    marked fixed, so one that comes back is new again."""
+    path = history_path(out_dir)
+    hist = load_history(out_dir) or {}
+    gaps_h = dict(hist.get("gaps") or {})
+    for g in cov["gaps"]:
+        keep = {k: v for k, v in g.items() if k not in ("since", "first_seen", "carried")}
+        gaps_h[g["key"]] = {"status": "open", "first_seen": g.get("first_seen") or at, "last_seen": at, "gap": keep}
+    for g in cov["fixed"]:
+        gaps_h[g["key"]] = {**gaps_h.get(g["key"], {}), "status": "fixed", "fixed_at": at}
+    runs = (hist.get("runs") or [])[-(RUNS_KEPT - 1):] + [{"at": at, "devices": sorted(scope), **cov["counts"]}]
+    new = {"version": 1, "last_run": at, "runs": runs, "gaps": gaps_h}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".writing")
+    tmp.write_text(json.dumps(new, indent=1), encoding="utf-8")
+    os.replace(tmp, path)
+    return path

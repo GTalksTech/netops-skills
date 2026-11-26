@@ -15,6 +15,7 @@ from collections import OrderedDict
 import lifecycle
 import scoring
 from common import mask
+from coverage import KIND_LABEL
 
 PLANES = ("management", "control", "data", "l2", "visibility", "lifecycle")
 PLANE_LABEL = {"management": "Management", "control": "Control", "data": "Data", "l2": "Layer 2",
@@ -753,6 +754,104 @@ def _html_untagged(rep):
     return H + ["</ul>"]
 
 
+# ---------- setup tips and coverage gaps (top of the report) ----------
+COVERAGE_INTRO = "What this run could not get, each with the change that closes it next time."
+PROPOSAL_INTRO = ("Show commands that would settle an unconfirmed condition. Nothing is changed until you approve "
+                  "one; then run its command with --write (without --write it only shows the change) and take a "
+                  "new snapshot.")
+_SINCE_CLS = {"new": "g-new", "still open": "g-open", "fixed": "g-fixed"}
+
+
+def coverage_items(rep):
+    """What the report prints for the coverage gaps: None for a report without them (made before
+    issue #25, or by the parked seccheck.py)."""
+    cov = rep.get("coverage")
+    if cov is None:
+        return None
+    order = [d["name"] for d in rep["devices"]]
+
+    def item(g):
+        return {"since": g.get("since", "new"), "label": KIND_LABEL.get(g["kind"], g["kind"]),
+                "where": device_phrase(g["devices"], order) if g.get("devices") else "all devices",
+                "what": _cap([mask(str(g.get("what", ""))).rstrip(".")])[0], "fix": mask(str(g.get("fix", ""))).rstrip("."),
+                "cves": g.get("cves") or [], "carried": g.get("carried"), "first_seen": g.get("first_seen")}
+    c = cov.get("counts") or {}
+    prev = cov.get("previous_run")
+    compare = (f"Compared with the run of {prev[:16].replace('T', ' ')}: {c.get('new', 0)} new, "
+               f"{c.get('still_open', 0)} still open, {c.get('fixed', 0)} fixed." if prev else
+               "No earlier run in the history: every gap is new.")
+    props = [{**p, "settles": f"{' / '.join(p['features'])} on {device_phrase(p['devices'], order)}"
+              + (f" ({', '.join(p['cves'])})" if p["cves"] else "")} for p in cov.get("proposals") or []]
+    return {"gaps": [item(g) for g in cov.get("gaps") or []], "fixed": [item(g) for g in cov.get("fixed") or []],
+            "compare": compare, "history": cov.get("history"), "proposals": props}
+
+
+def _md_top(rep):
+    """Setup tips and coverage gaps, printed before the summary."""
+    L = []
+    tips = rep.get("setup_tips") or []
+    if tips:
+        L.append(f"## Setup tips ({len(tips)})\n")
+        L += [f"- {t['text'].rstrip('.')}. {t.get('fix', '')}".rstrip() for t in tips]
+        L.append("")
+    cv = coverage_items(rep)
+    if cv is None:
+        return L
+    L.append(f"## Coverage gaps ({len(cv['gaps'])})\n")
+    L.append(f"{COVERAGE_INTRO} {cv['compare']}\n" if cv["gaps"] or cv["fixed"] else
+             f"The run got everything it needed. {cv['compare']}\n")
+    for x in cv["gaps"]:
+        L.append(f"- **{x['since']}**, {x['where']}: {x['label']}. {x['what']}. Fix: {x['fix']}."
+                 + (f" Left unconfirmed: {', '.join(x['cves'])}." if x["cves"] else "")
+                 + (f" ({x['carried']}.)" if x["carried"] else ""))
+    if cv["fixed"]:
+        L.append("\nFixed since the last run:\n")
+        L += [f"- {x['where']}: {x['label']}. {x['what']}." for x in cv["fixed"]]
+    L.append("")
+    if cv["proposals"]:
+        L.append(f"### Proposed snapshot profile changes ({len(cv['proposals'])})\n")
+        L.append(PROPOSAL_INTRO + "\n")
+        L += [f"- `{p['platform']}`: add `{p['command']}`, settles {p['settles']}. Show the change: `{p['show']}`. "
+              f"Once approved: `{p['apply']}`" for p in cv["proposals"]]
+        L.append("")
+    return L
+
+
+def _html_top(rep):
+    H = []
+    tips = rep.get("setup_tips") or []
+    if tips:
+        H.append(f"<h2>Setup tips ({len(tips)})</h2><ul class=\"tight\">"
+                 + "".join(f"<li>{_e(t['text'])} {_e(t.get('fix', ''))}</li>" for t in tips) + "</ul>")
+    cv = coverage_items(rep)
+    if cv is None:
+        return H
+    H.append(f"<h2>Coverage gaps ({len(cv['gaps'])})</h2>")
+    H.append(f"<p class=\"muted\">{_e(COVERAGE_INTRO if cv['gaps'] or cv['fixed'] else 'The run got everything it needed.')} "
+             f"{_e(cv['compare'])}</p>")
+    if cv["gaps"]:
+        H.append("<ul class=\"tight\">")
+        for x in cv["gaps"]:
+            H.append(f"<li><span class=\"tag {_SINCE_CLS.get(x['since'], 'g-open')}\">{_e(x['since'])}</span>"
+                     f"<strong>{_e(x['where'])}</strong>: {_e(x['label'])}. {_e(x['what'])}. "
+                     f"<strong>Fix:</strong> {_e(x['fix'])}."
+                     + (f" Left unconfirmed: {_e(', '.join(x['cves']))}." if x["cves"] else "")
+                     + (f" <span class=\"muted\">({_e(x['carried'])}.)</span>" if x["carried"] else "") + "</li>")
+        H.append("</ul>")
+    if cv["fixed"]:
+        H.append("<p>Fixed since the last run:</p><ul class=\"tight\">"
+                 + "".join(f"<li><span class=\"tag g-fixed\">fixed</span>{_e(x['where'])}: {_e(x['label'])}. "
+                           f"{_e(x['what'])}.</li>" for x in cv["fixed"]) + "</ul>")
+    if cv["proposals"]:
+        H.append(f"<h3>Proposed snapshot profile changes ({len(cv['proposals'])})</h3>"
+                 f"<p class=\"muted\">{_e(PROPOSAL_INTRO)}</p><ul class=\"tight\">")
+        H += [f"<li><code>{_e(p['platform'])}</code>: add <code>{_e(p['command'])}</code>, settles "
+              f"{_e(p['settles'])}.<ul><li>Show the change: <code>{_e(p['show'])}</code></li>"
+              f"<li>Once approved: <code>{_e(p['apply'])}</code></li></ul></li>" for p in cv["proposals"]]
+        H.append("</ul>")
+    return H
+
+
 def _rule_text(x):
     """The rule that set a priority and its drivers, in words ('' in the deadline model)."""
     if not x.get("rule"):
@@ -884,6 +983,9 @@ def markdown(rep, checks):
     L = [f"# {_title(rep)}, {rep['generated'][:16].replace('T', ' ')}", ""]
     L += [f"- **{k}:** {v}" for k, v in _scope(rep)]
     L += ["", _method(rep), ""]
+
+    # 1b. setup tips and coverage gaps: what the run could not get, with the fix
+    L += _md_top(rep)
 
     # 2. summary
     s = rep["summary"]
@@ -1056,7 +1158,8 @@ th,td{border:1px solid var(--line);padding:4px 8px;text-align:center}th{backgrou
 details{border:1px solid var(--line);border-radius:6px;margin:6px 0;background:var(--card)}
 summary{cursor:pointer;padding:6px 10px}details>div{padding:0 12px 8px}details ul{margin:4px 0;padding-left:20px}
 .legend span{display:inline-block;padding:0 8px;margin:2px 4px 2px 0;border-radius:3px;font-size:12px}
-ul.tight li{margin:3px 0}footer{margin-top:40px;font-size:13px;color:var(--muted)}
+ul.tight li{margin:3px 0}.g-new{background:var(--d2);color:var(--ink)}.g-open{background:var(--d4);color:var(--fg)}
+.g-fixed{background:var(--ok);color:var(--ink)}footer{margin-top:40px;font-size:13px;color:var(--muted)}
 """
 
 _CLS = {"3d+triage": "b-3dt", "3d": "b-3d", "14d": "b-14d", "60d": "b-60d", "upgrade": "b-upgrade",
@@ -1129,6 +1232,7 @@ def html_report(rep, checks):
          f"<h1>{_title(rep)}, {_e(rep['generated'][:16].replace('T', ' '))}</h1>", '<dl class="scope">']
     H += [f"<dt>{_e(k)}</dt><dd>{_e(v)}</dd>" for k, v in _scope(rep)]
     H += ["</dl>", f'<p class="muted">{_e(_method(rep))}</p>']
+    H += _html_top(rep)
 
     # summary
     H.append("<h2>Summary</h2>")

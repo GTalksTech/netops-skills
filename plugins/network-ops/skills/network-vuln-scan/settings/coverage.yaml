@@ -1,0 +1,23 @@
+# How to close a coverage gap of the kind "command not allowed" (scripts/coverage.py): the device
+# rejected a command the scan needs. One hint per network-snapshot profile name (device_type),
+# written from vendor docs; the default covers the rest. {cmd} is the rejected command.
+# A rejected command can also mean this software has no such command: the gap says so too.
+
+role_hint:
+  cisco_ios: >-
+    let the snapshot account run '{cmd}': for a local privilege-level account, 'privilege exec level
+    <its level> {cmd}'; with TACACS+ or ISE, permit the command in its command authorization set
+  cisco_asa: >-
+    let the snapshot account run '{cmd}': 'privilege show level <its level> command <first word after
+    show>', or permit it in the TACACS+ command authorization
+  fortinet: >-
+    give the snapshot admin's access profile read access to the settings '{cmd}' shows
+    (config system accprofile)
+  paloalto_panos: >-
+    give the snapshot admin's role read access to what '{cmd}' shows (Device > Admin Roles, CLI and
+    operational request permissions)
+  juniper_junos: >-
+    add the permission '{cmd}' needs to the snapshot account's login class
+    (set system login class <class> permissions view view-configuration)
+  default: >-
+    let the snapshot account run '{cmd}' (its role or privilege level)

@@ -460,7 +460,7 @@ def tag(args, ap):
     values = {k: getattr(args, k) for k in tags.TAGS if getattr(args, k)}
     try:
         out = tags.apply(Path(args.repo).expanduser() / "inventory.yaml", args.device, values, args.write)
-    except (tags.TagError, OSError) as e:
+    except (tags.TagError, OSError, yaml.YAMLError) as e:
         ap.exit(2, f"vulnscan.py tag: {e}\n")
     print(json.dumps(out, indent=1))
     return 0

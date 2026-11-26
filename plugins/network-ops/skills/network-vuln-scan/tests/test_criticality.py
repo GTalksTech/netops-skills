@@ -164,6 +164,7 @@ def test_suggestions_carry_the_evidence_they_were_drawn_from(tmp_path):
     assert "internet" in edge["criticality"]["why"]
     core = u["hq-core-sw-01"]["suggest"]
     assert core["exposure"]["value"] == "internal" and "no interface with a public IP" in core["exposure"]["why"]
+    assert core["exposure"]["evidence"] and "addresses read" in core["exposure"]["evidence"][0]
 
 
 def test_without_evidence_it_asks_instead_of_guessing(tmp_path):
@@ -284,6 +285,26 @@ def test_the_tag_command_refuses_what_it_cannot_do_and_writes_nothing(tmp_path, 
     with pytest.raises(SystemExit) as e:
         vulnscan.main()
     assert e.value.code not in (0, None)
+    assert (repo / "inventory.yaml").read_bytes() == before
+
+
+def test_windows_line_endings_are_kept(tmp_path, monkeypatch, capsys):
+    repo = tmp_path
+    (repo / "inventory.yaml").write_bytes(BLOCK_INVENTORY.replace("\n", "\r\n").encode("utf-8"))
+    tag(monkeypatch, capsys, repo, "--device", "edge-01", "--criticality", "essential", "--write")
+    raw = (repo / "inventory.yaml").read_bytes()
+    assert raw.count(b"\r\n") == raw.count(b"\n") and b"criticality: essential\r\n" in raw
+    assert devices(repo)["edge-01"]["criticality"] == "essential"
+
+
+def test_an_entry_it_cannot_edit_safely_is_refused_with_a_message(tmp_path, monkeypatch, capsys):
+    repo = inventory(tmp_path, "devices:\n  - {name: r1,\n     host: 192.0.2.1}\n")
+    before = (repo / "inventory.yaml").read_bytes()
+    monkeypatch.setattr(sys, "argv", ["vulnscan.py", "tag", "--repo", str(repo), "--device", "r1",
+                                      "--criticality", "minimal", "--write"])
+    with pytest.raises(SystemExit) as e:
+        vulnscan.main()
+    assert e.value.code == 2 and "by hand" in capsys.readouterr().err
     assert (repo / "inventory.yaml").read_bytes() == before
 
 

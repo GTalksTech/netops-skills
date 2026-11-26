@@ -70,7 +70,11 @@ def suggest(d):
     elif from_config and d.get("internet_facing"):
         exposure = {"value": "public", "why": d.get("exposure_reason", ""), "evidence": lines}
     elif from_config:
-        exposure = {"value": "internal", "why": d.get("exposure_reason", ""), "evidence": []}
+        # The evidence for "internal" is what was read and found not public: the interface addresses.
+        ips = d.get("interface_ips") or []
+        shown = ", ".join(ips[:8]) + (f" and {len(ips) - 8} more" if len(ips) > 8 else "")
+        exposure = {"value": "internal", "why": d.get("exposure_reason", ""),
+                    "evidence": [f"addresses read from the config: {shown or 'none'}"]}
     else:
         exposure = {"value": None, "ask": f"Does {name} face the internet? Its saved output can't show it "
                                           f"({d.get('exposure_reason') or 'exposure not read'}): exposure: "
@@ -102,7 +106,8 @@ def apply(inventory, device, values, write=False):
     for tag, val in values.items():
         if tag not in TAGS or val not in TAGS[tag]:
             raise TagError(f"{tag} must be one of {', '.join(TAGS.get(tag, ()))}, not {val!r}")
-    text = inventory.read_text(encoding="utf-8")
+    with open(inventory, encoding="utf-8", newline="") as f:     # keep CRLF line endings as they are
+        text = f.read()
     before = yaml.safe_load(text) or {}
     entries = [d for d in before.get("devices") or [] if isinstance(d, dict) and d.get("name") == device]
     if len(entries) != 1:
@@ -134,11 +139,13 @@ def _set_key(text, device, key, value):
     lines = text.splitlines(keepends=True)
     name = rf"""(?:{re.escape(device)}|'{re.escape(device)}'|"{re.escape(device)}")"""
     for i, ln in enumerate(lines):
-        if re.match(rf"^\s*-\s*\{{(?:[^}}]*,)?\s*name:\s*{name}\s*[,}}]", ln):
-            cut = ln.rindex("}")
+        # one-line flow mapping only: the closing brace must be on the same line, before any comment
+        code = ln.split("#", 1)[0]
+        if re.match(rf"^\s*-\s*\{{(?:[^}}]*,)?\s*name:\s*{name}\s*[,}}]", ln) and "}" in code:
+            cut = code.rindex("}")
             body = ln[:cut]
             if re.search(rf"[{{,]\s*{key}:", body):
-                body = re.sub(rf"([{{,]\s*{key}:\s*)[^,}}]*", rf"\g<1>{value}", body)
+                body = re.sub(rf"([{{,]\s*{key}:\s*)[^,}}\s]*", rf"\g<1>{value}", body)
             else:
                 body = body.rstrip() + f", {key}: {value}"
             lines[i] = body + ln[cut:]

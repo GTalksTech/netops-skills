@@ -118,12 +118,14 @@ judgment (spec #16, story 27):
 |---|---|
 | essential | one level up (P2 to P1, P3 to P2, P4 to P3) |
 | support | none |
-| minimal | one level down (P1 to P2, P2 to P3, P3 to P4) |
+| minimal | one level down (P2 to P3, P3 to P4); a P1 stays P1 (below) |
 | not tagged | none; the device is listed under "Untagged devices" in the report |
 
 - **Never more than one level**, and never below P4 or above P1.
-- **Never drops an actively exploited, internet-reachable P1.** A targeted P1 (attempts in this
-  network's own logs) is kept too (house rule): attackers are already trying it here.
+- **Never drops an actively exploited, internet-reachable P1** (spec #16, story 27). A targeted
+  P1 (attempts in this network's own logs) is kept too (house rule): attackers are already
+  trying it here. Those are the only two ways a finding reaches P1 under the rules, so in practice
+  minimal never lowers a P1; it lowers P2 and P3.
 - **Never past a cap.** Criticality is applied before the caps, so a not-affected call stays at
   P4 on an essential device.
 - Applies to CVE calls, per device. Event findings are not tied to one device and are not moved.

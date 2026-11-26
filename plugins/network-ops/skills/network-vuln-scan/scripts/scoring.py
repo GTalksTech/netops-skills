@@ -93,7 +93,8 @@ def prioritize(exposed, exploited, automatable, total, targeted=False, magnitude
             "inputs": {"publicly_exposed": bool(exposed), "actively_exploited": bool(exploited),
                        "targeted": bool(targeted), "automatable": bool(automatable),
                        "technical_impact": "total" if total else "partial", "criticality": criticality},
-            "drivers": {"criticality": criticality or "not tagged","exposure": "reachable from the internet" if exposed else "not reachable from the internet",
+            "drivers": {"criticality": criticality or "not tagged",
+                        "exposure": "reachable from the internet" if exposed else "not reachable from the internet",
                         "exploitation": "targeted on this network" if targeted else
                         "actively exploited" if exploited else "not known exploited",
                         "automatable": "yes" if automatable else "no",

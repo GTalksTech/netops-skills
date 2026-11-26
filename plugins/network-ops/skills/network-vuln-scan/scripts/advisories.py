@@ -109,7 +109,8 @@ def exploited_text(*texts):
     A sentence that denies it ("is not aware of any malicious exploitation") does not count."""
     for t in texts:
         for m in EXPLOITED.finditer(t or ""):
-            start = max(t.rfind(". ", 0, m.start()) + 2, t.rfind("\n", 0, m.start()) + 1)
+            dot = t.rfind(". ", 0, m.start())
+            start = max(dot + 2 if dot >= 0 else 0, t.rfind("\n", 0, m.start()) + 1)
             end = min([i for i in (t.find(". ", m.end()), t.find("\n", m.end())) if i >= 0] or [len(t)])
             if not NOT_EXPLOITED.search(t[start:end]):
                 return _squash(t[start:], 300)

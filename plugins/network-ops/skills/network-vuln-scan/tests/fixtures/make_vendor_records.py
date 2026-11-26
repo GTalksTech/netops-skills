@@ -6,10 +6,14 @@ import json
 import sys
 from pathlib import Path
 
+import yaml
+
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent.parent / "scripts"))
 import advisories  # noqa: E402
 
+FORTIOS = yaml.safe_load((HERE.parent.parent / "settings" / "platforms.yaml").read_text(
+    encoding="utf-8"))["fortinet"]["cna_product"]
 REC = HERE / "vendor-advisories"
 CACHE = HERE / "advisories" / "cve"
 
@@ -24,7 +28,7 @@ def main():
         else:
             aid = advisories.fortinet_advisory_id(org)
             doc = REC / "fortinet" / f"{aid}.csaf.json"     # renamed from Fortinet's long file name
-            vendor = advisories.from_fortinet_csaf(json.loads(doc.read_text(encoding="utf-8")), cid, "^FortiOS$")
+            vendor = advisories.from_fortinet_csaf(json.loads(doc.read_text(encoding="utf-8")), cid, FORTIOS)
         vendor.pop("record", None)
         cached = CACHE / f"{cid}.json"
         cpe = json.loads(cached.read_text(encoding="utf-8")).get("cpe") if cached.exists() else None

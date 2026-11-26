@@ -145,6 +145,8 @@ def test_panos_record_from_the_vendor_json_keeps_cisa_data():
 
 def test_vendor_not_aware_of_exploitation_is_not_exploited():
     t = advisories.exploited_text
+    assert t("Fortinet is aware of an instance where this vulnerability was exploited.").startswith("Fortinet is")
+    assert panos_record("CVE-2024-3400")["vendor_exploited"].startswith("Palo Alto Networks is aware")
     assert t("Palo Alto Networks is not aware of any malicious exploitation of this issue.") is None
     assert t("Juniper SIRT is not aware of any malicious exploitation of this vulnerability.") is None
     assert t("A flaw. Palo Alto Networks is aware of an increasing number of attacks that leverage the "
@@ -259,7 +261,7 @@ def test_depth_version_call_rules():
     rec2 = {**rec, "title": "Flaw in something else"}
     c = applicability.call(rec2, off, pcfg, conds, {})
     assert c["status"] == "unconfirmed" and c["check_commands"] == ["show"]
-    assert "suggests" not in c["proof"]["condition"]
+    assert "suggests" not in c["proof"]["condition"] and "lead" not in c
     # the advisory names no condition at all: affected on version alone, even at depth: version
     conds["by_cve"] = {rec2["id"]: {"id": "FG-IR-26-999", "features": [], "url": "https://x"}}
     assert applicability.call(rec2, off, pcfg, conds, {})["status"] == "affected"

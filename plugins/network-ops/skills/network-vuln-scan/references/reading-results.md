@@ -47,6 +47,19 @@ summary below.
 - `upgrade_plan`: per device, how many CVEs, how many in KEV, and the worst deadline, with the
   vendor page to find the fixed release.
 
+## Fields on a device
+
+Each entry under `devices` is the device facts the scan used, each with the lines that prove it:
+
+- `version` and `model`, with `version_evidence` and `model_evidence` (the show line read).
+- `internet_facing` and `exposure_reason`; `internet_interfaces` lists each internet-facing
+  interface or zone with `why` and `evidence` (its config lines).
+- `features`: per feature, `state` is `on`, `off` or `unknown`, with `evidence` and `detail`.
+  `unknown` means the saved output cannot show it (a missing line, a config that did not parse).
+  It is never read as off: a CVE goes to "next upgrade" for a feature that is off only when every
+  feature it names is known to be off. Otherwise it is scored on the device's exposure, and you
+  should name the unknown feature and the command that would settle it.
+
 ## Wrong score?
 
 The score comes from four inputs. Find the one that is wrong:
@@ -54,9 +67,11 @@ The score comes from four inputs. Find the one that is wrong:
 - **Exposure wrong** (a device that faces the internet shows as internal, or the reverse): add
   `exposure: public` or `exposure: internal` to that device in the inventory.
 - **An internet link not recognised** (an outside zone named "PROVIDER1"): add the word to
-  `internet_names` in `settings/segments.yaml`.
-- **A feature shown on or off wrongly:** the config parser for that vendor needs a fix. Say so,
-  and name the config lines it should have read.
+  `internet_names` in `lib/devicefacts/naming.yaml` at the network-ops plugin root (shared by
+  every network-ops skill).
+- **A feature shown on or off wrongly:** the device's `features` entry shows the lines that
+  decided it (`evidence`, `detail`). If they are wrong, the config reader for that platform needs a
+  fix. Say so, and name the config lines it should have read.
 - **Known exploited or automatable wrong:** these come from CISA KEV, the vendor advisory and
   CISA Vulnrichment (or the CVSS vector when CISA has no answer). Show the `why` entry and its
   source; never override it.

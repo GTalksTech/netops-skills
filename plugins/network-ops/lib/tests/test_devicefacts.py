@@ -1,0 +1,162 @@
+# Tests for the shared device-facts library (issue #18): every fact carries the lines that
+# prove it, and "unknown" is its own answer for a feature, never "off".
+import sys
+from pathlib import Path
+
+import pytest
+
+LIB = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(LIB))
+import devicefacts  # noqa: E402
+from devicefacts import asa, fortios, ios, junos, panos  # noqa: E402
+
+IOS_EDGE = """hostname r1
+interface GigabitEthernet0/0
+ description ISP
+ ip address 203.0.113.2 255.255.255.252
+ ip nat outside
+interface GigabitEthernet0/1
+ ip address 10.0.0.1 255.255.255.0
+ip http server
+snmp-server community s3cr3t RO
+no vstack
+"""
+
+
+def _write(repo, site, name, files):
+    d = repo / site / name
+    d.mkdir(parents=True)
+    for f, text in files.items():
+        (d / f).write_text(text, encoding="utf-8")
+
+
+def _states(facts):
+    return {n: f["state"] for n, f in facts["features"].items()}
+
+
+# ---------- every fact carries its proof ----------
+
+def test_ios_internet_interface_carries_its_lines():
+    facts = ios.read(IOS_EDGE, {})
+    edge = next(i for i in facts["interfaces"] if i["name"] == "GigabitEthernet0/0")
+    assert facts["internet_interfaces"] == ["GigabitEthernet0/0"]
+    assert edge["internet_why"] == "public IPv4 address"
+    assert edge["internet_evidence"] == ["interface GigabitEthernet0/0", "ip address 203.0.113.2 255.255.255.252",
+                                         "ip nat outside"]
+    inside = next(i for i in facts["interfaces"] if i["name"] == "GigabitEthernet0/1")
+    assert "internet_evidence" not in inside
+
+
+def test_ios_on_and_off_features_carry_proof_and_hide_secrets():
+    f = ios.read(IOS_EDGE, {})["features"]
+    assert f["http_server"]["state"] == "on" and f["http_server"]["evidence"] == ["ip http server"]
+    assert f["http_server"]["internet"] is True
+    assert f["snmp"]["evidence"] == ["snmp-server community <hidden> RO"]
+    assert f["smart_install"] == {"state": "off", "internet": False, "where": None, "evidence": ["no vstack"],
+                                  "detail": "Smart Install is turned off"}
+    off = ios.read(IOS_EDGE.replace("ip http server", "no ip http server"), {})["features"]["http_server"]
+    assert off["state"] == "off" and off["evidence"] == ["no ip http server"]
+    for name, feat in ios.read(IOS_EDGE, {})["features"].items():
+        assert feat["evidence"] or feat["detail"], name
+
+
+def test_ios_ipv6_internet_proof_names_the_route():
+    cfg = IOS_EDGE.replace(" ip address 10.0.0.1 255.255.255.0\n",
+                           " ip address 10.0.0.1 255.255.255.0\n ipv6 address 2001:db8:1::1/64\n") \
+        + "ipv6 route ::/0 GigabitEthernet0/1\n"
+    itf = next(i for i in ios.read(cfg, {})["interfaces"] if i["name"] == "GigabitEthernet0/1")
+    assert itf["internet_why"] == "IPv6 (IPv6 default route)"
+    assert "ipv6 address 2001:db8:1::1/64" in itf["internet_evidence"]
+    assert "ipv6 route ::/0 GigabitEthernet0/1" in itf["internet_evidence"]
+
+
+def test_firewall_readers_carry_proof():
+    fgt = fortios.read('config system interface\n edit "wan1"\n  set ip 203.0.113.10 255.255.255.248\n'
+                       '  set allowaccess ping https\n  set role wan\n next\nend\n'
+                       'config vpn ssl settings\n set source-interface "wan1"\nend\n')
+    wan = fgt["interfaces"][0]
+    assert wan["internet_why"] == "set role wan" and "set role wan" in wan["internet_evidence"]
+    assert fgt["features"]["sslvpn"]["state"] == "on" and "set source-interface wan1" in \
+        fgt["features"]["sslvpn"]["evidence"]
+    assert fgt["features"]["admin_web"]["evidence"] == ["wan1: set allowaccess ping https"]
+
+    a = asa.read("hostname a\ninterface Gi0/0\n nameif outside\n ip address 198.51.100.2 255.255.255.0\n"
+                 "http server enable\nhttp 0.0.0.0 0.0.0.0 outside\n")
+    assert a["interfaces"][0]["internet_evidence"] == ["interface Gi0/0", "nameif outside",
+                                                       "ip address 198.51.100.2 255.255.255.0"]
+    assert a["features"]["mgmt_http"]["evidence"] == ["http server enable", "http 0.0.0.0 0.0.0.0 outside"]
+    assert a["features"]["webvpn"]["state"] == "off"
+
+    j = junos.read("set system services web-management https system-generated-certificate\n"
+                   "set interfaces ge-0/0/0 unit 0 family inet address 198.51.100.18/30\n"
+                   "set security zones security-zone untrust interfaces ge-0/0/0.0 host-inbound-traffic "
+                   "system-services https\n")
+    assert j["features"]["jweb"]["state"] == "on" and j["features"]["jweb"]["internet"] is True
+    assert j["interfaces"][0]["internet_evidence"][0].startswith("set interfaces ge-0/0/0 unit 0")
+
+    p = panos.read("config { devices { localhost.localdomain { network { interface { ethernet { "
+                   "ethernet1/1 { layer3 { ip [ 203.0.113.20/28 ]; } } } } } vsys { vsys1 { zone { "
+                   "untrust { network { layer3 [ ethernet1/1 ]; } } } } } } } }")
+    assert p["internet_interfaces"] == ["ethernet1/1"]
+    assert p["interfaces"][0]["internet_evidence"] == ["ethernet1/1 ip [ 203.0.113.20/28 ]",
+                                                       "zone untrust layer3 [ ethernet1/1 ]"]
+    assert p["features"]["globalprotect"]["state"] == "off"
+
+
+def test_read_device_proves_version_model_and_exposure(tmp_path):
+    _write(tmp_path, "hq", "r1", {
+        "show-version.txt": "Cisco IOS XE Software, Version 17.09.04\ncisco ISR4331/K9 (1RU) processor with 1K\n",
+        "show-running-config-view-full.txt": IOS_EDGE})
+    rec = devicefacts.read_device({"name": "r1", "site": "hq", "device_type": "cisco_ios"}, tmp_path,
+                                  devicefacts.load_platforms())
+    assert rec["version"] == "17.09.04"
+    assert rec["version_evidence"] == "show-version.txt: Cisco IOS XE Software, Version 17.09.04"
+    assert rec["model"] == "ISR4331/K9"
+    assert rec["model_evidence"] == "show-version.txt: cisco ISR4331/K9 (1RU) processor with 1K"
+    assert rec["internet_facing"] is True and rec["hostname"] == "r1"
+    assert rec["internet_interfaces"] == [{"name": "GigabitEthernet0/0", "why": "public IPv4 address",
+                                           "evidence": ["interface GigabitEthernet0/0",
+                                                        "ip address 203.0.113.2 255.255.255.252", "ip nat outside"]}]
+    assert rec["_parsed"]["facts"]["features"] is rec["features"]
+
+
+# ---------- unknown is its own answer ----------
+
+def test_smart_install_missing_on_a_switch_is_unknown_not_off():
+    cfg = IOS_EDGE.replace("no vstack\n", "")
+    f = ios.read(cfg, {"_is_switch": True})
+    assert f["features"]["smart_install"]["state"] == "unknown"
+    assert f["features"]["smart_install"]["internet"] is None
+    assert "show vstack config" in f["features"]["smart_install"]["detail"]
+    assert ios.read(cfg, {})["features"]["smart_install"]["state"] == "unknown"
+    assert ios.read(cfg + "vstack\n", {"_is_switch": True})["features"]["smart_install"]["state"] == "on"
+
+
+def test_nearly_empty_ios_config_makes_every_feature_unknown():
+    f = ios.read("hostname r1\n", {})
+    assert set(f["features"]) == set(ios.FEATURES)
+    assert set(_states(f).values()) == {"unknown"}
+    assert all(x["internet"] is None for x in f["features"].values())
+
+
+def test_config_with_no_interfaces_makes_every_feature_unknown(tmp_path):
+    _write(tmp_path, "dc", "pa", {"show-system-info.txt": "sw-version: 10.2.7\nmodel: PA-440\n",
+                                  "show-config-running.txt": "set deviceconfig system hostname pa\n"})
+    rec = devicefacts.read_device({"name": "pa", "site": "dc", "device_type": "paloalto_panos"}, tmp_path,
+                                  devicefacts.load_platforms())
+    assert set(rec["features"]) == set(panos.FEATURES)
+    assert {f["state"] for f in rec["features"].values()} == {"unknown"}
+    assert rec["internet_facing"] is True and "assumed edge" in rec["exposure_reason"]
+
+
+@pytest.mark.parametrize("on,state,internet", [(True, "on", True), (False, "off", False), (None, "unknown", None)])
+def test_feature_states(on, state, internet):
+    facts = devicefacts.facts.new_facts()
+    devicefacts.facts.feature(facts, "x", on, internet=True, detail="d")
+    assert facts["features"]["x"]["state"] == state and facts["features"]["x"]["internet"] is internet
+
+
+def test_platforms_name_a_reader_for_every_parser():
+    for p, cfg in devicefacts.load_platforms().items():
+        assert {"vendor", "kind", "version", "config"} <= set(cfg), p
+        assert cfg["config"]["parser"] in set(devicefacts.READERS) | {"none"}, p

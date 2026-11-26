@@ -1,6 +1,7 @@
 # ============================================================
 # Script:       vendor_panos.py
-# Purpose:      Palo Alto PAN-OS: facts and config checks from "show config running"
+# Purpose:      Palo Alto PAN-OS config checks (PARKED with seccheck.py, ADR 0001; device facts
+#               come from lib/devicefacts/panos.py) from "show config running"
 #               (default brace format) on a single firewall. Reads rulebase plus
 #               pre-rulebase / post-rulebase, where Panorama rules sit when present.
 # Author:       G Talks Tech
@@ -8,36 +9,15 @@
 # ============================================================
 import re
 
-from common import (RISKY_PORTS, feature, fill_passes, finding, is_public, is_segmented, looks_internet,
-                    new_facts)
-from parsers import as_list, get, panos_tree
+import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
+from common import RISKY_PORTS, fails, fill_passes, finding, is_segmented
+from devicefacts import panos
+from devicefacts.parsers import as_list, get, panos_tree
+
 
 MGMT = ("https", "http", "ssh", "telnet", "snmp")
 CHECKS = ("PAN-ANY-ANY", "PAN-INBOUND-ANY-SERVICE", "PAN-MGMT-ON-UNTRUST", "PAN-NO-LOG",
           "PAN-INBOUND-NO-PROFILE", "PAN-NAT-RISKY", "PAN-SEGMENT")
-
-
-def _device(tree):
-    devs = get(tree, "config", "devices") or {}
-    return next(iter(devs.values()), {}) if devs else {}
-
-
-def _walk_interfaces(node, out, prefix=None):
-    """Yield (name, cfg) for every layer3 interface and subinterface under network > interface."""
-    for kind in ("ethernet", "aggregate-ethernet", "vlan", "loopback", "tunnel"):
-        for name, cfg in (node.get(kind) or {}).items():
-            l3 = cfg.get("layer3", cfg) if isinstance(cfg, dict) else {}
-            out.append((name, l3))
-            for sub, scfg in (get(l3, "units") or {}).items():
-                out.append((sub, scfg))
-    return out
-
-
-def _ips(cfg):
-    ip = cfg.get("ip")
-    if isinstance(ip, dict):
-        return [k for k in ip if k != "_items"] + ip.get("_items", [])
-    return as_list(ip)
 
 
 def _ports(svc_names, services):
@@ -62,56 +42,33 @@ def _ports(svc_names, services):
 
 
 def analyze(text, dev):
-    tree = panos_tree(text)
-    facts = new_facts()
+    """(facts, failed results): the shared device facts plus every check result under
+    facts['results']."""
+    facts = panos.read(text, dev)
+    facts["results"] = check(text, facts, dev)
+    return facts, fails(facts["results"])
+
+
+
+def check(text, facts, dev):
+    """Every PAN-OS config check on one config, given its device facts. The checks only look for
+    failures: a check that found none is filled in as a pass ("searched and found nothing", not a
+    positive check)."""
+    d = panos.device(panos_tree(text))
     found = []
-    d = _device(tree)
-    facts["hostname"] = get(d, "deviceconfig", "system", "hostname")
-    net = d.get("network", {})
-    profiles = get(net, "profiles", "interface-management-profile") or {}
-
-    itfs = {}
-    for name, cfg in _walk_interfaces(net.get("interface", {}), []):
-        ips = _ips(cfg)
-        itfs[name] = {"name": name, "ips": ips, "public": any(is_public(i) for i in ips),
-                      "mgmt_profile": cfg.get("interface-management-profile")}
-
+    profiles = get(d.get("network", {}), "profiles", "interface-management-profile") or {}
     vsyses = d.get("vsys") or {}
-    zone_of, zones_inet = {}, set()
-    for vs in vsyses.values():
-        for zname, z in (vs.get("zone") or {}).items():
-            members = as_list(get(z, "network", "layer3"))
-            for m in members:
-                zone_of[m] = zname
-            if looks_internet(zname) or any(itfs.get(m, {}).get("public") for m in members):
-                zones_inet.add(zname)
+    zones_inet = set(facts["zones_inet"])
 
-    for i in itfs.values():
-        i["zone"] = zone_of.get(i["name"])
-        i["internet"] = i["public"] or (i["zone"] in zones_inet)
-        facts["interfaces"].append(i)
-    facts["internet_interfaces"] = sorted(i["name"] for i in itfs.values() if i["internet"])
-
-    mgmt_inet = False
-    for i in itfs.values():
+    for i in facts["interfaces"]:
         prof = profiles.get(i["mgmt_profile"] or "", {})
         on = [s for s in MGMT if prof.get(s) == "yes"]
         if i["internet"] and on:
-            mgmt_inet |= bool({"https", "http"} & set(on))
             found.append(finding("PAN-MGMT-ON-UNTRUST",
                                  f"{i['name']} (zone {i['zone']}) uses management profile "
                                  f"'{i['mgmt_profile']}' with {', '.join(on)}",
                                  [f"interface-management-profile {i['mgmt_profile']}"], exposed=True,
                                  where=i["name"]))
-    feature(facts, "mgmt_web", True, mgmt_inet, "management port or profile")
-
-    gp = False
-    for vs in vsyses.values():
-        gpc = vs.get("global-protect") or {}
-        if gpc.get("global-protect-portal") or gpc.get("global-protect-gateway"):
-            gp = True
-    feature(facts, "globalprotect", gp, gp and bool(zones_inet))
-
     def is_inet_zone(zs):
         return any(z in zones_inet for z in zs)
 
@@ -187,9 +144,5 @@ def analyze(text, dev):
                                          f"{', '.join(risky)} on {target} to the internet", ev,
                                          exposed=True, where=rname))
 
-    facts["internet_facing"] = bool(facts["internet_interfaces"])
-    facts["exposure_reason"] = ("internet-facing: " + ", ".join(facts["internet_interfaces"])) \
-        if facts["internet_interfaces"] else "no untrust/public interface found"
-    # Fail-only checks: a pass here means the search found nothing, not a positive check.
-    facts["results"] = fill_passes(found, CHECKS)
-    return facts, found
+    return fill_passes(found, CHECKS)
+

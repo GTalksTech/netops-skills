@@ -195,4 +195,4 @@ problems that do. Nothing is dropped: every per device-check finding stays in th
 Each finding in the JSON report carries `inputs` (the four answers) and `why` (where each
 answer came from), so you can always see why something scored the way it did. If an answer
 is wrong for your network, fix the input (inventory `exposure:`, a segment name in
-`settings/segments.yaml`), not the score.
+`lib/devicefacts/naming.yaml` at the network-ops plugin root), not the score.

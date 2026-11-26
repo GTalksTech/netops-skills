@@ -15,11 +15,9 @@
 # Notes:        Never connects to a network device and never changes config. Configuration
 #               hardening, end-of-support and IPS-age checks are parked for network-hardening-audit
 #               and network-lifecycle-check (ADR 0001, seccheck.py): this scan does not call the
-#               check modules (ios_*.py, fgt_hardening.py, lifecycle.py) or score config
-#               findings. The vendor parsers still evaluate the checks written inline with
-#               device facts (vendor_ios and vendor_fortios a few; vendor_asa, vendor_panos and
-#               vendor_junos all of theirs); the scan drops those results. The shared
-#               device-facts library (issue #18) separates the two.
+#               check modules (vendor_*.py, ios_*.py, fgt_hardening.py, lifecycle.py) or score
+#               config findings. Version, model, exposure and feature states come from the
+#               shared device-facts library, plugins/network-ops/lib/devicefacts (issue #18).
 # ============================================================
 import argparse
 import datetime as dt
@@ -35,17 +33,13 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import advisories  # noqa: E402
 import events as events_mod  # noqa: E402
+import pluginlib  # noqa: E402,F401  (puts the network-ops lib on the path)
 import report  # noqa: E402
 import rollup as fleet  # noqa: E402
 import scoring  # noqa: E402
-import vendor_asa  # noqa: E402
-import vendor_fortios  # noqa: E402
-import vendor_ios  # noqa: E402
-import vendor_junos  # noqa: E402
-import vendor_panos  # noqa: E402
+import devicefacts  # noqa: E402  (after pluginlib, which puts it on the path)
 
 SETTINGS = HERE.parent / "settings"
-SWITCH_MODELS = r"(?i)^(C9[2-6]\d\d|WS-C|C[1-3]\d{3}|IE-|C1000|CBS)"
 EVENT_CHECK = re.compile(r"^EV-")   # the only entries in settings/checks.yaml the scan uses
 FEATURE_LABELS = {"http_server": "the web UI (ip http server)", "smart_install": "Smart Install",
                   "snmp": "SNMP", "webvpn": "AnyConnect / WebVPN", "mgmt_http": "ASDM (http server)",
@@ -55,12 +49,14 @@ FEATURE_LABELS = {"http_server": "the web UI (ip http server)", "smart_install":
                   "webauth": "Web Authentication", "nbar_capwap": "NBAR CAPWAP classification",
                   "beep": "BEEP (netconf beep listener)", "xmcp": "XMCP (service-routing xmcp)",
                   "meraki": "Meraki dashboard management"}
-PARSERS = {"ios": vendor_ios, "fortios": vendor_fortios, "panos": vendor_panos, "asa": vendor_asa,
-           "junos_set": vendor_junos}
 
 
 def load_platforms():
-    return yaml.safe_load((SETTINGS / "platforms.yaml").read_text(encoding="utf-8"))
+    """Per device_type: how to read the device (shared, lib/devicefacts/platforms.yaml) merged
+    with how to match its CVEs (settings/platforms.yaml). Only types in both are returned."""
+    read = devicefacts.load_platforms()
+    cve = yaml.safe_load((SETTINGS / "platforms.yaml").read_text(encoding="utf-8"))
+    return {p: {**read[p], **c} for p, c in cve.items() if p in read}
 
 
 def load_all_checks():
@@ -83,105 +79,11 @@ def load_devices(repo, site=None, device=None):
     return devs
 
 
-def read_device(dev, repo, platforms, config_checks=True):
-    """Version, model, kind, exposure and feature facts for one device, from its snapshot. With
-    config_checks (the parked seccheck.py), the vendor parser also runs the config checks and
-    returns their results (findings, results). Without (the scan), the parser skips the parked
-    check modules; the few check results it still makes from the same lines are dropped."""
-    p = dev.get("device_type", "")
-    out = {"name": dev["name"], "site": dev.get("site", "unassigned"), "platform": p,
-           "version": None, "model": None, "findings": [], "results": [], "features": {}, "notes": [],
-           "interface_ips": []}
-    pcfg = platforms.get(p)
-    # The folder comes from inventory text: never let a name or site walk out of the snapshot repo.
-    bad = [v for v in (str(out["site"]), str(dev["name"])) if ".." in v or "/" in v or "\\" in v or not v.strip()]
-    if bad:
-        out["notes"].append(f"inventory site/name {bad[0]!r} contains '..', '/' or '\\': device skipped")
-        return out
-    folder = repo / out["site"] / dev["name"]
-    if not pcfg:
-        out["notes"].append(f"no security settings for device_type '{p}': not checked")
-        return out
-    out["vendor"] = pcfg["vendor"]
-    out["kind"] = dev.get("kind", pcfg["kind"])
-    if not folder.exists():
-        out["notes"].append(f"no snapshot folder {folder}: run network-snapshot first")
-        return out
-    vf = folder / pcfg["version"]["file"]
-    out["_version_file"] = vf
-    if vf.exists():
-        txt = vf.read_text(encoding="utf-8", errors="replace")
-        m = re.search(pcfg["version"]["regex"], txt, re.M)
-        if m:
-            out["version"] = next(g for g in m.groups() if g)
-        if pcfg["version"].get("model"):
-            mf = folder / pcfg["version"].get("model_file", pcfg["version"]["file"])
-            mtxt = mf.read_text(encoding="utf-8", errors="replace") if mf.exists() else ""
-            mm = re.search(pcfg["version"]["model"], mtxt, re.M | re.I)
-            out["model"] = mm.group(1).strip() if mm else None
-    if not out["version"]:
-        out["notes"].append(f"software version not found in {vf.name}: CVE matching skipped")
-
-    cfg = folder / pcfg["config"]["file"]
-    mod = PARSERS.get(pcfg["config"]["parser"])
-    facts = None
-    dev = {**dev, "_is_switch": bool(re.match(SWITCH_MODELS, out["model"] or "")), "_folder": folder,
-           "_config_checks": config_checks}
-    # What a missing or unreadable config costs: the scan loses feature conditions (CVE exposure
-    # falls back to the device), the parked pipeline loses its config checks.
-    lost = "config checks" if config_checks else "feature conditions"
-    if mod and cfg.exists():
-        try:
-            facts, found = mod.analyze(cfg.read_text(encoding="utf-8", errors="replace"), dev)
-        except Exception as e:  # one unreadable config never stops the run
-            facts, found = None, []
-            out["notes"].append(f"config parser failed on {cfg.name} ({type(e).__name__}: {e}): {lost} "
-                                "skipped. Please report this with a sanitized copy of the config.")
-    if facts is not None:
-        out["findings"] = found
-        out["results"] = facts.get("results") or found
-        out["features"] = facts["features"] if facts["interfaces"] else {}
-        out["notes"] += facts["notes"]
-        out["interface_ips"] = [ip.split("/")[0] for i in facts["interfaces"] for ip in i.get("ips", [])]
-        if not facts["interfaces"]:
-            # Nothing the parser read can be trusted as a pass when it found no interfaces.
-            out["results"] = [r if r["status"] == "fail" else
-                              {**r, "status": "not-visible", "detail": "config parsed to no interfaces"}
-                              for r in out["results"]]
-            out["notes"].append(f"config in {cfg.name} parsed to no interfaces: the format may be one this "
-                                "parser doesn't read (for PAN-OS, the default brace format is needed, not "
-                                "'set cli config-output-format set/json/xml'). "
-                                f"{lost.capitalize()} are unreliable for this device.")
-    elif mod and not cfg.exists():
-        out["notes"].append(f"config file {cfg.name} missing: {lost} skipped")
-    elif not mod:
-        out["notes"].append("no config checks for this platform yet (CVE matching only)" if config_checks else
-                            "no config parser for this platform yet: CVEs matched by version only, exposure "
-                            "from the inventory")
-
-    override = dev.get("exposure")
-    if override in ("public", "internal"):
-        out["internet_facing"] = override == "public"
-        out["exposure_reason"] = f"set in inventory (exposure: {override})"
-    elif facts is not None:
-        out["internet_facing"] = facts["internet_facing"]
-        out["exposure_reason"] = facts["exposure_reason"]
-        if not facts["internet_facing"] and out["kind"] == "firewall" and not facts["interfaces"]:
-            out["internet_facing"], out["exposure_reason"] = True, "firewall with no interfaces parsed: assumed edge"
-    else:
-        edge = out["kind"] == "firewall"
-        out["internet_facing"] = edge
-        out["exposure_reason"] = ("firewall: assumed internet-facing" if edge else
-                                  "assumed internal (no config parser): set exposure: public in the "
-                                  "inventory if it faces the internet")
-    return out
-
-
 def device_facts(dev, repo, platforms):
-    """What the scan keeps about one device: no config check results."""
-    out = read_device(dev, repo, platforms, config_checks=False)
-    out.pop("_version_file", None)
-    out["findings"], out["results"] = [], []
+    """What the scan keeps about one device: the shared device facts (lib/devicefacts), with
+    the parsed config dropped. No config check is run."""
+    out = devicefacts.read_device(dev, repo, platforms)
+    out.pop("_parsed", None)
     return out
 
 
@@ -215,11 +117,16 @@ def cve_inputs(hit, dev, pcfg, cache, attacked):
     text = f"{rec.get('title', '')} {rec.get('description', '')} {rec.get('configurations', '')}"
     named = [f for f, rx in (pcfg.get("features") or {}).items() if re.search(rx, text, re.I)]
     feats = dev.get("features", {})
-    known = [f for f in named if f in feats]
+    # A feature the saved output cannot show (state unknown, or not read for this platform) is
+    # never taken as off or as internal: the CVE is ruled down to "feature off" or "on, but not on
+    # an internet-facing interface" only when every feature it names is known. One known feature
+    # reachable from the internet decides it either way.
+    known = [f for f in named if feats.get(f, {}).get("state") in (devicefacts.ON, devicefacts.OFF)]
+    unknown = [f for f in named if f not in known]
+    on = [f for f in known if feats[f]["state"] == devicefacts.ON]
     feature_off = False
-    if known:
+    if known and (not unknown or any(feats[f]["internet"] for f in known)):
         exposed = any(feats[f]["internet"] for f in known)
-        on = [f for f in known if feats[f]["on"]]
         lab = lambda fs: " / ".join(FEATURE_LABELS.get(f, f) for f in fs)  # noqa: E731
         if exposed:
             why["publicly_exposed"] = f"{lab([f for f in known if feats[f]['internet']])} is reachable on an " \

@@ -7,7 +7,11 @@ Profile status for this scan: **untested** (written from vendor docs, run on sam
 - Version and model: `show-version.txt` ("Cisco Adaptive Security Appliance Software Version
   ...", "Hardware: ..."). ASA versions like `9.18(3)56` compare correctly with `9.18.3.56`.
 - Config: `show-running-config.txt`.
-- Advisories: CVE.org records for "Adaptive Security Appliance", CVE IDs found through NVD
+- Advisories, best source first, as for IOS XE (`cisco-ios-xe.md`): Cisco's openVuln API with
+  the user's PSIRT key (OS type `asa`; `9.18(3)56` is sent as `9.18.3.56`; Cisco's Software
+  Checker covers ASA advisories from January 2022 on), then Cisco CSAF (ASA advisories list each
+  release against each firewall family; the scan reads the release), then CVE.org records for
+  "Adaptive Security Appliance", CVE IDs found through NVD
   (`cisco:adaptive_security_appliance_software`). Several of these advisories cover ASA and
   FTD together; the scan reads ASA versions only (FTD is not covered yet).
 

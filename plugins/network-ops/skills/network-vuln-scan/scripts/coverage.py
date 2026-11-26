@@ -21,6 +21,8 @@ from pathlib import Path
 
 import yaml
 
+import advisories
+
 HERE = Path(__file__).resolve().parent
 SETTINGS = HERE.parent / "settings"
 PROFILES = HERE.parent.parent / "network-snapshot" / "platforms"
@@ -105,10 +107,56 @@ def cache_age_days(cache):
     return (dt.datetime.now(dt.timezone.utc) - fetched).days
 
 
+PSIRT_TIP = ("Cisco devices are scanned without a Cisco PSIRT API key, so their CVEs are matched from "
+             "Cisco's CSAF advisories and CVE.org release lists. With the key (free with any Cisco.com "
+             "account), each run asks Cisco's openVuln API, the data behind Cisco's Software Checker, "
+             "which advisories affect each Cisco software version in use: exact matching per release, "
+             "Cisco's own severity rating (SIR), and the first fixed release to upgrade to. Only the OS "
+             "type and version string are sent to Cisco, never a device name, address or config")
+PSIRT_FIX = ("To set it up: sign in at https://apiconsole.cisco.com, open My Apps & Keys, Register a New "
+             "App (application type Service, grant type Client Credentials, API: Cisco PSIRT openVuln API). "
+             "Store its client ID and secret as the credentials 'cisco-psirt-client-id' and "
+             "'cisco-psirt-client-secret' the way the device passwords are stored: python snapshot.py "
+             "--set-credential cisco-psirt-client-id (then the same for cisco-psirt-client-secret), or the "
+             "environment variables NETOPS_SECRET_CISCO_PSIRT_CLIENT_ID and "
+             "NETOPS_SECRET_CISCO_PSIRT_CLIENT_SECRET, or the inventory's credentials command. The next run "
+             "uses it.")
+
+
+def _cisco_devices(facts):
+    return [d["name"] for d in facts if d.get("platform") in advisories.CISCO_DEFAULTS]
+
+
+KEY_OK = ("used", "key set")      # the key was found (and used, or no version to ask about)
+
+
+def psirt_status(cache):
+    """'used', 'key set', 'no key', 'failed' or None (no fetch with Cisco gear yet): the last
+    advisory refresh's use of the Cisco PSIRT key."""
+    return ((cache or {}).get("cisco_psirt") or {}).get("status")
+
+
 def setup_tips(facts, cache):
-    """One-time setup tips shown at the top of every report until done ({id, text, fix}). None
-    yet: the Cisco PSIRT key tip (issue #23) goes here."""
-    return []
+    """One-time setup tips shown first in every run until done ({id, text, fix}): today the Cisco
+    PSIRT key, whenever Cisco devices are in scope and the last refresh did not find a usable key."""
+    if not _cisco_devices(facts) or psirt_status(cache) in KEY_OK:
+        return []
+    return psirt_tip(cache)
+
+
+def psirt_tip(cache):
+    """The Cisco PSIRT key tip for this cache's key status ([] when the key was found)."""
+    if psirt_status(cache) in KEY_OK:
+        return []
+    if psirt_status(cache) == "failed":
+        why = ((cache or {}).get("cisco_psirt") or {}).get("why") or "no reason given"
+        return [{"id": "cisco-psirt-key", "text": f"The Cisco PSIRT API key was found but could not be used ({why}). "
+                 "Cisco CVEs were matched from Cisco's CSAF advisories and CVE.org instead, without Cisco's "
+                 "severity rating (SIR) or first fixed releases",
+                 "fix": "Check that the stored client ID and secret are the ones apiconsole.cisco.com shows for "
+                        "the app (My Apps & Keys) and that the app has the Cisco PSIRT openVuln API; "
+                        "if Cisco was down, the next run tries again."}]
+    return [{"id": "cisco-psirt-key", "text": PSIRT_TIP, "fix": PSIRT_FIX}]
 
 
 # ---------- the gaps ----------
@@ -301,6 +349,18 @@ def gaps(facts, devices, unconfirmed, cache, platforms, conds, snap, repo, label
                     out.add(f"advisories:{p}", "advisories", names, f"no {pcfg.get('vendor', p)} advisory data in "
                             "the cache: no CVE was matched on these devices", "run 'vulnscan.py fetch' (it fetches "
                             "the platforms in the inventory)")
+            cisco = _cisco_devices(in_scope)
+            if cisco and psirt_status(cache) not in KEY_OK:
+                out.add("key:cisco-psirt", "key", cisco, "no usable Cisco PSIRT API key: Cisco CVEs were matched "
+                        "from Cisco's CSAF advisories and CVE.org, without Cisco's severity rating (SIR) or first "
+                        "fixed releases", "set up the free key as the setup tip at the top of the report says")
+            ov = cache.get("openvuln") or {}
+            for d in in_scope:
+                err = ((ov.get(d["platform"]) or {}).get(d["version"]) or {}).get("error")
+                if err:
+                    out.add(f"by_hand:openvuln:{d['name']}", "by_hand", [d["name"]], f"{err}: {d['name']}'s "
+                            "CVEs were matched from Cisco CSAF and CVE.org", f"check version {d['version']} in "
+                            f"Cisco's Software Checker ({(platforms.get(d['platform']) or {}).get('psirt')})")
 
     # conditions the saved output cannot show
     facts_by = {d["name"]: d for d in facts}

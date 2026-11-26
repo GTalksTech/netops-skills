@@ -8,9 +8,29 @@ Classic IOS uses the same parser and is untested.
 - Version and model: `show-version.txt` ("Cisco IOS XE Software, Version ..." or "Cisco IOS
   Software ... Version ...").
 - Config: `show-running-config-view-full.txt`.
-- Advisories: CVE.org records for "Cisco IOS XE Software" and "Cisco IOS Software", CVE IDs
-  found through NVD (`cisco:ios_xe`, `cisco:ios`). Cisco lists every affected release, so a
-  rebuild letter matters: 17.09.04 is affected by CVE-2023-20198, 17.09.04a is not.
+- Advisories, best source first (issue #23; each call names its source in `matched_by`):
+  1. With the user's Cisco PSIRT key: Cisco's openVuln API, the data behind Cisco's Software
+     Checker, asked once per IOS XE (`iosxe`) or IOS (`ios`) version in use (`17.09.04a` is sent
+     as `17.9.4a`). It gives exact matching per release, Cisco's Security Impact Rating (the
+     severity) and the first fixed releases (`first_fixed` on the device entry). Only the OS type
+     and version string are sent.
+  2. Cisco CSAF, one file per advisory from sec.cloudapps.cisco.com (www.cisco.com/.well-known
+     answers 403 to scripts): every affected release listed one by one, the advisory's
+     "Vulnerable Products", "Workarounds" and exploitation notes. No SIR and no fixed release:
+     severity is then the CVSS score with its vector.
+  3. CVE.org records ("Cisco IOS XE Software", "Cisco IOS Software"), CVE IDs found through NVD
+     (`cisco:ios_xe`, `cisco:ios`).
+  Cisco lists every affected release, so a rebuild letter matters: 17.09.04 is affected by
+  CVE-2023-20198, 17.09.04a is not. Where openVuln and the CSAF (or CSAF and CVE.org) disagree on
+  a version, the finding says so under `disagreements`. openVuln answers per advisory and the CSAF
+  per CVE: when openVuln lists a release the CSAF rules out for one CVE of a bundled advisory, the
+  CSAF's answer stands; against CVE.org's list alone, openVuln's answer is used; a release only the
+  CSAF lists is kept as affected.
+- The key: a free app at apiconsole.cisco.com (any Cisco.com account; type Service, grant Client
+  Credentials, API "Cisco PSIRT openVuln API"), stored as the credentials
+  `cisco-psirt-client-id` and `cisco-psirt-client-secret` through the shared lookup (environment
+  `NETOPS_SECRET_CISCO_PSIRT_CLIENT_ID` / `_SECRET`, the inventory's credentials command, or
+  `snapshot.py --set-credential`). Without it, every run opens with a setup tip saying so.
 
 ## Internet-facing
 
@@ -68,5 +88,8 @@ The conditions come from the "vulnerable products" section of Cisco's advisories
 - Classic IOS shares this profile and its calls, but is untested.
 - Each feature in the report carries the config lines that decided it. A feature is off by
   absence (no line turns it on) except Smart Install, which needs `no vstack` to be off.
-- Cisco's software checker (linked as `psirt` in the report) is the place to confirm a fixed
-  release. The scan does not name one.
+- Without the PSIRT key the scan names no fixed release: Cisco's software checker (linked as
+  `psirt` in the report) is the place to confirm one. With the key, the upgrade action names the
+  first release on each train that fixes all of a version's CVEs.
+- Cisco's CSAF names classic IOS "IOS" (CVE-2025-20352), which `cna_product` in
+  `settings/platforms.yaml` does not match yet: classic IOS falls back to CVE.org for those.

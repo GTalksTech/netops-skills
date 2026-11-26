@@ -71,11 +71,23 @@ without one, check `now` (`not affected`: the condition is off now).
   that set the priority, in words), `drivers` (exposure, exploitation, automatable, technical
   impact), `inputs` (the answers: `publicly_exposed`, `actively_exploited`, `targeted`,
   `automatable`, `technical_impact`, `criticality`) and `why` (where each answer came from, plus
-  `severity`: the CVSS score used, and `criticality`: the inventory tag). The top-level priority
+  `severity`: the severity used, and `criticality`: the inventory tag). The top-level priority
   and score are the worst device's. A `rule` ending "(raised to ...)", "(lowered to ...)" or
   "(kept at P1 ...)" was moved, or held, by the device's asset criticality (SCORING.md).
 - `epss_percentile` only breaks ties between findings with the same priority and score. Never
   present EPSS as a reason for a priority.
+- `severity` is how bad the vulnerability is in the vendor's product: the vendor's own rating
+  when it publishes one (`basis: vendor`, `source` names it, such as Cisco's SIR from openVuln,
+  Fortinet's, Palo Alto's, HPE's or SonicWall's rating), else the rating of the CVSS score
+  (`basis: cvss`), always with the CVSS `vector` when there is one. Say which it is. Severity sets
+  only the score inside a priority, never the priority.
+- `disagreements` lists where the advisory sources differ: `about: severity` (the vendor's rating
+  against its CVSS band, or the vendor's CVSS score against CVE.org's) and `about: versions` (with
+  the `devices`: Cisco's openVuln against the CSAF, a vendor against CVE.org's copy). Each says
+  which answer the scan used. Mention them when you report the CVE; the report prints them as
+  "Sources disagree on ...".
+- A device entry can carry `first_fixed`: the first fixed releases Cisco's Software Checker gives
+  for that device's version (Cisco, with the PSIRT key only). Use them in the upgrade advice.
 - `kev` is the CISA KEV entry, `epss` the FIRST EPSS score, `refs` the CVE record's links,
   `conditions` the vendor's wording of when the device is affected, `links` the CVE record
   (`cve`) and the vendor advisory (`advisory`).
@@ -86,7 +98,7 @@ without one, check `now` (`not affected`: the condition is off now).
 - Unconfirmed entries also have `unknown` (the features the saved output cannot show),
   `conditions` (the vendor's condition), `workaround` and `check_commands`. Their priority and
   score are the ones they would have if confirmed.
-- On a platform without full condition checks (every platform but `cisco_ios` for now), a CVE
+- On a platform without full condition checks (every platform but `cisco_ios` and `fortinet` for now), a CVE
   that names no feature the scan reads stays affected on version alone; its `proof.condition`
   says "version match only". Say so when you report it.
 - `attacks_seen: true` (and `inputs.targeted`) means the user's own event exports show

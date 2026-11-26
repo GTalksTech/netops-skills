@@ -1,0 +1,63 @@
+{
+ "_about": "Cisco PSIRT openVuln API responses for GET /security/advisories/v2/OSType/{os}?version=V, keyed '{os} {version as sent}'. NOT a live recording: the project has no openVuln key, so these are built on Cisco's published schema (developer.cisco.com/docs/psirt, OSType endpoint: advisoryId, advisoryTitle, bugIDs, cves, cvssBaseScore, sir, firstFixed, platforms[].firstFixes, publicationUrl, csafUrl; errorCode/errorMessage for unknown versions) with the advisory IDs, CVEs, CVSS scores and SIRs of the recorded Cisco CSAF files. Replace with a recorded response once a key is available.",
+ "iosxe 17.9.4": {
+  "advisories": [
+   {"advisoryId": "cisco-sa-iosxe-webui-privesc-j22SaA4z",
+    "advisoryTitle": "Multiple Vulnerabilities in Cisco IOS XE Software Web UI Feature",
+    "bugIDs": ["CSCwh87343"], "ipsSignatures": ["NA"], "cves": ["CVE-2023-20198", "CVE-2023-20273"],
+    "cvrfUrl": "NA",
+    "csafUrl": "https://sec.cloudapps.cisco.com/security/center/contentjson/CiscoSecurityAdvisory/cisco-sa-iosxe-webui-privesc-j22SaA4z/csaf/cisco-sa-iosxe-webui-privesc-j22SaA4z.json",
+    "cvssBaseScore": "10.0", "cwe": ["CWE-420"], "firstPublished": "2023-10-16T15:00:00", "lastUpdated": "2023-11-01T15:44:28",
+    "status": "Final", "version": "2.6", "productNames": ["Cisco IOS XE Software"],
+    "publicationUrl": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iosxe-webui-privesc-j22SaA4z",
+    "sir": "Critical", "summary": "Cisco is aware of active exploitation...",
+    "firstFixed": ["17.9.4a", "17.12.1a"]},
+   {"advisoryId": "cisco-sa-snmp-x4LPhte",
+    "advisoryTitle": "Cisco IOS and IOS XE Software SNMP Denial of Service and Remote Code Execution Vulnerability",
+    "bugIDs": ["CSCwq31287"], "ipsSignatures": ["NA"], "cves": ["CVE-2025-20352"], "cvrfUrl": "NA",
+    "csafUrl": "https://sec.cloudapps.cisco.com/security/center/contentjson/CiscoSecurityAdvisory/cisco-sa-snmp-x4LPhte/csaf/cisco-sa-snmp-x4LPhte.json",
+    "cvssBaseScore": "7.7", "cwe": ["CWE-121"], "firstPublished": "2025-09-24T16:00:00", "lastUpdated": "2025-10-02T16:00:00",
+    "status": "Final", "version": "1.2", "productNames": ["Cisco IOS XE Software"],
+    "publicationUrl": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-snmp-x4LPhte",
+    "sir": "High", "summary": "A vulnerability in the SNMP subsystem...",
+    "firstFixed": ["17.9.8", "17.12.6", "17.15.4"]}
+  ]
+ },
+ "iosxe 17.9.4a": {
+  "advisories": [
+   {"advisoryId": "cisco-sa-snmp-x4LPhte",
+    "advisoryTitle": "Cisco IOS and IOS XE Software SNMP Denial of Service and Remote Code Execution Vulnerability",
+    "bugIDs": ["CSCwq31287"], "ipsSignatures": ["NA"], "cves": ["CVE-2025-20352"], "cvrfUrl": "NA",
+    "csafUrl": "https://sec.cloudapps.cisco.com/security/center/contentjson/CiscoSecurityAdvisory/cisco-sa-snmp-x4LPhte/csaf/cisco-sa-snmp-x4LPhte.json",
+    "cvssBaseScore": "7.7", "cwe": ["CWE-121"], "firstPublished": "2025-09-24T16:00:00", "lastUpdated": "2025-10-02T16:00:00",
+    "status": "Final", "version": "1.2", "productNames": ["Cisco IOS XE Software"],
+    "publicationUrl": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-snmp-x4LPhte",
+    "sir": "High", "summary": "A vulnerability in the SNMP subsystem...",
+    "firstFixed": ["17.9.8", "17.12.6", "17.15.4"]},
+   {"advisoryId": "cisco-sa-snmp-bypass-HHUVujdn",
+    "advisoryTitle": "Cisco IOS XE Software SNMP Access Control List Bypass Vulnerability",
+    "bugIDs": ["CSCwm84826"], "ipsSignatures": ["NA"], "cves": ["CVE-2025-20221"], "cvrfUrl": "NA",
+    "csafUrl": "https://sec.cloudapps.cisco.com/security/center/contentjson/CiscoSecurityAdvisory/cisco-sa-snmp-bypass-HHUVujdn/csaf/cisco-sa-snmp-bypass-HHUVujdn.json",
+    "cvssBaseScore": "5.3", "cwe": ["CWE-284"], "firstPublished": "2025-05-07T16:00:00", "lastUpdated": "2025-05-07T16:00:00",
+    "status": "Final", "version": "1.0", "productNames": ["Cisco IOS XE Software"],
+    "publicationUrl": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-snmp-bypass-HHUVujdn",
+    "sir": "Medium", "summary": "A vulnerability in the SNMP...",
+    "firstFixed": ["17.9.7", "17.12.5", "17.15.3"]}
+  ]
+ },
+ "iosxe 17.15.1": {"errorCode": "INVALID_IOS_VERSION", "errorMessage": "Invalid IOS XE version. Use /OS_version/OS_data to list valid versions."},
+ "asa 9.18.3.56": {
+  "advisories": [
+   {"advisoryId": "cisco-sa-asaftd-persist-rce-FLsNXF4h",
+    "advisoryTitle": "Cisco Adaptive Security Appliance and Firepower Threat Defense Software Persistent Local File Execution Vulnerability",
+    "bugIDs": ["CSCwj10955"], "ipsSignatures": ["NA"], "cves": ["CVE-2024-20359"], "cvrfUrl": "NA",
+    "csafUrl": "https://sec.cloudapps.cisco.com/security/center/contentjson/CiscoSecurityAdvisory/cisco-sa-asaftd-persist-rce-FLsNXF4h/csaf/cisco-sa-asaftd-persist-rce-FLsNXF4h.json",
+    "cvssBaseScore": "6.0", "cwe": ["CWE-94"], "firstPublished": "2024-04-24T16:00:00", "lastUpdated": "2024-05-01T16:00:00",
+    "status": "Final", "version": "1.3", "productNames": ["Cisco Adaptive Security Appliance (ASA) Software"],
+    "publicationUrl": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-asaftd-persist-rce-FLsNXF4h",
+    "sir": "Medium", "summary": "A vulnerability in a legacy capability...",
+    "platforms": [{"id": "ASAV", "name": "Cisco Adaptive Security Virtual Appliance (ASAv)",
+                   "firstFixes": [{"id": "9.18.4.22", "name": "9.18.4.22"}], "vulnerabilityState": "Vulnerable"}]}
+  ]
+ }
+}

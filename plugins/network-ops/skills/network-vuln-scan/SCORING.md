@@ -203,11 +203,16 @@ The bands never overlap, so a higher score always means the same or a higher pri
 
 Position inside the band (0 = the bottom, 1 = the top) adds up, in `scoring.POSITION_WEIGHTS`:
 targeted 0.15, actively exploited 0.20, reachable from the internet 0.20, automatable 0.10, total
-control 0.10, and magnitude 0.25. For a CVE, magnitude is its severity: the CVSS base score
-divided by 10, from the CVE record (the vendor's own score when the vendor is the CVE numbering
-authority, as Cisco, Fortinet, Palo Alto and Juniper are; a separate vendor rating such as
-Cisco's Security Impact Rating is not read yet); with no CVSS score it is assumed worst (house
-rule 9). For an event finding, magnitude is its volume.
+control 0.10, and magnitude 0.25. For a CVE, magnitude is its severity (`scoring.severity`,
+issue #23): the vendor's own rating when it publishes one (Cisco's Security Impact Rating from
+openVuln, Fortinet's, Palo Alto's, HPE's, SonicWall's), else the CVSS base score with its vector.
+In numbers: the CVSS base score divided by 10 (the vendor's own score where it gives one, else the
+CVE record's), held inside the vendor rating's band when the vendor rates it differently (Critical
+9.0-10.0, High 7.0-8.9, Medium 4.0-6.9, Low 0.1-3.9, the CVSS bands Cisco's SIR policy also uses);
+a vendor rating with no score takes its band's midpoint. Cisco rates an advisory Critical over a
+CVSS 7.2 CVE: magnitude 0.90, not 0.72, and the finding lists the disagreement. With neither a
+rating nor a score, severity is assumed worst (house rule 9). For an event finding, magnitude is
+its volume.
 
 **EPSS is the tie-breaker, never part of the score.** Findings with the same priority and score
 are listed by EPSS percentile, highest first (`epss_percentile` on each finding). EPSS can't move
@@ -323,7 +328,7 @@ disagree with it. They are in the code as named constants or caps.
 8. **Stale IPS signatures:** older than 30 days on the day the snapshot was taken. FortiGuard publishes IPS updates daily, so 30
    days means updates have stopped, not that they are slow.
 9. **No CISA answer and no CVSS vector: assume the worst** (automatable, total control), and say
-   so in the finding. No CVSS score: severity is assumed worst for the score inside the priority.
+   so in the finding. No vendor rating and no CVSS score: severity is assumed worst for the score inside the priority.
 10. **End of support (LIFECYCLE-EOS) is scored as automatable with total control, not known
     exploited, and capped at 3 days like any config finding.** Past the vendor's last security
     fix date, every future CVE on the device stays open, and network OS CVEs that end up in KEV

@@ -3,7 +3,8 @@
 # Script:       vulnscan.py
 # Purpose:      Read-only vulnerability scan for network devices. Works from files only: the
 #               configs and show-command output that network-snapshot saved, a local cache of
-#               public advisory data (CVE.org, NVD, CISA KEV, FIRST EPSS, Palo Alto JSON), and
+#               public advisory data (CVE.org, NVD, CISA KEV, FIRST EPSS, vendor advisories; Cisco's
+#               openVuln API with the user's PSIRT key, read through lib/credentials), and
 #               optional firewall event exports. Finds the CVEs that affect the versions you run
 #               and gives each one a priority P1 to P4 and a 0-100 score inside it (SCORING.md).
 # Usage:        python vulnscan.py fetch [--repo DIR] [--out DIR]
@@ -63,14 +64,15 @@ FEATURE_LABELS = {"http_server": "the web UI (ip http server)", "smart_install":
                   "jweb": "J-Web", "ssl_vpn": "Remote Access SSL VPN (crypto ssl policy)",
                   "webauth": "Web Authentication", "nbar_capwap": "NBAR CAPWAP classification",
                   "beep": "BEEP (netconf beep listener)", "xmcp": "XMCP (service-routing xmcp)",
-                  "meraki": "Meraki dashboard management"}
+                  "meraki": "Meraki dashboard management", "ospf": "OSPF", "ibgp": "iBGP neighbors",
+                  "gcp_os_login": "GCP OS Login"}
 
 
 def load_platforms():
     """Per device_type: how to read the device (shared, lib/devicefacts/platforms.yaml) merged
     with how to match its CVEs (settings/platforms.yaml). Only types in both are returned."""
     read = devicefacts.load_platforms()
-    cve = yaml.safe_load((SETTINGS / "platforms.yaml").read_text(encoding="utf-8"))
+    cve = advisories.with_defaults(yaml.safe_load((SETTINGS / "platforms.yaml").read_text(encoding="utf-8")))
     return {p: {**read[p], **c} for p, c in cve.items() if p in read}
 
 
@@ -182,12 +184,8 @@ def score_cve(ranking, inputs, rec, epss, why, off, criticality=None):
             why["known_exploited"] = why["actively_exploited"]
         return scoring.score(exposed, kev or targeted, auto, total, epss.get("percentile", 0),
                              cap="upgrade" if off else None)
-    cvss = rec.get("cvss") or {}
-    if cvss.get("score") is not None:
-        sev = float(cvss["score"]) / 10
-        why["severity"] = f"CVSS {cvss['score']}" + (f" ({cvss['vector']})" if cvss.get("vector") else "")
-    else:
-        sev, why["severity"] = 1.0, "no CVSS score: assumed worst"
+    severity = scoring.severity(rec)        # the vendor's rating, else CVSS with its vector
+    sev, why["severity"] = scoring.magnitude(severity), severity["text"]
     why["criticality"] = (f"set in inventory (criticality: {criticality})" if criticality else
                           "not tagged in the inventory: priority not adjusted")
     return scoring.prioritize(exposed, kev, auto, total, targeted, magnitude=sev, epss=epss.get("percentile"),
@@ -258,17 +256,36 @@ def cve_findings(facts, platforms, cache, attacked, notes, ranking="priority"):
             g = cve_groups.setdefault(cid, {"type": "cve", "id": cid, "title": cve_title(h["record"], cache),
                                             "record": h["record"], "epss": epss, "links": c["links"],
                                             "kev": cache["kev"].get(cid), "devices": []})
-            g["devices"].append({"device": d["name"], "version": d["version"], "model": d.get("model"),
-                                 "matched_by": h["matched_by"], "feature_off": off,
-                                 "features_named": named, "why": why, **s,
-                                 **{k: v for k, v in c.items() if k not in ("named", "links")}})
+            entry = {"device": d["name"], "version": d["version"], "model": d.get("model"),
+                     "matched_by": h["matched_by"], "feature_off": off,
+                     "features_named": named, "why": why, **s,
+                     **{k: v for k, v in c.items() if k not in ("named", "links")}}
+            if h.get("disagree"):
+                entry["source_disagreements"] = h["disagree"]
+            if h.get("first_fixed") is not None:
+                entry["first_fixed"] = h["first_fixed"]
+            g["devices"].append(entry)
     for g in cve_groups.values():
         rec = g.pop("record")
-        findings.append(_cve_finding({**g, "cvss": rec.get("cvss"), "published": rec.get("published"),
+        findings.append(_cve_finding({**g, "cvss": rec.get("cvss"), "severity": scoring.severity(rec),
+                                      "disagreements": disagreements(rec, g["devices"]),
+                                      "published": rec.get("published"),
                                       "refs": rec.get("refs"), "vendor_exploited": rec.get("vendor_exploited"),
                                       "conditions": rec.get("configurations") or None,
                                       "attacks_seen": g["id"] in attacked}, g["devices"]))
     return findings, cve_groups
+
+
+def disagreements(rec, devices):
+    """Where the advisory sources disagree for one CVE: on how bad it is (the record) and on the
+    versions (each device's match), as [{about: severity | versions, text, devices}]."""
+    out = [{"about": "severity", "text": t, "devices": []} for t in scoring.severity_disagreements(rec)]
+    by_text = {}
+    for x in devices:
+        for t in x.get("source_disagreements") or []:
+            by_text.setdefault(t, []).append(x["device"])
+    out += [{"about": "versions", "text": t, "devices": ds} for t, ds in by_text.items()]
+    return out
 
 
 def _cve_finding(f, devices):
@@ -292,7 +309,10 @@ def split_calls(findings):
         for status, lst in out.items():
             devs = [x for x in f["devices"] if x["status"] == status]
             if devs:
-                lst.append(_cve_finding(f, devs))
+                names = {x["device"] for x in devs}
+                dis = [{**d, "devices": [n for n in d["devices"] if n in names]} for d in f.get("disagreements") or []
+                       if d["about"] != "versions" or names & set(d["devices"])]
+                lst.append(_cve_finding({**f, "disagreements": dis} if "disagreements" in f else f, devs))
     for lst in out.values():
         lst.sort(key=lambda f: (*scoring.sort_key(f), f["id"]))
     return out[applicability.AFFECTED], out[applicability.UNCONFIRMED], out[applicability.NOT_AFFECTED]
@@ -460,15 +480,44 @@ def _ev_light(s):
 def refresh_advisories(args, platforms):
     """Refresh the advisory cache for the platforms in the inventory (needs the internet)."""
     repo = Path(args.repo).expanduser()
-    used = sorted(p for p in {d.get("device_type") for d in load_devices(repo)} & set(platforms)
+    devices = load_devices(repo)
+    used = sorted(p for p in {d.get("device_type") for d in devices} & set(platforms)
                   if platforms[p].get("cve_matching") != "manual")
+    log = lambda m: print(m, file=sys.stderr)  # noqa: E731
     return advisories.fetch(platforms, used, Path(args.out).expanduser() / "advisories", args.cves,
-                            args.max_age_days, log=lambda m: print(m, file=sys.stderr))
+                            args.max_age_days, log=log, versions_in_use=cisco_versions(devices, repo, platforms),
+                            creds=credential_lookup(repo, log))
+
+
+def cisco_versions(devices, repo, platforms):
+    """{platform: [software versions]} of the Cisco devices in the inventory: what Cisco's openVuln
+    is asked about when the user has a PSIRT key. Only the version string is ever sent."""
+    out = {}
+    for d in devices:
+        p = d.get("device_type")
+        if p in platforms and advisories.is_cisco(platforms[p]):
+            v = devicefacts.read_device(d, repo, platforms).get("version")
+            if v:
+                out.setdefault(p, []).append(v)
+    return out
+
+
+def credential_lookup(repo, log=print):
+    """The shared credential lookup (lib/credentials) with the inventory's credentials: settings, or
+    None when those settings are wrong (said once; the run goes on without the Cisco PSIRT key)."""
+    import credentials
+    inv = yaml.safe_load((Path(repo) / "inventory.yaml").read_text(encoding="utf-8")) or {}
+    try:
+        return credentials.Credentials(inv.get("credentials"))
+    except credentials.CredentialError as e:
+        log(f"inventory credentials settings: {e}")
+        return None
 
 
 def fetch(args, platforms):
     idx = refresh_advisories(args, platforms)
-    print(json.dumps({"fetched": idx["fetched"], "kev_version": idx["kev_version"],
+    tips = coverage.psirt_tip(idx) if idx.get("cisco_psirt") else []     # Cisco gear in use
+    print(json.dumps({**({"setup_tips": tips} if tips else {}), "fetched": idx["fetched"], "kev_version": idx["kev_version"],
                       "platforms": {p: len(v) for p, v in idx["platform_cves"].items()}}, indent=1))
 
 
@@ -628,7 +677,9 @@ def scan(args):
     out, stamp = write_reports(rep, checks, args.out)
     changes.save(args.out, rep)
     lead = {"changes": rep["changes"]} if args.unattended else {}
-    print(json.dumps({**lead, "report_json": str(out / f"{stamp}.json"), "report_md": str(out / f"{stamp}.md"),
+    # setup tips first; unattended, after what changed (the order the report uses)
+    tips = {"setup_tips": rep["setup_tips"]} if rep.get("setup_tips") else {}
+    print(json.dumps({**lead, **tips, "report_json": str(out / f"{stamp}.json"), "report_md": str(out / f"{stamp}.md"),
                       "report_html": str(out / f"{stamp}.html"), "mode": rep["mode"],
                       "counts": rep["counts"], "counts_unique": rep["counts_unique"],
                       "findings": len(rep["findings"]),

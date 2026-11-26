@@ -8,9 +8,27 @@ Profile status for this scan: **untested** (written from vendor docs, run on sam
 - Config: `show-config-running.txt` in the default brace format. A device set to
   `set cli config-output-format set`, `json` or `xml` parses to no interfaces; the run notes say
   so and the firewall is then assumed internet-facing.
-- Advisories: Palo Alto's own advisory JSON (security.paloaltonetworks.com), not the CVE.org
-  copy. Both the CVE.org records and Palo Alto's affected list alone get some hotfix releases
-  wrong; the scan uses Palo Alto's ranges (for CVE-2024-3400, 10.2.7-h8 is fixed).
+- Advisories: Palo Alto's own advisory JSON first (`advisory_source: paloalto_json`,
+  security.paloaltonetworks.com/json), CVE.org as the fallback when Palo Alto has no record or
+  cannot be reached. Both the CVE.org records and Palo Alto's affected list alone get some hotfix
+  releases wrong; the scan uses Palo Alto's ranges (for CVE-2024-3400, 10.2.7-h8 is fixed). From
+  the same JSON: the CVSS v4 score and severity with Palo Alto's urgency (`vendor_severity`), the
+  configurations text (shown as the vendor's condition), the workaround and the Threat IDs that
+  tie threat-log events to the CVE. CISA's SSVC answers still come from the CVE.org record. When
+  CVE.org's copy disagrees on a version, Palo Alto's answer is used and the CVE is listed in the
+  device's `cve_stats.disagree`.
+
+## Calls: unconfirmed (version match only)
+
+PAN-OS stays at `depth: version` in `settings/platforms.yaml` for version 1 of the scan: every
+version match is **unconfirmed**, with Palo Alto's condition and workaround and these commands
+(written from Palo Alto docs, not yet run on a device):
+
+| Condition | Check by hand |
+|---|---|
+| GlobalProtect portal or gateway | `show config running \| match global-protect` |
+| Management web interface | `show config running \| match permitted-ip`, `show config running \| match interface-management-profile` |
+| No condition known | `show config running` |
 
 ## Internet-facing
 

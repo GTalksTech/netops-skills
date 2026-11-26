@@ -67,7 +67,7 @@ A CVE matches the device's version and its vulnerable condition is confirmed in 
 _Avoid_: Vulnerable, hit
 
 **Unconfirmed**:
-A CVE matches the device's version, but the saved output cannot show whether its vulnerable condition holds.
+A CVE matches the device's version, but the saved output cannot show whether its vulnerable condition holds, or the platform's condition checks are not proven yet (version match only, such as FortiOS and PAN-OS today). What the saved output suggests is then shown as a **lead**, never as the call.
 _Avoid_: Possible, maybe affected
 
 **Not affected**:

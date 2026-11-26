@@ -89,15 +89,25 @@ EVENTS = [str(p) for p in sorted((FX / "events").iterdir())]
 # worked out by hand from its inputs (exposure from the config, CISA KEV, Vulnrichment):
 SAMPLE = {
     "P1": [("CVE-2023-20198", "hq-edge-rtr-01"), ("CVE-2023-20273", "hq-edge-rtr-01"), ("CVE-2023-36844", "srx-01"),
-           ("CVE-2023-36845", "srx-01"), ("CVE-2024-0012", "pa-fw-01"), ("CVE-2024-21762", "fw-01"),
-           ("CVE-2024-3400", "pa-fw-01"), ("CVE-2024-9474", "pa-fw-01"), ("CVE-2025-20333", "asa-01"),
+           ("CVE-2023-36845", "srx-01"), ("CVE-2025-20333", "asa-01"),
            ("CVE-2025-20352", "hq-edge-rtr-01"), ("CVE-2024-20353", "asa-01"), ("CVE-2025-20362", "asa-01")],
     # in CISA KEV, internal: SNMP with an ACL on the switches, an ASA flaw needing local access
     "P2": [("CVE-2025-20352", "hq-core-sw-01"), ("CVE-2025-20352", "hq-acc-sw-01"), ("CVE-2024-20359", "asa-01")],
-    # internet-reachable not exploited (FortiOS), or internal total control
-    "P3": [("CVE-2024-26010", "fw-01"), ("CVE-2023-43119", "exos-sw-01"), ("CVE-2025-20162", "hq-acc-sw-01"),
+    # internal total control
+    "P3": [("CVE-2023-43119", "exos-sw-01"), ("CVE-2025-20162", "hq-acc-sw-01"),
            ("CVE-2026-63695", "dell-sw-01"), ("CVE-2024-38486", "dell-sw-01")],
     "P4": [("CVE-2024-37125", "dell-sw-01"), ("CVE-2023-39267", "hp-sw-01")],
+}
+# FortiOS and PAN-OS calls are unconfirmed until full depth (issue #28), ranked by the priority they
+# would have if confirmed: the same as when they were affected findings.
+SAMPLE_UNCONFIRMED = {
+    "P1": [("CVE-2024-0012", "pa-fw-01"), ("CVE-2024-21762", "fw-01"), ("CVE-2024-3400", "pa-fw-01"),
+           ("CVE-2024-9474", "pa-fw-01")],
+    "P2": [],
+    # P3 either way, but today on "total control, not reachable from the internet": the "fgfm looks off"
+    # lead feeds publicly_exposed = false (story 15, open question for the user)
+    "P3": [("CVE-2024-26010", "fw-01")],
+    "P4": [],
 }
 
 
@@ -126,6 +136,7 @@ def by_priority(rep, section="findings"):
 def test_sample_network_priorities(tmp_path, events):
     rep = scan(tmp_path, events)
     assert by_priority(rep) == {p: sorted(v) for p, v in SAMPLE.items()}
+    assert by_priority(rep, "unconfirmed") == {p: sorted(v) for p, v in SAMPLE_UNCONFIRMED.items()}
     for f in rep["findings"]:
         assert "deadline" not in f
         for x in f.get("devices") or [f]:

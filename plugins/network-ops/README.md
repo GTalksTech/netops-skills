@@ -83,15 +83,59 @@ Then Python 3.9 or newer with the packages in `skills/network-snapshot/requireme
 2. **An inventory.** Copy `skills/network-snapshot/inventory.example.yaml` to
    `~/network-snapshots/inventory.yaml` and list your devices: name, IP or hostname, site, and
    device type. Or just ask Claude to build it from your device list.
-3. **Passwords, into your OS credential store** (Windows Credential Manager, macOS Keychain, or
-   Linux Secret Service). Run this yourself, once per username:
+3. **Passwords.** The simplest home is your OS credential store (Windows Credential Manager,
+   macOS Keychain, or Linux Secret Service). Run this yourself, once per username:
 
    ```
    python skills/network-snapshot/scripts/snapshot.py --set-credential <username>
    ```
 
-   Passwords never go in a file, a command line or the chat. If two device groups share a username
-   but not a password, give each a `credential:` name in the inventory and store each one.
+   Already use a vault or password manager, or running in CI? See [Credentials](#credentials).
+   Passwords never go in the inventory, a command line or the chat. If two device groups share a
+   username but not a password, give each a `credential:` name in the inventory and store each one.
+
+## Credentials
+
+Every network-ops skill gets a password the same way (`lib/credentials`). For each credential name
+(the device's `username`, or its `credential:` name) it tries, in order:
+
+1. **An environment variable**, `NETOPS_SECRET_<NAME>`: the name in capitals, anything other than
+   a letter or digit as `_`. `svc-netops-ro` reads `NETOPS_SECRET_SVC_NETOPS_RO`. For CI secrets,
+   and for wrappers that inject secrets into a child process (`op run`, `bws run`, Vault Agent).
+2. **A command you configure** in the inventory, whose output is the password. Any vault or
+   password manager CLI works; `{name}` becomes the credential name.
+3. **The OS credential store**, service `netops-skills`, where `--set-credential` saves it.
+
+A method that has nothing for a name passes to the next one. If none has it, that device fails
+with a message listing what was tried; the run carries on with the rest. Each name is looked up
+once per run and kept in memory only. No secret is printed, logged or written to a report, and
+the error for a failed command never includes what it printed.
+
+```yaml
+# inventory.yaml
+credentials:
+  command: bw get password {name}    # or a list: ["C:/Tools/vault.exe", "read", "{name}"]
+  timeout: 30                        # seconds, default 30
+```
+
+The command runs with no shell and no keyboard input, so a CLI that would stop to ask for a
+password fails instead of hanging. Write paths with `/`, or use the list form. Anyone who can edit
+the inventory can choose this command, so keep the inventory as private as the snapshots.
+
+**Worked example: Bitwarden.** Save each password as a login item named after its credential
+(for example `svc-netops-ro`). Then, once per terminal session, in your own terminal:
+
+```
+bw login                      # once per machine; or BW_CLIENTID / BW_CLIENTSECRET + bw login --apikey
+bw unlock --raw               # asks for your master password, prints a session key
+```
+
+Set `BW_SESSION` to that key (`export BW_SESSION=...`, or `$env:BW_SESSION = "..."` in
+PowerShell), add the `credentials:` block above, and run the skill from the same terminal.
+`bw get password {name}` reads the item with that name. If more than one item matches, `bw`
+fails rather than guess: rename one, or give that device a `credential:` holding the item id. Other CLIs drop in the same way, for example
+`op read op://Network/{name}/password` (1Password) or
+`vault kv get -mount=secret -field=password netops/{name}` (HashiCorp Vault).
 
 ## Use
 
@@ -130,6 +174,22 @@ Netmiko device type. No Python changes. Every command in a profile has to start 
 `get` or `display`, or the script refuses to load it.
 
 ## Read-only accounts, by vendor
+
+Give the skills their own account, used by nothing else: a dedicated read-only automation
+identity such as `svc-netops-ro`, never a person's account, a shared admin, or the device's
+break-glass local account.
+
+- **TACACS+, where you have it:** define the account on the TACACS+ server with command
+  authorization that allows only `show`, `display` and `get` style commands, plus command
+  accounting, so every command the skills run is logged centrally.
+- **RADIUS otherwise:** return a read-only role for the account (Cisco privilege level, Juniper
+  class, Arista role, Aruba read-only role). RADIUS can't authorize per command, so the role is the
+  limit.
+- **Local, with no AAA (home lab, small sites):** a local read-only user per device, as below.
+  STIG-bound networks allow one local account (break-glass), so there the account has to come
+  from AAA.
+
+Keep its password in a vault ([Credentials](#credentials)) and rotate it on your usual schedule.
 
 Lab examples. Use your own names and strong passwords, or your TACACS/RADIUS read-only role.
 
@@ -243,7 +303,8 @@ their own skills, network-hardening-audit and network-lifecycle-check
 - Push: one device per run, with a separate change account (`push.py --set-credential admin`), only on
   tested profiles (`cisco_ios` today). It refuses destructive commands and a trunk `allowed vlan <list>`
   without `add`, and saves config only when you ask (after your post-check).
-- Passwords stay in the OS credential store.
+- Passwords come from an environment variable, your vault's CLI or the OS credential store, and
+  are never printed, logged or written to a report.
 - The snapshot repo holds full device configs. Keep it private, and don't push it anywhere public.
 
 ## License

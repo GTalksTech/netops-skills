@@ -21,8 +21,9 @@ Files in this skill's folder:
 
 - Read-only. Never configure a device, and never run device commands yourself (SSH, Netmiko, an
   MCP tool or anything else). All device access goes through `scripts/snapshot.py`.
-- Never ask for, print or write a password. Passwords live in the OS credential store and the
-  user sets them in their own terminal (see setup).
+- Never ask for, print or write a password. The script finds each one itself: an environment
+  variable `NETOPS_SECRET_<NAME>`, the inventory's `credentials: command:` (a vault CLI), then the
+  OS credential store. The user sets them up in their own terminal (see setup).
 - Do not edit files inside the snapshot repo, and do not commit there yourself. The script owns it.
 
 ## First-time setup (only if the run says the inventory or a password is missing)
@@ -37,6 +38,9 @@ Files in this skill's folder:
 3. Passwords: ask the user to run this in their own terminal, once per username or credential
    name (in Claude Code they can prefix it with `!`):
    `python <skill folder>/scripts/snapshot.py --set-credential <name>`
+   If they keep passwords in a vault or password manager instead, point them to the plugin
+   README's Credentials section (a `credentials:` block in the inventory); never run the vault
+   CLI yourself.
 4. Tell the user each vendor needs a read-only account; the plugin README has the per-vendor steps.
 
 ## Run

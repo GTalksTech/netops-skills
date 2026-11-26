@@ -11,18 +11,20 @@ One Python package per job, each a folder directly under `lib/`:
 | Package | What it does | Used by |
 |---|---|---|
 | `devicefacts/` | Device facts from saved snapshot files: version, model, internet-facing interfaces, features on / off / unknown, each with the lines that prove it | network-vuln-scan |
+| `credentials/` | A device password by credential name: environment variable, then the inventory's command, then the OS credential store | network-snapshot, network-push |
 
-Rules for a new package (the shared credential lookup, issue #19, goes here the same way):
+Rules for a new package:
 
 - Its own folder with an `__init__.py` that says, in its header, what it does and how to call it.
 - Settings it owns (YAML) sit inside its folder; skill-specific settings stay in the skill.
 - Tests in `lib/tests/test_<package>.py`, run by `py -m pytest plugins` from the repo root.
-- Only Python 3.9+ and `pyyaml`. Read-only unless the package's job is to write.
+- Only Python 3.9+ and `pyyaml` (`credentials` also uses `keyring`, already a snapshot
+  dependency). Read-only unless the package's job is to write.
 
 ## Importing from a skill
 
-A skill script puts `lib/` on the import path, then imports the package. network-vuln-scan does
-it with a three-line module, `scripts/pluginlib.py`:
+A skill script puts `lib/` on the import path, then imports the package. Each skill that uses the
+library does it with the same three-line module, `scripts/pluginlib.py`:
 
 ```python
 import pluginlib  # noqa: F401  (puts plugins/network-ops/lib on sys.path)
@@ -71,3 +73,28 @@ and naming rules in `net.py` and `naming.yaml` (the interface names that mean "i
 Adding a platform: an entry in `devicefacts/platforms.yaml` (version file and regex, config file,
 `parser: none` until a reader exists). A new reader is a module with `read(text, dev)` added to
 `READERS` in `devicefacts/__init__.py`.
+
+## credentials
+
+```python
+creds = credentials.Credentials(inventory.get("credentials"))   # CredentialError on a bad setting
+pw = creds.get(name)          # the secret, or CredentialError naming each method tried
+credentials.store(name, pw)   # what --set-credential does: into the OS store
+```
+
+`name` is a credential name: the inventory entry's `credential`, else its `username`. `get` tries,
+in order, and the first that has a secret wins:
+
+1. `NETOPS_SECRET_<NAME>` (`credentials.env_name(name)`: capitals, other characters as `_`).
+2. The inventory's `credentials.command` (argv list, or one line split like a shell), with
+   `{name}` replaced. Run with no shell, stdin closed, `credentials.timeout` seconds (30; on
+   timeout the command and its children are killed). Its stdout, read as UTF-8, minus the
+   trailing newline is the secret. A non-zero exit, empty or non-UTF-8 output, a timeout or a
+   missing program passes to the next method; the reason keeps only the exit code or the kind of
+   failure, never anything the command printed on stdout or stderr.
+3. The OS credential store via `keyring`, service `netops-skills` (the same entries network-snapshot
+   and network-push always used).
+
+A caller makes one `Credentials` per run: each name is looked up once and kept in memory only, so
+a run asks the vault once per name, not once per device. Never print, log or save what `get`
+returns; the `CredentialError` text is safe to put in a report.

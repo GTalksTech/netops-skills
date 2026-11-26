@@ -66,8 +66,8 @@ of its members does or its name reads like an internet link. A down interface do
 Lab v2 FortiGate (FortiOS 8.0.1, CML), 2026-11-26, pinned in `tests/test_fortios_calls.py`: four
 FortiOS CVEs list 8.0.1. CVE-2026-126256 (kernel, no condition) is affected. CVE-2026-126253
 (OSPF) and CVE-2026-126254 (iBGP) are unconfirmed: the lab's `show` has no `config router`
-section at all, though its neighbours run OSPF toward it, so the snapshot account does not see
-routing. CVE-2026-126255 (GCP OS Login) is unconfirmed: a CML VM is not on Google Cloud, but no
+section at all, though its neighbours run OSPF toward it, so the snapshot account most likely
+cannot see routing. CVE-2026-126255 (GCP OS Login) is unconfirmed: a CML VM is not on Google Cloud, but no
 saved output proves it.
 
 ## Known limits

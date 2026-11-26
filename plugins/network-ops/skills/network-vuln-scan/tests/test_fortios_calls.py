@@ -51,7 +51,7 @@ def test_lab_fortigate_calls_checked_by_hand(tmp_path):
       affected on the version alone.
     - CVE-2026-126253 (FG-IR-26-267, ospf daemon): show.txt has no 'config router' section at all,
       although hq-edge-rtr-01 and hq-dist-sw-01 run OSPF on the subnets of port2 and port3: the
-      snapshot account (accprofile cli-readonly) does not see routing. Unconfirmed: needs
+      snapshot account (accprofile cli-readonly) most likely cannot see routing. Unconfirmed: needs
       'show router ospf' on the live device. By the neighbours' configs it is most likely affected.
     - CVE-2026-126254 (FG-IR-26-268, iBGP neighbor): the same hidden routing: unconfirmed, needs
       'show router bgp'. The edge router's BGP is eBGP to the ISP, none toward the FortiGate.
@@ -79,6 +79,8 @@ def test_lab_fortigate_calls_checked_by_hand(tmp_path):
         _, x = got[cid]
         assert x["status"] == "unconfirmed" and x["unknown"] == [feat], cid
         assert x["check_commands"] == checks and x["conditions"].startswith(cond), cid
+        # Fortinet publishes no workaround for these three: the call points to the advisory
+        assert x["workaround"] == "see the workarounds section of the advisory", cid
     assert "config router ospf" in got["CVE-2026-126253"][1]["proof"]["condition"]
     assert "Google Cloud instance metadata" in got["CVE-2026-126255"][1]["proof"]["condition"]
     assert got["CVE-2026-126253"][1]["matched_by"] == "Fortinet PSIRT CSAF FG-IR-26-267"

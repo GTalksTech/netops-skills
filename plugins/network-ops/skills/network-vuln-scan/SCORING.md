@@ -223,8 +223,8 @@ KEV) is P2 on hq-edge-rtr-01, hq-dist-sw-01 and hq-acc-sw-01: actively exploited
 community has an ACL, so not reachable from the internet. CVE-2025-20221 (SD-WAN) is not affected
 on all three. The lab FortiGate (FortiOS 8.0.1, issue #34, `tests/test_fortios_calls.py`):
 CVE-2026-126256 (kernel, no condition) is affected; CVE-2026-126253 (OSPF), -126254 (iBGP) and
--126255 (GCP OS Login) are unconfirmed, because the snapshot account does not see routing and OS
-Login is not in the config (references/fortinet.md).
+-126255 (GCP OS Login) are unconfirmed: the saved `show` has no routing section (most likely
+hidden from the snapshot account) and OS Login is not in the config (references/fortinet.md).
 
 **Sample network** (tests/fixtures/snapshots, 12 devices): 12 P1, 1 P2 problem (3 device calls),
 4 P3, 2 P4.
@@ -245,9 +245,8 @@ Login is not in the config (references/fortinet.md).
 - P4: CVE-2024-37125 on dell-sw-01 and CVE-2023-39267 on hp-sw-01 (internal, partial impact).
 
 Compared with the deadline the same inputs got under BOD 26-04 Table 1 (the run before this
-change): no actively exploited, internet-reachable call is below P1. Four calls rank differently from the obvious pairing, each one of
-the differences above: CVE-2024-26010 on fw-01 (P3, was 14 days: internet-facing but not
-exploited, not automatable; not affected since issue #34), CVE-2024-38486 on dell-sw-01 (P3, was next upgrade: internal total
+change): no actively exploited, internet-reachable call is below P1. Three calls rank differently
+from the obvious pairing, each one of the differences above: CVE-2024-38486 on dell-sw-01 (P3, was next upgrade: internal total
 control), CVE-2024-37125 on dell-sw-01 (P4, was 60 days: internal, partial) and, with events, the
 allowed RDP signature (P2, was 3 days: not tied to an exploited CVE).
 

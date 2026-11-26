@@ -15,19 +15,29 @@ from .parsers import fortios_tree
 FEATURES = ("fgfm", "admin_web", "sslvpn", "ospf", "ibgp", "gcp_os_login")
 
 
+def _scopes(tree):
+    """Where a config section can sit: top level, 'config global' (multi-VDOM: interfaces, admins)
+    or inside 'config vdom / edit X' (policies, VIPs, routing)."""
+    return [tree, tree.get("global", {})] + list(tree.get("vdom", {}).values())
+
+
 def section(tree, name):
-    """A config section, wherever it sits: top level, 'config global' (multi-VDOM: interfaces,
-    admins) or inside 'config vdom / edit X' (policies, VIPs)."""
-    out = dict(tree.get(name, {}))
-    out.update(tree.get("global", {}).get(name, {}))
-    for vd in tree.get("vdom", {}).values():
-        out.update(vd.get(name, {}))
+    """A config section, wherever it sits (_scopes), merged."""
+    out = {}
+    for scope in _scopes(tree):
+        out.update(scope.get(name, {}))
     return out
 
 
 def has_section(tree, name):
-    """Whether the saved output has this config section at all (see section() for where)."""
-    return name in tree or name in tree.get("global", {}) or any(name in vd for vd in tree.get("vdom", {}).values())
+    """Whether the saved output has this config section at all."""
+    return any(name in scope for scope in _scopes(tree))
+
+
+def _hidden(facts, name, sect, what):
+    """A feature whose section is not in the saved output: unknown, never off ('show' prints only
+    what the snapshot account can see)."""
+    unknown(facts, name, f"no 'config {sect}' in the saved output: the snapshot account may not see {what}")
 
 
 def _access(itf):
@@ -37,9 +47,8 @@ def _access(itf):
 def _routing(facts, tree):
     """OSPF (ospfd) and iBGP neighbors (bgpd). 'show' prints a router section only when the account
     can see it: no section is unknown, never off."""
-    hidden = "no 'config router {}' in the saved output: the snapshot account may not see routing"
     if not has_section(tree, "router ospf"):
-        unknown(facts, "ospf", hidden.format("ospf"))
+        _hidden(facts, "ospf", "router ospf", "routing")
     else:
         ospf = section(tree, "router ospf")
         parts = [k for k in ("area", "network", "ospf-interface") if ospf.get(k)]
@@ -50,7 +59,7 @@ def _routing(facts, tree):
                 "OSPF configured: " + ", ".join(parts) if parts else
                 "no area, network or ospf-interface under 'config router ospf'")
     if not has_section(tree, "router bgp"):
-        unknown(facts, "ibgp", hidden.format("bgp"))
+        _hidden(facts, "ibgp", "router bgp", "routing")
     else:
         bgp = section(tree, "router bgp")
         local = (bgp.get("as") or [""])[0]
@@ -122,9 +131,7 @@ def read(text, dev=None):
     access_feature("admin_web", ("http", "https"), "http or https")
 
     if not has_section(tree, "vpn ssl settings"):
-        # Absent is not off: a profile without VPN read access shows no section at all.
-        unknown(facts, "sslvpn", "no 'config vpn ssl settings' in the saved output: the snapshot account "
-                                 "may not see VPN settings")
+        _hidden(facts, "sslvpn", "vpn ssl settings", "VPN settings")
     else:
         ssl = section(tree, "vpn ssl settings")
         src = ssl.get("source-interface", [])

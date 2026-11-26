@@ -9,29 +9,30 @@
 
 ## Where to start
 
-Read `last-report.json`, starting with `summary`: `counts` per deadline and `top_actions`, the
-five to seven most important fixes, already grouped by fix (one upgrade per software version
+Read `last-report.json`, starting with `summary`: `counts` per priority (P1 to P4) and
+`top_actions`, the five to seven most important fixes, already grouped by fix (one upgrade per software version
 clears every CVE on it). Lead with those actions instead of rebuilding a list from `findings`.
 Quote `counts_unique`, not `counts`.
 
 Point the user to the HTML file (`report_html` in the run output) for the full picture: every
-finding grouped by deadline, with its exposure reason and advisory link. In chat, keep to the
+finding grouped by priority, with its exposure reason, the rule that set its priority and the
+advisory link. In chat, keep to the
 summary below.
 
 ## Tell the user, in this order
 
 1. **One line on scope:** devices checked, advisory cache date, event window if any.
-2. **Fix within 3 days + check for compromise** (score 90+). For each: what it is, which
-   devices, and why it is urgent, in plain words (e.g. "CVE-2024-3400 on pa-fw-01: in CISA KEV,
-   GlobalProtect is on the internet-facing interface, attempts seen in your logs, 20 not
-   blocked"). Say plainly that "check for compromise" means looking for signs someone already
-   got in (the vendor advisory usually lists indicators), not just patching.
-3. **3 days, then 14 days:** follow `top_actions`, which already groups by fix; add a device
-   detail only where the action line leaves it out.
-4. **60 days and next upgrade:** counts plus one line each for the top few. Don't list every
-   low finding unless asked.
+2. **P1, fix now** (score 96-100): actively exploited and reachable from the internet, or
+   targeted in the user's own logs. For each: what it is, which devices, and its `rule` in plain
+   words (e.g. "CVE-2024-3400 on pa-fw-01: in CISA KEV, GlobalProtect is on the internet-facing
+   interface, attempts seen in your logs, 20 not blocked"). For an actively exploited P1, say
+   the device should also be checked for signs someone already got in (the vendor advisory
+   usually lists indicators), not just patched.
+3. **P2, then P3:** follow `top_actions`, which already groups by fix; add a device detail only
+   where the action line leaves it out.
+4. **P4:** counts plus one line each for the top few. Don't list every low finding unless asked.
 5. **Unconfirmed** (`unconfirmed`): CVEs that match the version but whose condition the saved
-   output cannot show. Name the top few by the deadline they would have if confirmed, the
+   output cannot show. Name the top few by the priority they would have if confirmed, the
    feature that is unknown, and the `check_commands` that settle it. Never call them affected
    or not affected yourself.
 6. **What the scan couldn't see:** devices with no version found, platforms matched by
@@ -42,8 +43,13 @@ summary below.
 ## Fields on a finding
 
 - CVE findings (`type: cve`) list every affected device under `devices`, each with its own
-  `score`, `deadline`, `inputs` (the four answers) and `why` (where each answer came from).
-  The top-level score is the worst device's.
+  `priority` (P1 to P4), `score` (0-100, orders findings inside a priority), `rule` (the rule
+  that set the priority, in words), `drivers` (exposure, exploitation, automatable, technical
+  impact), `inputs` (the answers: `publicly_exposed`, `actively_exploited`, `targeted`,
+  `automatable`, `technical_impact`) and `why` (where each answer came from, plus `severity`:
+  the CVSS score used). The top-level priority and score are the worst device's.
+- `epss_percentile` only breaks ties between findings with the same priority and score. Never
+  present EPSS as a reason for a priority.
 - `kev` is the CISA KEV entry, `epss` the FIRST EPSS score, `refs` the CVE record's links,
   `conditions` the vendor's wording of when the device is affected, `links` the CVE record
   (`cve`) and the vendor advisory (`advisory`).
@@ -52,15 +58,17 @@ summary below.
   sentence: which feature is on, off or unknown, and how it was read) and `lines` (the config
   lines that decided it; empty when a feature is off because no line turns it on).
 - Unconfirmed entries also have `unknown` (the features the saved output cannot show),
-  `conditions` (the vendor's condition), `workaround` and `check_commands`. Their score and
-  deadline are the ones they would have if confirmed.
+  `conditions` (the vendor's condition), `workaround` and `check_commands`. Their priority and
+  score are the ones they would have if confirmed.
 - On a platform without full condition checks (every platform but `cisco_ios` for now), a CVE
   that names no feature the scan reads stays affected on version alone; its `proof.condition`
   says "version match only". Say so when you report it.
-- `attacks_seen: true` means the user's own event exports show attempts at this CVE.
+- `attacks_seen: true` (and `inputs.targeted`) means the user's own event exports show
+  attempts at this CVE: targeted, so P1.
 - Event findings (`type: event`): `EV-TARGETS-VULNERABLE` (attempts at a CVE a device here is
   affected by), `EV-NOT-BLOCKED`, `EV-SPIKE-SIGNATURE`, `EV-SPIKE-SOURCE`.
-- `upgrade_plan`: per device, how many CVEs, how many in KEV, and the worst deadline, with the
+- `upgrade_plan`: per device, how many CVEs, how many in KEV, `by_priority` and the worst
+  priority (`worst`), with the
   vendor page to find the fixed release.
 
 ## Fields on a device
@@ -78,7 +86,7 @@ Each entry under `devices` is the device facts the scan used, each with the line
 
 ## Wrong score?
 
-The score comes from four inputs. Find the one that is wrong:
+The priority comes from the inputs. Find the one that is wrong:
 
 - **Exposure wrong** (a device that faces the internet shows as internal, or the reverse): add
   `exposure: public` or `exposure: internal` to that device in the inventory.
@@ -88,6 +96,6 @@ The score comes from four inputs. Find the one that is wrong:
 - **A feature shown on or off wrongly:** the device's `features` entry shows the lines that
   decided it (`evidence`, `detail`). If they are wrong, the config reader for that platform needs a
   fix. Say so, and name the config lines it should have read.
-- **Known exploited or automatable wrong:** these come from CISA KEV, the vendor advisory and
+- **Actively exploited or automatable wrong:** these come from CISA KEV, the vendor advisory and
   CISA Vulnrichment (or the CVSS vector when CISA has no answer). Show the `why` entry and its
   source; never override it.

@@ -127,7 +127,8 @@ def build(args):
     cache = None if args.no_cves else vulnscan.advisories.load(out_dir / "advisories")
     if not args.no_cves and cache is None:
         notes.append("no advisory cache: run 'vulnscan.py fetch' first. CVE matching skipped.")
-    findings, cve_groups = vulnscan.cve_findings(facts, platforms, cache, attacked, notes)
+    findings, cve_groups = vulnscan.cve_findings(facts, platforms, cache, attacked, notes,
+                                                 ranking="deadline")
 
     # ---------- config findings ----------
     for d in facts:
@@ -148,7 +149,7 @@ def build(args):
 
     # ---------- event findings ----------
     if ev_summary:
-        findings += event_findings(ev_summary, checks, cve_groups, by_name, cache)
+        findings += event_findings(ev_summary, checks, cve_groups, by_name, cache, ranking="deadline")
 
     findings.sort(key=lambda f: (-f["score"], f["id"]))
     findings, accepted = apply_waivers(findings, load_waivers(repo, notes), notes)
@@ -163,7 +164,7 @@ def build(args):
            "devices": [{k: v for k, v in d.items() if k != "findings"} for d in facts],
            "counts": fleet.counts(findings), "counts_unique": fleet.counts(unique),
            "result_counts": {st: sum(d.get("result_counts", {}).get(st, 0) for d in facts) for st in STATUSES},
-           "upgrade_plan": vulnscan.upgrade_plan(findings, facts, platforms),
+           "upgrade_plan": vulnscan.upgrade_plan(findings, facts, platforms, ranking="deadline"),
            "findings": findings, "findings_unique": unique, "hygiene": hygiene, "accepted_risk": accepted,
            "events": vulnscan._ev_light(ev_summary), "notes": notes}
     rep.update(report.analysis(rep, checks))   # R9: summary, posture grid, control map

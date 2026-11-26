@@ -5,7 +5,7 @@
 #               configs and show-command output that network-snapshot saved, a local cache of
 #               public advisory data (CVE.org, NVD, CISA KEV, FIRST EPSS, Palo Alto JSON), and
 #               optional firewall event exports. Finds the CVEs that affect the versions you run
-#               and scores each one with CISA BOD 26-04 Table 1.
+#               and gives each one a priority P1 to P4 and a 0-100 score inside it (SCORING.md).
 # Usage:        python vulnscan.py fetch [--repo DIR] [--out DIR]
 #               python vulnscan.py run   [--repo DIR] [--out DIR] [--events FILE ...]
 #                                        [--site S | --device D]
@@ -89,19 +89,21 @@ def device_facts(dev, repo, platforms):
 
 
 def cve_inputs(hit, dev, pcfg, cache, attacked, named=None):
-    """BOD 26-04 inputs for one CVE on one device, with the reason for each. named: the features
-    its condition names (applicability.named_features); found from the CVE text when None."""
+    """Priority inputs for one CVE on one device, with the reason for each. named: the features
+    its condition names (applicability.named_features); found from the CVE text when None.
+    Returns (exposed, actively exploited, targeted, automatable, total, why, feature_off, named)."""
     rec = hit["record"]
     cid = rec["id"]
     why = {}
     kev = cid in cache["kev"] or bool(rec.get("kev_adp"))
     if kev:
-        why["known_exploited"] = "CISA KEV" + (" (ransomware use: Known)" if
-                                              cache["kev"].get(cid, {}).get("knownRansomwareCampaignUse") == "Known" else "")
+        why["actively_exploited"] = "CISA KEV" + (" (ransomware use: Known)" if
+                                                 cache["kev"].get(cid, {}).get("knownRansomwareCampaignUse") == "Known" else "")
     elif rec.get("vendor_exploited"):
-        kev, why["known_exploited"] = True, "vendor advisory reports exploitation"
-    if cid in attacked:
-        kev, why["known_exploited"] = True, why.get("known_exploited", "") + "; attack attempts seen in your IPS events"
+        kev, why["actively_exploited"] = True, "vendor advisory reports exploitation"
+    targeted = cid in attacked
+    if targeted:
+        why["targeted"] = "attack attempts seen in your IPS events"
     ssvc = rec.get("ssvc") or {}
     if "automatable" in ssvc and "technical_impact" in ssvc:
         auto, total = ssvc["automatable"] == "yes", ssvc["technical_impact"] == "total"
@@ -148,7 +150,29 @@ def cve_inputs(hit, dev, pcfg, cache, attacked, named=None):
         why["publicly_exposed"] = {"A": "attack vector Adjacent: the attacker must be on the same network segment",
                                    "L": "attack vector Local: the attacker needs a session on the device",
                                    "P": "attack vector Physical: the attacker needs the device in hand"}[av]
-    return exposed, kev, auto, total, why, feature_off, named
+    return exposed, kev, targeted, auto, total, why, feature_off, named
+
+
+def score_cve(ranking, inputs, rec, epss, why, off):
+    """Priority and score for one CVE call (ranking 'priority', network-vuln-scan), or the BOD 26-04
+    deadline (ranking 'deadline', the parked seccheck.py, where attempts count as known exploited).
+    A not-affected call is capped at the lowest level: it is listed, never counted."""
+    exposed, kev, targeted, auto, total = inputs
+    if ranking == "deadline":
+        if targeted:
+            why["known_exploited"] = "; ".join(x for x in (why.get("actively_exploited"), why["targeted"]) if x)
+        elif kev:
+            why["known_exploited"] = why["actively_exploited"]
+        return scoring.score(exposed, kev or targeted, auto, total, epss.get("percentile", 0),
+                             cap="upgrade" if off else None)
+    cvss = rec.get("cvss") or {}
+    if cvss.get("score") is not None:
+        sev = float(cvss["score"]) / 10
+        why["severity"] = f"CVSS {cvss['score']}" + (f" ({cvss['vector']})" if cvss.get("vector") else "")
+    else:
+        sev, why["severity"] = 1.0, "no CVSS score: assumed worst"
+    return scoring.prioritize(exposed, kev, auto, total, targeted, magnitude=sev, epss=epss.get("percentile"),
+                              cap=scoring.PRIORITIES[-1] if off else None)
 
 
 def cve_title(rec, cache):
@@ -180,8 +204,9 @@ def read_events(args, out_dir, notes):
     return events_mod.summarize(evs, args.bucket_minutes) if evs else None
 
 
-def cve_findings(facts, platforms, cache, attacked, notes):
-    """One finding per CVE, listing every device it affects. Returns (findings, groups by CVE)."""
+def cve_findings(facts, platforms, cache, attacked, notes, ranking="priority"):
+    """One finding per CVE, listing every device it affects. Returns (findings, groups by CVE).
+    ranking: 'priority' (P1-P4, this scan) or 'deadline' (BOD 26-04, the parked seccheck.py)."""
     cve_groups, findings = {}, []
     if not cache:
         return findings, cve_groups
@@ -211,12 +236,11 @@ def cve_findings(facts, platforms, cache, attacked, notes):
         for h in hits:
             cid = h["cve"]
             c = applicability.call(h["record"], d, pcfg, pconds, FEATURE_LABELS, h["matched_by"])
-            exposed, kev, auto, total, why, _, named = cve_inputs(h, d, pcfg, cache, attacked, c["named"])
+            *inputs, why, _, named = cve_inputs(h, d, pcfg, cache, attacked, c["named"])
             off = c["status"] == applicability.NOT_AFFECTED
             epss = cache["epss"].get(cid, {})
             # Unconfirmed: scored as if the condition held (the priority it would have if confirmed).
-            s = scoring.score(exposed, kev, auto, total, epss.get("percentile", 0),
-                              cap="upgrade" if off else None)
+            s = score_cve(ranking, inputs, h["record"], epss, why, off)
             g = cve_groups.setdefault(cid, {"type": "cve", "id": cid, "title": cve_title(h["record"], cache),
                                             "record": h["record"], "epss": epss, "links": c["links"],
                                             "kev": cache["kev"].get(cid), "devices": []})
@@ -234,12 +258,12 @@ def cve_findings(facts, platforms, cache, attacked, notes):
 
 
 def _cve_finding(f, devices):
-    """One CVE finding over these device entries: the top-level score, deadline and inputs are
-    the worst device's."""
-    devices = sorted(devices, key=lambda x: -x["score"])
+    """One CVE finding over these device entries: the top-level score, priority (or deadline),
+    inputs and drivers are the worst device's."""
+    devices = sorted(devices, key=scoring.sort_key)
     best = devices[0]
-    return {**f, "devices": devices, "score": best["score"], "deadline": best["deadline"],
-            "action": best["action"], "inputs": best["inputs"], "why": best["why"]}
+    keys = ("score", "action", "inputs", "why", "priority", "deadline", "rule", "drivers", "epss_percentile")
+    return {**f, "devices": devices, **{k: best[k] for k in keys if k in best}}
 
 
 def split_calls(findings):
@@ -256,24 +280,25 @@ def split_calls(findings):
             if devs:
                 lst.append(_cve_finding(f, devs))
     for lst in out.values():
-        lst.sort(key=lambda f: (-f["score"], f["id"]))
+        lst.sort(key=lambda f: (*scoring.sort_key(f), f["id"]))
     return out[applicability.AFFECTED], out[applicability.UNCONFIRMED], out[applicability.NOT_AFFECTED]
 
 
-def upgrade_plan(findings, facts, platforms):
-    """Per device: how many CVEs, how many in KEV, and the worst deadline among them."""
+def upgrade_plan(findings, facts, platforms, ranking="priority"):
+    """Per device: how many CVEs, how many in KEV, and the worst priority (or deadline) among them."""
+    field, order = ("deadline", scoring.ORDER) if ranking == "deadline" else ("priority", scoring.PRIORITIES)
     rollup = []
     for d in facts:
         mine = [(f, x) for f in findings if f["type"] == "cve" for x in f["devices"] if x["device"] == d["name"]]
         if not mine:
             continue
-        by = {b: sum(1 for _, x in mine if x["deadline"] == b) for b in scoring.ORDER}
-        worst = next(b for b in scoring.ORDER if by[b])
+        by = {b: sum(1 for _, x in mine if x[field] == b) for b in order}
+        worst = next(b for b in order if by[b])
         rollup.append({"device": d["name"], "version": d["version"], "model": d.get("model"), "cves": len(mine),
-                       "kev": sum(1 for f, _ in mine if f["kev"]), "by_deadline": by, "worst": worst,
+                       "kev": sum(1 for f, _ in mine if f["kev"]), f"by_{field}": by, "worst": worst,
                        "feature_off": sum(1 for _, x in mine if x["feature_off"]),
                        "check_fixed_release": platforms[d["platform"]].get("psirt")})
-    rollup.sort(key=lambda r: (scoring.ORDER.index(r["worst"]), -r["kev"], -r["cves"]))
+    rollup.sort(key=lambda r: (order.index(r["worst"]), -r["kev"], -r["cves"]))
     return rollup
 
 
@@ -296,14 +321,15 @@ def build(args):
     if ev_summary:     # attempts count only against CVEs a device here is affected by
         affected = {f["id"]: f for f in findings if f["type"] == "cve"}
         findings += event_findings(ev_summary, checks, affected, by_name, cache)
-    findings.sort(key=lambda f: (-f["score"], f["id"]))
+    findings.sort(key=lambda f: (*scoring.sort_key(f), f["id"]))
     findings, hygiene = fleet.split_tiers(findings, checks)
     unique = fleet.unique(findings)
-    rep = {"kind": "vuln-scan", "generated": dt.datetime.now().isoformat(timespec="seconds"), "repo": str(repo),
-           "snapshot": snapshot_info(repo),
+    count = lambda fs: fleet.counts(fs, "priority", scoring.PRIORITIES)  # noqa: E731
+    rep = {"kind": "vuln-scan", "ranking": "priority", "generated": dt.datetime.now().isoformat(timespec="seconds"),
+           "repo": str(repo), "snapshot": snapshot_info(repo),
            "advisory_cache": {"fetched": cache["fetched"], "kev_version": cache["kev_version"]} if cache else None,
            "devices": [{k: v for k, v in d.items() if k != "findings"} for d in facts],
-           "counts": fleet.counts(findings), "counts_unique": fleet.counts(unique),
+           "counts": count(findings), "counts_unique": count(unique),
            "upgrade_plan": upgrade_plan(findings, facts, platforms),
            "findings": findings, "findings_unique": unique, "unconfirmed": unconfirmed,
            "not_affected": not_affected, "hygiene": hygiene, "accepted_risk": [],
@@ -325,17 +351,24 @@ def snapshot_info(repo):
     return {"commit": commit, "date": date}
 
 
-def event_findings(summ, checks, cve_groups, by_name, cache):
+def event_findings(summ, checks, cve_groups, by_name, cache, ranking="priority"):
     """One finding per attack campaign. A signature tied to a CVE you are vulnerable to becomes
-    one EV-TARGETS-VULNERABLE finding that carries its spike and not-blocked counts; spikes
-    and not-blocked findings are only kept for what is left."""
+    one EV-TARGETS-VULNERABLE finding (targeted: P1) that carries its spike and not-blocked counts;
+    spikes and not-blocked findings are only kept for what is left. ranking as in cve_findings."""
     out = []
     ip_owner = {ip: n for n, d in by_name.items() for ip in d.get("interface_ips", [])}
     kev = (cache or {}).get("kev", {})
 
-    def add(check, detail, exposed, kev_, auto, total, tiebreak, cap=None, **extra):
+    def add(check, detail, exposed, kev_, auto, total, tiebreak, cap=None, targeted=False, **extra):
         c = checks[check]
-        s = scoring.score(exposed, kev_, auto, total, tiebreak, cap, cve=False)
+        if ranking == "deadline":
+            s = scoring.score(exposed, kev_ or targeted, auto, total, tiebreak, cap, cve=False)
+        else:
+            # House rule 6: a spike where every event was blocked is at most P3 (was 60 days). House
+            # rule 6a: an event that targets no CVE a device here is affected by is at most P2: P1
+            # is for vulnerabilities on this network, not attempts at someone else's software.
+            s = scoring.prioritize(exposed, kev_, auto, total, targeted, magnitude=tiebreak,
+                                   cap="P3" if cap == "60d" else None if targeted else "P2")
         out.append({"type": "event", "id": check, "title": c["title"], "detail": detail,
                     "why_it_matters": c["why"], "fix": c["fix"], "sources": c["sources"], **s, **extra})
 
@@ -354,8 +387,8 @@ def event_findings(summ, checks, cve_groups, by_name, cache):
             f"{e['count']} attempt(s) at {cid} ({e['signatures'][0]}); vulnerable: {', '.join(devs)}"
             + (f", aimed at {', '.join(hit_dev)} directly" if hit_dev else "")
             + (f"; {not_blocked} NOT blocked" if not_blocked else "; all blocked"),
-            e["public_source"], True, top_in["automatable"], top_in["technical_impact"] == "total",
-            1.0, cve=cid, targets=e["targets"],
+            e["public_source"], top_in.get("actively_exploited", False), top_in["automatable"],
+            top_in["technical_impact"] == "total", 1.0, targeted=True, cve=cid, targets=e["targets"],
             sources_seen=e["sources"], spike=spike)
 
     campaign_srcs = {s for sp in summ["signature_spikes"] if sp["key"] in covered_sigs for s, _ in sp["sources"]}
@@ -433,8 +466,8 @@ def main():
                       "report_html": str(out / f"{stamp}.html"),
                       "counts": rep["counts"], "counts_unique": rep["counts_unique"],
                       "findings": len(rep["findings"]),
-                      "top_actions": [f"{a['deadline']}: {a['action']}" for a in rep["summary"]["top_actions"]],
-                      "top": [{k: f.get(k) for k in ("score", "deadline", "type", "id", "device", "title")}
+                      "top_actions": [f"{a['priority']}: {a['action']}" for a in rep["summary"]["top_actions"]],
+                      "top": [{k: f.get(k) for k in ("priority", "score", "type", "id", "device", "title")}
                               for f in rep["findings"][:10]],
                       "notes": rep["notes"]}, indent=1, default=str))
 

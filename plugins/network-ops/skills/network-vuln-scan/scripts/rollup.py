@@ -60,7 +60,7 @@ def unique(findings):
             groups.setdefault((f["id"], f["deadline"]), []).append(f)
     out, done = [], set()
     for f in findings:
-        key = (f["id"], f["deadline"])
+        key = (f["id"], f.get("deadline"))   # config findings only: the scan's CVEs and events pass through
         fs = groups.get(key) if f["type"] == "config" and f.get("device") else None
         if not fs or len(fs) < ROLLUP_MIN:
             out.append(f)
@@ -97,5 +97,6 @@ def every_finding(rep):
     return out
 
 
-def counts(findings):
-    return {b: sum(1 for f in findings if f["deadline"] == b) for b in scoring.ORDER}
+def counts(findings, field="deadline", order=None):
+    """Findings per band: BOD 26-04 deadline (default) or, for the vulnerability scan, priority."""
+    return {b: sum(1 for f in findings if f[field] == b) for b in (order or scoring.ORDER)}

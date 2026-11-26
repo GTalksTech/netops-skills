@@ -16,8 +16,9 @@
 #               hardening, end-of-support and IPS-age checks are parked for network-hardening-audit
 #               and network-lifecycle-check (ADR 0001, seccheck.py): this scan does not call the
 #               check modules (ios_*.py, fgt_hardening.py, lifecycle.py) or score config
-#               findings. vendor_ios and vendor_fortios still evaluate a few checks inline from
-#               the same lines that give device facts; the scan drops those results. The shared
+#               findings. The vendor parsers still evaluate the checks written inline with
+#               device facts (vendor_ios and vendor_fortios a few; vendor_asa, vendor_panos and
+#               vendor_junos all of theirs); the scan drops those results. The shared
 #               device-facts library (issue #18) separates the two.
 # ============================================================
 import argparse
@@ -126,12 +127,15 @@ def read_device(dev, repo, platforms, config_checks=True):
     facts = None
     dev = {**dev, "_is_switch": bool(re.match(SWITCH_MODELS, out["model"] or "")), "_folder": folder,
            "_config_checks": config_checks}
+    # What a missing or unreadable config costs: the scan loses feature conditions (CVE exposure
+    # falls back to the device), the parked pipeline loses its config checks.
+    lost = "config checks" if config_checks else "feature conditions"
     if mod and cfg.exists():
         try:
             facts, found = mod.analyze(cfg.read_text(encoding="utf-8", errors="replace"), dev)
         except Exception as e:  # one unreadable config never stops the run
             facts, found = None, []
-            out["notes"].append(f"config parser failed on {cfg.name} ({type(e).__name__}: {e}): config checks "
+            out["notes"].append(f"config parser failed on {cfg.name} ({type(e).__name__}: {e}): {lost} "
                                 "skipped. Please report this with a sanitized copy of the config.")
     if facts is not None:
         out["findings"] = found
@@ -146,12 +150,14 @@ def read_device(dev, repo, platforms, config_checks=True):
                               for r in out["results"]]
             out["notes"].append(f"config in {cfg.name} parsed to no interfaces: the format may be one this "
                                 "parser doesn't read (for PAN-OS, the default brace format is needed, not "
-                                "'set cli config-output-format set/json/xml'). Config checks are unreliable "
-                                "for this device.")
+                                "'set cli config-output-format set/json/xml'). "
+                                f"{lost.capitalize()} are unreliable for this device.")
     elif mod and not cfg.exists():
-        out["notes"].append(f"config file {cfg.name} missing: config checks skipped")
+        out["notes"].append(f"config file {cfg.name} missing: {lost} skipped")
     elif not mod:
-        out["notes"].append("no config checks for this platform yet (CVE matching only)")
+        out["notes"].append("no config checks for this platform yet (CVE matching only)" if config_checks else
+                            "no config parser for this platform yet: CVEs matched by version only, exposure "
+                            "from the inventory")
 
     override = dev.get("exposure")
     if override in ("public", "internal"):

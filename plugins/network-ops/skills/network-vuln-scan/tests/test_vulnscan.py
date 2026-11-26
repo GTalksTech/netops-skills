@@ -47,6 +47,8 @@ def test_config_checks_are_not_run(tmp_path):
     md = vulnscan.report.markdown(rep, vulnscan.load_checks())
     page = vulnscan.report.html_report(rep, vulnscan.load_checks())
     assert not [c for c in parked if re.search(rf"\b{re.escape(c)}\b", md + page + json.dumps(rep))]
+    notes = rep["notes"] + [n for d in rep["devices"] for n in d["notes"]]
+    assert not [n for n in notes if "config check" in n.lower()]
     for text in (md, page):
         assert "Network vulnerability scan" in text
         assert "Config check results" not in text and "Posture by plane" not in text

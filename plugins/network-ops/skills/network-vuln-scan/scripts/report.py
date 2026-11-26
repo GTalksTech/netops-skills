@@ -1,6 +1,6 @@
 # ============================================================
 # Script:       report.py
-# Purpose:      Turns the seccheck JSON report into what a person reads: a short markdown report
+# Purpose:      Turns the vulnscan (or parked seccheck) JSON report into what a person reads: a short markdown report
 #               and a self-contained HTML report (inline CSS, no scripts, no external assets,
 #               light and dark). Also adds the summary, posture grid and control map to the JSON.
 # Author:       G Talks Tech

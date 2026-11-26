@@ -14,7 +14,7 @@ Profile status for this scan: **lab-tested** on FortiOS 8.0 (G Talks Tech lab v2
 
 An interface faces the internet when it has `set role wan`, a public IP, or a name or alias
 that reads like an internet link (wan1, outside, isp...). A zone faces the internet when one
-of its members does. A down interface does not count.
+of its members does or its name reads like an internet link. A down interface does not count.
 
 ## Feature conditions read from the config
 

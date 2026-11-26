@@ -223,7 +223,8 @@ def analyze(text, dev):
 
     internet = bool(facts["internet_interfaces"])
     if len(top) < 5:
-        facts["notes"].append("config is nearly empty: config checks skipped")
+        facts["notes"].append("config is nearly empty: config checks skipped" if dev.get("_config_checks", True) else
+                              "config is nearly empty: feature conditions not read")
         facts["internet_facing"], facts["exposure_reason"] = internet, "config not readable"
         facts["results"] = [result(c, "not-visible", "config is nearly empty") for c in CHECKS]
         return facts, []

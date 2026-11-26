@@ -15,7 +15,8 @@ Profile status for this scan: **untested** (written from vendor docs, run on sam
 ## Internet-facing
 
 An interface faces the internet when it has a public IP or sits in a zone named like an
-internet link (untrust, outside, internet...). A zone faces the internet when a member does.
+internet link (untrust, outside, internet...). A zone also faces the internet when one of its
+members has a public IP.
 
 ## Feature conditions read from the config
 

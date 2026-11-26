@@ -94,6 +94,14 @@ _Avoid_: Exploitable, weaponized, in the wild (as a bare term)
 This network's own logs show attempts against a vulnerability that a device here is affected by.
 _Avoid_: Attacked, exploited, hit
 
+**Upgrade target**:
+The one release a device should move to: the earliest named fixed release that clears every affected CVE on it, never older than the running release, on a train still receiving security fixes where one does.
+_Avoid_: Recommended version, fixed version (a fixed release belongs to one CVE)
+
+**End of security support**:
+The vendor's date after which a release train gets no more security fixes; a device past it cannot be patched in place and must move to a supported release or be replaced.
+_Avoid_: End of life, EOL, end of sale
+
 **Asset criticality**:
 How much the business depends on a device: essential, support or minimal.
 _Avoid_: Importance, tier, role

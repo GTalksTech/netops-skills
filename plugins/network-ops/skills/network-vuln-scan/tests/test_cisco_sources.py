@@ -378,15 +378,20 @@ def test_keyed_scan_uses_cisco_rating_first_fixed_and_shows_disagreements(tmp_pa
     assert "severity Critical (Cisco SIR cisco-sa-iosxe-webui-privesc-j22SaA4z)" in md
 
 
-def test_first_fixed_hint_needs_a_fix_for_every_cve():
-    from report import first_fixed_hint
-    assert first_fixed_hint({"A": ["17.9.8", "17.12.6"], "B": ["17.9.5", "17.12.7"]}) == \
-        "first fixed for all its CVEs: 17.9.8, 17.12.7 (Cisco Software Checker)"
-    assert first_fixed_hint({"A": ["17.9.8"], "B": None}) == ""
-    assert first_fixed_hint({"A": ["17.9.8"], "B": ["17.12.6"]}) == ""
-    # never a train older than the one running (a downgrade)
-    assert first_fixed_hint({"A": ["17.9.8", "17.12.6"]}, "17.12.04") == \
-        "first fixed for all its CVEs: 17.12.6 (Cisco Software Checker)"
+def test_keyed_scan_upgrade_target_from_cisco_first_fixed(tmp_path, monkeypatch, no_store):
+    """Issue #24: one target per device from the Software Checker's first fixed releases. 17.9 is past
+    its end of vulnerability support (2026-09-30), so 17.12.6 is chosen over 17.9.8."""
+    import datetime as dt
+    monkeypatch.setattr(vulnscan, "_today", lambda: dt.date(2026, 11, 26))
+    rep, md, page = scan(tmp_path, monkeypatch, key=True)
+    r = next(r for r in rep["upgrade_plan"] if r["device"] == "hq-core-sw-01")
+    assert r["fixed_per_cve"] == {"CVE-2025-20352": ["17.9.8", "17.12.6", "17.15.4"]}
+    assert (r["upgrade_to"], r["upgrade_options"]) == ("17.12.6", ["17.9.8", "17.12.6", "17.15.4"])
+    assert r["end_of_security_support"]["train"] == "17.9"
+    assert "- **hq-core-sw-01** (17.09.04a): upgrade to 17.12.6: fixes its 1 affected CVE. " \
+           "Also fixes them all: 17.9.8, 17.15.4." in md
+    asa = next(r for r in rep["upgrade_plan"] if r["device"] == "asa-01")
+    assert asa["fixed_per_cve"]["CVE-2024-20359"] == ["9.18.4.22"]
 
 
 def test_a_stored_key_with_no_cisco_version_read_shows_no_tip(monkeypatch, no_store):

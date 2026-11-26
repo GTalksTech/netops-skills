@@ -21,8 +21,9 @@
 # Notes:        Never connects to a network device and never changes config. Configuration
 #               hardening, end-of-support and IPS-age checks are parked for network-hardening-audit
 #               and network-lifecycle-check (ADR 0001, seccheck.py): this scan does not call the
-#               check modules (vendor_*.py, ios_*.py, fgt_hardening.py, lifecycle.py) or score
-#               config findings. Version, model, exposure and feature states come from the
+#               check modules (vendor_*.py, ios_*.py, fgt_hardening.py, lifecycle checks) or score
+#               config findings. It reads lifecycle.py's vendor dates only, for the upgrade target's
+#               train choice and the one-line end-of-security-support warning (issue #24). Version, model, exposure and feature states come from the
 #               shared device-facts library, plugins/network-ops/lib/devicefacts (issue #18).
 #               Coverage gaps and their run history (<out>/history/coverage-gaps.json): coverage.py.
 #               'run' refreshes the advisories first (offline: the cache, with its age), asks when the
@@ -46,11 +47,13 @@ import changes  # noqa: E402
 import coverage  # noqa: E402
 import events as events_mod  # noqa: E402
 import freshness  # noqa: E402
+import lifecycle  # noqa: E402  (its vendor dates only: the parked LIFECYCLE checks are not run)
 import pluginlib  # noqa: E402,F401  (puts the network-ops lib on the path)
 import report  # noqa: E402
 import rollup as fleet  # noqa: E402
 import scoring  # noqa: E402
 import tags  # noqa: E402
+import versions  # noqa: E402
 import devicefacts  # noqa: E402  (after pluginlib, which puts it on the path)
 import applicability  # noqa: E402  (uses devicefacts)
 
@@ -245,6 +248,7 @@ def cve_findings(facts, platforms, cache, attacked, notes, ranking="priority"):
         hits, stats = advisories.match(d, pcfg, cache)
         d["cve_stats"] = stats
         pconds = conds.get(d["platform"], {})
+        fixed = fixed_releases(hits, d["version"], pcfg)
         for h in hits:
             cid = h["cve"]
             c = applicability.call(h["record"], d, pcfg, pconds, FEATURE_LABELS, h["matched_by"])
@@ -259,7 +263,8 @@ def cve_findings(facts, platforms, cache, attacked, notes, ranking="priority"):
             entry = {"device": d["name"], "version": d["version"], "model": d.get("model"),
                      "matched_by": h["matched_by"], "feature_off": off,
                      "features_named": named, "why": why, **s,
-                     **{k: v for k, v in c.items() if k not in ("named", "links")}}
+                     **{k: v for k, v in c.items() if k not in ("named", "links")},
+                     "fixed_releases": fixed[cid]}
             if h.get("disagree"):
                 entry["source_disagreements"] = h["disagree"]
             if h.get("first_fixed") is not None:
@@ -272,6 +277,7 @@ def cve_findings(facts, platforms, cache, attacked, notes, ranking="priority"):
                                       "published": rec.get("published"),
                                       "refs": rec.get("refs"), "vendor_exploited": rec.get("vendor_exploited"),
                                       "conditions": rec.get("configurations") or None,
+                                      "workaround": rec.get("workarounds") or None,
                                       "attacks_seen": g["id"] in attacked}, g["devices"]))
     return findings, cve_groups
 
@@ -318,9 +324,71 @@ def split_calls(findings):
     return out[applicability.AFFECTED], out[applicability.UNCONFIRMED], out[applicability.NOT_AFFECTED]
 
 
-def upgrade_plan(findings, facts, platforms, ranking="priority"):
-    """Per device: how many CVEs, how many in KEV, and the worst priority (or deadline) among them."""
+def _release_state(release, rec, pcfg):
+    """Whether a release is affected by one CVE, read from its record the way advisories.match
+    reads the running version: the vendor's version data, then CVE.org's copy, then NVD CPE data."""
+    state, _ = versions.affected_by(release, rec.get("affected") or [], pcfg["cna_product"])
+    if state == "unknown" and rec.get("cve_org_affected") is not None:
+        state, _ = versions.affected_by(release, rec["cve_org_affected"], pcfg["cna_product"])
+    if state == "unknown":
+        state = versions.affected_by_cpe(release, rec.get("cpe", []), pcfg.get("cpe", []))
+    return state
+
+
+def fixed_releases(hits, version, pcfg):
+    """{CVE: its first fixed release per train, newer than the running version} for one device's
+    hits. The candidates are every release the hits' advisory data names as a fix (Cisco's Software
+    Checker first fixed releases, the end of an affected range); each CVE keeps those its own data
+    clears: Cisco's first fixed on the same train, else its record lists the release as not
+    affected. [] when its data names none (the report then shows its workaround)."""
+    def named(h):
+        if h.get("first_fixed"):
+            return h["first_fixed"]
+        rec = h["record"]
+        return versions.fix_points((rec.get("affected") or []) + (rec.get("cve_org_affected") or []),
+                                   pcfg["cna_product"], rec.get("cpe"), pcfg.get("cpe", []))
+    pool = list(dict.fromkeys(r for h in hits for r in named(h) if versions.cmp(r, version) > 0))
+    out = {}
+    for h in hits:
+        if h.get("first_fixed"):
+            own = versions.first_per_train(h["first_fixed"])
+            ok = [r for r in pool if versions.clears(r, own)]
+        else:
+            ok = [r for r in pool if _release_state(r, h["record"], pcfg) == "unaffected"]
+        out[h["cve"]] = versions.first_per_train(ok)
+    return out
+
+
+def _today():
+    return dt.date.today()
+
+
+def _lifecycle_table():
+    try:
+        return lifecycle.load()
+    except (OSError, yaml.YAMLError):    # a missing table only loses the warning and the train preference
+        return {}
+
+
+def support_warning(d, table, today=None):
+    """The one-line warning for a device whose release no longer receives security fixes, with the
+    vendor date it rests on (settings/lifecycle.yaml), or None. Planning for end of support is the
+    later network-lifecycle-check (ADR 0001): this is only the warning."""
+    s = lifecycle.security_support(d.get("platform"), d.get("version"), table, today or _today())
+    if not s or not s["past"]:
+        return None
+    return {**s, "line": f"{s['name']} {s['train']} no longer receives security fixes ({s['label']} {s['end']}): "
+                         f"no patch will come for {d['version']}; move to a supported release, or replace the "
+                         "device if it cannot run one"}
+
+
+def upgrade_plan(findings, facts, platforms, ranking="priority", today=None):
+    """Per device: how many CVEs, how many in KEV, the worst priority (or deadline) among them, and
+    one upgrade target: the release that fixes every affected CVE on it (versions.upgrade_target),
+    with the per-CVE fixed releases as proof, the workaround of each CVE no fixed release covers,
+    and the warning when the running release no longer receives security fixes."""
     field, order = ("deadline", scoring.ORDER) if ranking == "deadline" else ("priority", scoring.PRIORITIES)
+    table, today = _lifecycle_table(), today or _today()
     rollup = []
     for d in facts:
         mine = [(f, x) for f in findings if f["type"] == "cve" for x in f["devices"] if x["device"] == d["name"]]
@@ -328,9 +396,26 @@ def upgrade_plan(findings, facts, platforms, ranking="priority"):
             continue
         by = {b: sum(1 for _, x in mine if x[field] == b) for b in order}
         worst = next(b for b in order if by[b])
+
+        def support(r, plat=d["platform"]):
+            s = lifecycle.security_support(plat, r, table, today)
+            return None if s is None else "past" if s["past"] else "supported"
+        fixed = {f["id"]: x.get("fixed_releases") or [] for f, x in mine}
+        t = versions.upgrade_target(d["version"], fixed, support)
+        cves = {f["id"]: f for f, _ in mine}
+        target_past = support(t["target"]) == "past" if t["target"] else False
         rollup.append({"device": d["name"], "version": d["version"], "model": d.get("model"), "cves": len(mine),
                        "kev": sum(1 for f, _ in mine if f["kev"]), f"by_{field}": by, "worst": worst,
                        "feature_off": sum(1 for _, x in mine if x["feature_off"]),
+                       "upgrade_to": t["target"],
+                       "clears": len(mine) - len(t["no_fix"]) if t["target"] else 0,
+                       "upgrade_options": t["options"],
+                       "upgrade_to_past_support": target_past,
+                       "fixed_per_cve": {c: rs for c, rs in sorted(fixed.items()) if rs},
+                       "no_fixed_release": [{"cve": c, "workaround": cves[c].get("workaround"),
+                                             "advisory": (cves[c].get("links") or {}).get("advisory")}
+                                            for c in t["no_fix"]],
+                       "end_of_security_support": support_warning(d, table, today),
                        "check_fixed_release": platforms[d["platform"]].get("psirt")})
     rollup.sort(key=lambda r: (order.index(r["worst"]), -r["kev"], -r["cves"]))
     return rollup
@@ -361,13 +446,20 @@ def build(args):
     unique = fleet.unique(findings)
     count = lambda fs: fleet.counts(fs, "priority", scoring.PRIORITIES)  # noqa: E731
     generated = dt.datetime.now().isoformat(timespec="seconds")
+    table, today = _lifecycle_table(), _today()
+    eoss = [{"device": d["name"], "version": d["version"], **w} for d in facts if d.get("version")
+            for w in [support_warning(d, table, today)] if w]
+    if eoss:    # the warnings rest on vendor dates: say when those were read long ago
+        notes += lifecycle.stale_notes({p: v for p, v in table.items() if p in {d.get("platform") for d in facts}},
+                                       today)
     rep = {"kind": "vuln-scan", "ranking": "priority", "generated": generated,
            "repo": str(repo), "snapshot": snapshot_info(repo),
            "advisory_cache": {"fetched": cache["fetched"], "kev_version": cache["kev_version"],
                               "age_days": coverage.cache_age_days(cache)} if cache else None,
            "devices": [{k: v for k, v in d.items() if k != "findings"} for d in facts],
            "counts": count(findings), "counts_unique": count(unique),
-           "upgrade_plan": upgrade_plan(findings, facts, platforms),
+           "upgrade_plan": upgrade_plan(findings, facts, platforms, today=today),
+           "end_of_security_support": eoss,
            "findings": findings, "findings_unique": unique, "unconfirmed": unconfirmed,
            "not_affected": not_affected, "hygiene": hygiene, "accepted_risk": [],
            "events": _ev_light(ev_summary), "notes": notes, "untagged": tags.untagged(facts),
@@ -686,6 +778,8 @@ def scan(args):
                       "top_actions": [f"{a['priority']}: {a['action']}" for a in rep["summary"]["top_actions"]],
                       "top": [{k: f.get(k) for k in ("priority", "score", "type", "id", "device", "title")}
                               for f in rep["findings"][:10]],
+                      "upgrade_to": {r["device"]: r["upgrade_to"] for r in rep["upgrade_plan"]},
+                      "end_of_security_support": [f"{w['device']}: {w['line']}" for w in rep["end_of_security_support"]],
                       "untagged": [u["device"] for u in rep["untagged"]],
                       "coverage_gaps": rep["coverage"]["counts"],
                       "profile_proposals": [p["apply"] for p in rep["coverage"]["proposals"]],

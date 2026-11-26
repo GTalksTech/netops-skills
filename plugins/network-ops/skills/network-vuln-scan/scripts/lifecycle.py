@@ -40,6 +40,23 @@ def train(version):
     return f"{int(nums[0])}.{int(nums[1])}" if len(nums) >= 2 else None
 
 
+def security_support(platform, version, table, today=None):
+    """When this release's train stops getting security fixes, from the vendor dates in the table:
+    {name, train, end, label, past, source}, or None when the table has no date for it. Used by
+    network-vuln-scan for its one-line warning and its upgrade target; the parked LIFECYCLE checks
+    (evaluate, apply) are not run."""
+    plat = (table or {}).get(platform)
+    tr = train(version)
+    row = ((plat or {}).get("trains") or {}).get(tr)
+    field = next((f for f in (plat or {}).get("security_end", []) if (row or {}).get(f)), None)
+    if not field:
+        return None
+    end = _date(row[field])
+    return {"name": plat["name"], "train": tr, "end": end.isoformat(),
+            "label": plat.get("labels", {}).get(field, field), "past": end < (today or dt.date.today()),
+            "source": row.get("url") or plat["vendor_page"]}
+
+
 def evaluate(dev, table, today=None):
     """LIFECYCLE-EOS and LIFECYCLE-SOON results for one device (device_facts output)."""
     today = today or dt.date.today()

@@ -81,14 +81,17 @@ def profile_commands(platform, profiles=None):
 
 
 def covered(cmd, saved, config_cmd=None):
-    """The profile command whose saved output holds cmd's output, or None. The same command, a
-    longer form of it (show running-config -> show running-config view full), or, for a section of
-    the config, the command that saves the whole config (FortiOS show -> show vpn ssl settings)."""
+    """The profile command whose saved output holds cmd's output, or None: the same command, or the
+    command that saves the whole config when cmd is a form of it (show running-config -> show
+    running-config view full) or a section of it (FortiOS show -> show vpn ssl settings). Any other
+    longer command is not taken as covering a shorter one (show ip interface brief is not show ip
+    interface)."""
     b = base(cmd).lower()
     for c in saved or []:
-        if c.lower() == b or c.lower().startswith(b + " "):
+        if c.lower() == b:
             return c
-    if config_cmd and b.startswith(config_cmd.lower() + " "):
+    cc = (config_cmd or "").lower()
+    if cc and (cc.startswith(b + " ") or b.startswith(cc + " ")):
         return config_cmd
     return None
 
@@ -126,7 +129,13 @@ class _Gaps:
             g["cves"].append(cid)
 
     def sorted(self):
-        return sorted(self.by_key.values(), key=lambda g: (KINDS.index(g["kind"]), g["devices"][:1], g["key"]))
+        return sorted(self.by_key.values(), key=_order)
+
+
+def _order(g):
+    """Worst kind first, then by device and key."""
+    return (KINDS.index(g["kind"]) if g.get("kind") in KINDS else len(KINDS), (g.get("devices") or [])[:1],
+            g.get("key", ""))
 
 
 def _reach_fix(err, dev):
@@ -324,6 +333,10 @@ def gaps(facts, devices, unconfirmed, cache, platforms, conds, snap, repo, label
                             f"({', '.join(repr(c) for c in checks) or 'its running config'}); report the CVE so its "
                             "condition can be added to the scan")
                 out.cve(g["key"], f["id"])
+    for n, keys in lost.items():
+        for k in keys:
+            if k in out.by_key:
+                out.by_key[k]["hides_conditions"] = True
     return out.sorted()
 
 
@@ -349,8 +362,10 @@ def _condition_gap(out, n, d, p, feat, conds, labels, saved, config_cmd, repo):
     folder = Path(repo) / str(d.get("site")) / n
     held = [f"{c} (saved as {slug(base(c))})" for c in checks if (folder / slug(base(c))).exists()
             and slug(base(c)) != slug(config_cmd or "")]
+    pending = [base(c) for c in checks if base(c) in saved and not (folder / slug(base(c))).exists()]
     fix = (f"the snapshot saves {', '.join(held)}, but the scan does not read it yet: check it there by hand"
-           if held else f"the saved output does not settle it: run {by_hand} on {n} by hand")
+           if held else f"the profile {p} now saves '{pending[0]}': run network-snapshot again for {n}, then "
+           "check its output" if pending else f"the saved output does not settle it: run {by_hand} on {n} by hand")
     out.add(key, "condition", [n], what, fix, feature=feat)
 
 
@@ -468,8 +483,13 @@ def compare(gap_list, history, scope, snap_scope, at):
     snapshot report). A gap on a device outside this run is left as it was. A snapshot gap on a
     device the last snapshot run did not try is carried forward as still open (its saved output is
     as old as the run that failed), not called fixed. Returns {gaps, fixed, previous_run, counts}."""
-    prev = (history or {}).get("gaps") or {}
+    prev = {k: h for k, h in ((history or {}).get("gaps") or {}).items() if isinstance(h, dict)}
     current = {g["key"] for g in gap_list}
+    # Devices whose conditions this run could not read at all (no snapshot, config unreadable, no
+    # advisory data): a condition gap on them is not checked this run, so it is not fixed either.
+    hidden = {n for g in gap_list if g.get("hides_conditions") for n in g["devices"]}
+    hidden |= {n for g in gap_list if g["kind"] == "advisories" for n in g["devices"]}
+    no_cache = any(g["key"] == "advisories:cache" for g in gap_list)
     out = list(gap_list)
     for g in out:
         h = prev.get(g["key"])
@@ -485,12 +505,16 @@ def compare(gap_list, history, scope, snap_scope, at):
         devs = old.get("devices") or []
         if devs and not set(devs) & set(scope):
             continue                                   # not checked this run
+        reads_conditions = old.get("kind") == "condition" or \
+            k.startswith(("by_hand:version:", "by_hand:unmapped:", "by_hand:manual:"))
+        if reads_conditions and (no_cache or set(devs) & hidden):
+            continue                                   # its device's conditions were not read this run
         if old.get("source") == "snapshot" and (snap_scope is None or not set(devs) & set(snap_scope)):
             out.append({**old, "since": "still open", "first_seen": h.get("first_seen"),
                         "carried": "the last network-snapshot run did not try this device"})
             continue
         fixed.append({**old, "since": "fixed", "first_seen": h.get("first_seen")})
-    out.sort(key=lambda g: (KINDS.index(g["kind"]) if g["kind"] in KINDS else len(KINDS), g["devices"][:1], g["key"]))
+    out.sort(key=_order)
     counts = {"new": sum(g["since"] == "new" for g in out), "still_open": sum(g["since"] == "still open" for g in out),
               "fixed": len(fixed)}
     return {"gaps": out, "fixed": fixed, "previous_run": (history or {}).get("last_run"), "counts": counts}

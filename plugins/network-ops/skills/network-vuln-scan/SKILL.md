@@ -57,6 +57,10 @@ python <skill folder>/scripts/vulnscan.py tag --device D [--criticality C] [--ex
 python <skill folder>/scripts/vulnscan.py tag --device D [--criticality C] [--exposure E] --write
 ```
 
+The inventory (`tag`) and the snapshot profiles (`profile`, below) are the only files this skill
+changes, and only with `--write`. Comments and layout stay; if the edit can't be made safely it
+writes nothing and says what to add by hand.
+
 ## Snapshot profile proposals
 
 When a condition stays unconfirmed because no saved output shows it, the report proposes a show
@@ -71,10 +75,9 @@ python <skill folder>/scripts/vulnscan.py profile --platform P --add-command "sh
 It accepts one read-only command (`show`, `get` or `display`) and adds it to the profile's
 `commands`. Then the user runs network-snapshot again.
 
-The inventory (`tag`) and the snapshot profiles (`profile`) are the only files this skill
-changes, and only with `--write`. Comments and layout stay; if the edit can't be made safely it
-writes nothing and says what to add by hand. Each `run` also keeps the coverage-gap history in
-`~/network-security/history/coverage-gaps.json` (next to the reports) to compare runs.
+The snapshot profile is changed only with `--write`, like the inventory (Tags). Each `run` also
+keeps the coverage-gap history in `<--out>/history/coverage-gaps.json` (default
+`~/network-security/history/`, next to the reports) to compare runs.
 
 ## Run
 

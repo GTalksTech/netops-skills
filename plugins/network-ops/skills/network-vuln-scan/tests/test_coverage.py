@@ -283,6 +283,42 @@ def test_a_nearly_empty_config_is_one_gap_that_holds_its_cves(tmp_path):
     assert "privilege exec level" in gl[0]["fix"] and gl[0]["cves"] == ["CVE-2018-0171"]
 
 
+def test_only_the_config_command_covers_a_shorter_check():
+    saved = ["show running-config view full", "show ip interface brief", "show"]
+    assert coverage.covered("show running-config | include x", saved, "show running-config view full")
+    assert coverage.covered("show ip interface", saved, "show running-config view full") is None
+    assert coverage.covered("show vpn ssl settings", ["show", "get system status"], "show") == "show"
+
+
+def test_an_approved_command_not_yet_snapshotted_says_to_run_the_snapshot(tmp_path):
+    facts = [_facts("sw-01", "cisco_ios", {"smart_install": "not in the config"})]
+    unc = [_unconfirmed("CVE-2018-0171", "sw-01", ["smart_install"], ["show vstack config"])]
+    profiles = tmp_path / "profiles"
+    profiles.mkdir()
+    (profiles / "cisco_ios.yaml").write_text(
+        "commands:\n  - cmd: show running-config view full\n  - cmd: show vstack config\n", encoding="utf-8")
+    from applicability import load_conditions
+    gl = coverage.gaps(facts, [{"name": "sw-01"}], unc, {"fetched": "2999-01-01", "platform_cves": {"cisco_ios": []}},
+                       vulnscan.load_platforms(), load_conditions(), None, tmp_path, FEATURE_LABELS,
+                       profiles=profiles)
+    assert "proposal" not in gl[0] and "run network-snapshot again for sw-01" in gl[0]["fix"]
+
+
+def test_a_condition_gap_is_not_called_fixed_when_its_cause_moved_upstream():
+    cond = {"key": "condition:sw-01:smart_install", "kind": "condition", "devices": ["sw-01"], "what": "w",
+            "fix": "f", "cves": ["CVE-2018-0171"], "source": "scan"}
+    hist = {"last_run": "2026-11-20T10:00:00",
+            "gaps": {cond["key"]: {"status": "open", "first_seen": "2026-11-20T10:00:00", "gap": cond}}}
+    gone = {"key": "no_snapshot:sw-01", "kind": "no_snapshot", "devices": ["sw-01"], "what": "w", "fix": "f",
+            "cves": [], "source": "scan", "hides_conditions": True}
+    assert coverage.compare([gone], hist, ["sw-01"], None, "2026-11-26T10:00:00")["fixed"] == []
+    no_cache = {"key": "advisories:cache", "kind": "advisories", "devices": [], "what": "w", "fix": "f", "cves": [],
+                "source": "scan"}
+    assert coverage.compare([no_cache], hist, ["sw-01"], None, "2026-11-26T10:00:00")["fixed"] == []
+    # with everything read and the gap gone, it is fixed
+    assert [f["key"] for f in coverage.compare([], hist, ["sw-01"], None, "x")["fixed"]] == [cond["key"]]
+
+
 # ---------- the profile command: never applied without approval ----------
 PROFILE = """# Cisco IOS / IOS-XE
 status: lab-tested        # lab v2

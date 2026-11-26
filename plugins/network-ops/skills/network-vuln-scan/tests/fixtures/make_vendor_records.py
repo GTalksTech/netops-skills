@@ -5,6 +5,7 @@
 # CVEs already in the cache are rewritten; the other recorded responses serve the tests directly.
 # Offline. Run from anywhere: py make_vendor_records.py
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -35,10 +36,10 @@ def vendor_for(cid, org):
                                              PLATFORMS["fortinet"]["cna_product"])
     aid = advisories.aruba_advisory_id(org)
     if aid:
-        rx = next(p["cna_product"] for p in PLATFORMS.values() if p.get("advisory_source") == "hpe_aruba_csaf"
-                  and advisories.re.search(p["cna_product"], (org["containers"]["cna"]["affected"] or [{}])[0]
-                                           .get("product", ""), advisories.re.I))
-        return advisories.from_aruba_csaf(load(REC / "aruba" / f"{aid}.json"), cid, rx)
+        product = (org["containers"]["cna"].get("affected") or [{}])[0].get("product", "")
+        rx = next((p["cna_product"] for p in PLATFORMS.values() if p.get("advisory_source") == "hpe_aruba_csaf"
+                   and re.search(p["cna_product"], product, re.I)), None)
+        return advisories.from_aruba_csaf(load(REC / "aruba" / f"{aid}.json"), cid, rx) if rx else None
     aid = advisories.sonicwall_advisory_id(org)
     if aid:
         return advisories.from_sonicwall(load(REC / "sonicwall" / f"{aid}.json"), cid)
@@ -53,6 +54,9 @@ def main():
             continue
         org = load(f)
         vendor = vendor_for(cid, org)
+        if not vendor:
+            print(cid, "no recorded vendor data: left as it is")
+            continue
         vendor.pop("record", None)
         cached.write_text(json.dumps(advisories.trim(org, load(cached).get("cpe"), vendor)), encoding="utf-8")
         print(cid, vendor["source"])

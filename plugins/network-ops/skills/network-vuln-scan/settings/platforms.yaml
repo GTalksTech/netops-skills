@@ -135,7 +135,7 @@ aruba_aoscx:
     mgmt_web: 'web[- ]based management|web management interface|management interface|rest api'
   psirt: https://networkingsupport.hpe.com/notifications/security
   advisory_source: hpe_aruba_csaf
-  advisory_ref: 'hpesb\w{2}\d{5}|ARUBA-PSA-\d{4}-\d{3}'
+  advisory_ref: 'hpesb\w{2}\d{5}|ARUBA-PSA-\d{4}-\d{3,4}'
   depth: version      # unconfirmed until condition checks are proven on a device (spec #16)
   checks: none
 
@@ -167,7 +167,7 @@ hp_procurve:
     mgmt_web: 'web[- ]based management|web management interface|management interface'
   psirt: https://networkingsupport.hpe.com/notifications/security
   advisory_source: hpe_aruba_csaf
-  advisory_ref: 'hpesb\w{2}\d{5}|ARUBA-PSA-\d{4}-\d{3}'
+  advisory_ref: 'hpesb\w{2}\d{5}|ARUBA-PSA-\d{4}-\d{3,4}'
   depth: version      # unconfirmed until condition checks are proven on a device (spec #16)
   checks: none
 
@@ -184,7 +184,7 @@ aruba_os:
     mgmt_web: 'web[- ]based management|web management interface|management interface'
   psirt: https://networkingsupport.hpe.com/notifications/security
   advisory_source: hpe_aruba_csaf
-  advisory_ref: 'hpesb\w{2}\d{5}|ARUBA-PSA-\d{4}-\d{3}'
+  advisory_ref: 'hpesb\w{2}\d{5}|ARUBA-PSA-\d{4}-\d{3,4}'
   depth: version      # unconfirmed until condition checks are proven on a device (spec #16)
   checks: none
 

@@ -124,6 +124,9 @@ def test_end_of_maintenance_trains_are_presumed_affected():
     # CVE (8.11 is older than its newest train, 8.13), not for an AOS-10 release
     assert state(aruba_record("CVE-2025-37168"), "8.11.2.0", AOS) == "affected"
     assert state(aruba_record("CVE-2025-37168"), "10.5.0.1", AOS) == "unaffected"
+    # and never across a major version: an AOS-8 controller is not presumed for an AOS-10-only CVE
+    assert state(aruba_record("CVE-2025-37169"), "8.11.2.0", AOS) == "unaffected"
+    assert state(aruba_record("CVE-2025-37169"), "10.5.0.1", AOS) == "affected"
     assert state(aruba_record("CVE-2026-76742"), "WC.16.10.0025", SW) == "affected"   # HPESBNW05156
 
 
@@ -290,6 +293,11 @@ def test_fetch_falls_back_to_cve_org_when_the_vendor_is_down_and_retries_next_ti
     assert any("SNWLID-2024-0015" in u for u in net.seen)
     # CVE.org's prose still matches
     assert state(recs["CVE-2024-40766"], "7.0.1-5035", SNWL) == "affected"
+    # HPE's index.txt down too: read once, every HPE CVE falls back and is retried
+    net = FakeNet(down=(advisories.ARUBA_CSAF,))
+    idx, recs = fetch(tmp_path / "adv2", monkeypatch, net, ["CVE-2026-73749", "CVE-2026-76742"])
+    assert net.seen.count(advisories.ARUBA_CSAF + "index.txt") == 1
+    assert idx["sources"]["cve_org_fallback"] == 2 and recs["CVE-2026-76742"]["vendor_retry"]
     idx, recs = fetch(out, monkeypatch, FakeNet(), ["CVE-2026-73749", "CVE-2024-40766"])
     assert recs["CVE-2026-73749"]["source"] == "HPE Aruba Networking CSAF HPESBNW05134"
     assert recs["CVE-2024-40766"]["source"] == "SonicWall PSIRT SNWLID-2024-0015"

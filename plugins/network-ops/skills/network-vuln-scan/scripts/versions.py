@@ -189,16 +189,17 @@ def affected_by(version, affected_blocks, product_regex):
 def eom_presumed(version, blk):
     """HPE Aruba: 'software versions that have reached End of Maintenance are presumed to be
     affected'. The advisory lists only the trains still maintained (x_maintained); a version on
-    another train older than the newest train this CVE affects (x_newest_train) is presumed
-    affected. A newer, unlisted train is not."""
+    another train of the same major version, older than the newest train this CVE affects
+    (x_newest_train), is presumed affected. A newer train, or another major version (an AOS-8
+    controller for an AOS-10-only CVE), is not."""
     if not blk.get("x_eom_presumed"):
         return False
-    t = train(version)
+    t, newest = train(version), tuple(blk.get("x_newest_train") or ())
     listed = {tuple(x) for x in blk.get("x_maintained", [])}
-    return bool(t) and t not in listed and t < tuple(blk.get("x_newest_train") or ())
+    return len(t) == 2 and len(newest) == 2 and t[0] == newest[0] and t not in listed and t < newest
 
 
-def presumed_eom(version, affected_blocks, product_regex):
+def affected_only_by_eom(version, affected_blocks, product_regex):
     """True when the affected call on this version rests only on HPE's End of Maintenance
     presumption (eom_presumed), not on a listed range."""
     rx = re.compile(product_regex, re.I)

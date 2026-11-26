@@ -570,7 +570,7 @@ def cve_lines(cves, band, order, field="deadline"):
         out.append({"ids": [f["id"] for f in fs], "title": _clip(title, 110).rstrip(". "), "facts": ", ".join(facts),
                     "devices": devices, "exposure": _clip((top.get("why") or {}).get("publicly_exposed", ""), 120),
                     "exposure_device": top["device"] if len(names) > 1 else "",
-                    "rule": f"{top['priority']}: {top['rule']}" if top.get("rule") else "",
+                    "rule": f"{top['priority']}: {_rule_text(top)}" if top.get("rule") else "",
                     "ref": lk.get("advisory") or ref,
                     "cve_links": [(f["id"], (f.get("links") or {}).get("cve")) for f in fs],
                     "proof": [(x["device"], x["proof"]) for x in f0["devices"] if x.get("proof")]})
@@ -607,7 +607,8 @@ def call_items(rep, section):
         lk = f.get("links") or {}
         out.append({"id": f["id"], "title": _clip(f.get("title"), 110).rstrip(". "),
                     "devices": device_phrase([x["device"] for x in f["devices"]], order),
-                    "rank": f[_field(rep)], "score": f["score"], "kev": bool(f.get("kev")),
+                    "band": f[_field(rep)], "score": f["score"], "kev": bool(f.get("kev")),
+                    "rule": _rule_text(f),
                     "per_device": [(x["device"], x["proof"]) for x in f["devices"]],
                     "conditions": _clip(top.get("conditions"), 300), "workaround": _clip(top.get("workaround"), 300),
                     "check": list(dict.fromkeys(c for x in f["devices"] for c in x.get("check_commands") or [])),
@@ -638,7 +639,8 @@ def _md_calls(rep, section):
         links = _md_links(x["cve_link"], x["advisory"])
         if section == "unconfirmed":
             L.append(f"- **{x['id']}**: {x['title']}. Devices: {x['devices']}. If confirmed: "
-                     f"{SHORT[x['rank']]} (score {x['score']}{', in CISA KEV' if x['kev'] else ''}). {links}.")
+                     f"{SHORT[x['band']]} (score {x['score']}{', in CISA KEV' if x['kev'] else ''})"
+                     + (f", because {x['rule']}" if x["rule"] else "") + f". {links}.")
             L += [_md_proof(d, p) for d, p in x["per_device"]]
             L += [f"  - Vendor condition: {x['conditions']}", f"  - Workaround: {x['workaround']}",
                   "  - Check: " + ", ".join(f"`{c}`" for c in x["check"])]
@@ -661,7 +663,7 @@ def _html_calls(rep, section):
     unc = section == "unconfirmed"
     H = [f"<h2>{CALL_HEADS[section]} ({len(items)})</h2><p class=\"muted\">{_e(CALL_INTRO[section])}</p>"]
     for x in items:
-        tag = (f" <span class=\"tag {_CLS[x['rank']]}\">if confirmed: {_e(SHORT[x['rank']])}</span>"
+        tag = (f" <span class=\"tag {_CLS[x['band']]}\">if confirmed: {_e(SHORT[x['band']])}</span>"
                if unc else "")
         H.append(f"<details{' open' if unc else ''}><summary><strong>{_e(x['id'])}</strong>: {_e(x['title'])}{tag}"
                  f"</summary><div><ul><li>Links: {_alink('CVE record', x['cve_link'])}, "
@@ -672,6 +674,17 @@ def _html_calls(rep, section):
                      "<li>Check: " + " ".join(f"<code>{_e(c)}</code>" for c in x["check"]) + "</li>")
         H.append("</ul></div></details>")
     return H
+
+
+def _rule_text(x):
+    """The rule that set a priority and its drivers, in words ('' in the deadline model)."""
+    if not x.get("rule"):
+        return ""
+    d = x.get("drivers") or {}
+    drv = "; ".join(v for v in (d.get("exposure"), d.get("exploitation"),
+                                f"automatable: {d['automatable']}" if d.get("automatable") else None,
+                                d.get("technical_impact")) if v)
+    return x["rule"] + (f" (drivers: {drv})" if drv else "")
 
 
 def _cve_text(x):

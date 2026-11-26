@@ -22,10 +22,11 @@ PRIORITY_ACTION = {
     "P3": "Plan the fix",
     "P4": "Fix at the next planned upgrade",
 }
-# Position inside a band: how many of the decision factors hold, then severity. Weights sum to 1.
+# Position inside a band: how many of the decision factors hold, then magnitude (a CVE's CVSS
+# severity, an event finding's volume). Weights sum to 1.
 # EPSS is never part of it (FIRST: no universal EPSS threshold, never multiply it by CVSS).
 POSITION_WEIGHTS = {"targeted": 0.15, "exploited": 0.20, "exposed": 0.20, "automatable": 0.10,
-                    "total": 0.10, "severity": 0.25}
+                    "total": 0.10, "magnitude": 0.25}
 
 
 def priority(exposed, exploited, automatable, total, targeted=False):
@@ -46,19 +47,19 @@ def priority(exposed, exploited, automatable, total, targeted=False):
     return {"priority": "P4", "rule": "not exploited, not reachable from the internet, partial impact"}
 
 
-def prioritize(exposed, exploited, automatable, total, targeted=False, severity=1.0, epss=None, cap=None):
+def prioritize(exposed, exploited, automatable, total, targeted=False, magnitude=1.0, epss=None, cap=None):
     """Priority, score and drivers for one finding on one device.
-    severity: 0..1 (CVSS base score / 10 for a CVE, volume for an event finding).
-    epss: 0..1 percentile, kept only as the tie-breaker (rank_key), never in the score.
+    magnitude: 0..1, the CVE's severity (CVSS base score / 10) or an event finding's volume.
+    epss: 0..1 percentile, kept only as the tie-breaker (sort_key), never in the score.
     cap: never above this priority (house rule: a blocked spike, a not-affected call)."""
     p = priority(exposed, exploited, automatable, total, targeted)
     if cap and PRIORITIES.index(p["priority"]) < PRIORITIES.index(cap):
         p = {"priority": cap, "rule": p["rule"] + f" (capped at {cap})"}
     lo, hi = PRIORITY_BANDS[p["priority"]]
-    sev = min(max(float(severity if severity is not None else 1.0), 0.0), 1.0)
+    mag = min(max(float(magnitude if magnitude is not None else 1.0), 0.0), 1.0)
     w = POSITION_WEIGHTS
     t = (w["targeted"] * bool(targeted) + w["exploited"] * bool(exploited) + w["exposed"] * bool(exposed)
-         + w["automatable"] * bool(automatable) + w["total"] * bool(total) + w["severity"] * sev)
+         + w["automatable"] * bool(automatable) + w["total"] * bool(total) + w["magnitude"] * mag)
     return {"priority": p["priority"], "score": round(lo + (hi - lo) * min(t, 1.0)),
             "action": PRIORITY_ACTION[p["priority"]], "rule": p["rule"],
             "epss_percentile": epss,
@@ -72,9 +73,10 @@ def prioritize(exposed, exploited, automatable, total, targeted=False, severity=
                         "technical_impact": "total control" if total else "partial"}}
 
 
-def rank_key(s):
-    """Sort key: priority, then score, then EPSS percentile (the tie-breaker), highest first."""
-    return (PRIORITIES.index(s["priority"]), -s["score"], -float(s.get("epss_percentile") or 0))
+def sort_key(s):
+    """Highest first: score, then EPSS percentile as the tie-breaker. Score bands never overlap in
+    either method, so this is also priority (or deadline) order."""
+    return -s["score"], -float(s.get("epss_percentile") or 0)
 
 
 # ---------- BOD 26-04 deadlines (parked config checks) ----------

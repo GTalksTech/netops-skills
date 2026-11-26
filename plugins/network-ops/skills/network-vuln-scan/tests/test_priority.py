@@ -49,25 +49,25 @@ def test_scores_stay_inside_nist_800_30_bands_and_never_cross_priorities():
     for answers, p in RULES:
         for sev in (0.0, 0.5, 1.0):
             for epss in (0.0, 1.0):
-                s = scoring.prioritize(*answers, severity=sev, epss=epss)
+                s = scoring.prioritize(*answers, magnitude=sev, epss=epss)
                 lo, hi = bands[p]
                 assert s["priority"] == p and lo <= s["score"] <= hi, (answers, sev, s)
 
 
 def test_epss_never_changes_priority_or_score():
     for answers, _ in RULES:
-        low = scoring.prioritize(*answers, severity=0.7, epss=0.0)
-        high = scoring.prioritize(*answers, severity=0.7, epss=1.0)
+        low = scoring.prioritize(*answers, magnitude=0.7, epss=0.0)
+        high = scoring.prioritize(*answers, magnitude=0.7, epss=1.0)
         assert (low["priority"], low["score"]) == (high["priority"], high["score"])
-        assert scoring.rank_key(high) < scoring.rank_key(low)      # but it breaks the tie
+        assert scoring.sort_key(high) < scoring.sort_key(low)      # but it breaks the tie
 
 
 def test_drivers_name_exposure_and_exploitation():
-    s = scoring.prioritize(True, True, False, False, False, severity=0.5)
+    s = scoring.prioritize(True, True, False, False, False, magnitude=0.5)
     assert s["drivers"]["exposure"] == "reachable from the internet"
     assert s["drivers"]["exploitation"] == "actively exploited"
     assert "actively exploited and reachable from the internet" in s["rule"]
-    t = scoring.prioritize(False, False, False, False, True, severity=0.5)
+    t = scoring.prioritize(False, False, False, False, True, magnitude=0.5)
     assert t["drivers"]["exploitation"] == "targeted on this network" and "targeted" in t["rule"]
 
 
@@ -183,3 +183,24 @@ def test_report_leads_with_priorities_and_shows_drivers(tmp_path):
     assert "actively exploited and reachable from the internet" in p1
     page = vulnscan.report.html_report(rep, checks)
     assert 'class="tag b-p1"' in page and "Findings by priority" in page
+
+
+def test_an_event_at_a_cve_no_device_here_has_is_never_p1():
+    """House rule 6a: an unblocked attempt at a CISA KEV CVE, from the internet, that no device here
+    is affected by is network monitoring, not a vulnerability on this network: at most P2."""
+    summ = {"cve_events": {}, "signature_spikes": [], "source_spikes": [],
+            "not_blocked": {"SIG-1": {"severity": "critical", "count": 5, "actions": ["detected"],
+                                      "targets": [("10.0.0.9", 5)], "public_source": True,
+                                      "cves": ["CVE-2024-3400"], "sources": []}}}
+    cache = {"kev": {"CVE-2024-3400": {}}}
+    [f] = vulnscan.event_findings(summ, vulnscan.load_checks(), {}, {}, cache)
+    assert f["id"] == "EV-NOT-BLOCKED" and f["inputs"]["actively_exploited"]
+    assert f["priority"] == "P2" and "capped at P2" in f["rule"]
+
+
+def test_report_shows_the_drivers_of_each_priority(tmp_path):
+    rep = scan(tmp_path)
+    md = vulnscan.report.markdown(rep, vulnscan.load_checks())
+    line = next(x for x in md.splitlines() if x.startswith("- **[CVE-2024-20359]"))
+    assert ("Why P2: actively exploited, not reachable from the internet (drivers: not reachable from the "
+            "internet; actively exploited; automatable: no; partial)") in line

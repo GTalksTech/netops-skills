@@ -92,6 +92,9 @@ Checked in this order; the first rule that matches sets the priority.
 
 Each finding carries `rule` (the rule that set its priority, in words) and `drivers` (exposure,
 exploitation, automatable, technical impact), so the ranking can be explained to someone else.
+The report prints both on every CVE line ("Why P2: ... (drivers: ...)") and on every unconfirmed
+item. Targeted is decided per CVE: attempts at a CVE make it targeted on every device here that
+is affected by it, as CONTEXT.md defines the term.
 Asset criticality (essential, support, minimal) will move a priority by at most one level, and
 never drop an actively exploited, internet-reachable P1 (issue #22; not built yet).
 
@@ -161,10 +164,11 @@ The bands never overlap, so a higher score always means the same or a higher pri
 
 Position inside the band (0 = the bottom, 1 = the top) adds up, in `scoring.POSITION_WEIGHTS`:
 targeted 0.15, actively exploited 0.20, reachable from the internet 0.20, automatable 0.10, total
-control 0.10, and severity 0.25. Severity is the CVSS base score divided by 10, from the CVE
-record (the vendor's own score when the vendor is the CVE numbering authority, as Cisco, Fortinet,
-Palo Alto and Juniper are); with no CVSS score it is assumed worst (house rule 9). For an event
-finding, severity is its volume.
+control 0.10, and magnitude 0.25. For a CVE, magnitude is its severity: the CVSS base score
+divided by 10, from the CVE record (the vendor's own score when the vendor is the CVE numbering
+authority, as Cisco, Fortinet, Palo Alto and Juniper are; a separate vendor rating such as
+Cisco's Security Impact Rating is not read yet); with no CVSS score it is assumed worst (house
+rule 9). For an event finding, magnitude is its volume.
 
 **EPSS is the tie-breaker, never part of the score.** Findings with the same priority and score
 are listed by EPSS percentile, highest first (`epss_percentile` on each finding). EPSS can't move
@@ -267,6 +271,10 @@ disagree with it. They are in the code as named constants or caps.
 6. **Event spikes where every event was blocked are capped at P3** (60 days in the parked
    deadline model). The control worked. What remains is to look at the target and confirm
    nothing else got through.
+   6a. **An event finding that targets no CVE a device here is affected by is at most P2**
+   (EV-NOT-BLOCKED, EV-SPIKE-*), even when its signature is tied to a KEV CVE and the source is
+   public. P1 is for vulnerabilities on this network (spec #16, story 20); an attempt at software
+   you don't run, or don't run a vulnerable version of, is worth a look, not "fix now".
 7. **Spike test:** modified z-score above 3.5 (NIST/SEMATECH e-Handbook 1.3.5.17). We add: at
    least 8 hours of history, at least 20 events in the hour, and when the baseline is flat
    (MAD = 0, common for rare signatures) the hour must be at least 5 times (median + 1).

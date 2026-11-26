@@ -153,7 +153,7 @@ def cve_inputs(hit, dev, pcfg, cache, attacked, named=None):
     return exposed, kev, targeted, auto, total, why, feature_off, named
 
 
-def rank_cve(ranking, inputs, rec, epss, why, off):
+def score_cve(ranking, inputs, rec, epss, why, off):
     """Priority and score for one CVE call (ranking 'priority', network-vuln-scan), or the BOD 26-04
     deadline (ranking 'deadline', the parked seccheck.py, where attempts count as known exploited).
     A not-affected call is capped at the lowest level: it is listed, never counted."""
@@ -171,14 +171,8 @@ def rank_cve(ranking, inputs, rec, epss, why, off):
         why["severity"] = f"CVSS {cvss['score']}" + (f" ({cvss['vector']})" if cvss.get("vector") else "")
     else:
         sev, why["severity"] = 1.0, "no CVSS score: assumed worst"
-    return scoring.prioritize(exposed, kev, auto, total, targeted, severity=sev, epss=epss.get("percentile"),
+    return scoring.prioritize(exposed, kev, auto, total, targeted, magnitude=sev, epss=epss.get("percentile"),
                               cap=scoring.PRIORITIES[-1] if off else None)
-
-
-def _order(x):
-    """Highest first: score (bands never overlap, so this is priority or deadline order), then
-    EPSS percentile as the tie-breaker."""
-    return -x["score"], -float(x.get("epss_percentile") or 0)
 
 
 def cve_title(rec, cache):
@@ -246,7 +240,7 @@ def cve_findings(facts, platforms, cache, attacked, notes, ranking="priority"):
             off = c["status"] == applicability.NOT_AFFECTED
             epss = cache["epss"].get(cid, {})
             # Unconfirmed: scored as if the condition held (the priority it would have if confirmed).
-            s = rank_cve(ranking, inputs, h["record"], epss, why, off)
+            s = score_cve(ranking, inputs, h["record"], epss, why, off)
             g = cve_groups.setdefault(cid, {"type": "cve", "id": cid, "title": cve_title(h["record"], cache),
                                             "record": h["record"], "epss": epss, "links": c["links"],
                                             "kev": cache["kev"].get(cid), "devices": []})
@@ -266,7 +260,7 @@ def cve_findings(facts, platforms, cache, attacked, notes, ranking="priority"):
 def _cve_finding(f, devices):
     """One CVE finding over these device entries: the top-level score, priority (or deadline),
     inputs and drivers are the worst device's."""
-    devices = sorted(devices, key=_order)
+    devices = sorted(devices, key=scoring.sort_key)
     best = devices[0]
     keys = ("score", "action", "inputs", "why", "priority", "deadline", "rule", "drivers", "epss_percentile")
     return {**f, "devices": devices, **{k: best[k] for k in keys if k in best}}
@@ -286,7 +280,7 @@ def split_calls(findings):
             if devs:
                 lst.append(_cve_finding(f, devs))
     for lst in out.values():
-        lst.sort(key=lambda f: (*_order(f), f["id"]))
+        lst.sort(key=lambda f: (*scoring.sort_key(f), f["id"]))
     return out[applicability.AFFECTED], out[applicability.UNCONFIRMED], out[applicability.NOT_AFFECTED]
 
 
@@ -327,7 +321,7 @@ def build(args):
     if ev_summary:     # attempts count only against CVEs a device here is affected by
         affected = {f["id"]: f for f in findings if f["type"] == "cve"}
         findings += event_findings(ev_summary, checks, affected, by_name, cache)
-    findings.sort(key=lambda f: (*_order(f), f["id"]))
+    findings.sort(key=lambda f: (*scoring.sort_key(f), f["id"]))
     findings, hygiene = fleet.split_tiers(findings, checks)
     unique = fleet.unique(findings)
     count = lambda fs: fleet.counts(fs, "priority", scoring.PRIORITIES)  # noqa: E731
@@ -369,9 +363,12 @@ def event_findings(summ, checks, cve_groups, by_name, cache, ranking="priority")
         c = checks[check]
         if ranking == "deadline":
             s = scoring.score(exposed, kev_ or targeted, auto, total, tiebreak, cap, cve=False)
-        else:   # a spike where every event was blocked: at most P3 (house rule 6, was 60 days)
-            s = scoring.prioritize(exposed, kev_, auto, total, targeted, severity=tiebreak,
-                                   cap={"60d": "P3"}.get(cap))
+        else:
+            # House rule 6: a spike where every event was blocked is at most P3 (was 60 days). House
+            # rule 6a: an event that targets no CVE a device here is affected by is at most P2: P1
+            # is for vulnerabilities on this network, not attempts at someone else's software.
+            s = scoring.prioritize(exposed, kev_, auto, total, targeted, magnitude=tiebreak,
+                                   cap="P3" if cap == "60d" else None if targeted else "P2")
         out.append({"type": "event", "id": check, "title": c["title"], "detail": detail,
                     "why_it_matters": c["why"], "fix": c["fix"], "sources": c["sources"], **s, **extra})
 

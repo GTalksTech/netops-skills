@@ -161,6 +161,20 @@ keychain may be locked for a scheduled job. A device whose password can't be fou
 coverage gap, never as a prompt. To read a scheduled run's results, open `last-report.json` and
 start with `changes`.
 
+## Share a report or file a wrong call
+
+When the user wants to share results, or thinks a call is wrong, run the sanitize export
+(`references/bug-report.md`). It writes a sanitized copy of the report and, with `--cve`, a GitHub
+issue body ready to paste, with device names, addresses, serials, usernames and secrets replaced:
+
+```
+python <skill folder>/scripts/sanitize.py --cve CVE-ID --device NAME --expected "..." --model "..." --harness "..."
+```
+
+`--expected` is the user's words. `--model` and `--harness` are the AI model and agent harness the
+user ran the skill with: ask, never guess. Tell the user to read the files before sharing; never
+file the issue for them.
+
 ## Explain the report
 
 Read `references/reading-results.md` before you write the summary for the user. It gives the

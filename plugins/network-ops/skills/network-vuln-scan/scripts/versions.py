@@ -209,6 +209,72 @@ def affected_only_by_eom(version, affected_blocks, product_regex):
     return not any(status_in_entry(version, e) == "affected" for b in blocks for e in b.get("versions", []))
 
 
+def fix_points(affected_blocks, product_regex, cpe_matches=(), cpe_prefixes=()):
+    """The releases a record names where an affected range ends: the lessThan bound of an affected
+    entry, an 'unaffected' change, NVD's versionEndExcluding. Wildcard bounds (21.1*) name no
+    release and are left out; a bound listing several releases gives each. Each is only a
+    candidate: whether it really fixes a CVE is asked of that CVE's own version data (the
+    caller's job)."""
+    rx = re.compile(product_regex, re.I)
+    out = []
+    for blk in affected_blocks or []:
+        if not rx.search(blk.get("product", "")):
+            continue
+        for e in blk.get("versions", []):
+            if e.get("status", "affected") == "affected" and e.get("lessThan") and "*" not in e["lessThan"]:
+                out.append(e["lessThan"])
+            out += [c["at"] for c in e.get("changes", []) if c.get("status") == "unaffected" and c.get("at")]
+    for m in cpe_matches or []:
+        parts = m.get("criteria", "").split(":")
+        if len(parts) >= 6 and f"{parts[3]}:{parts[4]}" in cpe_prefixes and m.get("versionEndExcluding"):
+            out.append(m["versionEndExcluding"])
+    # Juniper writes one bound as several releases: "22.4R2-S2, 22.4R3"
+    return list(dict.fromkeys(r.strip() for x in out for r in str(x).split(",") if r.strip()))
+
+
+def first_per_train(releases):
+    """The earliest of the releases on each release train, oldest train first."""
+    per = {}
+    for r in releases:
+        t = train(r)
+        if t not in per or cmp(r, per[t]) < 0:
+            per[t] = r
+    return [per[t] for t in sorted(per)]
+
+
+def clears(release, fixed):
+    """True when this release is at or past a fixed release on its own train. fixed: one CVE's
+    first fixed release per train."""
+    return any(train(f) == train(release) and cmp(release, f) >= 0 for f in fixed or [])
+
+
+def upgrade_target(running, fixed, support=None):
+    """One release that fixes every CVE that has a fixed release, never older than the running one.
+
+    fixed: {CVE: its first fixed release per train ([] or None when the advisory data names none)}.
+    support: release -> 'supported', 'past' (no more security fixes) or None (not known).
+    The candidates are the fixed releases themselves; the earliest one that clears every CVE wins,
+    on a train still receiving security fixes (or the running train, when its end is not known)
+    before one not known, before one past its end.
+    Returns {target, options (every train's earliest clearing release), no_fix (CVEs with no fixed
+    release newer than the running one)}. target is None when no single release clears them all."""
+    support = support or (lambda r: None)
+    newer = {c: [r for r in (rs or []) if cmp(r, running) > 0] for c, rs in fixed.items()}
+    no_fix = sorted(c for c, rs in newer.items() if not rs)
+    with_fix = {c: rs for c, rs in newer.items() if rs}
+    pool = list(dict.fromkeys(r for rs in with_fix.values() for r in rs))
+    options = first_per_train([r for r in pool if all(clears(r, rs) for rs in with_fix.values())]) \
+        if with_fix else []
+    rank = {"supported": 0, None: 1, "past": 2}
+
+    def order(r):
+        s = support(r)
+        # the running train with no known end is as good as a supported one: no needless train jump
+        return (0 if s is None and train(r) == train(running) else rank.get(s, 1), _key(r))
+    target = min(options, key=order) if options else None
+    return {"target": target, "options": options, "no_fix": no_fix}
+
+
 def affected_by_cpe(version, cpe_matches, cpe_prefixes):
     """Fallback on NVD configurations when the CNA record has no usable version data.
     cpe_matches: list of NVD cpeMatch dicts (vulnerable=true)."""

@@ -8,7 +8,6 @@
 #               lines are masked again before they are printed (common.mask), and every string
 #               that goes into the HTML is escaped.
 # ============================================================
-import functools
 import html
 import re
 from collections import OrderedDict
@@ -16,7 +15,6 @@ from collections import OrderedDict
 import freshness
 import lifecycle
 import scoring
-import versions
 from common import mask
 from coverage import KIND_LABEL
 
@@ -184,30 +182,19 @@ def _check_meta(checks, cid):
     return checks.get(cid) or {}
 
 
-def first_fixed_hint(fixed, running=None):
-    """'first fixed for all its CVEs: 17.9.8, 17.12.7 (Cisco Software Checker)' when Cisco gave
-    first fixed releases for every CVE of one upgrade: per train, the newest of them, since one
-    upgrade has to clear them all. Trains older than the running one are left out (a downgrade).
-    '' when any CVE has none (the advisory is then the place to look)."""
-    if not fixed or not all(fixed.values()):
+def target_hint(rows):
+    """The upgrade target for one Top action from the upgrade plan rows of its devices:
+    'to 17.12.6: fixes all its CVEs'; '' when the rows name none."""
+    if not rows:
         return ""
-    best = {}
-    for rels in fixed.values():
-        per = {}
-        for r in rels:
-            t = versions.train(r)
-            if t not in per or versions.cmp(r, per[t]) < 0:
-                per[t] = r                     # this CVE's earliest fix on each train
-        for t, r in per.items():
-            best.setdefault(t, []).append(r)
-    # a train that fixes every CVE, with the newest of those fixes
-    newest = functools.cmp_to_key(versions.cmp)
-    full = {t: max(rs, key=newest) for t, rs in best.items() if len(rs) == len(fixed)
-            and (running is None or t >= versions.train(running))}
-    if not full:
+    targets = {r.get("upgrade_to") for r in rows}
+    if None in targets:
         return ""
-    picks = [full[t] for t in sorted(full)]
-    return f"first fixed for all its CVEs: {', '.join(picks)} (Cisco Software Checker)"
+    if len(targets) > 1:
+        return "target per device: see the upgrade plan"
+    rest = sum(len(r.get("no_fixed_release") or []) for r in rows)
+    return f"to {targets.pop()}: " + ("fixes all its CVEs" if not rest else
+                                      "fixes the CVEs that have a fixed release; see the upgrade plan for the rest")
 
 
 def upgrade_actions(rep):
@@ -241,7 +228,6 @@ def upgrade_actions(rep):
                 g = grp(x["device"], x["version"])
                 g["devices"].append(x["device"])
                 g["cves"].add(f["id"])
-                g.setdefault("fixed", {})[f["id"]] = x.get("first_fixed")
                 if f.get("kev"):
                     g["kev"].add(f["id"])
                 if _band_order(x[F]) < _band_order(g["worst"]):
@@ -259,21 +245,24 @@ def upgrade_actions(rep):
     plat_total = {}
     for d in rep["devices"]:
         plat_total[d.get("platform")] = plat_total.get(d.get("platform"), 0) + 1
+    plan = {r["device"]: r for r in rep.get("upgrade_plan") or []}
     for g in groups.values():
         names = list(dict.fromkeys(g["devices"]))
         exposed = [n for n in names if devs.get(n, {}).get("internet_facing")]
         reasons = []
-        if g["eos"]:
-            n = len(set(g["eos"]))
-            reasons.append("past end of security support" + ("" if n == len(names) else f" on {n}"))
+        # past end of security support: the parked LIFECYCLE-EOS check, or the scan's warning
+        eos = set(g["eos"]) | {n for n in names if (plan.get(n) or {}).get("end_of_security_support")}
+        if eos:
+            reasons.append("past end of security support" + ("" if len(eos) == len(names) else f" on {len(eos)}"))
         if g["soon"]:
             reasons.append("end of security support within 12 months")
         if g["cves"]:
             reasons.append(_plural(len(g["cves"]), "CVE") + (f" ({len(g['kev'])} in CISA KEV)" if g["kev"] else ""))
         if exposed:
             reasons.append(f"{len(exposed)} internet-facing" if len(names) > 1 else "internet-facing")
-        fixed = first_fixed_hint(g.get("fixed") or {}, g["version"])
-        hint = f" ({g['hint']})" if g["hint"] else f" ({fixed})" if fixed else " (fixed release: see the vendor advisory)"
+        target = target_hint([plan[n] for n in names if n in plan]) if all(n in plan for n in names) else ""
+        hint = f" ({target})" if target else f" ({g['hint']})" if g["hint"] else \
+            " (fixed release: see the vendor advisory)"
         out.append({"kind": "upgrade", "key": f"upgrade:{g['platform']}:{g['version']}",
                     "action": f"Upgrade {g['label_name']} {g['version']} on "
                               f"{short_devices(names, list(devs), plat_total.get(g['platform']))}{hint}",
@@ -783,6 +772,82 @@ def _html_calls(rep, section):
     return H
 
 
+# ---------- upgrade plan: one target per device ----------
+UPGRADE_INTRO = ("One release per device that fixes every affected CVE on it, chosen from the fixed releases the "
+                 "advisory data names and never older than the running release. A release train that still receives "
+                 "security fixes is chosen over one that does not. Under each: the fixed releases per CVE it rests "
+                 "on (the earliest on each train), and the workaround of any CVE with no fixed release in the data. "
+                 "Unconfirmed CVEs are not counted.")
+
+
+def _upgrade_headline(r):
+    n, rest = r["cves"], len(r.get("no_fixed_release") or [])
+    t = r.get("upgrade_to")
+    if t:
+        head = (f"upgrade to {t}: fixes {'all' if n > 1 else 'its'} {_plural(n, 'affected CVE')}" if not rest else
+                f"upgrade to {t}: fixes {r['clears']} of {n} affected CVEs; the advisory data names no fixed "
+                f"release for the other {rest}")
+        if r.get("upgrade_to_past_support"):
+            head += " (its train no longer receives security fixes either: no supported release in the data fixes them all)"
+        also = [o for o in r.get("upgrade_options") or [] if o != t]
+        return head + (f". Also fixes them all: {', '.join(also)}" if also else "")
+    if rest == n:
+        return f"no fixed release in the advisory data: check {r.get('check_fixed_release') or 'the vendor advisory'}"
+    return "no single release in the advisory data fixes them all: see the fixed releases per CVE"
+
+
+def upgrade_items(rep):
+    """Per device in the upgrade plan, then per device past end of security support with no affected
+    CVE: what the report prints."""
+    rows = rep.get("upgrade_plan") or []
+    out = []
+    for r in rows:
+        if "upgrade_to" not in r:          # a report from before upgrade targets
+            continue
+        eos = r.get("end_of_security_support")
+        out.append({"device": r["device"], "version": r["version"], "headline": _upgrade_headline(r),
+                    "warning": eos["line"] if eos else "",
+                    "fixed": [f"{c}: {', '.join(rs)}" for c, rs in (r.get("fixed_per_cve") or {}).items()],
+                    "no_fix": [(x["cve"], _clip(x.get("workaround") or "see the workarounds section of the advisory", 300),
+                                x.get("advisory")) for x in r.get("no_fixed_release") or []]})
+    planned = {r["device"] for r in rows}
+    for w in rep.get("end_of_security_support") or []:
+        if w["device"] not in planned:
+            out.append({"device": w["device"], "version": w["version"], "headline": "no affected CVE found",
+                        "warning": w["line"], "fixed": [], "no_fix": []})
+    return out
+
+
+def _md_upgrade(rep):
+    items = upgrade_items(rep)
+    if not items:
+        return []
+    L = [f"## Upgrade plan ({len(items)})\n", UPGRADE_INTRO + "\n"]
+    for x in items:
+        L.append(f"- **{x['device']}** ({x['version']}): {x['headline']}.")
+        if x["warning"]:
+            L.append(f"  - Warning: {x['warning']}.")
+        if x["fixed"]:
+            L.append("  - Fixed in, per CVE: " + "; ".join(x["fixed"]))
+        L += [f"  - No fixed release for {_md_link(c, u)}. Workaround: {w}" for c, w, u in x["no_fix"]]
+    return L + [""]
+
+
+def _html_upgrade(rep):
+    items = upgrade_items(rep)
+    if not items:
+        return []
+    H = [f"<h2>Upgrade plan ({len(items)})</h2><p class=\"muted\">{_e(UPGRADE_INTRO)}</p><ul class=\"tight\">"]
+    for x in items:
+        sub = ([f"<li><strong>Warning:</strong> {_e(x['warning'])}.</li>"] if x["warning"] else []) + \
+            ([f"<li>Fixed in, per CVE: {_e('; '.join(x['fixed']))}</li>"] if x["fixed"] else []) + \
+            [f"<li>No fixed release for {_alink(c, u)}. Workaround: {_e(w)}</li>" for c, w, u in x["no_fix"]]
+        H.append(f"<li><strong>{_e(x['device'])}</strong> ({_e(x['version'])}): {_e(x['headline'])}."
+                 + (f"<ul>{''.join(sub)}</ul>" if sub else "") + "</li>")
+    H.append("</ul>")
+    return H
+
+
 # ---------- untagged devices (asset criticality, exposure) ----------
 UNTAGGED_INTRO = ("Devices without an asset criticality or exposure tag in the inventory. Criticality is how "
                   "much the business depends on a device: essential (it stops or is badly hurt without it), "
@@ -1154,6 +1219,7 @@ def markdown(rep, checks):
     for i, a in enumerate(s["top_actions"], 1):
         L.append(f"{i}. **{SHORT[a[F]]}**: {a['action']}. {'; '.join(a['reasons'])}.")
     L.append("")
+    L += _md_upgrade(rep)
 
     # 3. posture (config check results per plane: none in a vulnerability scan)
     if not _scan_only(rep):
@@ -1403,6 +1469,7 @@ def html_report(rep, checks):
         H.append(f"<li><span class=\"tag {_CLS[a[F]]}\">{_e(SHORT[a[F]])}</span>"
                  f"<strong>{_e(a['action'])}</strong>. {_e('; '.join(a['reasons']))}.</li>")
     H.append("</ol>")
+    H += _html_upgrade(rep)
 
     # posture (config check results per plane: none in a vulnerability scan)
     if not _scan_only(rep):

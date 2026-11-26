@@ -1,0 +1,177 @@
+# Tests for one upgrade target per device (issue #24): the release that fixes every affected CVE
+# on a device, the per-CVE fixed releases it rests on, the workaround where no fixed release
+# exists, and the one-line warning when the running release no longer receives security fixes.
+# Dates are pinned with `today` so the tests do not change as the calendar moves.
+import datetime as dt
+import json
+import shutil
+import sys
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).resolve().parent
+SKILL = HERE.parent
+sys.path.insert(0, str(SKILL / "scripts"))
+import lifecycle  # noqa: E402
+import versions  # noqa: E402
+import vulnscan  # noqa: E402
+
+FX = HERE / "fixtures"
+TODAY = dt.date(2026, 11, 26)
+TABLE = lifecycle.load()
+
+
+# ---------- the target (versions.upgrade_target) ----------
+def test_target_is_the_earliest_release_that_fixes_every_cve():
+    t = versions.upgrade_target("17.9.4", {"A": ["17.9.5", "17.12.4"], "B": ["17.9.6", "17.12.3"]})
+    assert t == {"target": "17.9.6", "options": ["17.9.6", "17.12.4"], "no_fix": []}
+
+
+def test_target_is_never_a_downgrade():
+    t = versions.upgrade_target("17.12.4", {"A": ["17.9.8", "17.12.6", "17.15.4"]})
+    assert t["target"] == "17.12.6" and "17.9.8" not in t["options"]
+    # a fix only on an older train is no fix for this device
+    assert versions.upgrade_target("17.12.4", {"A": ["17.9.8"]}) == {"target": None, "options": [], "no_fix": ["A"]}
+
+
+def test_target_prefers_a_train_still_getting_security_fixes():
+    sup = {"17.9": "past", "17.12": "supported"}
+    t = versions.upgrade_target("17.9.4", {"A": ["17.9.8", "17.12.6", "17.15.4"]},
+                                lambda r: sup.get(lifecycle.train(r)))
+    assert t["target"] == "17.12.6" and t["options"] == ["17.9.8", "17.12.6", "17.15.4"]
+    # a train not in the table is preferred over one known past its end
+    t = versions.upgrade_target("17.9.4", {"A": ["17.9.8", "17.15.4"]}, lambda r: sup.get(lifecycle.train(r)))
+    assert t["target"] == "17.15.4"
+    # only past trains fix them: the earliest is still named
+    assert versions.upgrade_target("17.9.4", {"A": ["17.9.8"]}, lambda r: "past")["target"] == "17.9.8"
+    # the running train with no known end is not left for a newer supported one (no needless jump)
+    t = versions.upgrade_target("17.13.1", {"A": ["17.13.2", "17.15.4"]},
+                                lambda r: {"17.15": "supported"}.get(lifecycle.train(r)))
+    assert t["target"] == "17.13.2"
+
+
+def test_vendor_style_releases_map_to_their_train():
+    """IOS-XE writes 17.09.05: the same train (17.9) and the same lifecycle row as 17.9.5."""
+    assert versions.clears("17.09.05", ["17.9.5"]) and not versions.clears("17.09.04", ["17.9.5"])
+    assert lifecycle.security_support("cisco_ios", "17.09.05", TABLE, TODAY)["train"] == "17.9"
+    t = versions.upgrade_target("17.09.04", {"A": ["17.09.05", "17.12.4"]},
+                                lambda r: "past" if lifecycle.train(r) == "17.9" else "supported")
+    assert t["target"] == "17.12.4"
+
+
+def test_cves_without_a_fixed_release_are_listed_not_blocking():
+    t = versions.upgrade_target("7.4.2", {"A": ["7.4.3"], "B": [], "C": None})
+    assert t == {"target": "7.4.3", "options": ["7.4.3"], "no_fix": ["B", "C"]}
+    assert versions.upgrade_target("7.4.2", {"B": []}) == {"target": None, "options": [], "no_fix": ["B"]}
+
+
+def test_no_single_release_fixes_them_all():
+    t = versions.upgrade_target("17.9.4", {"A": ["17.9.8"], "B": ["17.12.6"]})
+    assert t["target"] is None and t["no_fix"] == []
+
+
+def test_fix_points_from_cve5_and_nvd():
+    blocks = [{"product": "Junos OS", "versions": [
+        {"version": "21.4", "lessThan": "21.4R3-S5", "status": "affected"},
+        {"version": "22.4", "lessThan": "22.4R2-S2, 22.4R3", "status": "affected"},
+        {"version": "21.1", "lessThan": "21.1*", "status": "affected"},           # wildcard: no release
+        {"version": "10.2", "status": "affected", "changes": [{"at": "10.2.7-h8", "status": "unaffected"}]}]},
+        {"product": "Other", "versions": [{"version": "0", "lessThan": "9.9", "status": "affected"}]}]
+    cpe = [{"criteria": "cpe:2.3:o:juniper:junos:*:*:*:*:*:*:*:*", "versionEndExcluding": "23.2R2"}]
+    assert versions.fix_points(blocks, "^Junos", cpe, ["juniper:junos"]) == \
+        ["21.4R3-S5", "22.4R2-S2", "22.4R3", "10.2.7-h8", "23.2R2"]
+
+
+# ---------- end of security support (lifecycle.security_support, vendor dates only) ----------
+def test_security_support_reads_the_vendor_dates():
+    s = lifecycle.security_support("cisco_ios", "17.09.04a", TABLE, TODAY)
+    assert (s["train"], s["end"], s["past"]) == ("17.9", "2026-09-30", True)
+    assert "ios-xe-17-9-x-eol" in s["source"]
+    assert lifecycle.security_support("cisco_ios", "17.09.04a", TABLE, dt.date(2026, 9, 30))["past"] is False
+    assert lifecycle.security_support("cisco_ios", "17.15.01", TABLE, TODAY)["past"] is False
+    assert lifecycle.security_support("cisco_asa", "9.18(3)56", TABLE, TODAY) is None      # no table
+    assert lifecycle.security_support("fortinet", "8.0.1", TABLE, TODAY) is None          # no date for the train
+
+
+# ---------- the scan (fixture snapshots and the recorded advisory cache in, the report out) ----------
+@pytest.fixture
+def rep(tmp_path, monkeypatch):
+    monkeypatch.setattr(vulnscan, "_today", lambda: TODAY)
+    shutil.copytree(FX / "advisories", tmp_path / "advisories")
+    args = type("A", (), {"repo": str(FX / "snapshots"), "out": str(tmp_path), "site": None, "device": None,
+                          "events": None, "bucket_minutes": 60, "no_cves": False})()
+    return json.loads(json.dumps(vulnscan.build(args), default=str))
+
+
+def plan(rep):
+    return {r["device"]: r for r in rep["upgrade_plan"]}
+
+
+def affected(rep, device):
+    return {f["id"]: x for f in rep["findings"] if f["type"] == "cve" for x in f["devices"] if x["device"] == device}
+
+
+def test_the_target_clears_every_affected_cve_on_the_device(rep):
+    p = plan(rep)
+    for name, r in p.items():
+        mine = affected(rep, name)
+        assert r["cves"] == len(mine)
+        if r["upgrade_to"]:
+            no_fix = {x["cve"] for x in r["no_fixed_release"]}
+            for cid, x in mine.items():
+                assert cid in no_fix or versions.clears(r["upgrade_to"], x["fixed_releases"]), (name, cid)
+                assert not x["fixed_releases"] or cid in r["fixed_per_cve"]
+            assert versions.cmp(r["upgrade_to"], r["version"]) > 0
+    assert p["dell-sw-01"]["upgrade_to"] == "10.6.1.3" and p["dell-sw-01"]["clears"] == 3
+    assert p["dell-sw-01"]["fixed_per_cve"]["CVE-2026-63695"] == ["10.6.1.3"]     # Dell's own range end
+
+
+def test_the_target_skips_a_train_past_its_security_support(rep):
+    """srx-01 runs Junos 21.4 (end of engineering 2024-12-20): Juniper names 21.4R3-S5, but the target
+    is the earliest release on a train that still gets fixes, and 21.4R3-S5 stays an option."""
+    r = plan(rep)["srx-01"]
+    assert lifecycle.security_support("juniper_junos", r["upgrade_to"], TABLE, TODAY)["past"] is False
+    assert r["upgrade_to"].startswith("23.2") and "21.4R3-S5" in r["upgrade_options"]
+    assert r["clears"] == 2 and r["no_fixed_release"] == []
+    assert set(r["fixed_per_cve"]) == {"CVE-2023-36844", "CVE-2023-36845"}
+    assert "21.4R3-S5" in r["fixed_per_cve"]["CVE-2023-36845"]
+
+
+def test_no_fix_shows_the_vendor_workaround(rep):
+    r = plan(rep)["fw-01"]
+    assert r["upgrade_to"] is None and r["clears"] == 0
+    (nf,) = r["no_fixed_release"]
+    assert nf["cve"] == "CVE-2024-21762" and nf["workaround"].startswith("Workaround : disable SSL VPN")
+    assert nf["advisory"] == "https://fortiguard.fortinet.com/psirt/FG-IR-24-015"
+    # a record with no workaround text points to the advisory's section, never to nothing
+    asa = {x["cve"]: x for x in plan(rep)["asa-01"]["no_fixed_release"]}
+    assert asa["CVE-2024-20353"]["workaround"] == "see the workarounds section of the advisory"
+    assert asa["CVE-2024-20359"]["workaround"] == "There are no workarounds that address this vulnerability."
+
+
+def test_releases_past_security_support_carry_the_warning(rep):
+    p = plan(rep)
+    w = p["srx-01"]["end_of_security_support"]
+    assert w["line"] == ("Junos OS 21.4 no longer receives security fixes (end of engineering 2024-12-20): no patch "
+                         "will come for 21.4R3-S4.9; move to a supported release, or replace the device if it "
+                         "cannot run one")
+    assert p["hq-core-sw-01"]["end_of_security_support"]["end"] == "2026-09-30"
+    assert p["hq-acc-sw-01"]["end_of_security_support"] is None              # 17.15: fixes until 2028
+    assert p["fw-01"]["end_of_security_support"] is None
+    assert {w["device"] for w in rep["end_of_security_support"]} == {"hq-edge-rtr-01", "hq-core-sw-01", "srx-01"}
+
+
+def test_the_report_shows_the_plan(rep):
+    md = vulnscan.report.markdown(rep, vulnscan.load_checks())
+    page = vulnscan.report.html_report(rep, vulnscan.load_checks())
+    sec = md[md.index("## Upgrade plan"):md.index("## Findings by priority")]
+    assert "- **dell-sw-01** (10.5.5.4): upgrade to 10.6.1.3: fixes all 3 affected CVEs." in sec
+    assert "  - Warning: Junos OS 21.4 no longer receives security fixes" in sec
+    assert "  - No fixed release for [CVE-2024-21762](https://fortiguard.fortinet.com/psirt/FG-IR-24-015). " \
+           "Workaround: Workaround : disable SSL VPN" in sec
+    assert "Fixed in, per CVE: CVE-2023-36844: 21.4R3-S5," in sec
+    assert "<h2>Upgrade plan (" in page and "no longer receives security fixes" in page
+    acts = {a["key"]: a for a in rep["summary"]["actions"]}
+    assert "(to 10.6.1.3: fixes all its CVEs)" in acts["upgrade:dell_os10:10.5.5.4"]["action"]
+    assert "past end of security support" in acts["upgrade:juniper_junos:21.4R3-S4.9"]["reasons"][0].lower()

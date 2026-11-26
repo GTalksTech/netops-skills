@@ -7,6 +7,11 @@
 #            An inventory entry can override it (kind: firewall on an SRX).
 #   version: snapshot file + regex. Group 1 (or the first group that matched) = software
 #            version. Optional model regex, read from model_file when it is set.
+#            Optional suffix: {regex, format, label}, a part of the release printed on a line of
+#            its own, added to the version (ISE's patch: '3.3' + ' Patch 2').
+#            Optional os: [{name, regex}] where one profile covers two OSes: the first regex found
+#            in the version file names the OS (record field os). IOS XE also prints a 'Cisco IOS
+#            Software' line, so IOS XE is tried first.
 #   config:  snapshot file holding the running config, and which reader parses it
 #            (ios, asa, fortios, panos, junos_set; none = no reader yet: version only).
 cisco_ios:
@@ -16,6 +21,11 @@ cisco_ios:
     file: show-version.txt
     regex: 'Cisco IOS XE Software, Version\s+(\S+)|Cisco IOS Software.*?Version\s+([^,\s]+)'
     model: '^cisco\s+(\S+)\s+\(.*?\)\s+processor'
+    # IOS XE 16/17 print 'Cisco IOS XE Software, Version'; IOS XE 3.x 'IOS-XE Software' on the
+    # IOS line; CML's IOL images '[IOSXE]'. Classic IOS never prints IOS XE, IOS-XE or IOSXE.
+    os:
+      - {name: IOS XE, regex: 'IOS[ -]?XE'}
+      - {name: IOS, regex: 'Cisco IOS Software'}
   config: {file: show-running-config-view-full.txt, parser: ios}
 
 cisco_asa:
@@ -69,7 +79,8 @@ cisco_nxos:
   version:
     file: show-version.txt
     regex: '(?:NXOS|system):\s+version\s+(\S+)'
-    model: '^\s*cisco\s+(Nexus\S*\s*\S+)'
+    # the chassis line ('cisco Nexus9000 C93180YC-FX Chassis'), not 'Cisco Nexus Operating System'
+    model: '^\s*cisco\s+(Nexus\S*\s+\S+)(?:\s+\(.*?\))?\s+Chassis'
   config: {file: show-running-config.txt, parser: none}
 
 aruba_aoscx:
@@ -148,3 +159,30 @@ nokia_sros:
     regex: '^System Version\s*:\s*(\S+)'
     model: '^System Type\s*:\s*(.+?)\s*$'
   config: {file: admin-display-config.txt, parser: none}
+
+cisco_xr:
+  # 'Cisco IOS XR Software, Version 7.9.2' (64-bit) or 'Version 6.5.3[Default]' (32-bit). No
+  # network-snapshot profile yet: written from Cisco docs, not yet read from a device.
+  vendor: Cisco
+  kind: router_switch
+  version:
+    file: show-version.txt
+    regex: 'Cisco IOS XR Software, Version\s+(\d+(?:\.\d+)+)'
+    model: '^\s*cisco\s+(\S+)\s+(?:Series\s+)?(?:\(.*?\)\s+processor|Chassis)'
+  config: {file: show-running-config.txt, parser: none}
+
+cisco_ise:
+  # Identity Services Engine 'show version': the release under 'Cisco Identity Services Engine'
+  # (3.3.0.430 is release 3.3), the patch under 'Cisco Identity Services Engine Patch'. Cisco
+  # names it '3.3 Patch 2'. No network-snapshot profile yet: written from Cisco docs, not yet
+  # read from a device.
+  vendor: Cisco
+  kind: router_switch
+  version:
+    file: show-version.txt
+    regex: '^Cisco Identity Services Engine\s*-+\s*Version\s*:\s*(\d+\.\d+)'
+    suffix:
+      regex: '^Cisco Identity Services Engine Patch\s*-+\s*Version\s*:\s*(\d+)'
+      format: ' Patch {}'
+      label: patch
+  config: {file: show-running-config.txt, parser: none}

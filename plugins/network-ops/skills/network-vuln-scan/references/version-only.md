@@ -10,12 +10,13 @@ user to tag internet-facing devices; otherwise their CVEs may score too low.
 | `device_type` | Platform | Version file | Advisory source |
 |---|---|---|---|
 | `arista_eos` | Arista EOS | `show-version.txt` | CVE.org "EOS", NVD `arista:eos` |
-| `cisco_nxos` | Cisco NX-OS | `show-version.txt` | CVE.org "NX-OS", NVD `cisco:nx-os` |
 | `dell_os10` | Dell SmartFabric OS10 | `show-version.txt` | CVE.org "SmartFabric OS10" (train wildcards like 10.5.6.x) |
 | `extreme_exos` | Extreme EXOS / Switch Engine | `show-version.txt`, model from `show-switch.txt` | CVE.org, NVD CPE as fallback |
 
 HPE Aruba (AOS-CX, ArubaOS-Switch, ArubaOS 8/10) and SonicWall SonicOS are matched from the
 vendor's own advisories and every match is unconfirmed: see `hpe-aruba.md` and `sonicwall.md`.
+Cisco NX-OS, IOS XR and ISE (and classic IOS and ASA) are matched from Cisco's sources and every
+match is unconfirmed: see `cisco-nxos-xr-ise.md`, `cisco-ios-xe.md` and `cisco-asa.md`.
 
 ## Checked by hand
 

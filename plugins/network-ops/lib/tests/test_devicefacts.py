@@ -103,6 +103,67 @@ def test_firewall_readers_carry_proof():
     assert p["features"]["globalprotect"]["state"] == "off"
 
 
+# ---------- Cisco platforms read by version (issue #27) ----------
+# show version as Cisco prints it (Cisco docs and TAC notes; IOS XR and ISE not yet read from a device)
+CISCO_SHOW_VERSION = {
+    "classic": ("cisco_ios", "Cisco IOS Software, C2960X Software (C2960X-UNIVERSALK9-M), Version 15.2(7)E8, "
+                "RELEASE SOFTWARE (fc1)\ncisco WS-C2960X-48FPD-L (APM86XXX) processor (revision B0) with 524288K\n"),
+    "xe": ("cisco_ios", "Cisco IOS XE Software, Version 17.09.04a\nCisco IOS Software [Cupertino], Catalyst L3 "
+           "Switch Software (CAT9K_IOSXE), Version 17.9.4a, RELEASE SOFTWARE (fc3)\n"
+           "cisco C9300-48P (X86) processor with 1K\n"),
+    "xe3": ("cisco_ios", "Cisco IOS Software, IOS-XE Software, Catalyst L3 Switch Software (CAT3K_CAA-UNIVERSALK9-M), "
+            "Version 03.06.06E RELEASE SOFTWARE (fc1)\n"),
+    "iol": ("cisco_ios", "Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version "
+            "17.16.1a, RELEASE SOFTWARE (fc1)\n"),
+    "nxos": ("cisco_nxos", "Cisco Nexus Operating System (NX-OS) Software\n  NXOS: version 9.3(8)\n"
+             "  cisco Nexus9000 C93180YC-FX Chassis\n"),
+    "xr": ("cisco_xr", "RP/0/RSP0/CPU0:pe1#show version\nCisco IOS XR Software, Version 7.9.2\n"
+           "cisco ASR9K Series (Intel 686 F6M14S4) processor with 6291456K bytes of memory.\n"),
+    "xr_classic": ("cisco_xr", "Cisco IOS XR Software, Version 6.5.3[Default]\n"),
+    "ise": ("cisco_ise", "Cisco Application Deployment Engine OS Release: 3.3\nADE-OS Build Version: 3.3.0.430\n\n"
+            "Version information of installed applications\n---------------------------------------------\n\n"
+            "Cisco Identity Services Engine\n---------------------------------------------\nVersion      : 3.3.0.430\n"
+            "Build Date   : Tue Jul 18 2023\n\nCisco Identity Services Engine Patch\n"
+            "---------------------------------------------\nVersion      : 1\nInstall Date : Mon Jan 08 2024\n\n"
+            "Cisco Identity Services Engine Patch\n---------------------------------------------\n"
+            "Version      : 2\nInstall Date : Fri Mar 01 2024\n"),
+    "ise_nopatch": ("cisco_ise", "Cisco Identity Services Engine\n---------------------------------------------\n"
+                    "Version      : 3.2.0.542\nBuild Date   : Mon Sep 12 2022\n"),
+}
+
+
+@pytest.mark.parametrize("case,version,os_name", [
+    ("classic", "15.2(7)E8", "IOS"), ("xe", "17.09.04a", "IOS XE"), ("xe3", "03.06.06E", "IOS XE"), ("iol", "17.16.1a", "IOS XE"),
+    ("nxos", "9.3(8)", None), ("xr", "7.9.2", None), ("xr_classic", "6.5.3", None),
+    ("ise", "3.3 Patch 2", None), ("ise_nopatch", "3.2", None)])
+def test_cisco_version_and_os_are_read_from_show_version(tmp_path, case, version, os_name):
+    platform, text = CISCO_SHOW_VERSION[case]
+    _write(tmp_path, "hq", "d1", {"show-version.txt": text})
+    rec = devicefacts.read_device({"name": "d1", "site": "hq", "device_type": platform}, tmp_path,
+                                  devicefacts.load_platforms())
+    assert rec["version"] == version
+    assert rec["os"] == os_name
+    assert rec["vendor"] == "Cisco"
+    if os_name:
+        assert rec["os_evidence"].startswith("show-version.txt: ")
+
+
+def test_ise_patch_line_is_part_of_the_version_proof(tmp_path):
+    _write(tmp_path, "dc", "ise1", {"show-version.txt": CISCO_SHOW_VERSION["ise"][1]})
+    rec = devicefacts.read_device({"name": "ise1", "site": "dc", "device_type": "cisco_ise"}, tmp_path,
+                                  devicefacts.load_platforms())
+    assert rec["version_evidence"] == "show-version.txt: Version      : 3.3.0.430; patch: Version      : 2"
+
+
+def test_cisco_models_are_read(tmp_path):
+    for case, model in (("xr", "ASR9K"), ("nxos", "Nexus9000 C93180YC-FX")):
+        platform, text = CISCO_SHOW_VERSION[case]
+        _write(tmp_path, "hq", case, {"show-version.txt": text})
+        rec = devicefacts.read_device({"name": case, "site": "hq", "device_type": platform}, tmp_path,
+                                      devicefacts.load_platforms())
+        assert rec["model"] == model, case
+
+
 def test_read_device_proves_version_model_and_exposure(tmp_path):
     _write(tmp_path, "hq", "r1", {
         "show-version.txt": "Cisco IOS XE Software, Version 17.09.04\ncisco ISR4331/K9 (1RU) processor with 1K\n",

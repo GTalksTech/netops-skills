@@ -637,20 +637,39 @@ OPENVULN_PAUSE = 2.1        # seconds between calls: Cisco allows 30 a minute pe
 # The two halves of the free openVuln app key, looked up through the shared credential lookup
 # (env NETOPS_SECRET_CISCO_PSIRT_CLIENT_ID / _SECRET, the configured command, the OS store).
 PSIRT_KEY = ("cisco-psirt-client-id", "cisco-psirt-client-secret")
-# Cisco's own sources per platform. platforms.yaml wins where it names them (advisory_source,
-# openvuln_os); these defaults keep the Cisco settings out of it until it does.
-CISCO_DEFAULTS = {"cisco_ios": {"advisory_source": "cisco_csaf", "openvuln_os": "ios_or_iosxe"},
-                  "cisco_asa": {"advisory_source": "cisco_csaf", "openvuln_os": "asa"},
-                  "cisco_nxos": {"advisory_source": "cisco_csaf", "openvuln_os": "nxos"}}
+SETTINGS = Path(__file__).resolve().parent.parent / "settings"
 
 
 def with_defaults(platforms):
-    """platforms with the Cisco source defaults filled in where platforms.yaml does not set them."""
-    return {p: {**CISCO_DEFAULTS.get(p, {}), **c} for p, c in platforms.items()}
+    """platforms as they are. Cisco's sources (advisory_source, openvuln_os) are named in
+    settings/platforms.yaml since issue #27; kept until vulnscan.load_platforms stops calling it."""
+    return dict(platforms)
+
+
+def for_device(pcfg, dev):
+    """The platform settings for this device: the platform's, with what differs for the OS the device
+    runs laid over them (by_os in platforms.yaml, keyed by the device facts' os). Classic IOS and
+    IOS XE share cisco_ios; classic IOS is at depth: version."""
+    over = ((pcfg or {}).get("by_os") or {}).get((dev or {}).get("os")) or {}
+    return {**pcfg, **over} if over else pcfg
 
 
 def is_cisco(pcfg):
     return (pcfg or {}).get("advisory_source") == "cisco_csaf" or bool((pcfg or {}).get("openvuln_os"))
+
+
+def asks_openvuln(pcfg):
+    """Whether Cisco's openVuln API (the Software Checker's data) covers this platform: IOS, IOS XE,
+    ASA and NX-OS do; IOS XR and ISE do not."""
+    return bool((pcfg or {}).get("openvuln_os"))
+
+
+def openvuln_platforms():
+    """The device types Cisco's openVuln API is asked about with the user's PSIRT key
+    (openvuln_os in settings/platforms.yaml)."""
+    import yaml
+    raw = yaml.safe_load((SETTINGS / "platforms.yaml").read_text(encoding="utf-8")) or {}
+    return {p for p, c in raw.items() if asks_openvuln(c)}
 
 
 def cisco_advisory_id(record):
@@ -691,16 +710,30 @@ def _cisco_note(doc, title):
     return next((n.get("text", "") for n in doc.get("notes", []) if (n.get("title") or "").lower() == title), "")
 
 
+def _cisco_families(tree):
+    """product_id -> product family for families that carry no release leaves (IOS XR, ISE: Cisco's
+    CSAF names the product only and leaves the releases to its bug IDs and fixed-software text)."""
+    out = {}
+    for b in tree.get("branches") or []:
+        for f in b.get("branches") or []:
+            if f.get("category") == "product_family" and "product" in f:
+                out[f["product"]["product_id"]] = str(f.get("name", "")).strip()
+    return out
+
+
 def from_cisco_csaf(csaf, cid, product_rx):
     """Cisco CSAF 2.0 for one advisory: the releases Cisco lists as known_affected for this CVE, per
-    product family. None when the advisory lists none for this platform's product, so the CVE falls
-    back to CVE.org. No vendor severity: the CSAF carries CVSS only (SIR comes from openVuln)."""
+    product family. When the advisory names this platform's product with no releases (IOS XR, ISE),
+    Cisco's text only, with "affected": None (the versions stay CVE.org's). None when the advisory
+    does not name this platform's product, so the CVE falls back to CVE.org. No vendor severity:
+    the CSAF carries CVSS only (SIR comes from openVuln)."""
     vulns = [v for v in csaf.get("vulnerabilities", []) if v.get("cve") == cid]
     if not vulns:
         return None
     rx = re.compile(product_rx, re.I)
-    prods = _cisco_products(csaf.get("product_tree", {}))
-    blocks = {}
+    tree = csaf.get("product_tree", {})
+    prods, families = _cisco_products(tree), _cisco_families(tree)
+    blocks, named = {}, set()
     for v in vulns:
         for pid in (v.get("product_status") or {}).get("known_affected", []):
             fam, rel = prods.get(pid, (None, None))
@@ -708,15 +741,19 @@ def from_cisco_csaf(csaf, cid, product_rx):
                 entry = {"version": rel, "status": "affected"}
                 if entry not in blocks.setdefault(fam, []):
                     blocks[fam].append(entry)
-    if not any(rx.search(f) for f in blocks):
+            elif pid in families:
+                named.add(families[pid])
+    text_only = not any(rx.search(f) for f in blocks)
+    if text_only and not any(rx.search(f) for f in named):
         return None
     doc = csaf.get("document", {})
     aid = doc.get("tracking", {}).get("id") or ""
     mine = vulns[0]
     score = next((s["cvss_v3"] for s in mine.get("scores", []) if "cvss_v3" in s), None)
     self_ref = [r["url"] for r in doc.get("references", []) if r.get("category") == "self" and r.get("url")]
-    return {"source": f"Cisco CSAF {aid}",
-            "affected": [{"product": f, "versions": vs, "defaultStatus": "unaffected"} for f, vs in blocks.items()],
+    return {"source": f"{CVE_ORG} (text from Cisco CSAF {aid})" if text_only else f"Cisco CSAF {aid}",
+            "affected": None if text_only else
+            [{"product": f, "versions": vs, "defaultStatus": "unaffected"} for f, vs in blocks.items()],
             "cvss": {"version": score.get("version"), "score": score.get("baseScore"),
                      "vector": score.get("vectorString"), "severity": score.get("baseSeverity")} if score else None,
             "severity": None,
@@ -849,9 +886,9 @@ def psirt_key(creds):
 def _openvuln_fetch(platforms, versions_in_use, creds, log):
     """Cisco's answer for every Cisco software version in use: ({platform: {version: {os,
     advisories} or {os, error}}}, status). status: {status: used | no key | failed, why}."""
-    if not any(is_cisco(c) for c in platforms.values()):
+    if not any(asks_openvuln(c) for c in platforms.values()):     # no Cisco gear the Software Checker covers
         return {}, None
-    cisco = {p: vs for p, vs in (versions_in_use or {}).items() if is_cisco(platforms.get(p)) and vs}
+    cisco = {p: vs for p, vs in (versions_in_use or {}).items() if asks_openvuln(platforms.get(p)) and vs}
     key, why = psirt_key(creds)
     if not key:
         return {}, {"status": "no key", "why": why}
@@ -927,8 +964,9 @@ def trim(record, cpe=None, vendor=None):
            "configurations": conf[:400], "workarounds": _squash(work), "sig_ids": _sig_ids(work),
            "source": CVE_ORG}
     if vendor:
-        out.update({"source": vendor["source"], "affected": vendor["affected"], "cve_org_affected": affected,
-                    "refs": list(dict.fromkeys(vendor.get("refs", []) + refs))[:3]})
+        out.update({"source": vendor["source"], "refs": list(dict.fromkeys(vendor.get("refs", []) + refs))[:3]})
+        if vendor["affected"] is not None:      # None: the vendor gives text, not versions (Cisco IOS XR, ISE)
+            out.update({"affected": vendor["affected"], "cve_org_affected": affected})
         if vendor.get("cvss") and out["cvss"] and vendor["cvss"].get("score") != out["cvss"].get("score"):
             out["cve_org_cvss"] = out["cvss"]       # kept to show where the sources disagree
         for k in ("cvss", "title"):
@@ -969,7 +1007,8 @@ def fetch(platforms, used, out_dir, only=None, max_age_days=30, log=print, versi
         else:
             for cpe in cfg.get("cpe", []):
                 log(f"NVD: CVEs for cpe {cpe} ...")
-                ids.update(_nvd_ids({"virtualMatchString": f"cpe:2.3:o:{cpe}"}, key))
+                part, name = cpe_part(cpe)
+                ids.update(_nvd_ids({"virtualMatchString": f"cpe:2.3:{part}:{name}"}, key))
             if cfg.get("nvd_keyword"):
                 log(f"NVD: keyword '{cfg['nvd_keyword']}' ...")
                 for cid, v in _nvd_ids({"keywordSearch": cfg["nvd_keyword"], "keywordExactMatch": ""}, key).items():
@@ -1093,6 +1132,13 @@ def load(cache_dir):
     return idx
 
 
+def cpe_part(cpe):
+    """(part, vendor:product) of a cpe setting: 'cisco:ios_xr' is an OS (o),
+    'a:cisco:identity_services_engine' an application."""
+    m = re.match(r"([aoh]):(.+:.+)$", cpe)
+    return (m.group(1), m.group(2)) if m else ("o", cpe)
+
+
 def openvuln_answer(device, cache):
     """Cisco's openVuln answer for this device's version as {CVE: advisory}, or None when the cache
     has none for it (no PSIRT key, not a Cisco platform, or Cisco does not know the version)."""
@@ -1148,7 +1194,7 @@ def match(device, pcfg, cache):
                 disagree.append(f"{how} lists {ver} as {_word(state)}; {CVE_ORG}'s copy lists it as "
                                 f"{_word(alt_state)}: {how} is used")
         if state == "unknown":
-            state = versions.affected_by_cpe(ver, rec.get("cpe", []), pcfg.get("cpe", []))
+            state = versions.affected_by_cpe(ver, rec.get("cpe", []), [cpe_part(c)[1] for c in pcfg.get("cpe", [])])
             how = "NVD CPE data"
         if ov is not None:
             sc = "Cisco's Software Checker (openVuln)"

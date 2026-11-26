@@ -19,8 +19,13 @@
 #                stays the fallback): paloalto_json (security.paloaltonetworks.com/json),
 #                fortinet_csaf (FortiGuard PSIRT CSAF, found through the RSS feed or the advisory
 #                page), hpe_aruba_csaf (csaf.arubanetworking.hpe.com, found through index.txt) or
-#                sonicwall_psirt (psirtapi.global.sonicwall.com advisory list and detail JSON).
-#                Without it, CVE.org only. scripts/advisories.py.
+#                sonicwall_psirt (psirtapi.global.sonicwall.com advisory list and detail JSON) or
+#                cisco_csaf (each Cisco advisory's CSAF from sec.cloudapps.cisco.com: the releases
+#                it lists, or for IOS XR and ISE, whose CSAF names the product only, Cisco's text
+#                with CVE.org's versions). Without it, CVE.org only. scripts/advisories.py.
+#   openvuln_os: Cisco only: the OS type Cisco's openVuln API (the Software Checker's data) is asked
+#                with, when the user has a Cisco PSIRT key: ios_or_iosxe (ios or iosxe, told apart
+#                by the version), asa or nxos. The Software Checker covers neither IOS XR nor ISE.
 #   depth:       full = every version match gets a proven call (affected, unconfirmed or not
 #                affected from the conditions in conditions.yaml and the device facts).
 #                version = every version match is unconfirmed until the platform has full depth,
@@ -29,12 +34,17 @@
 #                advisory that names no condition at all (features: [] in conditions.yaml) is
 #                affected on version alone. Without depth, a CVE that names no feature the scan
 #                reads stays affected on version alone.
+#   by_os:       settings that differ by the OS the device runs, where one profile covers two
+#                (cisco_ios: IOS XE and classic IOS). Keyed by the device facts' os (read from
+#                show version, lib/devicefacts/platforms.yaml); scripts/advisories.for_device.
+#   cpe entries are NVD vendor:product for an OS (cpe:2.3:o:...); prefix a: for an application.
 #   checks:      tested | untested | none. Config checks for this parser.
 #                untested = written from vendor docs, never run against a real device.
 
 cisco_ios:
   cpe: ['cisco:ios_xe', 'cisco:ios']
-  cna_product: '^Cisco IOS XE Software$|^Cisco IOS Software$|^IOS XE$'
+  # Cisco's CSAF and CVE.org records name classic IOS "IOS"
+  cna_product: '^Cisco IOS XE Software$|^Cisco IOS Software$|^IOS XE$|^IOS$'
   nvd_keyword: 'Cisco IOS XE'
   kev: 'Cisco:IOS'
   features:
@@ -55,7 +65,13 @@ cisco_ios:
     meraki: '\bfor cisco meraki\b|meraki dashboard'
   psirt: https://sec.cloudapps.cisco.com/security/center/softwarechecker.x
   advisory_ref: 'cisco\.com/security/center/content/CiscoSecurityAdvisory/'
-  depth: full
+  advisory_source: cisco_csaf
+  openvuln_os: ios_or_iosxe
+  depth: full         # IOS XE, proven on the lab devices
+  by_os:
+    # Classic IOS shares this profile (and its config reader) but its conditions are not proven
+    # on a device: every match is unconfirmed (issue #27). The OS comes from show version.
+    IOS: {depth: version, checks: untested}
   checks: tested
 
 cisco_asa:
@@ -69,6 +85,9 @@ cisco_asa:
     snmp: '\bsnmp\b'
   psirt: https://sec.cloudapps.cisco.com/security/center/softwarechecker.x
   advisory_ref: 'cisco\.com/security/center/content/CiscoSecurityAdvisory/'
+  advisory_source: cisco_csaf
+  openvuln_os: asa
+  depth: version      # unconfirmed until condition checks are proven on a device (issue #27)
   checks: untested
 
 fortinet:
@@ -124,7 +143,50 @@ cisco_nxos:
   cna_product: 'NX-OS'
   nvd_keyword: 'Cisco NX-OS'
   kev: 'Cisco:NX-OS'
+  features:
+    snmp: '\bsnmp\b'
+    nxapi: '\bnx-api\b'
+    cdp: 'cisco discovery protocol|\bcdp\b'
+    lldp: 'link layer discovery protocol|\blldp\b'
+  psirt: https://sec.cloudapps.cisco.com/security/center/softwarechecker.x
+  advisory_ref: 'cisco\.com/security/center/content/CiscoSecurityAdvisory/'
+  advisory_source: cisco_csaf
+  openvuln_os: nxos
+  depth: version      # no config reader yet: every match unconfirmed (issue #27)
+  checks: none
+
+cisco_xr:
+  # IOS XR (no network-snapshot profile yet). Cisco's CSAF for IOS XR names the product only, so
+  # the releases come from CVE.org and Cisco's condition and workaround text from the CSAF.
+  cpe: ['cisco:ios_xr']
+  cna_product: 'IOS XR'
+  nvd_keyword: 'Cisco IOS XR'
+  kev: 'Cisco:IOS XR'
+  features:
+    snmp: '\bsnmp\b'
+    bgp_confed: 'bgp confederation'
+    ssh: '\bssh\b'
   psirt: https://sec.cloudapps.cisco.com/security/center/publicationListing.x
+  advisory_ref: 'cisco\.com/security/center/content/CiscoSecurityAdvisory/'
+  advisory_source: cisco_csaf
+  depth: version      # no config reader yet: every match unconfirmed (issue #27)
+  checks: none
+
+cisco_ise:
+  # Identity Services Engine (no network-snapshot profile yet). Versions read as Cisco writes
+  # them, '3.3 Patch 2'. Its CSAF names the product only, as for IOS XR. NVD files ISE as an
+  # application (cpe:2.3:a).
+  cpe: ['a:cisco:identity_services_engine']
+  cna_product: 'Identity Services Engine'
+  nvd_keyword: 'Cisco Identity Services Engine'
+  kev: 'Cisco:Identity Services Engine'
+  features:
+    mgmt_web: 'admin(istrative)? (portal|interface)|web-based management|management interface'
+    ers_api: '\bers\b|external restful services'
+  psirt: https://sec.cloudapps.cisco.com/security/center/publicationListing.x
+  advisory_ref: 'cisco\.com/security/center/content/CiscoSecurityAdvisory/'
+  advisory_source: cisco_csaf
+  depth: version      # no config reader yet: every match unconfirmed (issue #27)
   checks: none
 
 aruba_aoscx:

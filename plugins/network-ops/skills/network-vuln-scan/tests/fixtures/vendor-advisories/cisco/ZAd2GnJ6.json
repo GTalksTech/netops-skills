@@ -1,0 +1,339 @@
+{
+  "document": {
+    "acknowledgments": [
+      {
+        "summary": "Cisco would like to thank the following people for reporting these vulnerabilities:\r\n\r\nBobby Gould of Trend Micro Zero Day Initiative: CVE-2025-20281\r\nKentaro Kawane of GMO Cybersecurity by Ierae, working with Trend Micro Zero Day Initiative: CVE-2025-20282 and CVE-2025-20337"
+      }
+    ],
+    "category": "csaf_security_advisory",
+    "csaf_version": "2.0",
+    "notes": [
+      {
+        "category": "summary",
+        "title": "Summary",
+        "text": "Multiple vulnerabilities in Cisco Identity Services Engine (ISE) and Cisco ISE Passive Identity Connector (ISE-PIC) could allow an unauthenticated, remote attacker to issue commands on the underlying operating system as the root user.\r\n\r\nFor more information about these vulnerabilities, see the Details [\"#details\"] section of this advisory.\r\n\r\nCisco has released software updates that address these vulnerabilities. There are no workarounds that address these vulnerabilities.\r\n\r\nNote: Since the publication of version 1.0 of this advisory, improved fixed releases have become available. Cisco recommends upgrading to an enhanced fixed release as follows:\r\n\r\nIf Cisco ISE is running Release 3.4 Patch 2, no further action is necessary.\r\nIf Cisco ISE is running Release 3.3 Patch 6, additional fixes are available in Release 3.3 Patch 7, and the device must be upgraded.\r\nIf Cisco ISE has either hot patch ise-apply-CSCwo99449_3.3.0.430_patch4-SPA.tar.gz or hot patch ise-apply-CSCwo99449_3.4.0.608_patch1-SPA.tar.gz installed, Cisco recommends upgrading to Release 3.3 Patch 7 or Release 3.4 Patch 2. The hot patches did not address CVE-2025-20337 and have been deferred from CCO.\r\n\r\n"
+      },
+      {
+        "category": "general",
+        "title": "Vulnerable Products",
+        "text": "CVE-2025-20281 and CVE-2025-20337: These vulnerabilities affect Cisco ISE and ISE-PIC releases 3.3 and 3.4, regardless of device configuration. These vulnerabilities do not affect Cisco ISE and ISE-PIC Release 3.2 or earlier.\r\n\r\nCVE-2025-20282: This vulnerability affects only Cisco ISE and ISE-PIC Release 3.4, regardless of device configuration. This vulnerability does not affect Cisco ISE and ISE-PIC Release 3.3 or earlier."
+      },
+      {
+        "category": "general",
+        "title": "Products Confirmed Not Vulnerable",
+        "text": "Only products listed in the Vulnerable Products [\"#vp\"] section of this advisory are known to be affected by these vulnerabilities."
+      },
+      {
+        "category": "general",
+        "title": "Details",
+        "text": "The vulnerabilities are not dependent on one another. Exploitation of one of the vulnerabilities is not required to exploit another vulnerability. In addition, a software release that is affected by one of the vulnerabilities may not be affected by the other vulnerabilities.\r\n\r\nDetails about the vulnerabilities are as follows:\r\n\r\nCVE-2025-20281 and CVE-2025-20337: Cisco ISE API Unauthenticated Remote Code Execution Vulnerabilities\r\n\r\nMultiple vulnerabilities in a specific API of Cisco ISE and Cisco ISE-PIC could allow an unauthenticated, remote attacker to execute arbitrary code on the underlying operating system as root. The attacker does not require any valid credentials to exploit these vulnerabilities.\r\n\r\nThese vulnerabilities are due to insufficient validation of user-supplied input. An attacker could exploit these vulnerabilities by submitting a crafted API request. A successful exploit could allow the attacker to obtain root privileges on an affected device.\r\n\r\nCisco has released software updates that address these vulnerabilities. There are no workarounds that address these vulnerabilities.\r\n\r\nBug ID(s): CSCwo99449 [\"https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwo99449\"] and CSCwp02814 [\"https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp02814\"]\r\nCVE ID: CVE-2025-20281, CVE-2025-20337\r\nSecurity Impact Rating (SIR): Critical\r\nCVSS Base Score: 10.0\r\nCVSS Vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H\r\n\r\nCVE-2025-20282: Cisco ISE API Unauthenticated Remote Code Execution Vulnerability\r\n\r\nA vulnerability in an internal API of Cisco ISE and Cisco ISE-PIC could allow an unauthenticated, remote attacker to upload arbitrary files to an affected device and then execute those files on the underlying operating system as root.\r\n\r\nThis vulnerability is due a lack of file validation checks that would prevent uploaded files from being placed in privileged directories on an affected system. An attacker could exploit this vulnerability by uploading a crafted file to the affected device. A successful exploit could allow the attacker to store malicious files on the affected system and then execute arbitrary code or obtain root privileges on the system.\r\n\r\nCisco has released software updates that address this vulnerability. There are no workarounds that address this vulnerability.\r\nBug ID(s): CSCwp02821 [\"https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp02821\"]\r\nCVE ID: CVE-2025-20282\r\nSecurity Impact Rating (SIR): Critical\r\nCVSS Base Score: 10.0\r\nCVSS Vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H"
+      },
+      {
+        "category": "general",
+        "title": "Workarounds",
+        "text": "There are no workarounds that address these vulnerabilities."
+      },
+      {
+        "category": "general",
+        "title": "Fixed Software",
+        "text": "Cisco has released free software updates [\"https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html#ssu\"] that address the vulnerability described in this advisory. Customers with service contracts that entitle them to regular software updates should obtain security fixes through their usual update channels.\r\n\r\nCustomers may only install and expect support for software versions and feature sets for which they have purchased a license. By installing, downloading, accessing, or otherwise using such software upgrades, customers agree to follow the terms of the Cisco software license:\r\nhttps://www.cisco.com/c/en/us/products/end-user-license-agreement.html [\"https://www.cisco.com/c/en/us/products/end-user-license-agreement.html\"]\r\n\r\nAdditionally, customers may only download software for which they have a valid license, procured from Cisco directly, or through a Cisco authorized reseller or partner. In most cases this will be a maintenance upgrade to software that was previously purchased. Free security software updates do not entitle customers to a new software license, additional software feature sets, or major revision upgrades.\r\n\r\nThe Cisco Support and Downloads page [\"https://www.cisco.com/c/en/us/support/index.html\"] on Cisco.com provides information about licensing and downloads. This page can also display customer device support coverage for customers who use the My Devices tool.\r\n\r\nWhen considering software upgrades [\"https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html#fixes\"], customers are advised to regularly consult the advisories for Cisco products, which are available from the Cisco Security Advisories page [\"https://www.cisco.com/go/psirt\"], to determine exposure and a complete upgrade solution.\r\n\r\nIn all cases, customers should ensure that the devices to be upgraded contain sufficient memory and confirm that current hardware and software configurations will continue to be supported properly by the new release. If the information is not clear, customers are advised to contact the Cisco Technical Assistance Center (TAC) or their contracted maintenance providers.\r\n  Customers Without Service Contracts\r\nCustomers who purchase directly from Cisco but do not hold a Cisco service contract and customers who make purchases through third-party vendors but are unsuccessful in obtaining fixed software through their point of sale should obtain upgrades by contacting the Cisco TAC: https://www.cisco.com/c/en/us/support/web/tsd-cisco-worldwide-contacts.html [\"https://www.cisco.com/c/en/us/support/web/tsd-cisco-worldwide-contacts.html\"]\r\n\r\nCustomers should have the product serial number available and be prepared to provide the URL of this advisory as evidence of entitlement to a free upgrade.\r\n      Fixed Releases\r\nCustomers are advised to upgrade to an appropriate fixed software release [\"https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html#fixes\"] as indicated in the following table.\r\n\r\nNote: Since the publication of version 1.0 of this advisory, improved fixed releases have become available. Cisco recommends upgrading to an enhanced fixed release as follows:\r\n\r\nIf Cisco ISE is running Release 3.4 Patch 2, no further action is necessary.\r\nIf Cisco ISE is running Release 3.3 Patch 6, additional fixes are available in Release 3.3 Patch 7, and the device must be upgraded.\r\nIf Cisco ISE has either hot patch ise-apply-CSCwo99449_3.3.0.430_patch4-SPA.tar.gz or hot patch ise-apply-CSCwo99449_3.4.0.608_patch1-SPA.tar.gz installed, Cisco recommends upgrading to Release 3.3 Patch 7 or Release 3.4 Patch 2. The hot patches did not address CVE-2025-20337 and have been deferred from CCO.\r\n        Cisco ISE or ISE-PIC Release  First Fixed Release for CVE-2025-20281  First Fixed Release for CVE-2025-20282  First Fixed Release for CVE-2025-20337          3.2 and earlier  Not vulnerable  Not vulnerable  Not vulnerable      3.3  3.3 Patch 7  Not vulnerable  3.3 Patch 7      3.4  3.4 Patch 2  3.4 Patch 2  3.4 Patch 2\r\nFor instructions on upgrading a device, see the Upgrade Guides on the Cisco Identity Service Engine [\"https://www.cisco.com/c/en/us/support/security/identity-services-engine/series.html\"] support page.\r\n\r\nThe Cisco Product Security Incident Response Team (PSIRT) validates only the affected and fixed release information that is documented in this advisory."
+      },
+      {
+        "category": "general",
+        "title": "Vulnerability Policy",
+        "text": "To learn about Cisco security vulnerability disclosure policies and publications, see the Security Vulnerability Policy [\"http://www.cisco.com/web/about/security/psirt/security_vulnerability_policy.html\"]. This document also contains instructions for obtaining fixed software and receiving security vulnerability information from Cisco."
+      },
+      {
+        "category": "general",
+        "title": "Exploitation and Public Announcements",
+        "text": "In July 2025, the Cisco PSIRT became aware of attempted exploitation of CVE-2025-20281 and CVE-2025-20337 in the wild. Cisco continues to strongly recommend that customers upgrade to a fixed software release to remediate these vulnerabilities."
+      },
+      {
+        "category": "general",
+        "title": "Source",
+        "text": "Cisco would like to thank the following people for reporting these vulnerabilities:\r\n\r\nBobby Gould of Trend Micro Zero Day Initiative: CVE-2025-20281\r\nKentaro Kawane of GMO Cybersecurity by Ierae, working with Trend Micro Zero Day Initiative: CVE-2025-20282 and CVE-2025-20337"
+      },
+      {
+        "category": "legal_disclaimer",
+        "title": "Legal Disclaimer",
+        "text": "THIS DOCUMENT IS PROVIDED ON AN \"AS IS\" BASIS AND DOES NOT IMPLY ANY KIND OF GUARANTEE OR WARRANTY, INCLUDING THE WARRANTIES OF MERCHANTABILITY OR FITNESS FOR A PARTICULAR USE. YOUR USE OF THE INFORMATION ON THE DOCUMENT OR MATERIALS LINKED FROM THE DOCUMENT IS AT YOUR OWN RISK. CISCO RESERVES THE RIGHT TO CHANGE OR UPDATE THIS DOCUMENT AT ANY TIME.\r\n\r\nA standalone copy or paraphrase of the text of this document that omits the distribution URL is an uncontrolled copy and may lack important information or contain factual errors. The information in this document is intended for end users of Cisco products."
+      }
+    ],
+    "publisher": {
+      "category": "vendor",
+      "contact_details": "psirt@cisco.com",
+      "issuing_authority": "Cisco PSIRT",
+      "name": "Cisco",
+      "namespace": "https://cisco.com"
+    },
+    "references": [
+      {
+        "category": "self",
+        "summary": "Cisco Identity Services Engine Unauthenticated Remote Code Execution Vulnerabilities",
+        "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ise-unauth-rce-ZAd2GnJ6"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Security Vulnerability Policy",
+        "url": "https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html"
+      },
+      {
+        "category": "external",
+        "summary": "CSCwo99449",
+        "url": "https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwo99449"
+      },
+      {
+        "category": "external",
+        "summary": "CSCwp02814",
+        "url": "https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp02814"
+      },
+      {
+        "category": "external",
+        "summary": "CSCwp02821",
+        "url": "https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp02821"
+      },
+      {
+        "category": "external",
+        "summary": "free software updates",
+        "url": "https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html#ssu"
+      },
+      {
+        "category": "external",
+        "summary": "https://www.cisco.com/c/en/us/products/end-user-license-agreement.html",
+        "url": "https://www.cisco.com/c/en/us/products/end-user-license-agreement.html"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Support and Downloads page",
+        "url": "https://www.cisco.com/c/en/us/support/index.html"
+      },
+      {
+        "category": "external",
+        "summary": "considering software upgrades",
+        "url": "https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html#fixes"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Security Advisories page",
+        "url": "https://www.cisco.com/go/psirt"
+      },
+      {
+        "category": "external",
+        "summary": "https://www.cisco.com/c/en/us/support/web/tsd-cisco-worldwide-contacts.html",
+        "url": "https://www.cisco.com/c/en/us/support/web/tsd-cisco-worldwide-contacts.html"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Identity Service Engine",
+        "url": "https://www.cisco.com/c/en/us/support/security/identity-services-engine/series.html"
+      },
+      {
+        "category": "external",
+        "summary": "Security Vulnerability Policy",
+        "url": "http://www.cisco.com/web/about/security/psirt/security_vulnerability_policy.html"
+      }
+    ],
+    "title": "Cisco Identity Services Engine Unauthenticated Remote Code Execution Vulnerabilities",
+    "tracking": {
+      "current_release_date": "2025-07-24T23:30:31+00:00",
+      "generator": {
+        "date": "2026-11-14T05:42:16+00:00",
+        "engine": {
+          "name": "TVCE"
+        }
+      },
+      "id": "cisco-sa-ise-unauth-rce-ZAd2GnJ6",
+      "initial_release_date": "2025-06-25T16:00:00+00:00",
+      "revision_history": [
+        {
+          "date": "2025-06-25T16:00:00+00:00",
+          "number": "1.0.0",
+          "summary": "Initial public release."
+        },
+        {
+          "date": "2025-07-16T15:57:26+00:00",
+          "number": "2.0.0",
+          "summary": "Updated Cisco ISE code fix, added CVE-2025-20337, and added CSCwp02814."
+        },
+        {
+          "date": "2025-07-21T18:03:51+00:00",
+          "number": "2.1.0",
+          "summary": "Updated to indicate active exploitation attempts in the wild."
+        },
+        {
+          "date": "2025-07-24T23:30:31+00:00",
+          "number": "2.2.0",
+          "summary": "Added the CVEs for which exploitation attempts have been observed."
+        }
+      ],
+      "status": "final",
+      "version": "2.2.0"
+    }
+  },
+  "product_tree": {
+    "branches": [
+      {
+        "name": "Cisco",
+        "category": "vendor",
+        "branches": [
+          {
+            "name": "Cisco Identity Services Engine Software",
+            "category": "product_family",
+            "product": {
+              "name": "Cisco Identity Services Engine Software ",
+              "product_id": "CSAFPID-111903"
+            }
+          },
+          {
+            "name": "Cisco ISE Passive Identity Connector",
+            "category": "product_family",
+            "product": {
+              "name": "Cisco ISE Passive Identity Connector ",
+              "product_id": "CSAFPID-292424"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "vulnerabilities": [
+    {
+      "cve": "CVE-2025-20282",
+      "ids": [
+        {
+          "system_name": "Cisco Bug ID",
+          "text": "CSCwp02821"
+        }
+      ],
+      "notes": [
+        {
+          "category": "other",
+          "title": "Affected Product Comprehensiveness",
+          "text": "Complete."
+        }
+      ],
+      "product_status": {
+        "known_affected": [
+          "CSAFPID-111903"
+        ]
+      },
+      "remediations": [
+        {
+          "category": "vendor_fix",
+          "details": "Cisco has released software updates that address this vulnerability.",
+          "product_ids": [
+            "CSAFPID-111903"
+          ],
+          "url": "https://software.cisco.com"
+        }
+      ],
+      "scores": [
+        {
+          "cvss_v3": {
+            "baseScore": 10.0,
+            "baseSeverity": "CRITICAL",
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H",
+            "version": "3.1"
+          },
+          "products": [
+            "CSAFPID-111903"
+          ]
+        }
+      ],
+      "title": "Cisco Identity Services Engine Unauthenticated File Upload Remote Code Execution Vulnerability"
+    },
+    {
+      "cve": "CVE-2025-20281",
+      "ids": [
+        {
+          "system_name": "Cisco Bug ID",
+          "text": "CSCwo99449"
+        }
+      ],
+      "notes": [
+        {
+          "category": "other",
+          "title": "Affected Product Comprehensiveness",
+          "text": "Complete."
+        }
+      ],
+      "product_status": {
+        "known_affected": [
+          "CSAFPID-111903"
+        ]
+      },
+      "remediations": [
+        {
+          "category": "vendor_fix",
+          "details": "Cisco has released software updates that address this vulnerability.",
+          "product_ids": [
+            "CSAFPID-111903"
+          ],
+          "url": "https://software.cisco.com"
+        }
+      ],
+      "scores": [
+        {
+          "cvss_v3": {
+            "baseScore": 10.0,
+            "baseSeverity": "CRITICAL",
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H",
+            "version": "3.1"
+          },
+          "products": [
+            "CSAFPID-111903"
+          ]
+        }
+      ],
+      "title": "Cisco ISE API Unauthenticated Remote Code Execution Vulnerability"
+    },
+    {
+      "cve": "CVE-2025-20337",
+      "ids": [
+        {
+          "system_name": "Cisco Bug ID",
+          "text": "CSCwp02814"
+        }
+      ],
+      "notes": [
+        {
+          "category": "other",
+          "title": "Affected Product Comprehensiveness",
+          "text": "Complete."
+        }
+      ],
+      "product_status": {
+        "known_affected": [
+          "CSAFPID-111903",
+          "CSAFPID-292424"
+        ]
+      },
+      "remediations": [
+        {
+          "category": "vendor_fix",
+          "details": "Cisco has released software updates that address this vulnerability.",
+          "product_ids": [
+            "CSAFPID-111903",
+            "CSAFPID-292424"
+          ],
+          "url": "https://software.cisco.com"
+        }
+      ],
+      "scores": [
+        {
+          "cvss_v3": {
+            "baseScore": 10.0,
+            "baseSeverity": "CRITICAL",
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H",
+            "version": "3.1"
+          },
+          "products": [
+            "CSAFPID-111903",
+            "CSAFPID-292424"
+          ]
+        }
+      ],
+      "title": "Cisco ISE API Unauthenticated Remote Code Execution Vulnerability"
+    }
+  ]
+}

@@ -390,8 +390,10 @@ def test_keyed_scan_upgrade_target_from_cisco_first_fixed(tmp_path, monkeypatch,
     assert r["end_of_security_support"]["train"] == "17.9"
     assert "- **hq-core-sw-01** (17.09.04a): upgrade to 17.12.6: fixes its 1 affected CVE. " \
            "Also fixes them all: 17.9.8, 17.15.4." in md
-    asa = next(r for r in rep["upgrade_plan"] if r["device"] == "asa-01")
-    assert asa["fixed_per_cve"]["CVE-2024-20359"] == ["9.18.4.22"]
+    # ASA is at depth: version (issue #27): its calls are unconfirmed, so they set no upgrade target,
+    # but the unconfirmed call still carries Cisco's first fixed release
+    assert not [r for r in rep["upgrade_plan"] if r["device"] == "asa-01"]
+    assert device(rep, "CVE-2024-20359", "asa-01")["fixed_releases"] == ["9.18.4.22"]
 
 
 def test_a_stored_key_with_no_cisco_version_read_shows_no_tip(monkeypatch, no_store):

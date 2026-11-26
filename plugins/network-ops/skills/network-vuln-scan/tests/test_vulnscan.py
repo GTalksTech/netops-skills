@@ -33,7 +33,8 @@ def scan(tmp_path, events=None):
 
 # PAN-OS (issue #28) and ArubaOS-Switch (issue #29) are at depth: version: every match on them is
 # unconfirmed. FortiOS has full depth since issue #34: its calls are back to affected / not affected.
-VERSION_ONLY = {"pa-fw-01", "hp-sw-01"}
+# Cisco ASA is at depth: version since issue #27.
+VERSION_ONLY = {"pa-fw-01", "hp-sw-01", "asa-01"}
 
 
 def _answers(i):

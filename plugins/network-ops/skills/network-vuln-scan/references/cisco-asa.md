@@ -2,6 +2,13 @@
 
 Profile status for this scan: **untested** (written from vendor docs, run on sample configs only).
 
+**Depth: version** (issue #27): every CVE that matches the version is **unconfirmed** until ASA
+condition checks are proven on a device. Each call carries Cisco's "Vulnerable Products" text
+(from its CSAF) as the condition, the workaround, and the commands to check it by hand
+(`settings/conditions.yaml`). What the saved config suggests (the feature table below) is shown
+as a lead, never as the call. Unconfirmed calls are ranked by the priority they would have if
+confirmed.
+
 ## What the scan reads
 
 - Version and model: `show-version.txt` ("Cisco Adaptive Security Appliance Software Version
@@ -21,7 +28,7 @@ An interface faces the internet when its `nameif` has a public IP or reads like 
 link (outside, internet...). The `management` nameif and `management-only` interfaces never
 count.
 
-## Feature conditions read from the config
+## Feature conditions read from the config (leads only at depth: version)
 
 | Feature in the CVE text | On when the config has | Internet-reachable when |
 |---|---|---|

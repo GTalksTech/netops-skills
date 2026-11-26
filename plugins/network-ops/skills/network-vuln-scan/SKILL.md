@@ -30,7 +30,12 @@ them, say so.
 - Never change a score by hand. If a score looks wrong, find the input that is wrong (see
   `references/reading-results.md`) and tell the user.
 - For each CVE, give the fixed version only if you can read it from the vendor advisory linked
-  in `refs`. Otherwise say "see the vendor advisory" and link it. Don't guess a fixed release.
+  in `links.advisory`. Otherwise say "see the vendor advisory" and link it. Don't guess a fixed
+  release.
+- Every version match gets a call: **affected** (in `findings`), **unconfirmed** (in
+  `unconfirmed`, with the check commands) or **not affected** (in `not_affected`, the appendix).
+  Quote the call's `proof` when you explain it. Never turn an unconfirmed call into affected or
+  not affected yourself: give the user the check commands instead.
 
 ## Run
 

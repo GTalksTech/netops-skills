@@ -29,10 +29,15 @@ summary below.
 3. **3 days, then 14 days:** follow `top_actions`, which already groups by fix; add a device
    detail only where the action line leaves it out.
 4. **60 days and next upgrade:** counts plus one line each for the top few. Don't list every
-   low finding unless asked. A device entry with `feature_off: true` sits here because the
-   affected feature looks off in the config: say that, and that the vendor advisory confirms it.
-5. **What the scan couldn't see:** devices with no version found, platforms matched by
+   low finding unless asked.
+5. **Unconfirmed** (`unconfirmed`): CVEs that match the version but whose condition the saved
+   output cannot show. Name the top few by the deadline they would have if confirmed, the
+   feature that is unknown, and the `check_commands` that settle it. Never call them affected
+   or not affected yourself.
+6. **What the scan couldn't see:** devices with no version found, platforms matched by
    version only, the `notes`, and anything marked "assumed".
+7. **Not affected** (`not_affected`): only when asked ("why didn't it flag CVE-X?"): quote the
+   call's `proof` (the config lines, or the missing line, that rule it out).
 
 ## Fields on a finding
 
@@ -40,7 +45,18 @@ summary below.
   `score`, `deadline`, `inputs` (the four answers) and `why` (where each answer came from).
   The top-level score is the worst device's.
 - `kev` is the CISA KEV entry, `epss` the FIRST EPSS score, `refs` the CVE record's links,
-  `conditions` the vendor's wording of when the device is affected.
+  `conditions` the vendor's wording of when the device is affected, `links` the CVE record
+  (`cve`) and the vendor advisory (`advisory`).
+- Each device entry has the call: `status` (`affected`, `unconfirmed` or `not affected`) and
+  `proof`: `version` (the show line that gave the version), `version_match`, `condition` (one
+  sentence: which feature is on, off or unknown, and how it was read) and `lines` (the config
+  lines that decided it; empty when a feature is off because no line turns it on).
+- Unconfirmed entries also have `unknown` (the features the saved output cannot show),
+  `conditions` (the vendor's condition), `workaround` and `check_commands`. Their score and
+  deadline are the ones they would have if confirmed.
+- On a platform without full condition checks (every platform but `cisco_ios` for now), a CVE
+  that names no feature the scan reads stays affected on version alone; its `proof.condition`
+  says "version match only". Say so when you report it.
 - `attacks_seen: true` means the user's own event exports show attempts at this CVE.
 - Event findings (`type: event`): `EV-TARGETS-VULNERABLE` (attempts at a CVE a device here is
   affected by), `EV-NOT-BLOCKED`, `EV-SPIKE-SIGNATURE`, `EV-SPIKE-SOURCE`.
@@ -56,9 +72,9 @@ Each entry under `devices` is the device facts the scan used, each with the line
   interface or zone with `why` and `evidence` (its config lines).
 - `features`: per feature, `state` is `on`, `off` or `unknown`, with `evidence` and `detail`.
   `unknown` means the saved output cannot show it (a missing line, a config that did not parse).
-  It is never read as off: a CVE goes to "next upgrade" for a feature that is off only when every
-  feature it names is known to be off. Otherwise it is scored on the device's exposure, and you
-  should name the unknown feature and the command that would settle it.
+  It is never read as off: a CVE is not affected only when every feature it names is known to be
+  off. With one feature on it is affected; otherwise it is unconfirmed, scored on the device's
+  exposure, with the command that would settle it.
 
 ## Wrong score?
 

@@ -38,6 +38,7 @@ import report  # noqa: E402
 import rollup as fleet  # noqa: E402
 import scoring  # noqa: E402
 import devicefacts  # noqa: E402  (after pluginlib, which puts it on the path)
+import applicability  # noqa: E402  (uses devicefacts)
 
 SETTINGS = HERE.parent / "settings"
 EVENT_CHECK = re.compile(r"^EV-")   # the only entries in settings/checks.yaml the scan uses
@@ -87,8 +88,9 @@ def device_facts(dev, repo, platforms):
     return out
 
 
-def cve_inputs(hit, dev, pcfg, cache, attacked):
-    """BOD 26-04 inputs for one CVE on one device, with the reason for each."""
+def cve_inputs(hit, dev, pcfg, cache, attacked, named=None):
+    """BOD 26-04 inputs for one CVE on one device, with the reason for each. named: the features
+    its condition names (applicability.named_features); found from the CVE text when None."""
     rec = hit["record"]
     cid = rec["id"]
     why = {}
@@ -114,8 +116,8 @@ def cve_inputs(hit, dev, pcfg, cache, attacked):
 
     vector = (rec.get("cvss") or {}).get("vector") or ""
     av = dict(p.split(":", 1) for p in vector.split("/") if ":" in p).get("AV")
-    text = f"{rec.get('title', '')} {rec.get('description', '')} {rec.get('configurations', '')}"
-    named = [f for f, rx in (pcfg.get("features") or {}).items() if re.search(rx, text, re.I)]
+    if named is None:
+        named = applicability.named_features(rec, pcfg)
     feats = dev.get("features", {})
     # A feature the saved output cannot show (state unknown, or not read for this platform) is
     # never taken as off or as internal: the CVE is ruled down to "feature off" or "on, but not on
@@ -191,6 +193,7 @@ def cve_findings(facts, platforms, cache, attacked, notes):
         age = dt.timedelta(days=999)
     if age.days > 7:
         notes.append(f"advisory cache is {age.days} days old: run fetch again for current KEV and EPSS")
+    conds = applicability.load_conditions()
     for d in facts:
         if not d.get("version"):
             continue
@@ -204,29 +207,57 @@ def cve_findings(facts, platforms, cache, attacked, notes):
             continue
         hits, stats = advisories.match(d, pcfg, cache)
         d["cve_stats"] = stats
+        pconds = conds.get(d["platform"], {})
         for h in hits:
             cid = h["cve"]
-            exposed, kev, auto, total, why, off, named = cve_inputs(h, d, pcfg, cache, attacked)
+            c = applicability.call(h["record"], d, pcfg, pconds, FEATURE_LABELS, h["matched_by"])
+            exposed, kev, auto, total, why, _, named = cve_inputs(h, d, pcfg, cache, attacked, c["named"])
+            off = c["status"] == applicability.NOT_AFFECTED
             epss = cache["epss"].get(cid, {})
+            # Unconfirmed: scored as if the condition held (the priority it would have if confirmed).
             s = scoring.score(exposed, kev, auto, total, epss.get("percentile", 0),
                               cap="upgrade" if off else None)
             g = cve_groups.setdefault(cid, {"type": "cve", "id": cid, "title": cve_title(h["record"], cache),
-                                            "record": h["record"], "epss": epss,
+                                            "record": h["record"], "epss": epss, "links": c["links"],
                                             "kev": cache["kev"].get(cid), "devices": []})
             g["devices"].append({"device": d["name"], "version": d["version"], "model": d.get("model"),
                                  "matched_by": h["matched_by"], "feature_off": off,
-                                 "features_named": named, "why": why, **s})
+                                 "features_named": named, "why": why, **s,
+                                 **{k: v for k, v in c.items() if k not in ("named", "links")}})
     for g in cve_groups.values():
-        g["devices"].sort(key=lambda x: -x["score"])
-        best = g["devices"][0]
         rec = g.pop("record")
-        findings.append({**g, "score": best["score"], "deadline": best["deadline"], "action": best["action"],
-                         "inputs": best["inputs"], "why": best["why"], "cvss": rec.get("cvss"),
-                         "published": rec.get("published"), "refs": rec.get("refs"),
-                         "vendor_exploited": rec.get("vendor_exploited"),
-                         "conditions": rec.get("configurations") or None,
-                         "attacks_seen": g["id"] in attacked})
+        findings.append(_cve_finding({**g, "cvss": rec.get("cvss"), "published": rec.get("published"),
+                                      "refs": rec.get("refs"), "vendor_exploited": rec.get("vendor_exploited"),
+                                      "conditions": rec.get("configurations") or None,
+                                      "attacks_seen": g["id"] in attacked}, g["devices"]))
     return findings, cve_groups
+
+
+def _cve_finding(f, devices):
+    """One CVE finding over these device entries: the top-level score, deadline and inputs are
+    the worst device's."""
+    devices = sorted(devices, key=lambda x: -x["score"])
+    best = devices[0]
+    return {**f, "devices": devices, "score": best["score"], "deadline": best["deadline"],
+            "action": best["action"], "inputs": best["inputs"], "why": best["why"]}
+
+
+def split_calls(findings):
+    """Split CVE findings by the call on each device: (affected findings, unconfirmed, not
+    affected). A CVE affected on one device and ruled out on another appears in both lists, each
+    with its own devices. Other findings stay with the affected ones."""
+    out = {applicability.AFFECTED: [], applicability.UNCONFIRMED: [], applicability.NOT_AFFECTED: []}
+    for f in findings:
+        if f["type"] != "cve":
+            out[applicability.AFFECTED].append(f)
+            continue
+        for status, lst in out.items():
+            devs = [x for x in f["devices"] if x["status"] == status]
+            if devs:
+                lst.append(_cve_finding(f, devs))
+    for lst in out.values():
+        lst.sort(key=lambda f: (-f["score"], f["id"]))
+    return out[applicability.AFFECTED], out[applicability.UNCONFIRMED], out[applicability.NOT_AFFECTED]
 
 
 def upgrade_plan(findings, facts, platforms):
@@ -260,9 +291,11 @@ def build(args):
     cache = None if args.no_cves else advisories.load(out_dir / "advisories")
     if not args.no_cves and cache is None:
         notes.append("no advisory cache: run 'vulnscan.py fetch' first. CVE matching skipped.")
-    findings, cve_groups = cve_findings(facts, platforms, cache, attacked, notes)
-    if ev_summary:
-        findings += event_findings(ev_summary, checks, cve_groups, by_name, cache)
+    findings, _ = cve_findings(facts, platforms, cache, attacked, notes)
+    findings, unconfirmed, not_affected = split_calls(findings)
+    if ev_summary:     # attempts count only against CVEs a device here is affected by
+        affected = {f["id"]: f for f in findings if f["type"] == "cve"}
+        findings += event_findings(ev_summary, checks, affected, by_name, cache)
     findings.sort(key=lambda f: (-f["score"], f["id"]))
     findings, hygiene = fleet.split_tiers(findings, checks)
     unique = fleet.unique(findings)
@@ -272,7 +305,8 @@ def build(args):
            "devices": [{k: v for k, v in d.items() if k != "findings"} for d in facts],
            "counts": fleet.counts(findings), "counts_unique": fleet.counts(unique),
            "upgrade_plan": upgrade_plan(findings, facts, platforms),
-           "findings": findings, "findings_unique": unique, "hygiene": hygiene, "accepted_risk": [],
+           "findings": findings, "findings_unique": unique, "unconfirmed": unconfirmed,
+           "not_affected": not_affected, "hygiene": hygiene, "accepted_risk": [],
            "events": _ev_light(ev_summary), "notes": notes}
     rep.update(report.analysis(rep, checks))
     return rep

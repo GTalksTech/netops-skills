@@ -13,6 +13,11 @@
 #                its exposure comes from whether that feature is on, and on an internet-facing
 #                interface, in this device config.
 #   psirt:       the vendor's advisory page, shown in the report as the place to confirm.
+#   advisory_ref: regex picking the vendor advisory among a CVE record's references (the
+#                advisory link on every call). Without it, the first https reference.
+#   depth:       full = every version match gets a proven call (affected, unconfirmed or not
+#                affected from the conditions in conditions.yaml and the device facts). Without
+#                it, a CVE that names no feature the scan reads stays affected on version alone.
 #   checks:      tested | untested | none. Config checks for this parser.
 #                untested = written from vendor docs, never run against a real device.
 
@@ -38,6 +43,8 @@ cisco_ios:
     xmcp: '\bxmcp\b|extensible messaging client protocol'
     meraki: '\bfor cisco meraki\b|meraki dashboard'
   psirt: https://sec.cloudapps.cisco.com/security/center/softwarechecker.x
+  advisory_ref: 'cisco\.com/security/center/content/CiscoSecurityAdvisory/'
+  depth: full
   checks: tested
 
 cisco_asa:
@@ -50,6 +57,7 @@ cisco_asa:
     mgmt_http: 'asdm|web services interface|management interface|http management'
     snmp: '\bsnmp\b'
   psirt: https://sec.cloudapps.cisco.com/security/center/softwarechecker.x
+  advisory_ref: 'cisco\.com/security/center/content/CiscoSecurityAdvisory/'
   checks: untested
 
 fortinet:

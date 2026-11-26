@@ -18,9 +18,28 @@ An interface faces the internet when it has a public IPv4 address or `ip nat out
 (also covers a DHCP address from the ISP), is not shut down and is not in a management VRF.
 IPv6 global addresses count only with a sign the interface is the outside (see `SCORING.md`).
 
+## The call on each CVE
+
+IOS-XE has full condition checks (`depth: full` in `settings/platforms.yaml`). Every CVE that
+matches the version gets a call:
+
+- **Affected**: a feature its condition names is on. Proof: the version line and the config
+  lines that turn the feature on.
+- **Not affected**: every feature it names is off. It leaves the findings for the appendix, with
+  the lines that show it off (`no ip http server`) or the line that is missing (`no 'sdwan' line`).
+- **Unconfirmed**: a feature it names cannot be read (no config saved, a config that did not
+  parse, Smart Install with neither `vstack` nor `no vstack`), or the CVE names no condition the
+  scan knows. Shown with the vendor's condition, workaround and the commands to check by hand.
+
+The condition comes from `settings/conditions.yaml` when the CVE's advisory is listed there
+(each entry cites the advisory), else from the feature keywords in `settings/platforms.yaml`.
+An advisory listed with `features: []` names no configuration condition: every device on an
+affected release is affected.
+
 ## Feature conditions read from the config
 
-When a CVE names one of these features, its exposure comes from the feature, not the device.
+When a CVE names one of these features, the call and the exposure come from the feature, not
+the device.
 
 | Feature in the CVE text | On when the config has | Internet-reachable when |
 |---|---|---|
@@ -44,8 +63,9 @@ The conditions come from the "vulnerable products" section of Cisco's advisories
 ## Known limits
 
 - Smart Install state is not in the config of every release. On a Catalyst switch with neither
-  `vstack` nor `no vstack`, the feature is unknown and a Smart Install CVE falls back to the
-  device's exposure. `show vstack config` on the switch settles it.
+  `vstack` nor `no vstack`, the feature is unknown and a Smart Install CVE is unconfirmed.
+  `show vstack config` on the switch settles it.
+- Classic IOS shares this profile and its calls, but is untested.
 - Each feature in the report carries the config lines that decided it. A feature is off by
   absence (no line turns it on) except Smart Install, which needs `no vstack` to be off.
 - Cisco's software checker (linked as `psirt` in the report) is the place to confirm a fixed

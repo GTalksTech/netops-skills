@@ -3,7 +3,8 @@
 #
 # fixtures/cve-findings-before-rename.json is the CVE part of a full run on the same fixtures,
 # captured from network-security-check before it became network-vuln-scan (issue #17). The scan
-# must report exactly those CVE findings and that upgrade plan.
+# must make the same device calls with the same scores; since issue #20 those whose feature was off
+# are "not affected" and leave the findings for the appendix.
 import json
 import re
 import shutil
@@ -29,11 +30,25 @@ def scan(tmp_path, events=None):
     return json.loads(json.dumps(vulnscan.build(args), sort_keys=True, default=str))
 
 
+def calls(findings, off=None):
+    """(CVE, device, deadline, score, inputs) per device call, optionally only feature_off ones."""
+    return sorted((f["id"], x["device"], x["deadline"], x["score"], json.dumps(x["inputs"], sort_keys=True))
+                  for f in findings if f["type"] == "cve" for x in f["devices"]
+                  if off is None or x["feature_off"] == off)
+
+
 @pytest.mark.parametrize("label,events", [("with_events", EVENTS), ("no_events", None)])
-def test_same_cve_findings_as_before_the_rename(tmp_path, label, events):
+def test_same_cve_calls_as_before_the_rename(tmp_path, label, events):
+    """Issue #20: every device call from before the rename is kept, now split by the call. Those whose
+    feature was off are not affected (appendix only), the rest stay affected with the same scores."""
     rep = scan(tmp_path, events)
-    assert [f for f in rep["findings"] if f["type"] == "cve"] == BEFORE[label]["cve_findings"]
-    assert rep["upgrade_plan"] == BEFORE[label]["upgrade_plan"]
+    before = BEFORE[label]["cve_findings"]
+    assert calls(rep["findings"]) == calls(before, off=False)
+    assert [(c[0], c[1]) for c in calls(rep["not_affected"])] == [(c[0], c[1]) for c in calls(before, off=True)]
+    assert rep["unconfirmed"] == []
+    plan = {r["device"]: (r["cves"], r["kev"], r["worst"]) for r in rep["upgrade_plan"]}
+    old = {r["device"]: (r["cves"] - r["feature_off"], r["kev"]) for r in BEFORE[label]["upgrade_plan"]}
+    assert {d: v[:2] for d, v in plan.items()} == old
 
 
 def test_config_checks_are_not_run(tmp_path):
@@ -71,7 +86,7 @@ def test_parked_check_modules_are_never_called(tmp_path, monkeypatch):
                     (lifecycle, "apply"), (lifecycle, "evaluate")):
         monkeypatch.setattr(mod, fn, parked)
     rep = scan(tmp_path, EVENTS)
-    assert [f for f in rep["findings"] if f["type"] == "cve"] == BEFORE["with_events"]["cve_findings"]
+    assert calls(rep["findings"]) == calls(BEFORE["with_events"]["cve_findings"], off=False)
 
 
 def test_skill_md_is_a_short_table_of_contents():

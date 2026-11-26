@@ -158,6 +158,9 @@ def test_lab_iosxe_calls_checked_by_hand(tmp_path):
     for f in rep["not_affected"]:
         for x in f["devices"]:
             assert x["proof"]["condition"] == "SD-WAN mode is off: no 'sdwan' line in the config"
+            assert x["proof"]["basis"].startswith("feature named in the CVE text")   # not in conditions.yaml
+    for f in rep["findings"]:
+        assert all(x["proof"]["basis"].startswith("vendor advisory condition") for x in f["devices"])
 
 
 def test_vendor_workaround_is_kept_from_the_cve_record():
@@ -183,7 +186,7 @@ def test_every_call_has_clickable_cve_and_advisory_links(tmp_path):
             cve, adv = f["links"]["cve"], f["links"]["advisory"]
             assert cve == f"https://www.cve.org/CVERecord?id={f['id']}"
             assert adv.startswith("https://sec.cloudapps.cisco.com/") or adv.startswith("https://tools.cisco.com/")
-            assert f"({cve})" in md, f["id"]
+            assert f"({cve})" in md and f"({adv})" in md, f["id"]
             assert f'href="{cve}"' in page and f'href="{adv}"' in page, f["id"]
             for x in f["devices"]:
                 assert x["status"] == {"findings": "affected", "unconfirmed": "unconfirmed",

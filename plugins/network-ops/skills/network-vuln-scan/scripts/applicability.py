@@ -19,11 +19,11 @@ import devicefacts
 AFFECTED, UNCONFIRMED, NOT_AFFECTED = "affected", "unconfirmed", "not affected"
 CVE_RECORD = "https://www.cve.org/CVERecord?id={}"
 SETTINGS = Path(__file__).resolve().parent.parent / "settings"
-NO_CONDITION_CHECK = ["show running-config"]
 
 
 def load_conditions():
-    """{device_type: {features: {name: {check, workaround}}, by_cve: {CVE: advisory entry}}}"""
+    """{device_type: {features: {name: {check, workaround}}, by_cve: {CVE: advisory entry},
+    config_check: [the command that shows the whole config, for a CVE with no known condition]}}"""
     raw = yaml.safe_load((SETTINGS / "conditions.yaml").read_text(encoding="utf-8")) or {}
     out = {}
     for plat, v in raw.items():
@@ -31,7 +31,8 @@ def load_conditions():
         for aid, a in (v.get("advisories") or {}).items():
             for cid in a.get("cves", []):
                 by_cve[cid] = {**a, "id": aid}
-        out[plat] = {"features": v.get("features") or {}, "by_cve": by_cve}
+        out[plat] = {"features": v.get("features") or {}, "by_cve": by_cve,
+                     "config_check": v.get("config_check") or []}
     return out
 
 
@@ -103,10 +104,15 @@ def call(rec, dev, pcfg, conds, labels, matched_by="version data"):
         status, cond, proof_lines = AFFECTED, "version match only: condition checks for this platform " \
                                               "are not built yet", []
 
+    # Where the condition came from: the vendor's condition mapped from its advisory, keywords in
+    # the CVE text (a heuristic: say so), or nothing (version only).
+    basis = ("vendor advisory condition (conditions.yaml)" if entry is not None else
+             "feature named in the CVE text (keyword match, not yet mapped from the advisory)" if named else
+             "version only")
     out = {"status": status, "named": named,
            "proof": {"version": dev.get("version_evidence"),
                      "version_match": f"{dev.get('version')} is listed as affected ({matched_by})",
-                     "condition": cond, "lines": proof_lines},
+                     "condition": cond, "basis": basis, "lines": proof_lines},
            "links": links(rec, pcfg, entry)}
     if status == UNCONFIRMED:
         fcfg = conds.get("features") or {}
@@ -118,5 +124,5 @@ def call(rec, dev, pcfg, conds, labels, matched_by="version data"):
                     # the vendor's own wording first, then the feature's off switch from conditions.yaml
                     "workaround": rec.get("workarounds") or " ".join(dict.fromkeys(work)) or
                     "see the workarounds section of the advisory",
-                    "check_commands": list(dict.fromkeys(checks)) or NO_CONDITION_CHECK})
+                    "check_commands": list(dict.fromkeys(checks)) or conds.get("config_check") or []})
     return out

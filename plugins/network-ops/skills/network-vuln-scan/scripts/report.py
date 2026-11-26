@@ -552,8 +552,11 @@ CALL_HEADS = {"unconfirmed": "Unconfirmed", "not_affected": "Appendix: not affec
 
 
 def proof_text(p):
-    """One line of proof: the version line that matched and the condition that decided the call."""
-    return f"{p.get('version') or 'version not read'}; {p.get('condition', '')}"
+    """One line of proof: the version line that matched and the condition that decided the call
+    (masked: both come from device output), with a warning when the condition is a keyword match."""
+    kw = " (feature named in the CVE text, not yet mapped from the advisory)" \
+        if str(p.get("basis", "")).startswith("feature named") else ""
+    return mask(f"{p.get('version') or 'version not read'}; {p.get('condition', '')}{kw}")
 
 
 def call_items(rep, section):
@@ -793,11 +796,13 @@ def markdown(rep, checks):
                          + (f". Also failing, depends on this fix: {g['also_text']}" if g["also_text"] else ""))
             if cves:
                 by, off = _lowest_cve_summary(rep, cves)
-                url = {f["id"]: (f.get("links") or {}).get("cve") for f in cves}
+                lk = {f["id"]: f.get("links") or {} for f in cves}
+                ids = lambda v: ", ".join(f"{_md_link(i, lk[i].get('cve'))} "  # noqa: E731
+                                          f"({_md_link('advisory', lk[i].get('advisory'))})" for i in v)
                 L.append(f"- {_plural(len(cves), 'CVE')} cleared by the upgrades in Top actions"
                          + (f" ({off} need a feature that is off in the config)" if off else "") + ": "
-                         + "; ".join(f"{k}: {', '.join(_md_link(i, url.get(i)) for i in v)}" for k, v in by.items())
-                         + ". Proof and advisory links per CVE: the HTML or JSON report.")
+                         + "; ".join(f"{k}: {ids(v)}" for k, v in by.items())
+                         + ". Proof per CVE: the HTML or JSON report.")
             L.append("")
             continue
         for g in groups:

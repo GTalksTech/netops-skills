@@ -1,6 +1,8 @@
 # Vulnerable conditions per platform, for the affected / unconfirmed / not-affected call
 # (scripts/applicability.py). One entry per network-snapshot profile name (device_type).
 #
+#   config_check: the command that shows the whole config, given on an unconfirmed call whose CVE
+#                names no condition the scan knows.
 #   features:    per feature the device-facts library reads (lib/devicefacts): the show commands
 #                that settle it by hand when the saved output cannot (shown on unconfirmed calls),
 #                and the vendor workaround that turns it off, when there is one.
@@ -15,6 +17,8 @@
 # with depth: full in platforms.yaml, a CVE with no condition the scan can read is unconfirmed.
 
 cisco_ios:
+  # shown on an unconfirmed call whose CVE names no condition the scan knows
+  config_check: ['show running-config']
   features:
     http_server:
       check: ['show running-config | include ip http server|secure|active']

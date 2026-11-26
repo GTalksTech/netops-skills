@@ -11,6 +11,7 @@
 #                                   [--model TEXT] [--harness TEXT]]
 # Dependencies: Python 3.9+, pyyaml.
 # Author:       G Talks Tech
+# GitHub:       github.com/GTalksTech/netops-skills (plugins/network-ops)
 # Notes:        Reads the report JSON and the snapshot repo it came from; never a device, never the
 #               network. The repo is read to learn what identifies the network (inventory names,
 #               sites, hosts and usernames; hostnames, domains, serials, descriptions, locations and
@@ -57,43 +58,59 @@ FILE_EXT = {"txt", "json", "yaml", "yml", "md", "html", "htm", "py", "sh", "ps1"
 GENERIC = {"admin", "root", "administrator", "cisco", "enable_15", "router", "switch", "firewall", "localhost",
            "ciscoasa", "fortigate", "default", "none", "unknown", "<removed>", "<hidden>"}
 
-IPV4 = re.compile(r"(?<![\w.])(\d{1,3}(?:\.\d{1,3}){3})(/\d{1,2})?(?![\w]|\.\d)")
+# An underscore may sit right before or after an address in an object name (h_10.1.2.3).
+IPV4 = re.compile(r"(?<![A-Za-z0-9.])(\d{1,3}(?:\.\d{1,3}){3})(/\d{1,2})?(?![A-Za-z0-9]|\.\d)")
 IPV6 = re.compile(r"(?<![\w:.])([0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?:\.\d{1,3}){0,3})(/\d{1,3})?(?![\w:])")
 MAC = re.compile(r"(?<![\w:.-])(?:(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}|[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4})(?![\w:.-])", re.I)
+# A MAC written as 12 bare hex digits, only where the line says it is one (Base ethernet MAC Address: ...).
+MAC_BARE = re.compile(r"(\bmac\b[\w -]{0,24}?[:=]?\s*)([0-9a-f]{12})\b", re.I)
 EMAIL = re.compile(r"[\w.+-]+@((?:[\w-]+\.)+[a-z]{2,})", re.I)
 URL = re.compile(r"https?://[^\s\"'<>)\]]+", re.I)
 FQDN = re.compile(r"(?<![\w.@/-])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,24}))(?![\w-]|\.[a-z0-9])", re.I)
-HASH = re.compile(r"\$\d+\$[^\s\"']+|\$9\$[^\s\"']+|(?<![\w-])[0-9a-f]{32,}(?![\w-])"
-                  r"|(?<![\w/+-])(?=[A-Za-z0-9+/]*\d)(?=[A-Za-z0-9+/]*[A-Z])[A-Za-z0-9+/]{40,}={0,2}", re.I)
+# Hashes and key blobs: crypt strings, long hex, and long base64 with a digit and an upper-case
+# letter (case-sensitive, so a long lower-case word is never taken for a key).
+HASH = re.compile(r"\$\d+\$[^\s\"']+|\$9\$[^\s\"']+|(?<![\w-])[0-9a-fA-F]{32,}(?![\w-])"
+                  r"|(?<![\w/+-])(?=[A-Za-z0-9+/]*\d)(?=[A-Za-z0-9+/]*[A-Z])[A-Za-z0-9+/]{40,}={0,2}")
+# AOS-CX and others: 'password ciphertext VALUE', which mask() does not reach.
+CIPHER = re.compile(r"\b((?:ciphertext|plaintext|encrypted-key|sha256-password)\s+)(\S+)", re.I)
 HOME_PATH = re.compile(r"([A-Za-z]:[\\/]+Users[\\/]+|/home/|/Users/)([^\\/\s\"']+)")
 
 # Values learned from the saved output, by kind.
 HOST_LINES = [r"^\s*hostname\s+\"?([^\s\"]+)", r"^\s*set hostname\s+\"?([^\s\"]+)", r"^\s*hostname:\s*(\S+)",
               r"^\s*SysName:\s*(\S+)", r"^\s*System Name\s*:\s*(\S+)", r"\bhost-name\s+(\S+)",
-              r"<hostname>([^<\s]+)</hostname>", r"^\s*Device ID:\s*(\S+)", r"^\s*ip host\s+(\S+)"]
+              r"<hostname>([^<\s]+)</hostname>", r"^\s*Device ID:\s*(\S+)", r"^\s*ip host\s+(\S+)",
+              r"^\s*Device name:\s*(\S+)", r"^\s*System Name:\s*(\S+)", r"^\s*sysname\s+(\S+)"]
 DOMAIN_LINES = [r"\bip domain[- ]name\s+(?:vrf\s+\S+\s+)?(\S+)", r"\bdomain-name\s+\"?([\w.-]+)",
                 r"^\s*set domain\s+\"?([\w.-]+)", r"<domain>([^<\s]+)</domain>", r"\bdns domain\s+(\S+)"]
 SERIAL_LINES = [r"Processor board ID\s+(\S+)", r"Serial[- _]?(?:Number|No\.?|Num)\s*[:=]?\s*(\S+)",
                 r"^\s*serial:\s*(\S+)", r"\bSN:\s*([\w-]+)", r"<serial>([^<\s]+)</serial>",
-                r"\b\d{6}-\d{2}-\d{2}\s+([\w-]+)"]          # Extreme: part number, then serial
-USER_LINES = [r"^\s*username\s+\"?([^\s\"]+)", r"\blogin user\s+(\S+)", r"^\s*user\s+\"?([^\s\"]+)\"?\s+password"]
+                r"\b\d{6}-\d{2}-\d{2}\s+([\w-]+)",          # Extreme: part number, then serial
+                r"Service Tag\s*:?\s*(\S+)", r"\bESN(?: of \w+)?\s*:\s*(\S+)",
+                r"^\s*Chassis\s+(?:\S+\s+)?([A-Z0-9]{8,})\s+\S+"]   # Dell, Huawei, Junos chassis
+USER_LINES = [r"^\s*username\s+\"?([^\s\"]+)", r"\blogin user\s+(\S+)",
+              r"^\s*user\s+\"?([^\s\"]+)\"?\s+(?:group\s+\S+\s+)?password"]
 # Free text a person wrote (descriptions, locations, contacts, comments, aliases): the keyword at the
 # start of a config line, after at most four words (snmp-server location, neighbor X description,
 # set interfaces ge-0/0/0 description) and an optional "name: " prefix the scan adds to quoted lines.
-TEXT_LINES = (r"^(?:[\w./-]+:\s+)?\s*((?:[\w./:-]+\s+){0,4}?(?:description|location|contact|contact-info|"
+TEXT_LINES = (r"^((?:[\w./-]+:\s+)?\s*(?:[\w./:-]+\s+){0,4}?(?:description|location|contact|contact-info|"
               r"comments?|chassis-id|alias))\s*:?\s+(?!<)(.+?)\s*$")
+# A prose field that is really a config line (a note quoting one): mask() reads it as config. Config
+# keywords are lower case and sentences start upper case, so the match is case-sensitive.
+LOOKS_CONFIG = re.compile(r"^(?:[\w./-]+:\s+)?\s*(?:snmp-server|username|enable|set|tacacs-server|radius-server|"
+                          r"crypto|ntp|neighbor|user|aaa|line|ip|ipv6|interface|router|config|edit)\s")
 # Strings under these keys are config or show-command lines; everything else is prose.
 CONFIG_KEYS = {"lines", "evidence", "line", "where", "version_evidence", "model_evidence", "os_evidence"}
 
 
 def _is_mask(a):
-    """A netmask or wildcard mask (not an address): 255.255.255.0, 0.0.0.255."""
+    """A netmask (255.255.255.0, first octet 128 or more) or a wildcard mask (0.0.0.255, first
+    octet 0): never an address anyone owns."""
     try:
         n = int(ipaddress.IPv4Address(a))
     except ValueError:
         return False
     inv = n ^ 0xFFFFFFFF
-    return any(((x + 1) & x) == 0 for x in (inv, n))
+    return (((inv + 1) & inv) == 0 and n >> 24 >= 128) or (((n + 1) & n) == 0 and n >> 24 == 0)
 
 
 def _domain_public(host, extra=()):
@@ -148,14 +165,28 @@ class Sanitizer:
             self._learn("user", d.get("username"))
 
     def learn_text(self, text):
+        block = None
         for line in text.splitlines():
+            if re.match(r"^\s*config ", line):
+                block = line.strip().lower()
+            elif block == "config system admin" and (m := re.match(r'^\s*edit\s+"?([^"\s]+)', line)):
+                self._learn("user", m.group(1))
+            for m in MAC.finditer(line):
+                self._learn("mac", m.group(0))
+            for m in MAC_BARE.finditer(line):
+                self._learn("mac", m.group(2))
+            for m in CIPHER.finditer(line):
+                self._learn("secret", m.group(2))
             for pats, kind in ((HOST_LINES, "host"), (DOMAIN_LINES, "host"), (SERIAL_LINES, "serial"),
                                (USER_LINES, "user")):
                 for p in pats:
                     for m in re.finditer(p, line, re.I):
                         self._learn(kind, m.group(1))
             m = re.search(TEXT_LINES, line, re.I)
-            if m and (re.search(r"[\s\d]", m.group(2)) and len(m.group(2)) >= 6):
+            # A description of one plain word ("uplink") stays a word in prose; a location or contact
+            # names a place or a person whatever its shape.
+            if m and len(m.group(2)) >= 4 and (re.search(r"[\s\d]", m.group(2)) or
+                                               re.search(r"location|contact", m.group(1), re.I)):
                 self._learn("text", m.group(2).strip("\"'"))
             # Secret values: the words devicefacts mask() hides on this line.
             parts, hidden = re.split(r"(\s+)", line), re.split(r"(\s+)", mask(line))
@@ -202,16 +233,18 @@ class Sanitizer:
             for form in {p, p.replace("\\", "/"), p.replace("/", "\\")}:
                 s = re.sub(re.escape(form), lambda m, r=rep: r, s, flags=re.I)
         s = HOME_PATH.sub(lambda m: m.group(1) + "<user>", s)
-        s = mask(s, prose=not config)
+        s = mask(s, prose=not (config or LOOKS_CONFIG.match(s)))
+        s = CIPHER.sub(lambda m: m.group(1) + "<hidden>", s)
         s = URL.sub(lambda m: protect(m.group(0)) if _domain_public(urlsplit(m.group(0)).hostname or "", self.public)
                     else m.group(0), s)
         s = EMAIL.sub(lambda m: protect(m.group(0)) if _domain_public(m.group(1), self.public)
                       else self.ph("email", m.group(0)), s)
-        if config:
+        if config or LOOKS_CONFIG.match(s):
             s = re.sub(TEXT_LINES, lambda m: f"{m.group(1)} " + self.ph("text", m.group(2).strip("\"'")), s,
                        flags=re.I)
         s = self._literal_rx().sub(lambda m: self.ph(self.literals[m.group(1).lower()], m.group(1)), s)
         s = MAC.sub(lambda m: self.ph("mac", m.group(0)), s)
+        s = MAC_BARE.sub(lambda m: m.group(1) + self.ph("mac", m.group(2)), s)
 
         def v6(m):
             try:
@@ -234,9 +267,7 @@ class Sanitizer:
 
         def fqdn(m):
             host, tld = m.group(1), m.group(2).lower()
-            if tld in FILE_EXT or _domain_public(host, self.public) or re.fullmatch(r"[\d.]+", host):
-                return m.group(0)
-            if len(tld) > 2 and tld not in GTLD:
+            if tld in FILE_EXT or _domain_public(host, self.public):
                 return m.group(0)
             return self.ph("host", host)
         s = FQDN.sub(fqdn, s)
@@ -277,17 +308,11 @@ class Sanitizer:
                 continue
             if not (ip.is_unspecified or ip.is_loopback):
                 found["address"] = found.get("address", 0) + 1
-        n = len(MAC.findall(text))
+        n = len(MAC.findall(text)) + len(MAC_BARE.findall(text))
         if n:
             found["mac"] = n
         return found
 
-
-# Generic top-level domains a private name may end in (two-letter endings are country codes and
-# always count). Anything else with a dot (binary.iol, devicefacts.mask) is left alone.
-GTLD = {"com", "net", "org", "edu", "gov", "mil", "int", "info", "biz", "io", "local", "lan", "lab", "corp",
-        "home", "internal", "intranet", "intra", "private", "localdomain", "domain", "example", "test",
-        "invalid", "cloud", "online", "site", "tech", "app", "dev", "network", "systems", "group", "global"}
 
 
 # ---------- the report ----------
@@ -424,7 +449,7 @@ def issue(srep, san, call, inv_dev, repo, expected, model, harness):
             call_lines += [f"{label}:"] + [f"  {v}" for v in sx[key]]
     if sx.get("why"):
         call_lines += ["why:"] + [f"  {k}: {v}" for k, v in sx["why"].items()]
-    for k, u in (f.get("links") or {}).items():
+    for k, u in san.walk(f.get("links") or {}).items():
         call_lines.append(f"{k}: {u}")
     feats = {n: (sdev.get("features") or {}).get(n) for n in sx.get("features_named") or []}
     feats = {k: v for k, v in feats.items() if v}

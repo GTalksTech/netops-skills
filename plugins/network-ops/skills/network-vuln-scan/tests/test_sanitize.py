@@ -31,6 +31,8 @@ hq-edge-rtr-01 uptime is 2 weeks, 1 day
 Processor board ID FDOCANARY77
 System Serial Number : JAECANARY88
 Base ethernet MAC Address       : 00:1b:d4:aa:bb:cc
+Chassis MAC Address: 001BD4AABB99
+Device name: zz-canary-core
 """
 CANARY_CONFIG = """\
 ip domain name acme-widgets.example.net
@@ -45,6 +47,14 @@ snmp-server location Bldg 7 Springfield
 snmp-server contact jane.doe@acme-widgets.example.net
 username jdoe4471 privilege 15 secret 9 $9$CanaryHashValue4471abcdefghijklmn
 snmp-server community Canary4471Comm RO
+user jsmith4471 group administrators password ciphertext AQBapCanaryCipher4471
+"""
+CANARY_FORTIOS = """\
+config system admin
+    edit "fgadmin4471"
+        set accprofile "super_admin"
+    next
+end
 """
 
 
@@ -76,6 +86,10 @@ def sample(tmp_path, monkeypatch, capsys):
         f.write(CANARY_VERSION)
     with open(d / "show-running-config-view-full.txt", "a", encoding="utf-8") as f:
         f.write(CANARY_CONFIG)
+    with open(repo / "hq" / "hq-core-sw-01" / "show-running-config-view-full.txt", "a", encoding="utf-8") as f:
+        f.write("snmp-server location Gotham\n")
+    with open(repo / "hq" / "fw-01" / "show.txt", "a", encoding="utf-8") as f:
+        f.write(CANARY_FORTIOS)
     names = [x["name"] for x in yaml.safe_load((repo / "inventory.yaml").read_text(encoding="utf-8"))["devices"]]
     return _scan(repo, tmp_path / "out", names, monkeypatch, capsys), repo
 
@@ -110,7 +124,7 @@ IPV6 = re.compile(r"(?<![\w:])([0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7})(?:/\d
 MAC = re.compile(r"\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b|\b[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4}\b", re.I)
 SERIALS = [re.compile(r"(?:Processor board ID|Serial[- ]Number\s*:?|^serial:)\s*(\S+)", re.I | re.M),
            re.compile(r"\b\d{6}-\d{2}-\d{2}\s+(\S+)")]          # Extreme: part number, then serial
-VERSION_LINE = re.compile(r"ver|img|bootrom", re.I)
+VERSION_LINE = re.compile(r"\b(?:ver|version|img|bootrom)\b", re.I)
 
 
 def _is_mask(a):
@@ -149,7 +163,9 @@ def identifiers(repo):
                              r"\s*\"?([\w.-]+)", text, re.M | re.I):
             out["names"].add(m.group(1))
     out["literals"] |= {"acme-widgets", "canaryhost7", "4471-ACME", "Springfield", "jane.doe", "jdoe4471",
-                        "CanaryHashValue4471", "Canary4471Comm", "Bldg 7"}
+                        "CanaryHashValue4471", "Canary4471Comm", "Bldg 7", "001BD4AABB99", "zz-canary-core",
+                        "jsmith4471", "AQBapCanaryCipher4471", "fgadmin4471", "Gotham", "10.77.66.55",
+                        "canary4471", "canarycomm"}
     out["addresses"].discard("0.0.0.0")
     return out
 
@@ -226,6 +242,28 @@ def test_placeholders_are_consistent_and_keep_what_matters(sample, tmp_path, mon
     assert f["links"]["advisory"].startswith("https://sec.cloudapps.cisco.com/")
     assert f["devices"][0]["device"] == "device-1"
     assert f["devices"][0]["proof"]["lines"] == ["ip http server", "ip http secure-server"]
+
+
+def test_identifiers_in_prose_fields_are_removed(sample, tmp_path, monkeypatch, capsys):
+    """A field the scan writes in its own words can still quote a value: a note naming an object,
+    a quoted config line, a location learned from another device. None of it survives."""
+    report, repo = sample
+    rep = json.loads(report.read_text(encoding="utf-8"))
+    rep["notes"] += ["address object h_10.77.66.55 is not used",
+                     "ntp server time.canary4471.ninja did not answer",
+                     "snmp-server community canarycomm RO",
+                     "the switch in Gotham has no criticality tag",
+                     "kept as is: abcdefghijklmnopqrstuvwxyz9876543210abcdefgh"]
+    report.write_text(json.dumps(rep), encoding="utf-8")
+    code, printed, out = export(report, repo, tmp_path, monkeypatch, capsys)
+    assert code == 0, printed
+    files = all_text(out)
+    for name, text in files.items():
+        assert not leaks(text, identifiers(repo)), (name, leaks(text, identifiers(repo)))
+    notes = json.loads(Path(printed["report_json"]).read_text(encoding="utf-8"))["notes"]
+    assert re.fullmatch(r"address object h_<private-ipv4-\d+> is not used", notes[-5])
+    assert notes[-3] == "snmp-server community <hidden> RO"
+    assert notes[-1] == "kept as is: abcdefghijklmnopqrstuvwxyz9876543210abcdefgh"     # not a key
 
 
 # ---------- the issue body ----------

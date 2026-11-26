@@ -51,11 +51,11 @@ Learned from the snapshot repo (inventory and every saved file) and from the tex
 | MAC addresses | `<mac-1>` |
 | Other hostnames, domains, FQDNs, neighbor names | `<host-1>` |
 | Serial numbers (board ID, chassis, PSU) | `<serial-1>` |
-| Usernames (except generic ones: admin, root) | `<user-1>` |
+| Usernames (except generic accounts such as admin, root, cisco) | `<user-1>` |
 | Descriptions, locations, contacts, comments, aliases | `<text-1>` |
 | Emails | `<email-1>` |
 | Secrets: communities, keys, passwords, hashes | `<hidden>` |
-| Home folder and snapshot repo paths | `~`, `<snapshot repo>` |
+| Home folder, snapshot repo, other users' folders | `~`, `<snapshot repo>`, `<user>` |
 
 The same value gets the same placeholder everywhere in one export, so the report and the issue
 stay readable. Public and private addresses stay told apart because the exposure call depends on
@@ -70,8 +70,9 @@ CISA, FIRST).
 ## Before the user shares anything
 
 Tell the user to read the files first. The export removes what it can recognize; free text it
-cannot recognize (a login banner, an unusual comment format) may still name them. In the issue
-body, the device output is the show output the call's version proof quotes, cut at 80 lines.
+cannot recognize (a login banner, an unusual comment format, a serial format it does not know)
+may still name them. In the issue body, the device output is the show output the call's version
+proof quotes, cut at 80 lines.
 
 ## If the export stops
 

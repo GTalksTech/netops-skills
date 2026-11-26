@@ -4,6 +4,7 @@
 
 - Where to start
 - Tell the user, in this order
+- Changes since the last run
 - Fields on a finding
 - Wrong score?
 
@@ -21,7 +22,11 @@ summary below.
 
 ## Tell the user, in this order
 
-1. **One line on scope:** devices checked, advisory cache date, event window if any.
+1. **One line on scope:** devices checked, advisory cache date and age (`advisory_cache.age_days`;
+   say when it was not refreshed this run and why, from `refresh_error`), snapshot age
+   (`snapshot_freshness`: `oldest`, `age_hours`, and `decision`: `fresh`, `kept`, `refreshed` or
+   `refresh failed`), event window if any. For an unattended report (`mode: unattended`), lead
+   with `changes.lines` (what changed since the last run) before anything else.
 2. **Setup tips and coverage gaps** (`setup_tips`, `coverage`): any setup tip first. Then the
    gaps marked `new`, each with its `fix` as written, a count of those `still open`, and the
    gaps `fixed` since the last run. If `coverage.proposals` is not empty, name each proposed
@@ -47,6 +52,17 @@ summary below.
    version only, the `notes`, and anything marked "assumed".
 9. **Not affected** (`not_affected`): only when asked ("why didn't it flag CVE-X?"): quote the
    call's `proof` (the config lines, or the missing line, that rule it out).
+
+## Changes since the last run
+
+`changes` compares each device with the last run that scanned it (kept in
+`<--out>/history/last-calls.json`, so a site or device run hides nothing from the next full run):
+`new` (CVEs now affecting a device, with `was`: the earlier call), `resolved` (no longer affecting
+it, with `now`), `priority_changed`, `versions` (software changed), `coverage` (gaps new and fixed)
+and `lines` (the same in words). Only devices with a version read in both runs are compared
+(`compared`); `not_compared`, `devices_added` and `cves_not_compared` are listed apart. On the
+first run, `previous_run` is null. A CVE in `resolved` after a `versions` change was fixed by the upgrade;
+without one, check `now` (`not affected`: the condition is off now).
 
 ## Fields on a finding
 

@@ -12,6 +12,7 @@ import html
 import re
 from collections import OrderedDict
 
+import freshness
 import lifecycle
 import scoring
 from common import mask
@@ -457,11 +458,39 @@ def _scope(rep):
         items.append(("Snapshot", f"commit {snap['commit']}, {snap.get('date', '')[:16].replace('T', ' ')}"))
     else:
         items.append(("Snapshot", rep.get("repo", "")))
-    items.append(("Advisory cache", f"fetched {cache['fetched'][:10]}, CISA KEV {cache.get('kev_version')}"
-                  if cache else "none (CVE matching skipped)"))
+    fr = rep.get("snapshot_freshness")
+    if fr:
+        items.append(("Snapshot age", _snapshot_age(fr)))
+    items.append(("Advisory cache", f"fetched {cache['fetched'][:10]}{_cache_age(cache)}, CISA KEV "
+                  f"{cache.get('kev_version')}" if cache else "none (CVE matching skipped)"))
     items.append(("Event window", f"{ev.get('first', '')[:16]} to {ev.get('last', '')[:16]}, {ev.get('events')} events"
                   if ev else "no firewall events given"))
     return items
+
+
+def _cache_age(cache):
+    """' (N days old, ...)': how old the advisory data is and whether this run refreshed it."""
+    if "age_days" not in cache:
+        return ""
+    if cache.get("refreshed"):
+        return " (refreshed this run)"
+    why = ("--offline" if cache.get("offline") else f"refresh failed: {cache['refresh_error']}"
+           if cache.get("refresh_error") else None)
+    return f" ({cache['age_days']} days old, not refreshed this run" + (f": {why}" if why else "") + ")"
+
+
+_DECISION = {"fresh": "within", "kept": "older than", "refreshed": "refreshed this run, within",
+             "refresh failed": "network-snapshot could not refresh it; older than"}
+
+
+def _snapshot_age(fr):
+    """Snapshot age line: the oldest saved output of the scanned devices against the network's limit."""
+    limit = f"the limit of {freshness.limit_text(fr['max_age_hours'])}"
+    age = freshness.age_text(fr)
+    if fr.get("decision") == "refreshed" and fr.get("is_stale"):
+        return f"{age}: refreshed this run, still older than {limit}"
+    return f"{age}: {_DECISION.get(fr.get('decision'), 'checked against')} {limit}" + (
+        " (kept by choice)" if fr.get("decision") == "kept" else "")
 
 
 METHOD = ("Method: each finding is scored on four questions (publicly exposed, in CISA KEV, automatable, "
@@ -786,8 +815,48 @@ def coverage_items(rep):
             "compare": compare, "history": cov.get("history"), "proposals": props}
 
 
+def _changes_lines(rep):
+    """The changed-since-the-last-run lines, or None for a report without them."""
+    ch = rep.get("changes")
+    return [mask(str(x), prose=True) for x in ch.get("lines") or []] if ch else None
+
+
+def _md_changes(rep):
+    lines = _changes_lines(rep)
+    if lines is None:
+        return []
+    head, rest = (lines[0], lines[1:]) if len(lines) > 1 else (lines[0], [])
+    return ["## Changed since the last run\n", head + "\n"] + [f"- {x}" for x in rest] + ([""] if rest else [])
+
+
+def _html_changes(rep):
+    lines = _changes_lines(rep)
+    if lines is None:
+        return []
+    H = ["<h2>Changed since the last run</h2>", f"<p>{_e(lines[0])}</p>"]
+    if len(lines) > 1:
+        H.append("<ul class=\"tight\">" + "".join(f"<li>{_e(x)}</li>" for x in lines[1:]) + "</ul>")
+    return H
+
+
+def _leads_with_changes(rep):
+    """Unattended reports open with what changed; interactive ones with the coverage gaps."""
+    return rep.get("mode") == "unattended"
+
+
 def _md_top(rep):
-    """Setup tips and coverage gaps, printed before the summary."""
+    """Setup tips and coverage gaps, printed before the summary, with the changes since the last
+    run before them (unattended) or after them."""
+    first = _leads_with_changes(rep)
+    return (_md_changes(rep) if first else []) + _md_gaps(rep) + ([] if first else _md_changes(rep))
+
+
+def _html_top(rep):
+    first = _leads_with_changes(rep)
+    return (_html_changes(rep) if first else []) + _html_gaps(rep) + ([] if first else _html_changes(rep))
+
+
+def _md_gaps(rep):
     L = []
     tips = rep.get("setup_tips") or []
     if tips:
@@ -817,7 +886,7 @@ def _md_top(rep):
     return L
 
 
-def _html_top(rep):
+def _html_gaps(rep):
     H = []
     tips = rep.get("setup_tips") or []
     if tips:

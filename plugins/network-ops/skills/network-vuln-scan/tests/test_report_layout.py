@@ -202,6 +202,23 @@ def test_an_expired_exception_stops_applying_and_is_reported(net, monkeypatch, c
     assert any("expired on 2020-01-01" in n for n in printed["notes"])
 
 
+def test_a_timestamp_expiry_and_overlapping_entries_are_handled(net, monkeypatch, capsys):
+    """A YAML timestamp is read as its date; two entries for the same call both count as used."""
+    _, rep, md, _ = run(net, monkeypatch, capsys, exceptions="""\
+- cve: CVE-2024-37125
+  device: dell-sw-01
+  reason: Lab switch
+  expires: 2999-01-01 10:00:00
+- cve: CVE-2024-37125
+  device: "*"
+  reason: Same, for every device
+  expires: 2999-01-01
+""")
+    assert [(f["id"], f["accepted"]["expires"]) for f in rep["accepted_risk"]] == [("CVE-2024-37125", "2999-01-01")]
+    assert not rep["exceptions"]["unused"] and not rep["exceptions"]["rejected"]
+    assert "Reason: Lab switch. Expires 2999-01-01" in md
+
+
 def test_a_wildcard_device_accepts_the_cve_on_every_device(net, monkeypatch, capsys):
     _, rep, _, _ = run(net, monkeypatch, capsys, exceptions="""\
 - cve: CVE-2025-20352

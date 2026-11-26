@@ -1156,7 +1156,7 @@ def _not_seen(rep, checks):
 SCAN_SECTIONS = ("setup_tips", "coverage", "changes", "summary", "upgrade_plan", "findings", "accepted_risk",
                  "unconfirmed", "untagged", "notes", "not_affected")
 # The parked config check (seccheck.py) keeps its own layout, with its config-only sections.
-PARKED_SECTIONS = ("changes", "setup_tips", "coverage", "summary", "upgrade_plan", "posture", "findings",
+PARKED_SECTIONS = ("setup_tips", "coverage", "changes", "summary", "upgrade_plan", "posture", "findings",
                    "unconfirmed", "untagged", "hygiene", "accepted_risk", "good", "notes", "not_affected",
                    "controls")
 # The JSON report: the run's own facts first, then each section's keys in the same order, then the
@@ -1170,11 +1170,10 @@ JSON_KEYS = {"summary": ("summary", "counts", "counts_unique"),
 
 def sections(rep):
     """The report's sections in print order."""
-    if not _scan_only(rep):
-        return PARKED_SECTIONS
+    order = SCAN_SECTIONS if _scan_only(rep) else PARKED_SECTIONS
     if rep.get("mode") == "unattended":
-        return ("changes",) + tuple(s for s in SCAN_SECTIONS if s != "changes")
-    return SCAN_SECTIONS
+        return ("changes",) + tuple(s for s in order if s != "changes")
+    return order
 
 
 def ordered(rep):
@@ -1200,7 +1199,7 @@ def _could_not_see(rep):
 # ---------- accepted risk ----------
 ACCEPTED_INTRO = ("Affected CVEs accepted in vuln-exceptions.yaml (NIST SP 800-53 CA-5, RA-7), each with its "
                   "reason and expiry date. Still affected and listed here with the call's proof, but not counted "
-                  "in the priorities, top actions or upgrade plan until the exception expires.")
+                  "in the priorities, top actions or upgrade plan until its entry expires.")
 WAIVER_INTRO = ("Waived in exceptions.yaml (NIST SP 800-53 CA-5, RA-7). Still open, not counted against a "
                 "deadline until the waiver expires.")
 
@@ -1219,6 +1218,11 @@ def accepted_items(rep):
     return out, [mask(p, prose=True) for p in accepted_risk.problems(rep.get("exceptions"))]
 
 
+def _sentence(text):
+    """Text ending in one full stop, so the next sentence does not run into it."""
+    return str(text).rstrip(". ") + "."
+
+
 def _has_accepted(rep):
     return bool(rep.get("accepted_risk")) or rep.get("exceptions") is not None
 
@@ -1231,7 +1235,7 @@ def _md_accepted(rep):
     for x in items:
         if _scan_only(rep):
             L.append(f"- **{x['id']} on {x['device']}** ({x['band']}, score {x['score']}): {x['title']}. "
-                     f"Reason: {x['reason']}" + (f" Owner: {x['owner']}." if x["owner"] else "")
+                     f"Reason: {_sentence(x['reason'])}" + (f" Owner: {x['owner']}." if x["owner"] else "")
                      + f" Expires {x['expires']}. {_md_links(x['links'].get('cve'), x['links'].get('advisory'))}.")
             L += [_md_proof(d, p) for d, p in x["proof"]]
         else:
@@ -1256,7 +1260,7 @@ def _html_accepted(rep):
                 proof = "".join(_html_proof(d, p) for d, p in x["proof"])
                 H.append(f"<li><span class=\"tag {_CLS.get(x['band'], 'b-none')}\">{_e(x['band'])}</span>"
                          f"<strong>{_e(x['id'])} on {_e(x['device'])}</strong> (score {_e(x['score'])}): "
-                         f"{_e(x['title'])}. Reason: {_e(x['reason'])}"
+                         f"{_e(x['title'])}. Reason: {_e(_sentence(x['reason']))}"
                          + (f" Owner: {_e(x['owner'])}." if x["owner"] else "")
                          + f" Expires {_e(x['expires'])}. {_alink('CVE record', x['links'].get('cve'))}, "
                          f"{_alink('vendor advisory', x['links'].get('advisory'))}."

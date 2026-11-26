@@ -36,10 +36,8 @@ def load(repo, today=None):
         raw = yaml.safe_load(path.read_text(encoding="utf-8")) or []
     except (OSError, yaml.YAMLError) as e:
         out["rejected"].append({"entry": None, "cve": None, "device": None,
-                                "problem": f"{FILE} could not be read ({type(e).__name__}): no exception applied"})
+                                "problem": f"{FILE} could not be read ({type(e).__name__}): no accepted risk applied"})
         return out
-    if isinstance(raw, dict):
-        raw = raw.get("exceptions") or []
     if not isinstance(raw, list):
         raw = [raw]
     for n, w in enumerate(raw, 1):
@@ -56,7 +54,11 @@ def load(repo, today=None):
             out["rejected"].append({**bad, "problem": f"cve '{w['cve']}' is not a CVE ID (CVE-YYYY-NNNN)"})
             continue
         try:
-            exp = w["expires"] if isinstance(w["expires"], dt.date) else dt.date.fromisoformat(str(w["expires"]))
+            exp = w["expires"]
+            if isinstance(exp, dt.datetime):        # a YAML timestamp: its date
+                exp = exp.date()
+            elif not isinstance(exp, dt.date):
+                exp = dt.date.fromisoformat(str(exp))
         except ValueError:
             out["rejected"].append({**bad, "problem": f"expires '{w['expires']}' is not a date (YYYY-MM-DD)"})
             continue
@@ -82,11 +84,12 @@ def apply(findings, loaded, regroup):
             continue
         stay = []
         for x in f["devices"]:
-            w = next((w for w in loaded["active"] if w["cve"] == f["id"] and w["device"] in ("*", x["device"])), None)
-            if w is None:
+            match = [w for w in loaded["active"] if w["cve"] == f["id"] and w["device"] in ("*", x["device"])]
+            if not match:
                 stay.append(x)
                 continue
-            used.add(w["entry"])
+            used |= {w["entry"] for w in match}     # overlapping entries all count as used
+            w = next((w for w in match if w["device"] == x["device"]), match[0])   # the device's own first
             accepted.append({**regroup(f, [x]), "device": x["device"],
                              "accepted": {k: w[k] for k in ("reason", "expires", "owner")}})
         if len(stay) == len(f["devices"]):
@@ -103,11 +106,11 @@ def label(x):
 
 
 def problems(report):
-    """One line per exception that is not applied, for the report notes and the section."""
+    """One line per accepted-risk entry that is not applied, for the report notes and the section."""
     if not report:
         return []
-    return ([f"exception for {label(x)} rejected: {x['problem']}" for x in report["rejected"]]
-            + [f"exception for {label(x)} expired on {x['expires']}: no longer applied, the CVE counts again"
+    return ([f"accepted-risk entry for {label(x)} rejected: {x['problem']}" for x in report["rejected"]]
+            + [f"accepted-risk entry for {label(x)} expired on {x['expires']}: no longer applied, the CVE counts again"
                for x in report["expired"]]
-            + [f"exception for {label(x)} matches no affected CVE in this run: remove it from {FILE} if it is "
+            + [f"accepted-risk entry for {label(x)} matches no affected CVE in this run: remove it from {FILE} if it is "
                "no longer needed" for x in report["unused"]])

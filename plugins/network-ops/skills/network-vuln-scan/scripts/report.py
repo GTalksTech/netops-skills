@@ -12,6 +12,7 @@ import html
 import re
 from collections import OrderedDict
 
+import freshness
 import lifecycle
 import scoring
 from common import mask
@@ -484,9 +485,8 @@ _DECISION = {"fresh": "within", "kept": "older than", "refreshed": "refreshed th
 
 def _snapshot_age(fr):
     """Snapshot age line: the oldest saved output of the scanned devices against the network's limit."""
-    limit = f"the limit of {fr.get('max_age_hours', 24):g} hours"
-    age = (f"oldest taken {str(fr['oldest']).replace('T', ' ')} ({fr['age_hours']:g} hours)"
-           if fr.get("oldest") and fr.get("age_hours") is not None else "no snapshot time recorded")
+    limit = f"the limit of {freshness.limit_text(fr['max_age_hours'])}"
+    age = freshness.age_text(fr)
     if fr.get("decision") == "refreshed" and fr.get("is_stale"):
         return f"{age}: refreshed this run, still older than {limit}"
     return f"{age}: {_DECISION.get(fr.get('decision'), 'checked against')} {limit}" + (

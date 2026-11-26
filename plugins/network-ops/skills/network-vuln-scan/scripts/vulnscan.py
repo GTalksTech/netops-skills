@@ -579,8 +579,8 @@ def advisory_step(args):
         return False, None
     try:
         refresh_advisories(args, load_platforms())
-    except (OSError, RuntimeError, ValueError) as e:     # offline, or a source is down: use the cache
-        return False, str(e)[:300]
+    except Exception as e:  # noqa: BLE001  offline, a source down or malformed: the scan goes on with the cache
+        return False, f"{type(e).__name__}: {e}"[:300]
     return True, None
 
 
@@ -595,14 +595,17 @@ def annotate(rep, fr, refreshed, err, offline):
         rep["notes"].append(f"advisory refresh failed ({err}): {used}")
     elif offline:
         rep["notes"].append(f"advisories not refreshed (--offline): {used}")
-    old = (f"{fr['age_hours']:g} hours old (taken {str(fr['oldest']).replace('T', ' ')})"
-           if fr.get("oldest") and fr.get("age_hours") is not None else "")
+    old = freshness.age_text(fr)
+    limit = freshness.limit_text(fr["max_age_hours"])
     if fr["decision"] == "kept":
-        rep["notes"].append(f"the snapshot is older than this network's limit of {fr['max_age_hours']:g} hours"
-                            + (f": {old}" if old else "") + "; scanned as saved (--keep-snapshot)")
+        rep["notes"].append(f"the snapshot is older than this network's limit of {limit}: {old}; scanned as saved "
+                            "(--keep-snapshot)")
     elif fr["decision"] == "refresh failed":
         rep["notes"].append(f"network-snapshot could not refresh the snapshot ({fr['refresh']['error']}): "
-                            "scanned the saved output" + (f", {old}" if old else ""))
+                            f"scanned the saved output, {old}")
+    elif fr["decision"] == "refreshed" and fr["is_stale"]:
+        rep["notes"].append(f"network-snapshot ran, but the saved output of {', '.join(fr['stale'] + fr['unknown'])} "
+                            f"is still older than this network's limit of {limit} (see the coverage gaps): {old}")
 
 
 def scan(args):
@@ -621,8 +624,9 @@ def scan(args):
     rep["mode"] = "unattended" if args.unattended else "interactive"
     rep["snapshot_freshness"] = fr
     annotate(rep, fr, refreshed, err, args.offline)
-    rep["changes"] = changes.compare(changes.load_previous(args.out), rep)   # before last-report.json is replaced
+    rep["changes"] = changes.compare(changes.load_previous(args.out), rep)
     out, stamp = write_reports(rep, checks, args.out)
+    changes.save(args.out, rep)
     lead = {"changes": rep["changes"]} if args.unattended else {}
     print(json.dumps({**lead, "report_json": str(out / f"{stamp}.json"), "report_md": str(out / f"{stamp}.md"),
                       "report_html": str(out / f"{stamp}.html"), "mode": rep["mode"],

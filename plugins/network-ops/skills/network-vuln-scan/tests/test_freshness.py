@@ -222,32 +222,34 @@ def test_unattended_leads_with_what_changed_since_the_last_run(net, monkeypatch,
     code, first = run(net, monkeypatch, capsys, "--unattended")
     assert first["changes"]["previous_run"] is None and list(first)[0] == "changes"
     assert first["changes"]["lines"] == ["First run: nothing to compare with yet."]
-    # The last run's report, as if it had been different: one finding not there yet, one CVE since
-    # fixed, a priority since raised, another software version.
-    last = report(net)
-    gone = last["findings"].pop(0)
+    # The last run, as if it had been different: one CVE not affecting its device yet, one since fixed,
+    # a priority since raised, another software version.
+    rep = report(net)
+    gone = rep["findings"][0]
     gone_dev = gone["devices"][0]
-    moved = next(f for f in last["findings"] if f["type"] == "cve" and f["devices"][0]["priority"] != "P4")
+    moved = next(f for f in rep["findings"][1:] if f["type"] == "cve" and f["devices"][0]["priority"] != "P4"
+                 and f["devices"][0]["device"] != gone_dev["device"])
     moved_dev = moved["devices"][0]
-    moved_dev["priority"] = "P4"
-    edge = next(d for d in last["devices"] if d["name"] == "hq-edge-rtr-01")
-    edge_now = edge["version"]
-    edge["version"] = "15.0(1)M"
-    last["findings"].append({"type": "cve", "id": "CVE-2000-0001", "title": "Old bug", "priority": "P2",
-                             "devices": [{"device": "hq-edge-rtr-01", "priority": "P2", "status": "affected"}]})
-    (net.out / "reports" / "last-report.json").write_text(json.dumps(last), encoding="utf-8")
+    hist_file = net.out / "history" / "last-calls.json"
+    hist = json.loads(hist_file.read_text(encoding="utf-8"))
+    last = hist["devices"]
+    del last[gone_dev["device"]]["calls"][gone["id"]]
+    last[moved_dev["device"]]["calls"][moved["id"]]["priority"] = "P4"
+    edge_now = last["hq-edge-rtr-01"]["version"]
+    last["hq-edge-rtr-01"]["version"] = "15.0(1)M"
+    last["hq-edge-rtr-01"]["calls"]["CVE-2000-0001"] = {"status": "affected", "priority": "P2", "title": "Old bug"}
+    hist_file.write_text(json.dumps(hist), encoding="utf-8")
 
     code, out = run(net, monkeypatch, capsys, "--unattended")
     ch = out["changes"]
-    assert list(out)[0] == "changes" and ch["previous_run"] == last["generated"]
+    assert list(out)[0] == "changes" and ch["previous_run"] == rep["generated"]
     assert {"id": gone["id"], "device": gone_dev["device"], "priority": gone_dev["priority"]} in \
         [{k: x[k] for k in ("id", "device", "priority")} for x in ch["new"]]
     assert [{k: x[k] for k in ("id", "device")} for x in ch["resolved"]] == \
         [{"id": "CVE-2000-0001", "device": "hq-edge-rtr-01"}]
-    assert {"id": moved["id"], "device": moved_dev["device"], "from": "P4", "to": report(net)["findings"][
-        [f["id"] for f in report(net)["findings"]].index(moved["id"])]["devices"][0]["priority"]} in \
-        [{k: x[k] for k in ("id", "device", "from", "to")} for x in ch["priority_changed"]]
-    assert {"device": "hq-edge-rtr-01", "from": "15.0(1)M", "to": edge_now} in ch["versions"]
+    assert [{k: x[k] for k in ("id", "device", "from", "to")} for x in ch["priority_changed"]] == \
+        [{"id": moved["id"], "device": moved_dev["device"], "from": "P4", "to": moved_dev["priority"]}]
+    assert ch["versions"] == [{"device": "hq-edge-rtr-01", "from": "15.0(1)M", "to": edge_now}]
     md = sorted((net.out / "reports").glob("*.md"))[-1].read_text(encoding="utf-8")
     assert md.index("## Changed since the last run") < md.index("## Coverage gaps") < md.index("## Summary")
     assert "CVE-2000-0001" in md and "15.0(1)M" in md
@@ -261,7 +263,36 @@ def test_an_interactive_report_keeps_the_coverage_gaps_first(net, monkeypatch, c
     run(net, monkeypatch, capsys)
     md = sorted((net.out / "reports").glob("*.md"))[-1].read_text(encoding="utf-8")
     assert md.index("## Coverage gaps") < md.index("## Changed since the last run")
-    assert "Nothing changed since the run of" in md
+    assert "Nothing changed since the last run" in md
+
+
+def test_a_site_or_device_run_between_two_full_runs_hides_nothing_from_the_next(net, monkeypatch, capsys):
+    snapshot_taken(net, ago(hours=1))
+    run(net, monkeypatch, capsys, "--unattended")
+    run(net, monkeypatch, capsys, "--unattended", "--device", "asa-01")
+    code, out = run(net, monkeypatch, capsys, "--unattended")
+    ch = out["changes"]
+    assert ch["devices_added"] == [] and set(ch["compared"]) == {d["name"] for d in report(net)["devices"]
+                                                                 if d.get("version")}
+    assert not any(x.startswith("Not scanned before") for x in ch["lines"])
+
+
+def test_a_refresh_that_leaves_devices_stale_says_so(net, monkeypatch, capsys):
+    snapshot_taken(net, ago(days=3))
+    monkeypatch.setattr(vulnscan.freshness, "run_snapshot", lambda *a, **k: {"ok": True, "command": "x", "error": None})
+    code, out = run(net, monkeypatch, capsys, "--unattended")
+    assert out["snapshot"]["decision"] == "refreshed"
+    assert any(n.startswith("network-snapshot ran, but the saved output of") and "limit of 1 day" in n
+               for n in out["notes"])
+
+
+def test_an_unexpected_advisory_error_does_not_stop_an_unattended_run(net, monkeypatch, capsys):
+    def broken(*a, **k):
+        raise KeyError("vulnerabilities")
+    monkeypatch.setattr(vulnscan.advisories, "fetch", broken)
+    snapshot_taken(net, ago(hours=1))
+    code, out = run(net, monkeypatch, capsys, "--unattended")
+    assert not code and out["advisories"]["refresh_error"].startswith("KeyError")
 
 
 def test_offline_skips_the_refresh(net, monkeypatch, capsys):

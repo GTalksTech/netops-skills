@@ -14,7 +14,6 @@
 #               rarely. File times are not used: a git clone or copy resets them.
 # ============================================================
 import datetime as dt
-import json
 import subprocess
 import sys
 from pathlib import Path
@@ -66,8 +65,8 @@ def taken_times(repo, devices, snap=None):
     out = {}
     for d in devices:
         n = d["name"]
-        times = [t for t in (last if n in ok else None,
-                             _git_time(repo, f"{d.get('site') or 'unassigned'}/{n}")) if t]
+        # the folder network-snapshot writes the device's files to (snapshot.py: site, else 'unassigned')
+        times = [t for t in (last if n in ok else None, _git_time(repo, f"{d.get('site', 'unassigned')}/{n}")) if t]
         out[n] = max(times) if times else None
     return out
 
@@ -79,11 +78,19 @@ def _span(hours):
     return f"{hours // 24} days"
 
 
-def _limit(hours):
+def limit_text(hours):
+    """The limit in words: '1 day', '2 days', '6 hours'."""
     if hours % 24 == 0:
         n = int(hours // 24)
         return f"{n} day{'s' if n != 1 else ''}"
     return f"{hours:g} hours"
+
+
+def age_text(res):
+    """'3 days old (taken 2026-11-23 09:00)', or that no time is recorded."""
+    if not res.get("oldest") or res.get("age_hours") is None:
+        return "no snapshot time recorded"
+    return f"{_span(res['age_hours'])} old (taken {res['oldest'].replace('T', ' ')})"
 
 
 def _names(names, total):
@@ -119,7 +126,7 @@ def question(res, total):
         who = _names(res["stale"], total)
         parts.append(f"The saved snapshot{f' of {who}' if who else ''} is {_span(res['age_hours'])} old (taken "
                      f"{res['oldest'].replace('T', ' ')}), older than this network's limit of "
-                     f"{_limit(res['max_age_hours'])}.")
+                     f"{limit_text(res['max_age_hours'])}.")
     if res["unknown"]:
         who = _names(res["unknown"], total)
         parts.append(f"No snapshot time is recorded for {who or 'any device'}"
@@ -129,13 +136,13 @@ def question(res, total):
 
 def run_snapshot(script, repo, site=None, device=None, timeout=SNAPSHOT_TIMEOUT):
     """Run network-snapshot's script for the same scope, read-only, with no terminal to prompt on.
-    Returns {ok, command, error, report}: report is the JSON it printed, when it printed one."""
+    Returns {ok, command, error}. Its own report lands in <repo>/.snapshot/last-report.json."""
     argv = [sys.executable, str(script), "--repo", str(repo)]
     if site:
         argv += ["--site", site]
     if device:
         argv += ["--device", device]
-    res = {"ok": False, "command": " ".join(["snapshot.py"] + argv[2:]), "error": None, "report": None}
+    res = {"ok": False, "command": " ".join(["snapshot.py"] + argv[2:]), "error": None}
     try:
         p = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -144,10 +151,6 @@ def run_snapshot(script, repo, site=None, device=None, timeout=SNAPSHOT_TIMEOUT)
     except OSError as e:
         res["error"] = f"could not start network-snapshot: {type(e).__name__}: {e}"
         return res
-    try:
-        res["report"] = json.loads(p.stdout)
-    except ValueError:
-        pass
     if p.returncode:
         tail = (p.stderr.strip().splitlines() or [f"exit code {p.returncode}"])[-1]
         res["error"] = f"network-snapshot stopped: {tail[:300]}"

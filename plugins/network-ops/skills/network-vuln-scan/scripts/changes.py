@@ -4,112 +4,145 @@
 #               no longer affecting one, priority moves, software version changes and coverage
 #               gaps opened or closed. Unattended reports lead with it.
 # Author:       G Talks Tech
-# Notes:        The last run is the previous <out>/reports/last-report.json, read before this run
-#               overwrites it; coverage gap changes come from the run history (coverage.py). Only
-#               devices in both runs, with a software version read in both, are compared: a device
-#               outside one run's scope, or one whose output could not be read, is listed apart and
-#               none of its CVEs count as new or fixed.
+# Notes:        Each device is compared with the last run that scanned it, kept in
+#               <out>/history/last-calls.json next to the coverage gap history (coverage.py), so a
+#               --site or --device run does not hide the other devices from the next full run.
+#               Before that file exists, the previous reports/last-report.json is the baseline.
+#               Only devices with a software version read in both runs are compared: one outside
+#               the last runs, or whose output could not be read, is listed apart and none of its
+#               CVEs count as new or fixed.
 # ============================================================
 import json
+import os
 from pathlib import Path
 
 PRIORITIES = ("P1", "P2", "P3", "P4")
+BASELINE = Path("history") / "last-calls.json"
 
 
-def load_previous(out_dir):
-    """The last run's report, or None (first run, or a report this scan did not write)."""
-    try:
-        rep = json.loads((Path(out_dir).expanduser() / "reports" / "last-report.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return rep if isinstance(rep, dict) and rep.get("kind") == "vuln-scan" else None
-
-
-def _calls(rep, names):
-    """{(cve, device): {status, priority, title}} for the devices in names."""
+def _calls(rep, name):
+    """{cve: {status, priority, title}} for one device in a report."""
     out = {}
     for key, status in (("not_affected", "not affected"), ("unconfirmed", "unconfirmed"), ("findings", "affected")):
         for f in rep.get(key) or []:
             if f.get("type") != "cve":
                 continue
             for x in f.get("devices") or []:
-                if x.get("device") in names:
-                    out[(f["id"], x["device"])] = {"status": x.get("status") or status, "priority": x.get("priority"),
-                                                   "title": f.get("title") or ""}
+                if x.get("device") == name:
+                    out[f["id"]] = {"status": x.get("status") or status, "priority": x.get("priority"),
+                                    "title": f.get("title") or ""}
     return out
 
 
+def record(rep):
+    """Per device of this report: when it was scanned, its version and every CVE call on it."""
+    cves = bool(rep.get("advisory_cache"))
+    return {d["name"]: {"at": rep.get("generated"), "version": d.get("version"), "cves_compared": cves,
+                        "calls": _calls(rep, d["name"])} for d in rep.get("devices") or [] if d.get("name")}
+
+
+def load_previous(out_dir):
+    """{device: its last record} from the history, else from the last report, else None."""
+    out_dir = Path(out_dir).expanduser()
+    try:
+        h = json.loads((out_dir / BASELINE).read_text(encoding="utf-8"))
+        if isinstance(h, dict) and isinstance(h.get("devices"), dict):
+            return h["devices"]
+    except (OSError, ValueError):
+        pass
+    try:
+        rep = json.loads((out_dir / "reports" / "last-report.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return record(rep) if isinstance(rep, dict) and rep.get("kind") == "vuln-scan" else None
+
+
+def save(out_dir, rep):
+    """Keep this run's records, over the devices' older ones (after the report is written)."""
+    path = Path(out_dir).expanduser() / BASELINE
+    devices = {**(load_previous(out_dir) or {}), **record(rep)}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".writing")
+    tmp.write_text(json.dumps({"version": 1, "devices": devices}, indent=1), encoding="utf-8")
+    os.replace(tmp, path)
+    return path
+
+
+def _rank(entry, field="priority"):
+    p = entry.get(field)
+    return PRIORITIES.index(p) if p in PRIORITIES else len(PRIORITIES), entry["id"], entry["device"]
+
+
 def compare(prev, rep):
-    """{previous_run, compared, not_compared, new, resolved, priority_changed, versions, devices_added,
-    devices_not_in_this_run, coverage, lines}. lines: the summary in words, worst first."""
+    """{previous_run, compared, not_compared, devices_added, cves_compared, new, resolved,
+    priority_changed, versions, coverage, lines}. prev: load_previous(). lines: the summary in words."""
     if not prev:
         return {"previous_run": None, "lines": ["First run: nothing to compare with yet."]}
-    was = {d["name"]: d for d in prev.get("devices") or [] if d.get("name")}
-    now = {d["name"]: d for d in rep.get("devices") or [] if d.get("name")}
-    both = [n for n in now if n in was]
-    compared = [n for n in both if was[n].get("version") and now[n].get("version")]
-    cves_compared = bool(prev.get("advisory_cache") and rep.get("advisory_cache"))
-    a, b = (_calls(prev, set(compared)), _calls(rep, set(compared))) if cves_compared else ({}, {})
+    now = record(rep)
+    both = [n for n in now if n in prev]
+    compared = [n for n in both if prev[n].get("version") and now[n]["version"]]
+    no_cves = [n for n in compared if not (prev[n].get("cves_compared") and now[n]["cves_compared"])]
     new, resolved, moved = [], [], []
-    for k, x in b.items():
-        if x["status"] != "affected":
+    for n in compared:
+        if n in no_cves:
             continue
-        old = a.get(k)
-        if not old or old["status"] != "affected":
-            new.append({"id": k[0], "device": k[1], "priority": x["priority"], "title": x["title"],
-                        "was": old["status"] if old else "not matched"})
-        elif old["priority"] != x["priority"]:
-            moved.append({"id": k[0], "device": k[1], "from": old["priority"], "to": x["priority"],
-                          "title": x["title"]})
-    for k, x in a.items():
-        if x["status"] == "affected" and (k not in b or b[k]["status"] != "affected"):
-            resolved.append({"id": k[0], "device": k[1], "priority": x["priority"], "title": x["title"],
-                             "now": b[k]["status"] if k in b else "not matched"})
-    rank = lambda e, f="priority": (PRIORITIES.index(e[f]) if e.get(f) in PRIORITIES else 9, e["id"], e["device"])  # noqa: E731
-    new.sort(key=rank)
-    resolved.sort(key=rank)
-    moved.sort(key=lambda e: rank(e, "to"))
-    versions = [{"device": n, "from": was[n]["version"], "to": now[n]["version"]} for n in compared
-                if was[n]["version"] != now[n]["version"]]
+        before, after = prev[n].get("calls") or {}, now[n]["calls"]
+        for cid, x in after.items():
+            old = before.get(cid)
+            if x["status"] == "affected" and (not old or old.get("status") != "affected"):
+                new.append({"id": cid, "device": n, "priority": x["priority"], "title": x["title"],
+                            "was": old["status"] if old else "not matched"})
+            elif x["status"] == "affected" and old.get("priority") != x["priority"]:
+                moved.append({"id": cid, "device": n, "from": old.get("priority"), "to": x["priority"],
+                              "title": x["title"]})
+        for cid, old in before.items():
+            if old.get("status") == "affected" and (after.get(cid) or {}).get("status") != "affected":
+                resolved.append({"id": cid, "device": n, "priority": old.get("priority"),
+                                 "title": old.get("title") or "",
+                                 "now": after[cid]["status"] if cid in after else "not matched"})
+    new.sort(key=_rank)
+    resolved.sort(key=_rank)
+    moved.sort(key=lambda e: _rank(e, "to"))
     cov = (rep.get("coverage") or {}).get("counts") or {}
-    res = {"previous_run": prev.get("generated"), "compared": compared,
-           "not_compared": [n for n in both if n not in compared],
-           "devices_added": [n for n in now if n not in was],
-           "devices_not_in_this_run": [n for n in was if n not in now],
-           "cves_compared": cves_compared, "new": new, "resolved": resolved, "priority_changed": moved,
-           "versions": versions, "coverage": {"new": cov.get("new", 0), "fixed": cov.get("fixed", 0)}}
+    res = {"previous_run": max((prev[n].get("at") or "" for n in both), default=None) or None,
+           "compared": compared, "not_compared": [n for n in both if n not in compared],
+           "devices_added": [n for n in now if n not in prev], "cves_compared": not no_cves,
+           "cves_not_compared": no_cves, "new": new, "resolved": resolved, "priority_changed": moved,
+           "versions": [{"device": n, "from": prev[n]["version"], "to": now[n]["version"]} for n in compared
+                        if prev[n]["version"] != now[n]["version"]],
+           "coverage": {"new": cov.get("new", 0), "fixed": cov.get("fixed", 0)}}
     res["lines"] = _lines(res)
     return res
 
 
-def _group(entries, field):
+def _group(entries):
     """'CVE-X (P1) on a, b' per CVE, in the order given."""
     by = {}
     for e in entries:
-        by.setdefault((e["id"], e.get(field)), []).append(e["device"])
-    return [f"{cid}" + (f" ({p})" if p else "") + f" on {', '.join(devs)}" for (cid, p), devs in by.items()]
+        by.setdefault((e["id"], e.get("priority")), []).append(e["device"])
+    return [cid + (f" ({p})" if p else "") + f" on {', '.join(devs)}" for (cid, p), devs in by.items()]
 
 
 def _lines(c):
     when = str(c["previous_run"] or "")[:16].replace("T", " ")
-    L = []
+    lines = []
     if c["new"]:
-        L.append(f"Newly affected ({len(c['new'])}): " + "; ".join(_group(c["new"], "priority")))
+        lines.append(f"Newly affected ({len(c['new'])}): " + "; ".join(_group(c["new"])))
     if c["priority_changed"]:
-        L.append(f"Priority changed ({len(c['priority_changed'])}): " + "; ".join(
+        lines.append(f"Priority changed ({len(c['priority_changed'])}): " + "; ".join(
             f"{e['id']} on {e['device']} {e['from']} to {e['to']}" for e in c["priority_changed"]))
     if c["resolved"]:
-        L.append(f"No longer affected ({len(c['resolved'])}): " + "; ".join(_group(c["resolved"], "priority")))
+        lines.append(f"No longer affected ({len(c['resolved'])}): " + "; ".join(_group(c["resolved"])))
     if c["versions"]:
-        L.append("Software changed: " + "; ".join(f"{v['device']} {v['from']} to {v['to']}" for v in c["versions"]))
+        lines.append("Software changed: " + "; ".join(f"{v['device']} {v['from']} to {v['to']}" for v in c["versions"]))
     if c["coverage"]["new"] or c["coverage"]["fixed"]:
-        L.append(f"Coverage gaps: {c['coverage']['new']} new, {c['coverage']['fixed']} fixed")
+        lines.append(f"Coverage gaps: {c['coverage']['new']} new, {c['coverage']['fixed']} fixed")
     if c["devices_added"]:
-        L.append(f"Not in the last run (nothing compared): {', '.join(c['devices_added'])}")
+        lines.append(f"Not scanned before (nothing compared): {', '.join(c['devices_added'])}")
     if c["not_compared"]:
-        L.append(f"No software version in one of the runs (CVEs not compared): {', '.join(c['not_compared'])}")
-    if not c["cves_compared"]:
-        L.append("CVEs not compared: one of the runs had no advisory data")
-    if not L:
-        return [f"Nothing changed since the run of {when}."]
-    return [f"Compared with the run of {when}:"] + L
+        lines.append(f"No software version in one of the runs (CVEs not compared): {', '.join(c['not_compared'])}")
+    if c["cves_not_compared"]:
+        lines.append(f"CVEs not compared, no advisory data in one of the runs: {', '.join(c['cves_not_compared'])}")
+    if not lines:
+        return [f"Nothing changed since the last run ({when})."]
+    return [f"Compared with each device's last run (latest {when}):"] + lines

@@ -55,12 +55,13 @@ summary below.
 
 ## Changes since the last run
 
-`changes` compares this run with the previous `last-report.json`: `new` (CVEs now affecting a
-device, with `was`: the earlier call), `resolved` (no longer affecting it, with `now`),
-`priority_changed`, `versions` (software changed), `coverage` (gaps new and fixed) and `lines`
-(the same in words). Only devices in both runs with a version read in both are compared
-(`compared`); `not_compared` and `devices_added` are listed apart. Without a previous report,
-`previous_run` is null. A CVE in `resolved` after a `versions` change was fixed by the upgrade;
+`changes` compares each device with the last run that scanned it (kept in
+`<--out>/history/last-calls.json`, so a site or device run hides nothing from the next full run):
+`new` (CVEs now affecting a device, with `was`: the earlier call), `resolved` (no longer affecting
+it, with `now`), `priority_changed`, `versions` (software changed), `coverage` (gaps new and fixed)
+and `lines` (the same in words). Only devices with a version read in both runs are compared
+(`compared`); `not_compared`, `devices_added` and `cves_not_compared` are listed apart. On the
+first run, `previous_run` is null. A CVE in `resolved` after a `versions` change was fixed by the upgrade;
 without one, check `now` (`not affected`: the condition is off now).
 
 ## Fields on a finding

@@ -1,0 +1,108 @@
+# Vulnerable conditions per platform, for the affected / unconfirmed / not-affected call
+# (scripts/applicability.py). One entry per network-snapshot profile name (device_type).
+#
+#   features:    per feature the device-facts library reads (lib/devicefacts): the show commands
+#                that settle it by hand when the saved output cannot (shown on unconfirmed calls),
+#                and the vendor workaround that turns it off, when there is one.
+#   advisories:  per vendor advisory, the condition it publishes as text in its "Vulnerable
+#                Products" section, mapped to those features. A CVE listed here is decided by
+#                these features (any one on = affected), not by the feature keywords in
+#                platforms.yaml. features: [] means the advisory names no configuration
+#                condition: every device on an affected release is affected. Each entry cites the
+#                advisory it came from (url) and the date it was read (research/sources.md).
+#
+# A CVE in neither place is matched to features by the keywords in platforms.yaml. On a platform
+# with depth: full in platforms.yaml, a CVE with no condition the scan can read is unconfirmed.
+
+cisco_ios:
+  features:
+    http_server:
+      check: ['show running-config | include ip http server|secure|active']
+      workaround: 'Turn the web UI off (no ip http server, no ip http secure-server), or limit it to the management subnet with ip http access-class.'
+    smart_install:
+      check: ['show vstack config']
+      workaround: 'Turn Smart Install off with no vstack.'
+    snmp:
+      check: ['show running-config | include snmp-server']
+    dhcp_snooping:
+      check: ['show running-config | include ip dhcp snooping']
+    iox:
+      check: ['show running-config | include ^iox']
+    ike:
+      check: ['show running-config | include crypto isakmp|crypto ikev2']
+    sdwan:
+      check: ['show running-config | include ^sdwan']
+    ssl_vpn:
+      check: ['show running-config | section crypto ssl policy']
+    webauth:
+      check: ['show running-config | include ip admission name|parameter-map type webauth|ip http']
+    nbar_capwap:
+      check: ['show running-config | include ip nbar classification tunneled-traffic capwap']
+    beep:
+      check: ['show running-config | include beep listener']
+    xmcp:
+      check: ['show running-config | include service-routing xmcp']
+    meraki:
+      check: ['show running-config | include meraki']
+  advisories:
+    # read 2026-11-26 (CVE.org record and advisory), research/sources.md cisco-sa-feature-conditions
+    cisco-sa-iosxe-webui-privesc-j22SaA4z:
+      url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iosxe-webui-privesc-j22SaA4z
+      cves: [CVE-2023-20198, CVE-2023-20273]
+      features: [http_server]
+      condition: 'The web UI feature is enabled: ip http server or ip http secure-server is in the config.'
+    cisco-sa-snmp-x4LPhte:
+      url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-snmp-x4LPhte
+      cves: [CVE-2025-20352]
+      features: [snmp]
+      condition: 'SNMP is enabled (any version: v1, v2c or v3).'
+    cisco-sa-iosxe-dhcpsn-dos-xBn8Mtks:
+      url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iosxe-dhcpsn-dos-xBn8Mtks
+      cves: [CVE-2025-20162]
+      features: [dhcp_snooping]
+      condition: 'DHCP snooping is enabled.'
+    cisco-sa-iox-dos-95Fqnf7b:
+      url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iox-dos-95Fqnf7b
+      cves: [CVE-2025-20196]
+      features: [iox]
+      condition: 'IOx application hosting is configured (iox in the config).'
+    cisco-sa-20180328-smi2:
+      url: https://tools.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-20180328-smi2
+      cves: [CVE-2018-0171]
+      features: [smart_install]
+      condition: 'The Smart Install client feature is enabled (show vstack config shows the client role).'
+    cisco-sa-http-code-exec-WmfP3h3O:
+      url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-http-code-exec-WmfP3h3O
+      cves: [CVE-2025-20363]
+      features: [ssl_vpn]
+      condition: 'Remote Access SSL VPN is enabled: a crypto ssl policy without shutdown.'
+    cisco-sa-ios-xe-cmd-inject-rPJM8BGL:
+      url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ios-xe-cmd-inject-rPJM8BGL
+      cves: [CVE-2025-20334]
+      features: [http_server]
+      condition: 'The HTTP server is enabled: ip http server or ip http secure-server.'
+    cisco-sa-webui-xss-VWyDgjOU:
+      url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-webui-xss-VWyDgjOU
+      cves: [CVE-2025-20240]
+      features: [webauth]
+      condition: 'The HTTP server is on and Web Authentication is configured (ip admission name ... proxy http or parameter-map type webauth).'
+    cisco-sa-nbar-dos-LAvwTmeT:
+      url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-nbar-dos-LAvwTmeT
+      cves: [CVE-2025-20315]
+      features: [nbar_capwap]
+      condition: 'NBAR classification of CAPWAP tunneled traffic is on (ip nbar classification tunneled-traffic capwap).'
+    cisco-sa-iosxe-bing-MGHrFAkd:
+      url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iosxe-bing-MGHrFAkd
+      cves: [CVE-2026-20263]
+      features: [beep]
+      condition: 'A BEEP listener is configured (netconf beep listener). A listener started with the exec command bingd device is not in the config.'
+    cisco-sa-ios-xmcp-thbAr34t:
+      url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ios-xmcp-thbAr34t
+      cves: [CVE-2026-20301]
+      features: [xmcp]
+      condition: 'XMCP is listening (service-routing xmcp listen).'
+    cisco-sa-iosxe_infodis-6J847uEB:
+      url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iosxe_infodis-6J847uEB
+      cves: [CVE-2026-20115]
+      features: [meraki]
+      condition: 'The device is managed from the Meraki dashboard (service meraki).'

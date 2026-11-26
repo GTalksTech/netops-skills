@@ -116,7 +116,7 @@ def trim(record, cpe=None, pan=None):
             "description": desc[:600], "published": record["cveMetadata"].get("datePublished", "")[:10],
             "cvss": _cvss([cna] + adp), "ssvc": ssvc, "kev_adp": kev_adp, "affected": affected,
             "cpe": cpe or [], "vendor_exploited": vendor_exploited, "refs": refs,
-            "configurations": conf, "sig_ids": sig_ids}
+            "configurations": conf, "workarounds": " ".join(work.split())[:400], "sig_ids": sig_ids}
 
 
 def fetch(platforms, used, out_dir, only=None, max_age_days=30, log=print):

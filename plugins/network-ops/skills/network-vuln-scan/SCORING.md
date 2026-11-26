@@ -114,11 +114,13 @@ disagree with it. They are in the code as named constants or caps.
 1. **Vendor-confirmed exploitation counts as known exploited**, even before CISA adds the CVE
    to KEV. FIRST: "confirmed and recent exploitation evidence should take precedence".
 2. **Attacks in your own IPS logs count as known exploited** for the CVE they target.
-3. **Affected feature looks off: next planned upgrade.** When the advisory names a feature (SD-WAN
-   mode, DHCP snooping, GlobalProtect, SSL VPN...) and the config shows it is off, the device is
-   most likely not exploitable. The feature match comes from advisory wording, so the finding is
-   kept (marked "feature off" with the reason) instead of dropped, and goes to the "next upgrade"
-   band. Confirm against the vendor advisory if it matters.
+3. **Affected feature off: not affected, not scored.** When the advisory names a feature (SD-WAN
+   mode, DHCP snooping, GlobalProtect, SSL VPN...) and the config shows every feature it names is
+   off, the call is "not affected" (issue #20): it leaves the findings for the report's appendix,
+   with the config lines that rule it out, so the user can still check it. A feature the saved
+   output cannot show makes the call "unconfirmed" instead; unconfirmed calls are scored as if the
+   condition held and listed in their own section, never in the deadline counts. (The parked
+   full security check, seccheck.py, still keeps feature-off CVEs in the "next upgrade" band.)
 4. **Config findings never get "+ check for compromise" (capped at 3 days).** A misconfiguration
    is not evidence that someone got in.
 5. **Config exploitation evidence only counts when the instance is exposed.** The attacks cited

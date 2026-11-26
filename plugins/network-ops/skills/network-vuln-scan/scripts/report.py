@@ -404,6 +404,10 @@ def _summary_note(rep, hyg):
     if hyg:
         txt += (f" {_plural(len(hyg), 'hygiene check')} also "
                 f"{'fail' if len(hyg) > 1 else 'fails'}: listed under Hygiene notes, not counted here.")
+    unc, off = len(rep.get("unconfirmed") or []), len(rep.get("not_affected") or [])
+    if unc or off:
+        txt += (f" Not counted here: {_plural(unc, 'unconfirmed CVE')} (their own section, with the commands "
+                f"to check them) and {_plural(off, 'CVE')} ruled out as not affected (appendix).")
     return txt
 
 
@@ -524,10 +528,108 @@ def cve_lines(cves, band, order):
         if at and len(at) < len(names):
             devices += f"; at this deadline on {collapse(at, order)}, later on the rest"
         top = f0["devices"][0]
+        lk = f0.get("links") or {}
         out.append({"ids": [f["id"] for f in fs], "title": _clip(title, 110).rstrip(". "), "facts": ", ".join(facts),
                     "devices": devices, "exposure": _clip((top.get("why") or {}).get("publicly_exposed", ""), 120),
-                    "exposure_device": top["device"] if len(names) > 1 else "", "ref": ref})
+                    "exposure_device": top["device"] if len(names) > 1 else "",
+                    "ref": lk.get("advisory") or ref,
+                    "cve_links": [(f["id"], (f.get("links") or {}).get("cve")) for f in fs],
+                    "proof": [(x["device"], x["proof"]) for x in f0["devices"] if x.get("proof")]})
     return out
+
+
+# ---------- calls: proof, unconfirmed, not affected ----------
+CALL_INTRO = {
+    "unconfirmed": "These CVEs match the software version, but the saved output cannot show whether the "
+                   "vulnerable condition holds. Ranked by the deadline each would have if confirmed: run the "
+                   "check commands on the device (or add them to the snapshot) to settle them.",
+    "not_affected": "Version matches ruled out: the vulnerable condition is off in the config. Each shows the "
+                    "lines that decided it. A feature the saved output cannot show is never taken as off.",
+}
+
+
+CALL_HEADS = {"unconfirmed": "Unconfirmed", "not_affected": "Appendix: not affected"}
+
+
+def proof_text(p):
+    """One line of proof: the version line that matched and the condition that decided the call."""
+    return f"{p.get('version') or 'version not read'}; {p.get('condition', '')}"
+
+
+def call_items(rep, section):
+    """Per CVE in rep[section] ('unconfirmed' or 'not_affected'): what the report prints."""
+    order = [d["name"] for d in rep["devices"]]
+    out = []
+    for f in rep.get(section) or []:
+        top = f["devices"][0]
+        lk = f.get("links") or {}
+        out.append({"id": f["id"], "title": _clip(f.get("title"), 110).rstrip(". "),
+                    "devices": device_phrase([x["device"] for x in f["devices"]], order),
+                    "deadline": f["deadline"], "score": f["score"], "kev": bool(f.get("kev")),
+                    "per_device": [(x["device"], x["proof"]) for x in f["devices"]],
+                    "conditions": _clip(top.get("conditions"), 300), "workaround": _clip(top.get("workaround"), 300),
+                    "check": list(dict.fromkeys(c for x in f["devices"] for c in x.get("check_commands") or [])),
+                    "cve_link": lk.get("cve"), "advisory": lk.get("advisory")})
+    return out
+
+
+def _md_link(text, url):
+    return f"[{text}]({url})" if str(url or "").startswith("https://") else text
+
+
+def _md_links(cve, advisory):
+    return f"{_md_link('CVE record', cve)}, {_md_link('vendor advisory', advisory)}"
+
+
+def _md_proof(dev, p, indent="  "):
+    lines = ", ".join(f"`{mask(x)}`" for x in p.get("lines") or [])
+    return f"{indent}- {dev}: {proof_text(p)}" + (f". Config: {lines}" if lines else "")
+
+
+def _md_calls(rep, section):
+    """The Unconfirmed section or the not-affected appendix, in markdown."""
+    items = call_items(rep, section)
+    if not items:
+        return []
+    L = [f"## {CALL_HEADS[section]} ({len(items)})\n", CALL_INTRO[section] + "\n"]
+    for x in items:
+        links = _md_links(x["cve_link"], x["advisory"])
+        if section == "unconfirmed":
+            L.append(f"- **{x['id']}**: {x['title']}. Devices: {x['devices']}. If confirmed: "
+                     f"{SHORT[x['deadline']]} (score {x['score']}{', in CISA KEV' if x['kev'] else ''}). {links}.")
+            L += [_md_proof(d, p) for d, p in x["per_device"]]
+            L += [f"  - Vendor condition: {x['conditions']}", f"  - Workaround: {x['workaround']}",
+                  "  - Check: " + ", ".join(f"`{c}`" for c in x["check"])]
+        else:
+            L.append(f"- **{x['id']}**: {x['title']}. {links}.")
+            L += [_md_proof(d, p) for d, p in x["per_device"]]
+    return L + [""]
+
+
+def _html_proof(dev, p):
+    lines = " ".join(f"<code>{_e(mask(x))}</code>" for x in p.get("lines") or [])
+    return f"<li>{_e(dev)}: {_e(proof_text(p))}" + (f". Config: {lines}" if lines else "") + "</li>"
+
+
+def _html_calls(rep, section):
+    """The Unconfirmed section or the not-affected appendix, in HTML."""
+    items = call_items(rep, section)
+    if not items:
+        return []
+    unc = section == "unconfirmed"
+    H = [f"<h2>{CALL_HEADS[section]} ({len(items)})</h2><p class=\"muted\">{_e(CALL_INTRO[section])}</p>"]
+    for x in items:
+        tag = (f" <span class=\"tag {_CLS[x['deadline']]}\">if confirmed: {_e(SHORT[x['deadline']])}</span>"
+               if unc else "")
+        H.append(f"<details{' open' if unc else ''}><summary><strong>{_e(x['id'])}</strong>: {_e(x['title'])}{tag}"
+                 f"</summary><div><ul><li>Links: {_alink('CVE record', x['cve_link'])}, "
+                 f"{_alink('vendor advisory', x['advisory'])}</li>")
+        H += [_html_proof(d, p) for d, p in x["per_device"]]
+        if unc:
+            H.append(f"<li>Vendor condition: {_e(x['conditions'])}</li><li>Workaround: {_e(x['workaround'])}</li>"
+                     "<li>Check: " + " ".join(f"<code>{_e(c)}</code>" for c in x["check"]) + "</li>")
+        H.append("</ul></div></details>")
+    return H
 
 
 def _cve_text(x):
@@ -691,9 +793,11 @@ def markdown(rep, checks):
                          + (f". Also failing, depends on this fix: {g['also_text']}" if g["also_text"] else ""))
             if cves:
                 by, off = _lowest_cve_summary(rep, cves)
+                url = {f["id"]: (f.get("links") or {}).get("cve") for f in cves}
                 L.append(f"- {_plural(len(cves), 'CVE')} cleared by the upgrades in Top actions"
                          + (f" ({off} need a feature that is off in the config)" if off else "") + ": "
-                         + "; ".join(f"{k}: {', '.join(v)}" for k, v in by.items()))
+                         + "; ".join(f"{k}: {', '.join(_md_link(i, url.get(i)) for i in v)}" for k, v in by.items())
+                         + ". Proof and advisory links per CVE: the HTML or JSON report.")
             L.append("")
             continue
         for g in groups:
@@ -715,9 +819,15 @@ def markdown(rep, checks):
         if cves:
             L.append(f"CVEs ({len(cves)}):\n")
             for x in cve_lines(cves, b, order):
-                L.append(f"- **{', '.join(x['ids'])}** ({x['facts']}): {_cve_text(x)}"
-                         + (f" Advisory: {x['ref']}" if x["ref"] else ""))
+                ids = ", ".join(_md_link(i, u) for i, u in x["cve_links"])
+                L.append(f"- **{ids}** ({x['facts']}): {_cve_text(x)}"
+                         + (f" {_md_link('Vendor advisory', x['ref'])}." if x["ref"] else ""))
+                if not compact:
+                    L += [_md_proof(d, p) for d, p in x["proof"]]
             L.append("")
+
+    # 4a. unconfirmed (version match, condition not in the saved output)
+    L += _md_calls(rep, "unconfirmed")
 
     # 4b. hygiene notes (tier: advisory)
     if hyg:
@@ -755,6 +865,9 @@ def markdown(rep, checks):
             L.append(f"**{head}**")
             L += [f"- {x}" for x in lines]
             L.append("")
+
+    # 7b. not affected (version match ruled out by the config), with proof
+    L += _md_calls(rep, "not_affected")
 
     # 8. control map
     ctl = rep["controls"]
@@ -817,6 +930,14 @@ def _link(url):
     if not u.startswith("https://"):
         return _e(u)
     return f'<a href="{_e(u)}" rel="noreferrer noopener">{_e(u)}</a>'
+
+
+def _alink(text, url):
+    """A link with its own text (https only; anything else prints the text alone)."""
+    u = str(url or "")
+    if not u.startswith("https://"):
+        return _e(text)
+    return f'<a href="{_e(u)}" rel="noreferrer noopener">{_e(text)}</a>'
 
 
 def _cell_class(c):
@@ -921,9 +1042,14 @@ def html_report(rep, checks):
             H.append(f"<details{' open' if not compact else ''}><summary><strong>CVEs ({len(cves)})</strong></summary>"
                      "<div><ul class=\"tight\">")
             for x in cve_lines(cves, b, order):
-                H.append(f"<li><strong>{_e(', '.join(x['ids']))}</strong> <span class=\"muted\">({_e(x['facts'])})</span>: "
-                         f"{_e(_cve_text(x))}" + (f" Advisory: {_link(x['ref'])}" if x["ref"] else "") + "</li>")
+                ids = ", ".join(_alink(i, u) for i, u in x["cve_links"])
+                proof = "".join(_html_proof(d, p) for d, p in x["proof"])
+                H.append(f"<li><strong>{ids}</strong> <span class=\"muted\">({_e(x['facts'])})</span>: "
+                         f"{_e(_cve_text(x))}" + (f" Advisory: {_link(x['ref'])}" if x["ref"] else "")
+                         + (f"<ul>{proof}</ul>" if proof else "") + "</li>")
             H.append("</ul></div></details>")
+
+    H += _html_calls(rep, "unconfirmed")
 
     if hyg:
         H.append(f"<h2>Hygiene notes ({len(hyg)})</h2><p class=\"muted\">{_e(HYGIENE_INTRO.split(' Fixes:')[0])}</p>")
@@ -958,6 +1084,8 @@ def html_report(rep, checks):
         H.append("<h2>What the check could not see</h2>")
         for head, lines in ns:
             H.append(f"<h3>{_e(head)}</h3><ul class=\"tight\">" + "".join(f"<li>{_e(x)}</li>" for x in lines) + "</ul>")
+
+    H += _html_calls(rep, "not_affected")
 
     ctl = rep["controls"]
     if ctl["nist_800_53r5"]:

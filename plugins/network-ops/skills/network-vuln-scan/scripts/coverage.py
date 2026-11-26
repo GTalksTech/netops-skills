@@ -468,30 +468,31 @@ def fmc_gaps(out, fmc):
                    f"it> on the fmc entry {n} in the inventory (verify_tls: false only in a lab)" if kind == "tls" else
                    f"make {f.get('host')} reachable over HTTPS (TCP {port}) from the machine that runs the scan, "
                    "then run the scan again")
-            out.add(f"unreachable:{n}", "unreachable", [n], f"FMC {n} could not be reached: {text}.{used}", fix,
+            out.add(f"unreachable:fmc:{n}", "unreachable", [n], f"FMC {n} could not be reached: {text}.{used}", fix,
                     source="fmc")
         elif kind == "auth":
-            out.add(f"api_access:{n}", "api_access", [n], f"FMC {n} refused the API user '{f.get('username')}' "
+            out.add(f"api_access:fmc:{n}", "api_access", [n], f"FMC {n} refused the API user '{f.get('username')}' "
                     f"({text}).{used}", f"check username: on the fmc entry {n} in the inventory and the stored "
                     f"password ('{acct}'), and that the REST API is on (System > Configuration > REST API "
                     f"Preferences). {FMC_USER}.", source="fmc")
         elif kind == "permission":
-            out.add(f"api_access:{n}", "api_access", [n], f"FMC {n} would not let '{f.get('username')}' read its "
+            out.add(f"api_access:fmc:{n}", "api_access", [n], f"FMC {n} would not let '{f.get('username')}' read its "
                     f"devices ({text}).{used}", f"give '{f.get('username')}' a role that may read Device "
                     f"Management: {FMC_ROLE}.", source="fmc")
         elif kind:
-            out.add(f"api_access:{n}", "api_access", [n], f"FMC {n} could not be read: {text}.{used}",
+            out.add(f"api_access:fmc:{n}", "api_access", [n], f"FMC {n} could not be read: {text}.{used}",
                     "run the scan again; if it fails the same way, report it with this error", source="fmc")
         elif f.get("tried") and not f.get("devices"):
-            out.add(f"api_access:{n}", "api_access", [n], f"FMC {n} listed no managed device to "
+            out.add(f"api_access:fmc:{n}", "api_access", [n], f"FMC {n} listed no managed device to "
                     f"'{f.get('username')}': no FTD version was read",
                     f"if {n} manages FTD devices, give '{f.get('username')}' access to the domains they are in "
                     "(System > Users > the user > Domains), with a role that may read Device Management",
                     source="fmc")
         elif not f.get("tried") and not f.get("read_at"):
-            out.add(f"no_snapshot:{n}", "no_snapshot", [n], f"the FTD devices of FMC {n} have never been read: "
+            out.add(f"no_snapshot:fmc:{n}", "no_snapshot", [n], f"the FTD devices of FMC {n} have never been read: "
                     "no FTD version is known", "run the scan without --offline: it reads FMC's device records "
-                    "over its REST API (GET only)", source="fmc")
+                    "over its REST API (GET only); if an earlier run reported an FMC gap for it, close that first",
+                    source="fmc")
 
 
 # ---------- snapshot profile proposals ----------

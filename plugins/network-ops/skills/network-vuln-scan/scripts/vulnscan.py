@@ -112,10 +112,13 @@ def load_inventory(repo):
     return yaml.safe_load((Path(repo) / "inventory.yaml").read_text(encoding="utf-8")) or {}
 
 
-def fmc_entries(inventory, site=None):
+def fmc_entries(inventory, site=None, device=None):
     """The inventory's FMC entries (devicefacts.fmc.entries) in scope, and the problems with any
-    entry left out."""
+    entry left out. A --device that names an inventory device leaves every FMC out of scope; any
+    other name may be an FTD, so the FMCs stay in."""
     entries, problems = devicefacts.fmc.entries(inventory)
+    if device and any(isinstance(d, dict) and d.get("name") == device for d in inventory.get("devices") or []):
+        return [], problems
     return [e for e in entries if not site or e.get("site") == site], problems
 
 
@@ -123,7 +126,7 @@ def ftd_facts(inventory, out_dir, platforms, site=None, device=None):
     """Device facts for the FTDs each FMC in scope manages, from the device records saved at the
     last FMC read (<out>/fmc/<name>.json), with their inventory tags (the fmc entry's ftd:)."""
     defaults, out = inventory.get("defaults") or {}, []
-    for e in fmc_entries(inventory, site)[0]:
+    for e in fmc_entries(inventory, site, device)[0]:
         for rec in devicefacts.fmc.read(e, fmc_api.load(out_dir, e["name"]), platforms, defaults):
             if device and rec["name"] != device:
                 continue
@@ -133,11 +136,11 @@ def ftd_facts(inventory, out_dir, platforms, site=None, device=None):
     return out
 
 
-def fmc_state(inventory, out_dir, site=None, status=None):
+def fmc_state(inventory, out_dir, site=None, status=None, device=None):
     """One line per FMC in scope for the report and the coverage gaps: {name, host, site, port,
     username, account, verify_tls, tried, error, read_at, devices, server_version}. status: this
     run's reads ({name: {tried, error}}, fmc_step); None or missing: not read this run."""
-    entries, problems = fmc_entries(inventory, site)
+    entries, problems = fmc_entries(inventory, site, device)
     out = []
     for e in entries:
         saved = fmc_api.load(out_dir, e["name"]) or {}
@@ -491,7 +494,7 @@ def build(args):
     facts = [device_facts(d, repo, platforms) for d in devices]
     notes = []
     inventory = load_inventory(repo)
-    fmc, problems = fmc_state(inventory, out_dir, args.site, getattr(args, "fmc_status", None))
+    fmc, problems = fmc_state(inventory, out_dir, args.site, getattr(args, "fmc_status", None), args.device)
     notes += problems + [f"FMC {f['name']}: its certificate is not checked (verify_tls: false in the inventory)"
                          for f in fmc if not f["verify_tls"]]
     for r in ftd_facts(inventory, out_dir, platforms, args.site, args.device):     # FTDs, from FMC
@@ -682,7 +685,7 @@ def fmc_step(args, repo, inventory):
     """Read each FMC in scope (fmc_api: a token, then GETs) and save its FTD device records to
     <out>/fmc/<name>.json, unless --offline. A failed read keeps the last saved records; its error
     becomes a coverage gap. Returns {fmc name: {tried, error: {kind, text} or None}}."""
-    entries = fmc_entries(inventory, args.site)[0]
+    entries = fmc_entries(inventory, args.site, args.device)[0]
     if args.offline or not entries:
         return {}
     creds = credential_lookup(repo, lambda m: print(m, file=sys.stderr))

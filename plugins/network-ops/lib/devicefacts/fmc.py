@@ -9,7 +9,7 @@
 #               entries, problems = devicefacts.fmc.entries(inventory)
 #               recs = devicefacts.fmc.read(entry, saved, platforms, inventory.get("defaults"))
 # Author:       G Talks Tech
-# Notes:        The saved records ({fmc, host, collected, domains, devices: [{id, name, domain,
+# Notes:        The saved records ({fmc, collected, domains, devices: [{id, name, domain,
 #               sw_version, model, model_number, ftd_mode}]}) are written by network-vuln-scan
 #               (scripts/fmc_api.py) to <out>/fmc/<fmc name>.json. See lib/README.md.
 # ============================================================
@@ -21,7 +21,7 @@ FTD_KEYS = ("criticality", "exposure")
 
 def _bad_name(v):
     v = str(v or "")
-    return not v.strip() or ".." in v or "/" in v or "\\" in v
+    return not v.strip() or ".." in v or any(c in v for c in "/\\:")     # ':' is a drive on Windows
 
 
 def entries(inventory):
@@ -42,7 +42,7 @@ def entries(inventory):
             problems.append(f"inventory fmc entry {e.get('name') or i} has no {', '.join(missing)}: left out")
             continue
         if _bad_name(e["name"]) or _bad_name(e.get("site", "unassigned")):
-            problems.append(f"inventory fmc entry {e['name']!r}: name or site contains '..', '/' or '\\': left out")
+            problems.append(f"inventory fmc entry {e['name']!r}: name or site contains '..', '/', '\\' or ':': left out")
             continue
         if e.get("ftd") is not None and not isinstance(e["ftd"], dict):
             problems.append(f"inventory fmc entry {e['name']}: ftd: must map FTD names to tags: ignored")

@@ -69,9 +69,9 @@ What the run could not get from an FMC is a gap with the change that closes it:
 | Gap | Fix it gives |
 |---|---|
 | missing key (`key:fmc:<fmc>`) | store the API user's password |
-| device not reached (`unreachable:<fmc>`) | reach FMC over HTTPS; or set `ca_file` when its certificate could not be checked |
-| API access (`api_access:<fmc>`) | FMC refused the user (check user, password, REST API on), the role may not read Device Management, or FMC listed no device (domain access) |
-| no snapshot (`no_snapshot:<fmc>`) | FMC never read (only `--offline` so far): run without it |
+| device not reached (`unreachable:fmc:<fmc>`) | reach FMC over HTTPS; or set `ca_file` when its certificate could not be checked |
+| API access (`api_access:fmc:<fmc>`) | FMC refused the user (check user, password, REST API on), the role may not read Device Management, or FMC listed no device (domain access) |
+| no snapshot (`no_snapshot:fmc:<fmc>`) | FMC never read (only `--offline` so far): run without it |
 | output (`output:<ftd>:fmc`) | FMC lists no version for that FTD |
 
 ## Advisories

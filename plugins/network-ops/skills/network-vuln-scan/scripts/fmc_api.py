@@ -52,11 +52,23 @@ class FMCError(Exception):
 def base_url(entry):
     """https://host[:port] from the entry's host (a bare name, or an https:// URL) and port."""
     host = str(entry["host"]).strip().rstrip("/")
-    u = urllib.parse.urlsplit(host if "://" in host else f"https://{host}")
-    if u.scheme != "https" or not u.hostname or u.path or u.query:
-        raise FMCError(API, f"fmc {entry.get('name')}: host must be a name or https://name, not {entry['host']!r}")
-    port = entry.get("port") or u.port
-    return f"https://{u.hostname}" + (f":{int(port)}" if port else "")
+    bad = FMCError(API, f"fmc {entry.get('name')}: host must be a name or https://name and port a number, "
+                        f"not {entry['host']!r} / {entry.get('port')!r}")
+    try:
+        u = urllib.parse.urlsplit(host if "://" in host else f"https://{host}")
+        port = int(entry.get("port") or u.port or 0)
+    except (ValueError, TypeError):
+        raise bad from None
+    if u.scheme != "https" or not u.hostname or u.path or u.query or not 0 <= port < 65536:
+        raise bad
+    return f"https://{u.hostname}" + (f":{port}" if port else "")
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Never follow a redirect: it would carry the password or token to wherever it points."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 def tls_context(entry):
@@ -79,8 +91,9 @@ def urllib_transport(method, url, headers, context):
     Raises FMCError for a TLS failure or when FMC cannot be reached."""
     req = urllib.request.Request(url, method=method, headers={"User-Agent": UA, **headers},
                                  data=b"" if method == "POST" else None)
+    opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=context), _NoRedirect())
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT, context=context) as r:
+        with opener.open(req, timeout=TIMEOUT) as r:
             return r.status, dict(r.headers.items()), r.read()
     except urllib.error.HTTPError as e:
         return e.code, dict((e.headers or {}).items()), b""
@@ -143,7 +156,8 @@ class Client:
         status, _, body = self._call("GET", path, {"X-auth-access-token": self.token, "Accept": "application/json"})
         clean = path.split("?", 1)[0]
         if status in (401, 403):
-            raise FMCError(PERMISSION, f"{clean}: HTTP {status} (the user's role may not read this)")
+            raise FMCError(PERMISSION, f"{clean}: HTTP {status} (the user's role may not read this, or the "
+                                       "token was refused: run again to tell which)")
         if status == 404:
             return None
         if status != 200:
@@ -207,7 +221,7 @@ def password(entry, creds):
 
 
 def collect(entry, creds, transport=None, now=None, sleep=time.sleep):
-    """The FTD devices one FMC manages: {fmc, host, collected, server_version, domains, tls,
+    """The FTD devices one FMC manages: {fmc, collected, server_version, domains, tls,
     devices: [{id, name, domain, sw_version, model, model_number, ftd_mode}]}. A device seen in
     several domains (a parent domain lists its children's) is kept once. Raises FMCError."""
     c = Client(entry, password(entry, creds), transport, sleep)
@@ -224,7 +238,7 @@ def collect(entry, creds, transport=None, now=None, sleep=time.sleep):
             own = ((item.get("metadata") or {}).get("domain") or {}).get("name")    # its own domain, if given
             devices.append({"domain": own or dname, **{new: item.get(old) for old, new in KEEP.items()}})
     when = (now or dt.datetime.now(dt.timezone.utc)).isoformat(timespec="seconds")
-    return {"fmc": entry["name"], "host": entry["host"], "collected": when, "server_version": c.server_version(),
+    return {"fmc": entry["name"], "collected": when, "server_version": c.server_version(),
             "domains": [d for d, _ in c.domains],
             "tls": "not verified" if entry.get("verify_tls") is False else "ca_file" if entry.get("ca_file")
             else "verified", "devices": sorted(devices, key=lambda d: (str(d.get("name")), str(d.get("id"))))}

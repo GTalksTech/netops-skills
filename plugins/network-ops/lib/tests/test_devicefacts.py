@@ -226,6 +226,38 @@ def test_platforms_name_a_reader_for_every_parser():
         assert cfg["config"]["parser"] in set(devicefacts.READERS) | {"none"}, p
 
 
+# ---------- FTD through FMC (issue #30): facts from saved FMC device records ----------
+FMC_ENTRY = {"name": "hq-fmc", "host": "fmc.example.net", "site": "hq", "username": "svc",
+             "ftd": {"ftd-1": {"criticality": "essential", "exposure": "internal", "other": "x"}}}
+FMC_SAVED = {"fmc": "hq-fmc", "collected": "2026-11-26T10:00:00+00:00",
+             "devices": [{"name": "ftd-1", "domain": "Global", "sw_version": "7.2.5", "model": "FPR1120"},
+                         {"name": "ftd-2", "domain": "Global", "sw_version": ""},
+                         {"name": "ftd-1", "domain": "East", "sw_version": "7.2.5"}]}
+
+
+def test_fmc_entries_need_name_host_and_username_and_a_safe_name():
+    inv = {"fmc": [FMC_ENTRY, {"name": "x", "host": "h"}, {"name": "C:x", "host": "h", "username": "u"}, "nope"]}
+    entries, problems = devicefacts.fmc.entries(inv)
+    assert [e["name"] for e in entries] == ["hq-fmc"] and len(problems) == 3
+    assert devicefacts.fmc.entries({"fmc": {"a": 1}})[0] == []
+
+
+def test_fmc_records_become_device_facts_with_proof_and_tags():
+    recs = devicefacts.fmc.read(FMC_ENTRY, FMC_SAVED, devicefacts.load_platforms(), {"criticality": "minimal"})
+    assert [r["name"] for r in recs] == ["ftd-1", "ftd-2"]          # a device listed twice is kept once
+    one, two = recs
+    assert one["platform"] == "cisco_ftd" and one["source"] == "fmc" and one["managed_by"] == "hq-fmc"
+    assert one["version_evidence"] == ("FMC hq-fmc device record (domain Global), read 2026-11-26 10:00: "
+                                       "sw_version 7.2.5")
+    assert one["model"] == "FPR1120" and one["features"] == {} and not one["internet_facing"]
+    assert two["version"] is None and "lists no software version" in two["notes"][0]
+    assert two["internet_facing"] and "assumed internet-facing" in two["exposure_reason"]
+    tags = devicefacts.fmc.ftd_entry(FMC_ENTRY, "ftd-1", {"criticality": "minimal", "username": "u"})
+    assert tags["criticality"] == "essential" and "other" not in tags and "username" not in tags
+    assert devicefacts.fmc.ftd_entry(FMC_ENTRY, "ftd-2", {"criticality": "minimal"})["criticality"] == "minimal"
+    assert devicefacts.fmc.read(FMC_ENTRY, None, {}) == []
+
+
 # ---------- FortiOS at full depth (issue #34): off is proven by the lines that rule it out ----------
 LAB_FGT = LIB.parent / "skills" / "network-vuln-scan" / "tests" / "fixtures" / "lab-v2" / "fw-01" / "show.txt"
 

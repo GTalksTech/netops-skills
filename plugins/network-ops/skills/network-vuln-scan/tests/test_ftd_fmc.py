@@ -304,10 +304,10 @@ def gaps_for(tmp_path, status, saved=True, entry=ENTRY):
 
 @pytest.mark.parametrize("kind, key, words", [
     ("key", "key:fmc:hq-fmc", ["python snapshot.py --set-credential fmc-ro", "NETOPS_SECRET_FMC_RO"]),
-    ("unreachable", "unreachable:hq-fmc", ["fmc.example.net reachable over HTTPS (TCP 443)"]),
-    ("tls", "unreachable:hq-fmc", ["ca_file"]),
-    ("auth", "api_access:hq-fmc", ["REST API Preferences", "dedicated API user"]),
-    ("permission", "api_access:hq-fmc", ["Device Management", "clear every Modify permission"]),
+    ("unreachable", "unreachable:fmc:hq-fmc", ["fmc.example.net reachable over HTTPS (TCP 443)"]),
+    ("tls", "unreachable:fmc:hq-fmc", ["ca_file"]),
+    ("auth", "api_access:fmc:hq-fmc", ["REST API Preferences", "dedicated API user"]),
+    ("permission", "api_access:fmc:hq-fmc", ["Device Management", "clear every Modify permission"]),
 ])
 def test_missing_fmc_access_is_a_gap_with_its_fix(tmp_path, kind, key, words):
     gaps, _ = gaps_for(tmp_path, {"hq-fmc": {"tried": True, "error": {"kind": kind, "text": "x"}}})
@@ -323,21 +323,21 @@ def test_an_fmc_that_lists_no_device_is_a_gap(tmp_path):
     fmc_api.save({"fmc": "hq-fmc", "host": "fmc.example.net", "collected": "2026-11-26T10:00:00+00:00",
                   "devices": []}, out)
     rep = vulnscan.build(args_for(repo, out, no_cves=True, fmc_status={"hq-fmc": {"tried": True, "error": None}}))
-    g = {g["key"]: g for g in rep["coverage"]["gaps"]}["api_access:hq-fmc"]
+    g = {g["key"]: g for g in rep["coverage"]["gaps"]}["api_access:fmc:hq-fmc"]
     assert "listed no managed device" in g["what"] and "Domains" in g["fix"]
 
 
 def test_an_fmc_never_read_is_a_gap_and_an_offline_run_does_not_call_old_gaps_fixed(tmp_path):
     gaps, rep = gaps_for(tmp_path, None, saved=False)
-    assert "no_snapshot:hq-fmc" in gaps and "without --offline" in gaps["no_snapshot:hq-fmc"]["fix"]
-    hist = {"gaps": {"unreachable:hq-fmc": {"status": "open", "first_seen": "x",
-                                             "gap": {"key": "unreachable:hq-fmc", "kind": "unreachable",
+    assert "no_snapshot:fmc:hq-fmc" in gaps and "without --offline" in gaps["no_snapshot:fmc:hq-fmc"]["fix"]
+    hist = {"gaps": {"unreachable:fmc:hq-fmc": {"status": "open", "first_seen": "x",
+                                             "gap": {"key": "unreachable:fmc:hq-fmc", "kind": "unreachable",
                                                      "devices": ["hq-fmc"], "source": "fmc"}}}}
     fmc = [{"name": "hq-fmc", "tried": False}]
     cov = coverage.compare([], hist, vulnscan.scope([], fmc), None, "now")
     assert cov["fixed"] == []                   # not read this run: not fixed
     cov = coverage.compare([], hist, vulnscan.scope([], [{"name": "hq-fmc", "tried": True}]), None, "now")
-    assert [g["key"] for g in cov["fixed"]] == ["unreachable:hq-fmc"]
+    assert [g["key"] for g in cov["fixed"]] == ["unreachable:fmc:hq-fmc"]
 
 
 def test_fmc_step_saves_on_success_and_keeps_the_last_records_on_failure(tmp_path, monkeypatch):
@@ -355,3 +355,32 @@ def test_fmc_step_saves_on_success_and_keeps_the_last_records_on_failure(tmp_pat
     assert st["hq-fmc"]["error"]["kind"] == "auth"
     assert fmc_api.load(out, "hq-fmc") == first
     assert vulnscan.fmc_step(args_for(repo, out, offline=True), repo, inv) == {}
+
+
+# ---------- review fixes ----------
+def test_a_redirect_is_never_followed_and_fails_the_token_request():
+    assert fmc_api._NoRedirect().redirect_request(None, None, 302, "Found", {}, "http://evil.example") is None
+    with pytest.raises(fmc_api.FMCError) as e:
+        collect(FakeFMC(token_status=302))
+    assert e.value.kind == "api"
+
+
+@pytest.mark.parametrize("entry", [{**ENTRY, "port": "abc"}, {**ENTRY, "host": "https://fmc.example.net:abc"},
+                                   {**ENTRY, "port": 70000}])
+def test_a_bad_host_or_port_is_an_fmc_error_not_a_crash(entry):
+    with pytest.raises(fmc_api.FMCError):
+        fmc_api.base_url(entry)
+
+
+def test_a_device_filter_on_an_inventory_device_leaves_the_fmcs_out(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    inv = {"devices": [{"name": "r1", "site": "hq", "device_type": "cisco_ios"}], "fmc": [ENTRY]}
+    assert vulnscan.fmc_entries(inv, device="r1")[0] == []
+    assert [e["name"] for e in vulnscan.fmc_entries(inv, device="hq-ftd-01")[0]] == ["hq-fmc"]
+    assert vulnscan.fmc_step(args_for(repo, tmp_path / "out", device="r1"), repo, inv) == {}
+
+
+def test_the_saved_records_hold_no_fmc_address():
+    saved, _ = collect()
+    assert "host" not in saved and "fmc.example.net" not in json.dumps(saved)

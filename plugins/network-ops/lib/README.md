@@ -85,7 +85,7 @@ tags_entry = devicefacts.fmc.ftd_entry(entry, rec["name"], inventory.get("defaul
 
 `saved` is that FMC's device records as network-vuln-scan saved them from FMC's read-only REST
 API (`skills/network-vuln-scan/scripts/fmc_api.py`, to `<out>/fmc/<fmc name>.json`):
-`{fmc, host, collected, server_version, domains, devices: [{id, name, domain, sw_version, model,
+`{fmc, collected, server_version, domains, tls, devices: [{id, name, domain, sw_version, model,
 model_number, ftd_mode}]}`. Each FTD gets a normal record (platform `cisco_ftd`, `version` from
 `sw_version` with the FMC and read time as its evidence, `model`), plus `source: fmc`,
 `managed_by`, `collected` and `domain`. There is no config: `features` is empty and exposure is

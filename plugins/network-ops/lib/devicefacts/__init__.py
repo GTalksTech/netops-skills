@@ -17,7 +17,7 @@ from pathlib import Path
 
 import yaml
 
-from . import asa, fortios, ios, junos, panos
+from . import asa, fmc, fortios, ios, junos, panos  # noqa: F401  (fmc: FTD facts from FMC records)
 from .facts import OFF, ON, STATES, UNKNOWN, all_unknown, proof  # noqa: F401  (public names)
 
 HERE = Path(__file__).resolve().parent
@@ -26,7 +26,8 @@ SWITCH_MODELS = r"(?i)^(C9[2-6]\d\d|WS-C|C[1-3]\d{3}|IE-|C1000|CBS)"
 
 
 def load_platforms():
-    """{device_type: {vendor, kind, version: {file, regex, model, model_file}, config: {file, parser}}}"""
+    """{device_type: {vendor, kind, version: {file, regex, model, model_file}, config: {file, parser}}}
+    (an entry with source: fmc has vendor and kind only: its facts come from devicefacts.fmc)"""
     return yaml.safe_load((HERE / "platforms.yaml").read_text(encoding="utf-8"))
 
 
@@ -58,6 +59,10 @@ def read_device(dev, repo, platforms):
         return out
     out["vendor"] = pcfg["vendor"]
     out["kind"] = dev.get("kind", pcfg["kind"])
+    if pcfg.get("source") == fmc.SOURCE:
+        out["notes"].append(f"{p} versions are read from FMC (the inventory's fmc: entries, devicefacts.fmc), "
+                            "not from a snapshot: list the FMC under fmc:, not the device under devices:")
+        return out
     if not folder.exists():
         out["notes"].append(f"no snapshot folder {folder}: run network-snapshot first")
         return out

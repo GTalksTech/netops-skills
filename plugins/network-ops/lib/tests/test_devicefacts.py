@@ -219,6 +219,9 @@ def test_feature_states(on, state, internet):
 
 def test_platforms_name_a_reader_for_every_parser():
     for p, cfg in devicefacts.load_platforms().items():
+        if cfg.get("source") == devicefacts.fmc.SOURCE:      # FTD: facts from FMC records, no snapshot
+            assert {"vendor", "kind"} <= set(cfg) and not {"version", "config"} & set(cfg), p
+            continue
         assert {"vendor", "kind", "version", "config"} <= set(cfg), p
         assert cfg["config"]["parser"] in set(devicefacts.READERS) | {"none"}, p
 

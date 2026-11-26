@@ -1,0 +1,9 @@
+{
+ "_fixture": "SYNTHETIC, not recorded from a real FMC: GET /api/fmc_platform/v1/info/serverversion, shaped like Cisco's published ServerVersion record.",
+ "links": {"self": "https://fmc.example.net/api/fmc_platform/v1/info/serverversion?offset=0&limit=25"},
+ "items": [
+  {"serverVersion": "7.4.2 (build 172)", "geoVersion": "2026-11-20-001", "vdbVersion": "build 399 ( 2026-11-14 01:02:03 )",
+   "sruVersion": "2026-11-20-001-vrt", "lspVersion": "lsp-rel-20261120-1200", "type": "ServerVersion"}
+ ],
+ "paging": {"offset": 0, "limit": 25, "count": 1, "pages": 1}
+}

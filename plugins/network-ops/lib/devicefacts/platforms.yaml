@@ -14,6 +14,9 @@
 #            Software' line, so IOS XE is tried first.
 #   config:  snapshot file holding the running config, and which reader parses it
 #            (ios, asa, fortios, panos, junos_set; none = no reader yet: version only).
+#   source:  fmc = not read from a snapshot: version and model come from the device records
+#            of the Firewall Management Center that manages it (devicefacts/fmc.py, the
+#            inventory's fmc: entries). Such an entry has no version or config block.
 cisco_ios:
   vendor: Cisco
   kind: router_switch
@@ -186,3 +189,11 @@ cisco_ise:
       format: ' Patch {}'
       label: patch
   config: {file: show-running-config.txt, parser: none}
+
+cisco_ftd:
+  # Secure Firewall Threat Defense (FTD), managed through FMC: its version ('sw_version') and
+  # model come from FMC's device records (REST API, read-only), not from a snapshot. Written
+  # from Cisco's published FMC API schema, not yet read from a real FMC.
+  vendor: Cisco
+  kind: firewall
+  source: fmc

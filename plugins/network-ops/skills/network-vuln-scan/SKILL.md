@@ -24,7 +24,8 @@ security fixes.
 
 - Read-only. Never configure a device and never connect to one yourself (no SSH, API or MCP calls
   to devices). The only device access is network-snapshot's own read-only script, which `run`
-  starts itself after the user answers yes to its freshness question, or in unattended mode.
+  starts itself after the user answers yes to its freshness question, or in unattended mode, and
+  `run`'s own read-only FMC read for FTD versions (FMC and FTD, below).
 - When `run` prints `"status": "question"`, ask the user its `question` word for word, then run
   the same command again with the flag of their answer (`answers.yes` or `answers.no`). Never
   answer it for them, and never add `--refresh-snapshot` or `--unattended` on your own.
@@ -174,12 +175,24 @@ see. Mention those limits when they affect a finding.
 |---|---|
 | `cisco_ios` (IOS, IOS-XE) | `references/cisco-ios-xe.md` |
 | `cisco_asa` | `references/cisco-asa.md` |
+| FTD, through the inventory's `fmc:` entries (`cisco_ftd`) | `references/cisco-ftd.md` |
+| `cisco_nxos`, `cisco_xr`, `cisco_ise` | `references/cisco-nxos-xr-ise.md` |
 | `fortinet` (FortiGate) | `references/fortinet.md` |
 | `paloalto_panos` | `references/palo-alto.md` |
 | `juniper_junos` | `references/juniper.md` |
 | `aruba_aoscx`, `hp_procurve` (ArubaOS-Switch), `aruba_os` (ArubaOS 8 / AOS 10) | `references/hpe-aruba.md` |
 | `sonicwall_sonicos` | `references/sonicwall.md` |
-| `arista_eos`, `cisco_nxos`, `dell_os10`, `extreme_exos`, `huawei_vrp`, `nokia_sros` | `references/version-only.md` |
+| `arista_eos`, `dell_os10`, `extreme_exos`, `huawei_vrp`, `nokia_sros` | `references/version-only.md` |
+
+### FMC and FTD
+
+FTD firewalls are not snapshotted: list each Firewall Management Center under `fmc:` in
+`inventory.yaml` (name, host, site, username, optional credential; format in
+`references/cisco-ftd.md`). Every `run` (not `--offline`) asks each FMC for its FTD device
+records over the REST API, one token request then GETs only, with a dedicated read-only API user
+whose password is stored like a device password. Never ask the user for that password. The
+FTDs then appear as devices (`cisco_ftd`, every match unconfirmed); an FMC that could not be
+read is a coverage gap with its fix.
 
 Other vendors (Check Point, SonicWall, Sophos, pfSense/OPNsense, Ubiquiti) are not covered
 yet. Say so if the inventory has them.

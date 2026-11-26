@@ -25,7 +25,7 @@
 #                with CVE.org's versions). Without it, CVE.org only. scripts/advisories.py.
 #   openvuln_os: Cisco only: the OS type Cisco's openVuln API (the Software Checker's data) is asked
 #                with, when the user has a Cisco PSIRT key: ios_or_iosxe (ios or iosxe, told apart
-#                by the version), asa or nxos. The Software Checker covers neither IOS XR nor ISE.
+#                by the version), asa, ftd or nxos. The Software Checker covers neither IOS XR nor ISE.
 #   depth:       full = every version match gets a proven call (affected, unconfirmed or not
 #                affected from the conditions in conditions.yaml and the device facts).
 #                version = every version match is unconfirmed until the platform has full depth,
@@ -170,6 +170,28 @@ cisco_xr:
   advisory_ref: 'cisco\.com/security/center/content/CiscoSecurityAdvisory/'
   advisory_source: cisco_csaf
   depth: version      # no config reader yet: every match unconfirmed (issue #27)
+  checks: none
+
+cisco_ftd:
+  # Secure Firewall Threat Defense (FTD), read from its Firewall Management Center (the
+  # inventory's fmc: entries, scripts/fmc_api.py): FMC's device records give the version, there is
+  # no snapshot and no config. Cisco's CSAF names the family 'Cisco Secure Firewall Threat
+  # Defense (FTD) Software', CVE.org 'Cisco Firepower Threat Defense Software'; NVD files FTD as
+  # an application (cpe:2.3:a). ASA advisories often cover FTD too: each platform keeps its own
+  # family's releases.
+  cpe: ['a:cisco:firepower_threat_defense']
+  cna_product: 'Firepower Threat Defense|Secure Firewall Threat Defense'
+  nvd_keyword: 'Firepower Threat Defense'
+  kev: 'Cisco:.*(Firepower Threat Defense|\bFTD\b)'
+  features:
+    webvpn: 'anyconnect|secure client|ssl ?vpn|webvpn|remote access vpn|vpn web server'
+    mgmt_http: 'management (web )?interface|device manager|\bfdm\b'
+    snmp: '\bsnmp\b'
+  psirt: https://sec.cloudapps.cisco.com/security/center/softwarechecker.x
+  advisory_ref: 'cisco\.com/security/center/content/CiscoSecurityAdvisory/'
+  advisory_source: cisco_csaf
+  openvuln_os: ftd
+  depth: version      # no config is read: every match unconfirmed (issue #30)
   checks: none
 
 cisco_ise:

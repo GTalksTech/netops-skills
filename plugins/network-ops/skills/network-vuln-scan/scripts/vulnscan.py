@@ -18,7 +18,10 @@
 # Dependencies: Python 3.9+, pyyaml. fetch needs HTTPS to the public sources above.
 # Author:       G Talks Tech
 # GitHub:       github.com/GTalksTech/netops-skills (plugins/network-ops)
-# Notes:        Never connects to a network device and never changes config. Configuration
+# Notes:        Never logs in to a network device and never changes config. The one exception is
+#               the FTD versions: 'run' reads them from each FMC in the inventory's fmc: list over
+#               FMC's REST API, GET only after the token request (fmc_api.py, issue #30), and saves
+#               them to <out>/fmc/<name>.json; --offline uses the saved ones. Configuration
 #               hardening, end-of-support and IPS-age checks are parked for network-hardening-audit
 #               and network-lifecycle-check (ADR 0001, seccheck.py): this scan does not call the
 #               check modules (vendor_*.py, ios_*.py, fgt_hardening.py, lifecycle checks) or score
@@ -50,6 +53,7 @@ import advisories  # noqa: E402
 import changes  # noqa: E402
 import coverage  # noqa: E402
 import events as events_mod  # noqa: E402
+import fmc_api  # noqa: E402
 import freshness  # noqa: E402
 import lifecycle  # noqa: E402  (its vendor dates only: the parked LIFECYCLE checks are not run)
 import pluginlib  # noqa: E402,F401  (puts the network-ops lib on the path)
@@ -80,7 +84,7 @@ def load_platforms():
     """Per device_type: how to read the device (shared, lib/devicefacts/platforms.yaml) merged
     with how to match its CVEs (settings/platforms.yaml). Only types in both are returned."""
     read = devicefacts.load_platforms()
-    cve = advisories.with_defaults(yaml.safe_load((SETTINGS / "platforms.yaml").read_text(encoding="utf-8")))
+    cve = yaml.safe_load((SETTINGS / "platforms.yaml").read_text(encoding="utf-8"))
     return {p: {**read[p], **c} for p, c in cve.items() if p in read}
 
 
@@ -102,6 +106,48 @@ def load_devices(repo, site=None, device=None):
     if device:
         devs = [d for d in devs if d["name"] == device]
     return devs
+
+
+def load_inventory(repo):
+    return yaml.safe_load((Path(repo) / "inventory.yaml").read_text(encoding="utf-8")) or {}
+
+
+def fmc_entries(inventory, site=None):
+    """The inventory's FMC entries (devicefacts.fmc.entries) in scope, and the problems with any
+    entry left out."""
+    entries, problems = devicefacts.fmc.entries(inventory)
+    return [e for e in entries if not site or e.get("site") == site], problems
+
+
+def ftd_facts(inventory, out_dir, platforms, site=None, device=None):
+    """Device facts for the FTDs each FMC in scope manages, from the device records saved at the
+    last FMC read (<out>/fmc/<name>.json), with their inventory tags (the fmc entry's ftd:)."""
+    defaults, out = inventory.get("defaults") or {}, []
+    for e in fmc_entries(inventory, site)[0]:
+        for rec in devicefacts.fmc.read(e, fmc_api.load(out_dir, e["name"]), platforms, defaults):
+            if device and rec["name"] != device:
+                continue
+            tags.read(devicefacts.fmc.ftd_entry(e, rec["name"], defaults), rec)
+            rec.pop("_parsed", None)
+            out.append(rec)
+    return out
+
+
+def fmc_state(inventory, out_dir, site=None, status=None):
+    """One line per FMC in scope for the report and the coverage gaps: {name, host, site, port,
+    username, account, verify_tls, tried, error, read_at, devices, server_version}. status: this
+    run's reads ({name: {tried, error}}, fmc_step); None or missing: not read this run."""
+    entries, problems = fmc_entries(inventory, site)
+    out = []
+    for e in entries:
+        saved = fmc_api.load(out_dir, e["name"]) or {}
+        st = (status or {}).get(e["name"]) or {"tried": False, "error": None}
+        out.append({"name": e["name"], "host": e["host"], "site": e["site"], "port": e.get("port"),
+                    "username": e["username"], "account": str(e.get("credential") or e["username"]),
+                    "verify_tls": e.get("verify_tls") is not False, "tried": st["tried"], "error": st["error"],
+                    "read_at": saved.get("collected"), "devices": len(saved.get("devices") or []) if saved else None,
+                    "server_version": saved.get("server_version")})
+    return out, problems
 
 
 def device_facts(dev, repo, platforms):
@@ -443,8 +489,17 @@ def build(args):
     platforms, checks = load_platforms(), load_checks()
     devices = load_devices(repo, args.site, args.device)
     facts = [device_facts(d, repo, platforms) for d in devices]
-    by_name = {f["name"]: f for f in facts}
     notes = []
+    inventory = load_inventory(repo)
+    fmc, problems = fmc_state(inventory, out_dir, args.site, getattr(args, "fmc_status", None))
+    notes += problems + [f"FMC {f['name']}: its certificate is not checked (verify_tls: false in the inventory)"
+                         for f in fmc if not f["verify_tls"]]
+    for r in ftd_facts(inventory, out_dir, platforms, args.site, args.device):     # FTDs, from FMC
+        if any(r["name"] == f["name"] for f in facts):
+            notes.append(f"FTD {r['name']} (FMC {r['managed_by']}) has the name of an inventory device: left out")
+        else:
+            facts.append(r)
+    by_name = {f["name"]: f for f in facts}
     ev_summary = read_events(args, out_dir, notes)   # attack attempts raise the CVE findings they hit
     attacked = set((ev_summary or {}).get("cve_events", {}))
     cache = None if args.no_cves else advisories.load(out_dir / "advisories")
@@ -481,22 +536,27 @@ def build(args):
            "not_affected": not_affected, "hygiene": hygiene,
            "accepted_risk": sorted(accepted, key=lambda f: (*scoring.sort_key(f), f["id"], f["device"])),
            "exceptions": exceptions,
-           "events": _ev_light(ev_summary), "notes": notes, "untagged": tags.untagged(facts),
+           "fmc": fmc, "events": _ev_light(ev_summary), "notes": notes, "untagged": tags.untagged(facts),
            "setup_tips": coverage.setup_tips(facts, cache),
            "coverage": coverage_report(facts, devices, unconfirmed, cache, platforms, repo, out_dir, generated,
-                                       args.no_cves)}
+                                       args.no_cves, fmc)}
     rep.update(report.analysis(rep, checks))
     return rep
 
 
-def coverage_report(facts, devices, unconfirmed, cache, platforms, repo, out_dir, at, no_cves=False):
+def scope(devices, fmc=None):
+    """The names a run checked: its devices, and each FMC it read (an FMC gap is checked only then)."""
+    return [d["name"] for d in devices] + [f["name"] for f in fmc or [] if f.get("tried")]
+
+
+def coverage_report(facts, devices, unconfirmed, cache, platforms, repo, out_dir, at, no_cves=False, fmc=None):
     """What the run could not get, each with its fix, compared with the last run (coverage.py)."""
     snap = coverage.load_snapshot_report(repo)
     gaps = coverage.gaps(facts, devices, unconfirmed, cache, platforms, applicability.load_conditions(), snap,
-                         repo, FEATURE_LABELS, no_cves)
+                         repo, FEATURE_LABELS, no_cves, fmc=fmc)
     snap_scope = None if snap is None else set(snap.get("devices_ok") or []) | \
         {f.get("device") for f in snap.get("failures") or []}
-    cov = coverage.compare(gaps, coverage.load_history(out_dir), [d["name"] for d in facts], snap_scope, at)
+    cov = coverage.compare(gaps, coverage.load_history(out_dir), scope(facts, fmc), snap_scope, at)
     cov["proposals"] = coverage.proposals(cov["gaps"])
     cov["snapshot_report"] = {k: snap.get(k) for k in ("taken", "target", "commit")} if snap else None
     cov["history"] = str(coverage.history_path(out_dir))
@@ -592,17 +652,19 @@ def refresh_advisories(args, platforms):
     """Refresh the advisory cache for the platforms in the inventory (needs the internet)."""
     repo = Path(args.repo).expanduser()
     devices = load_devices(repo)
-    used = sorted(p for p in {d.get("device_type") for d in devices} & set(platforms)
-                  if platforms[p].get("cve_matching") != "manual")
+    ftd = ftd_facts(load_inventory(repo), args.out, platforms)       # FTDs, as last read from FMC
+    types = {d.get("device_type") for d in devices} | {r["platform"] for r in ftd}
+    used = sorted(p for p in types & set(platforms) if platforms[p].get("cve_matching") != "manual")
     log = lambda m: print(m, file=sys.stderr)  # noqa: E731
     return advisories.fetch(platforms, used, Path(args.out).expanduser() / "advisories", args.cves,
-                            args.max_age_days, log=log, versions_in_use=cisco_versions(devices, repo, platforms),
+                            args.max_age_days, log=log, versions_in_use=cisco_versions(devices, repo, platforms, ftd),
                             creds=credential_lookup(repo, log))
 
 
-def cisco_versions(devices, repo, platforms):
-    """{platform: [software versions]} of the Cisco devices in the inventory: what Cisco's openVuln
-    is asked about when the user has a PSIRT key. Only the version string is ever sent."""
+def cisco_versions(devices, repo, platforms, ftd=()):
+    """{platform: [software versions]} of the Cisco devices in the inventory and of the FTDs read
+    from FMC (ftd: their device facts): what Cisco's openVuln is asked about when the user has a
+    PSIRT key. Only the version string is ever sent."""
     out = {}
     for d in devices:
         p = d.get("device_type")
@@ -610,6 +672,27 @@ def cisco_versions(devices, repo, platforms):
             v = devicefacts.read_device(d, repo, platforms).get("version")
             if v:
                 out.setdefault(p, []).append(v)
+    for r in ftd:
+        if r.get("version") and advisories.is_cisco(platforms.get(r["platform"])):
+            out.setdefault(r["platform"], []).append(r["version"])
+    return out
+
+
+def fmc_step(args, repo, inventory):
+    """Read each FMC in scope (fmc_api: a token, then GETs) and save its FTD device records to
+    <out>/fmc/<name>.json, unless --offline. A failed read keeps the last saved records; its error
+    becomes a coverage gap. Returns {fmc name: {tried, error: {kind, text} or None}}."""
+    entries = fmc_entries(inventory, args.site)[0]
+    if args.offline or not entries:
+        return {}
+    creds = credential_lookup(repo, lambda m: print(m, file=sys.stderr))
+    out = {}
+    for e in entries:
+        try:
+            fmc_api.save(fmc_api.collect(e, creds), args.out)
+            out[e["name"]] = {"tried": True, "error": None}
+        except fmc_api.FMCError as x:
+            out[e["name"]] = {"tried": True, "error": {"kind": x.kind, "text": str(x)[:300]}}
     return out
 
 
@@ -642,7 +725,7 @@ def write_reports(rep, checks, out_dir):
     (out / f"{stamp}.html").write_text(report.html_report(rep, checks), encoding="utf-8")
     (out / "last-report.json").write_text(data, encoding="utf-8")
     if rep.get("coverage"):
-        coverage.write_history(out_dir, rep["coverage"], rep["generated"], [d["name"] for d in rep["devices"]])
+        coverage.write_history(out_dir, rep["coverage"], rep["generated"], scope(rep["devices"], rep.get("fmc")))
     return out, stamp
 
 
@@ -756,6 +839,10 @@ def annotate(rep, fr, refreshed, err, offline):
         rep["notes"].append(f"advisory refresh failed ({err}): {used}")
     elif offline:
         rep["notes"].append(f"advisories not refreshed (--offline): {used}")
+    for f in rep.get("fmc") or []:
+        if offline and f.get("read_at"):
+            rep["notes"].append(f"FMC {f['name']} not read (--offline): FTD versions as read "
+                                f"{str(f['read_at'])[:16].replace('T', ' ')}")
     old = freshness.age_text(fr)
     limit = freshness.limit_text(fr["max_age_hours"])
     if fr["decision"] == "kept":
@@ -779,6 +866,7 @@ def scan(args):
     if ask:
         print(json.dumps(ask, indent=1))
         return 0
+    args.fmc_status = fmc_step(args, repo, inventory)    # FTD versions, before the advisories ask about them
     refreshed, err = advisory_step(args)
     checks = load_checks()
     rep = build(args)
@@ -804,6 +892,10 @@ def scan(args):
                                         for f in rep["accepted_risk"]],
                       "untagged": [u["device"] for u in rep["untagged"]],
                       "coverage_gaps": rep["coverage"]["counts"],
+                      **({"fmc": [{"name": f["name"], "read_now": f["tried"] and not f["error"],
+                                   "read_at": f["read_at"], "ftd_devices": f["devices"],
+                                   "error": (f["error"] or {}).get("text")} for f in rep["fmc"]]}
+                         if rep.get("fmc") else {}),
                       "profile_proposals": [p["apply"] for p in rep["coverage"]["proposals"]],
                       "snapshot": {k: fr.get(k) for k in ("decision", "oldest", "age_hours", "max_age_hours")},
                       "advisories": rep["advisory_cache"],

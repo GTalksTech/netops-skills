@@ -15,9 +15,18 @@
 #   psirt:       the vendor's advisory page, shown in the report as the place to confirm.
 #   advisory_ref: regex picking the vendor advisory among a CVE record's references (the
 #                advisory link on every call). Without it, the first https reference.
+#   advisory_source: the vendor's own machine-readable advisories, read before CVE.org (which
+#                stays the fallback): paloalto_json (security.paloaltonetworks.com/json) or
+#                fortinet_csaf (FortiGuard PSIRT CSAF, found through the RSS feed or the advisory
+#                page). Without it, CVE.org only. scripts/advisories.py.
 #   depth:       full = every version match gets a proven call (affected, unconfirmed or not
-#                affected from the conditions in conditions.yaml and the device facts). Without
-#                it, a CVE that names no feature the scan reads stays affected on version alone.
+#                affected from the conditions in conditions.yaml and the device facts).
+#                version = every version match is unconfirmed until the platform has full depth,
+#                with the vendor's condition, workaround and the commands to check it by hand;
+#                what the saved config suggests is shown as a lead, never as the call. Only an
+#                advisory that names no condition at all (features: [] in conditions.yaml) is
+#                affected on version alone. Without depth, a CVE that names no feature the scan
+#                reads stays affected on version alone.
 #   checks:      tested | untested | none. Config checks for this parser.
 #                untested = written from vendor docs, never run against a real device.
 
@@ -70,6 +79,9 @@ fortinet:
     fgfm: 'fgfm'
     admin_web: 'administrative interface|management interface|admin(istrative)? (gui|ui|web)|node\.?js websocket|https? (admin|management)|authentication bypass using an alternate path'
   psirt: https://www.fortiguard.com/psirt
+  advisory_source: fortinet_csaf
+  advisory_ref: 'fortiguard(\.fortinet)?\.com/psirt/FG-IR-'
+  depth: version      # full depth is issue #34
   checks: tested
 
 paloalto_panos:
@@ -81,6 +93,9 @@ paloalto_panos:
     globalprotect: 'globalprotect'
     mgmt_web: 'management (web )?interface|management web'
   psirt: https://security.paloaltonetworks.com
+  advisory_source: paloalto_json
+  advisory_ref: 'security\.paloaltonetworks\.com/(CVE|PAN-SA)-'
+  depth: version      # stays at version match in version 1 (spec #16)
   checks: untested
 
 juniper_junos:

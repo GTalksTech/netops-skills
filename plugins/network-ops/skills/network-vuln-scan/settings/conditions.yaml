@@ -15,6 +15,8 @@
 #
 # A CVE in neither place is matched to features by the keywords in platforms.yaml. On a platform
 # with depth: full in platforms.yaml, a CVE with no condition the scan can read is unconfirmed.
+# On a platform with depth: version (FortiOS, PAN-OS) every match is unconfirmed: these entries
+# give the vendor's condition and the check commands, and the feature states stay a lead only.
 
 cisco_ios:
   # shown on an unconfirmed call whose CVE names no condition the scan knows
@@ -110,3 +112,51 @@ cisco_ios:
       cves: [CVE-2026-20115]
       features: [meraki]
       condition: 'The device is managed from the Meraki dashboard (service meraki).'
+
+fortinet:
+  # FortiOS CLI; show is what network-snapshot saves (show.txt)
+  config_check: ['show']
+  features:
+    sslvpn:
+      check: ['show vpn ssl settings']
+      workaround: 'Turn SSL VPN off. Fortinet: disabling web mode alone is not a valid workaround.'
+    admin_web:
+      check: ['show system interface | grep -f allowaccess']
+      workaround: 'Remove http and https from allowaccess on internet-facing interfaces, or allow admin access only from trusted hosts or through a local-in policy.'
+    fgfm:
+      check: ['show system interface | grep -f allowaccess']
+      workaround: 'Remove fgfm from allowaccess on every interface that does not face the FortiManager.'
+  advisories:
+    # read 2026-11-26 (Fortinet PSIRT CSAF and advisory page), research/sources.md fortinet-psirt
+    FG-IR-24-015:
+      url: https://fortiguard.fortinet.com/psirt/FG-IR-24-015
+      cves: [CVE-2024-21762]
+      features: [sslvpn]
+      condition: 'SSL VPN is enabled: the out-of-bounds write is in sslvpnd, reached with crafted HTTP requests.'
+    FG-IR-24-036:
+      url: https://fortiguard.fortinet.com/psirt/FG-IR-24-036
+      cves: [CVE-2024-26010]
+      features: [fgfm]
+      condition: 'fgfm is in the allowaccess of an interface: the overflow is in the fgfmd daemon, reached with crafted packets.'
+    FG-IR-22-377:
+      url: https://fortiguard.fortinet.com/psirt/FG-IR-22-377
+      cves: [CVE-2022-40684]
+      features: [admin_web]
+      condition: 'The administrative interface is reachable over HTTP or HTTPS (http or https in an interface allowaccess).'
+    FG-IR-24-535:
+      url: https://fortiguard.fortinet.com/psirt/FG-IR-24-535
+      cves: [CVE-2024-55591, CVE-2025-24472]
+      features: [admin_web]
+      condition: 'The administrative interface is reachable over HTTP or HTTPS: crafted requests to the Node.js websocket module or crafted CSF proxy requests.'
+
+paloalto_panos:
+  # PAN-OS operational CLI. Untested: written from Palo Alto docs, never run on a device.
+  # Palo Alto's advisory JSON carries its own configurations text, shown as the condition, so no
+  # per-advisory entries are needed here.
+  config_check: ['show config running']
+  features:
+    globalprotect:
+      check: ['show config running | match global-protect']
+    mgmt_web:
+      check: ['show config running | match permitted-ip', 'show config running | match interface-management-profile']
+      workaround: 'Allow management access only from trusted internal addresses: permitted-ip on the management interface and on every interface management profile that allows http or https.'

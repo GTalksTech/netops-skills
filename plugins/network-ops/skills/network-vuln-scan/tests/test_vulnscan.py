@@ -30,24 +30,40 @@ def scan(tmp_path, events=None):
     return json.loads(json.dumps(vulnscan.build(args), sort_keys=True, default=str))
 
 
-def calls(findings, off=None):
-    """(CVE, device, deadline, score, inputs) per device call, optionally only feature_off ones."""
+# FortiOS and PAN-OS are at depth: version (issue #28): every match on them is unconfirmed.
+VERSION_ONLY = {"fw-01", "pa-fw-01"}
+
+
+def calls(findings, off=None, devices=None):
+    """(CVE, device, deadline, score, inputs) per device call, optionally only feature_off ones, and
+    only on these devices (default: every device but the version-only ones)."""
     return sorted((f["id"], x["device"], x["deadline"], x["score"], json.dumps(x["inputs"], sort_keys=True))
                   for f in findings if f["type"] == "cve" for x in f["devices"]
-                  if off is None or x["feature_off"] == off)
+                  if (off is None or x["feature_off"] == off)
+                  and (x["device"] in devices if devices else x["device"] not in VERSION_ONLY))
 
 
 @pytest.mark.parametrize("label,events", [("with_events", EVENTS), ("no_events", None)])
 def test_same_cve_calls_as_before_the_rename(tmp_path, label, events):
     """Issue #20: every device call from before the rename is kept, now split by the call. Those whose
-    feature was off are not affected (appendix only), the rest stay affected with the same scores."""
+    feature was off are not affected (appendix only), the rest stay affected with the same scores.
+    Issue #28: on FortiOS and PAN-OS every call is unconfirmed; those whose saved config does not
+    suggest the feature is off keep their scores (ranked as if confirmed). A "looks off" lead still
+    lowers the rank today (CVE-2024-26010 on fw-01: fgfm off): scoring is issue #21's to settle."""
     rep = scan(tmp_path, events)
     before = BEFORE[label]["cve_findings"]
     assert calls(rep["findings"]) == calls(before, off=False)
     assert [(c[0], c[1]) for c in calls(rep["not_affected"])] == [(c[0], c[1]) for c in calls(before, off=True)]
-    assert rep["unconfirmed"] == []
+    assert calls(rep["unconfirmed"]) == []
+    assert not calls(rep["findings"], devices=VERSION_ONLY) and not calls(rep["not_affected"], devices=VERSION_ONLY)
+    assert [(c[0], c[1]) for c in calls(rep["unconfirmed"], devices=VERSION_ONLY)] == \
+        [(c[0], c[1]) for c in calls(before, devices=VERSION_ONLY)]
+    unproven_on = [{**f, "devices": [x for x in f["devices"] if x.get("lead") != "not affected"]}
+                   for f in rep["unconfirmed"]]
+    assert set(calls(unproven_on, devices=VERSION_ONLY)) <= set(calls(before, off=False, devices=VERSION_ONLY))
     plan = {r["device"]: (r["cves"], r["kev"], r["worst"]) for r in rep["upgrade_plan"]}
-    old = {r["device"]: (r["cves"] - r["feature_off"], r["kev"]) for r in BEFORE[label]["upgrade_plan"]}
+    old = {r["device"]: (r["cves"] - r["feature_off"], r["kev"]) for r in BEFORE[label]["upgrade_plan"]
+           if r["device"] not in VERSION_ONLY}
     assert {d: v[:2] for d, v in plan.items()} == old
 
 

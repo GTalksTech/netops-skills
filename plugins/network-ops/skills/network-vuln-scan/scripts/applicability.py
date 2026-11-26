@@ -77,6 +77,7 @@ def call(rec, dev, pcfg, conds, labels, matched_by="version data"):
     on = [f for f in known if feats[f]["state"] == devicefacts.ON]
     lab = lambda fs: " / ".join(labels.get(f, f) for f in fs)  # noqa: E731
     full = pcfg.get("depth") == "full"
+    lead_call = None
 
     def lines(fs):
         return [ln for f in fs for ln in feats[f].get("evidence") or []]
@@ -103,6 +104,16 @@ def call(rec, dev, pcfg, conds, labels, matched_by="version data"):
     else:
         status, cond, proof_lines = AFFECTED, "version match only: condition checks for this platform " \
                                               "are not built yet", []
+    if pcfg.get("depth") == "version" and not (entry is not None and not named):
+        # Not at full depth yet (platforms.yaml): the condition is the user's to check. What the
+        # saved output suggests stays in the proof as a lead, never as the call.
+        lead = ({AFFECTED: f"{lab(on)} looks on: {details(on)}" if on else "",
+                 NOT_AFFECTED: f"{lab(known)} looks off: {details(known)}"}.get(status) or
+                (cond if named else ""))
+        status, lead_call = UNCONFIRMED, status
+        cond = f"version match only: {pcfg.get('vendor', 'this platform')} condition checks are not proven " \
+               "on real devices yet, so check the vendor's condition by hand" + (f". The saved output suggests: "
+                                                                                 f"{lead}" if lead else "")
 
     # Where the condition came from: the vendor's condition mapped from its advisory, keywords in
     # the CVE text (a heuristic: say so), or nothing (version only).
@@ -114,6 +125,8 @@ def call(rec, dev, pcfg, conds, labels, matched_by="version data"):
                      "version_match": f"{dev.get('version')} is listed as affected ({matched_by})",
                      "condition": cond, "basis": basis, "lines": proof_lines},
            "links": links(rec, pcfg, entry)}
+    if lead_call:
+        out["lead"] = lead_call     # the call full depth would make from the same output, unproven
     if status == UNCONFIRMED:
         fcfg = conds.get("features") or {}
         checks = [c for f in (unknown or named) for c in (fcfg.get(f) or {}).get("check", [])]

@@ -79,11 +79,12 @@ fortinet:
   features:
     sslvpn: 'ssl.?vpn|sslvpnd'
     fgfm: 'fgfm'
+    ospf: '\bospf'
     admin_web: 'administrative interface|management interface|admin(istrative)? (gui|ui|web)|node\.?js websocket|https? (admin|management)|authentication bypass using an alternate path'
   psirt: https://www.fortiguard.com/psirt
   advisory_source: fortinet_csaf
   advisory_ref: 'fortiguard(\.fortinet)?\.com/psirt/FG-IR-'
-  depth: version      # full depth is issue #34
+  depth: full         # proven on the lab FortiGate (FortiOS 8.0.1), issue #34
   checks: tested
 
 paloalto_panos:

@@ -98,7 +98,7 @@ without one, check `now` (`not affected`: the condition is off now).
 - Unconfirmed entries also have `unknown` (the features the saved output cannot show),
   `conditions` (the vendor's condition), `workaround` and `check_commands`. Their priority and
   score are the ones they would have if confirmed.
-- On a platform without full condition checks (every platform but `cisco_ios` for now), a CVE
+- On a platform without full condition checks (every platform but `cisco_ios` and `fortinet` for now), a CVE
   that names no feature the scan reads stays affected on version alone; its `proof.condition`
   says "version match only". Say so when you report it.
 - `attacks_seen: true` (and `inputs.targeted`) means the user's own event exports show

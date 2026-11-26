@@ -282,26 +282,38 @@ def entries(rep, device):
             if f.get("type", "cve") == "cve" for x in f["devices"] if x["device"] == device]
 
 
-def test_fortios_and_panos_matches_are_all_unconfirmed(rep):
-    for dev in ("fw-01", "pa-fw-01"):
-        got = entries(rep, dev)
-        assert got, dev
-        assert {sec for sec, _, _ in got} == {"unconfirmed"}, (dev, [(s, c) for s, c, _ in got])
-        for _, cid, x in got:
-            assert x["status"] == "unconfirmed"
-            assert "not proven" in x["proof"]["condition"], (cid, x["proof"]["condition"])
-            assert x["check_commands"] and x["conditions"] and x["workaround"], cid
+def test_panos_matches_are_all_unconfirmed(rep):
+    got = entries(rep, "pa-fw-01")
+    assert got
+    assert {sec for sec, _, _ in got} == {"unconfirmed"}, [(s, c) for s, c, _ in got]
+    for _, cid, x in got:
+        assert x["status"] == "unconfirmed"
+        assert "not proven" in x["proof"]["condition"], (cid, x["proof"]["condition"])
+        assert x["check_commands"] and x["conditions"] and x["workaround"], cid
 
 
-def test_fortios_unconfirmed_call_has_vendor_condition_and_check_commands(rep):
-    x = next(x for _, cid, x in entries(rep, "fw-01") if cid == "CVE-2024-21762")
-    assert x["matched_by"] == "Fortinet PSIRT CSAF FG-IR-24-015"
-    assert x["conditions"].startswith("SSL VPN is enabled")
-    assert x["check_commands"] == ["show vpn ssl settings"]
-    assert x["workaround"].startswith("Workaround : disable SSL VPN")
-    # what the saved config showed is kept in the proof, as a lead, not as the call
-    assert "SSL VPN looks on" in x["proof"]["condition"] and "set source-interface" in " ".join(x["proof"]["lines"])
-    f = next(f for f in rep["unconfirmed"] if f["id"] == "CVE-2024-21762")
+def test_fortios_calls_at_full_depth_on_the_sample_firewall(rep):
+    """Issue #34: the sample fw-01 (FortiOS 7.4.2) matches two cached CVEs, each decided by its
+    vendor condition against show.txt, checked by hand:
+    - CVE-2024-21762 (FG-IR-24-015, sslvpnd): 'config vpn ssl settings' has 'set source-interface
+      "wan1"' and no 'set status disable': affected, and wan1 has 'set role wan'.
+    - CVE-2024-26010 (FG-IR-24-036, fgfmd): no interface has fgfm in its allowaccess (wan1 and
+      internal: ping https ssh; iot and servers: ping): not affected."""
+    got = {cid: (sec, x) for sec, cid, x in entries(rep, "fw-01")}
+    assert {cid: sec for cid, (sec, _) in got.items()} == {"CVE-2024-21762": "findings",
+                                                         "CVE-2024-26010": "not_affected"}
+    sec, x = got["CVE-2024-21762"]
+    assert x["status"] == "affected" and x["matched_by"] == "Fortinet PSIRT CSAF FG-IR-24-015"
+    assert x["proof"]["condition"] == "SSL VPN is on: SSL VPN listens on wan1"
+    assert x["proof"]["lines"] == ["config vpn ssl settings", "set source-interface wan1"]
+    assert x["proof"]["basis"] == "vendor advisory condition (conditions.yaml)"
+    assert x["inputs"]["publicly_exposed"] and x["priority"] == "P1" and "lead" not in x
+    sec, x = got["CVE-2024-26010"]
+    assert x["status"] == "not affected" and x["feature_off"] and "lead" not in x
+    assert x["proof"]["condition"].startswith("FortiManager access (fgfm) is off: no interface allows fgfm")
+    assert x["proof"]["lines"] == ["wan1: set allowaccess ping https ssh", "internal: set allowaccess ping https ssh",
+                                   "iot: set allowaccess ping", "servers: set allowaccess ping"]
+    f = next(f for f in rep["findings"] if f["id"] == "CVE-2024-21762")
     assert f["links"]["advisory"] == "https://fortiguard.fortinet.com/psirt/FG-IR-24-015"
 
 

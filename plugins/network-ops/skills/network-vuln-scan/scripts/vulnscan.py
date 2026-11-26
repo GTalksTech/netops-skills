@@ -64,7 +64,8 @@ FEATURE_LABELS = {"http_server": "the web UI (ip http server)", "smart_install":
                   "jweb": "J-Web", "ssl_vpn": "Remote Access SSL VPN (crypto ssl policy)",
                   "webauth": "Web Authentication", "nbar_capwap": "NBAR CAPWAP classification",
                   "beep": "BEEP (netconf beep listener)", "xmcp": "XMCP (service-routing xmcp)",
-                  "meraki": "Meraki dashboard management"}
+                  "meraki": "Meraki dashboard management", "ospf": "OSPF", "ibgp": "iBGP neighbors",
+                  "gcp_os_login": "GCP OS Login"}
 
 
 def load_platforms():

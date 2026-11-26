@@ -145,9 +145,12 @@ def test_no_fix_shows_the_vendor_workaround(rep):
     assert nf["cve"] == "CVE-2024-21762" and nf["workaround"].startswith("Workaround : disable SSL VPN")
     assert nf["advisory"] == "https://fortiguard.fortinet.com/psirt/FG-IR-24-015"
     # a record with no workaround text points to the advisory's section, never to nothing
-    asa = {x["cve"]: x for x in plan(rep)["asa-01"]["no_fixed_release"]}
-    assert asa["CVE-2024-20353"]["workaround"] == "see the workarounds section of the advisory"
-    assert asa["CVE-2024-20359"]["workaround"] == "There are no workarounds that address this vulnerability."
+    # (asa-01 showed this before issue #27 put ASA at depth: version; its calls are unconfirmed now
+    # and set no upgrade target, so hq-acc-sw-01 shows both cases)
+    acc = {x["cve"]: x for x in plan(rep)["hq-acc-sw-01"]["no_fixed_release"]}
+    assert acc["CVE-2025-20162"]["workaround"] == "see the workarounds section of the advisory"
+    assert acc["CVE-2025-20352"]["workaround"].startswith("There are no workarounds that address this "
+                                                          "vulnerability. However, there is a mitigation.")
 
 
 def test_releases_past_security_support_carry_the_warning(rep):

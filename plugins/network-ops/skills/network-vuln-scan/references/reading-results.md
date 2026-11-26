@@ -70,7 +70,7 @@ The score comes from four inputs. Find the one that is wrong:
   `internet_names` in `lib/devicefacts/naming.yaml` at the network-ops plugin root (shared by
   every network-ops skill).
 - **A feature shown on or off wrongly:** the device's `features` entry shows the lines that
-  decided it (`evidence`, `detail`). If they are wrong, the config reader for that vendor needs a
+  decided it (`evidence`, `detail`). If they are wrong, the config reader for that platform needs a
   fix. Say so, and name the config lines it should have read.
 - **Known exploited or automatable wrong:** these come from CISA KEV, the vendor advisory and
   CISA Vulnrichment (or the CVSS vector when CISA has no answer). Show the `why` entry and its

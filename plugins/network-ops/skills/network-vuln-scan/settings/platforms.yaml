@@ -1,5 +1,5 @@
 # CVE settings for network-vuln-scan. One entry per network-snapshot profile name (the
-# inventory's device_type). Adding a vendor for CVE matching is a settings change, no Python:
+# inventory's device_type). Adding a platform for CVE matching is a settings change, no Python:
 # say how NVD names the OS (CPE) and how the vendor names it in its own CVE records (CNA
 # "product") here, and where the version lives (vendor, kind, version, config) in the shared
 # device-facts settings, plugins/network-ops/lib/devicefacts/platforms.yaml. vulnscan.py merges

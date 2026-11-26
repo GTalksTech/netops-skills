@@ -41,7 +41,7 @@ import vendor_ios  # noqa: E402
 import vendor_junos  # noqa: E402
 import vendor_panos  # noqa: E402
 import vulnscan  # noqa: E402
-import devicefacts  # noqa: E402
+import devicefacts  # noqa: E402  (after pluginlib, which puts it on the path)
 from common import STATUSES, fails, result  # noqa: E402
 from vulnscan import cve_inputs, event_findings, load_devices, snapshot_info  # noqa: E402,F401  (cve_inputs: tests)
 
@@ -85,6 +85,8 @@ def check_device(dev, repo, platforms):
         out["findings"] = fails(out["results"])
     elif not mod:
         out["notes"].append("no config checks for this platform yet (CVE matching only)")
+    else:   # the config is missing or could not be read: the note above says which
+        out["notes"].append("config checks skipped: the config could not be read")
     vf = repo / out["site"] / out["name"] / pcfg["version"]["file"]
     if out["platform"] == "fortinet" and vf.exists():
         m = re.search(r"^IPS-DB:\s*\S+\((\d{4}-\d{2}-\d{2})", vf.read_text(encoding="utf-8", errors="replace"), re.M)
@@ -105,6 +107,7 @@ def check_device(dev, repo, platforms):
         out["results"].append(r)
     out["result_counts"] = {st: sum(1 for r in out["results"] if r["status"] == st) for st in STATUSES}
     return out
+
 
 def build(args):
     repo = Path(args.repo).expanduser()

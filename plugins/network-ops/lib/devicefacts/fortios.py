@@ -56,9 +56,10 @@ def read(text, dev=None):
         members = set(z.get("interface", []))
         if members & internet_if or looks_internet(zname):
             internet_if.add(zname)
-            zone_proof.append({"name": zname, "internet_why": "zone with an internet-facing member"
-                               if members & internet_if else "name",
-                               "internet_evidence": [f'edit "{zname}"', f"set interface {' '.join(z.get('interface', []))}"]})
+            zone = {"name": zname}
+            internet_evidence(zone, [f'edit "{zname}"', f"set interface {' '.join(z.get('interface', []))}"],
+                              "zone with an internet-facing member" if members & internet_if else "name")
+            zone_proof.append(zone)
     facts["internet_interfaces"] = sorted(internet_if)
     facts["zones"] = zone_proof
 

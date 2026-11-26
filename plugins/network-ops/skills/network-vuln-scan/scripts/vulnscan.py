@@ -37,7 +37,7 @@ import pluginlib  # noqa: E402,F401  (puts the network-ops lib on the path)
 import report  # noqa: E402
 import rollup as fleet  # noqa: E402
 import scoring  # noqa: E402
-import devicefacts  # noqa: E402
+import devicefacts  # noqa: E402  (after pluginlib, which puts it on the path)
 
 SETTINGS = HERE.parent / "settings"
 EVENT_CHECK = re.compile(r"^EV-")   # the only entries in settings/checks.yaml the scan uses
@@ -49,7 +49,6 @@ FEATURE_LABELS = {"http_server": "the web UI (ip http server)", "smart_install":
                   "webauth": "Web Authentication", "nbar_capwap": "NBAR CAPWAP classification",
                   "beep": "BEEP (netconf beep listener)", "xmcp": "XMCP (service-routing xmcp)",
                   "meraki": "Meraki dashboard management"}
-
 
 
 def load_platforms():
@@ -87,6 +86,7 @@ def device_facts(dev, repo, platforms):
     out.pop("_parsed", None)
     return out
 
+
 def cve_inputs(hit, dev, pcfg, cache, attacked):
     """BOD 26-04 inputs for one CVE on one device, with the reason for each."""
     rec = hit["record"]
@@ -118,13 +118,14 @@ def cve_inputs(hit, dev, pcfg, cache, attacked):
     named = [f for f, rx in (pcfg.get("features") or {}).items() if re.search(rx, text, re.I)]
     feats = dev.get("features", {})
     # A feature the saved output cannot show (state unknown, or not read for this platform) is
-    # never taken as off: the CVE is ruled down to "feature off" only when every feature it names
-    # is known to be off. One known on or reachable feature decides it either way.
+    # never taken as off or as internal: the CVE is ruled down to "feature off" or "on, but not on
+    # an internet-facing interface" only when every feature it names is known. One known feature
+    # reachable from the internet decides it either way.
     known = [f for f in named if feats.get(f, {}).get("state") in (devicefacts.ON, devicefacts.OFF)]
     unknown = [f for f in named if f not in known]
     on = [f for f in known if feats[f]["state"] == devicefacts.ON]
     feature_off = False
-    if known and (on or not unknown):
+    if known and (not unknown or any(feats[f]["internet"] for f in known)):
         exposed = any(feats[f]["internet"] for f in known)
         lab = lambda fs: " / ".join(FEATURE_LABELS.get(f, f) for f in fs)  # noqa: E731
         if exposed:

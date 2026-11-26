@@ -107,6 +107,7 @@ DEV = {"internet_facing": True, "exposure_reason": "public IP on Gi0/0"}
     {"smart_install": _feat("unknown")},                                     # the only named feature unknown
     {"smart_install": _feat("unknown"), "http_server": _feat("off")},        # one off, one unknown
     {"http_server": _feat("off")},                                           # one off, one not read at all
+    {"smart_install": _feat("unknown"), "http_server": _feat("on")},         # one on but internal, one unknown
 ])
 def test_unknown_feature_is_never_taken_as_off(feats):
     exposed, *_, why, off, named = vulnscan.cve_inputs(_cve("Smart Install and the web UI"), {**DEV, "features": feats},

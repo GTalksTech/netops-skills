@@ -128,6 +128,8 @@ def _version(out, folder, vcfg):
             mm = re.search(vcfg["model"], mtxt, re.M | re.I)
             out["model"] = mm.group(1).strip() if mm else None
             out["model_evidence"] = f"{mf.name}: {_line_at(mtxt, mm.start())}" if mm else None
+            if not mm:
+                out["notes"].append(f"model not found in {mf.name}")
     if not out["version"]:
         out["notes"].append(f"software version not found in {vf.name}: nothing can be matched by version "
                             "(CVEs, end of support)")

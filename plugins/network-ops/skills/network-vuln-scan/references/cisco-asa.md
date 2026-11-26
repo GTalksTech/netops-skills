@@ -1,0 +1,32 @@
+# Cisco ASA (`device_type: cisco_asa`)
+
+Profile status for this scan: **untested** (written from vendor docs, run on sample configs only).
+
+## What the scan reads
+
+- Version and model: `show-version.txt` ("Cisco Adaptive Security Appliance Software Version
+  ...", "Hardware: ..."). ASA versions like `9.18(3)56` compare correctly with `9.18.3.56`.
+- Config: `show-running-config.txt`.
+- Advisories: CVE.org records for "Adaptive Security Appliance", CVE IDs found through NVD
+  (`cisco:adaptive_security_appliance_software`). Several of these advisories cover ASA and
+  FTD together; the scan reads ASA versions only (FTD is not covered yet).
+
+## Internet-facing
+
+An interface faces the internet when its `nameif` has a public IP or reads like an internet
+link (outside, internet...). The `management` nameif and `management-only` interfaces never
+count.
+
+## Feature conditions read from the config
+
+| Feature in the CVE text | On when the config has | Internet-reachable when |
+|---|---|---|
+| AnyConnect / WebVPN / SSL VPN | `webvpn` with `enable <nameif>` | that nameif faces the internet |
+| ASDM / HTTP management | `http server enable` | an `http <net> <mask> <nameif>` line points at an internet-facing nameif |
+
+SNMP CVEs on an ASA fall back to the device's exposure: the parser does not yet read which
+interfaces answer SNMP.
+
+## Known limits
+
+- Twice NAT is not parsed (it does not change CVE exposure today).

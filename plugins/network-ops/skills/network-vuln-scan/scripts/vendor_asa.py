@@ -2,7 +2,7 @@
 # Script:       vendor_asa.py
 # Purpose:      Cisco ASA: facts and config checks from "show running-config".
 # Author:       G Talks Tech
-# Notes:        Read-only. Single context. Object NAT and basic twice NAT.
+# Notes:        Read-only. Single context. Object NAT only (twice NAT is not parsed).
 # ============================================================
 import re
 

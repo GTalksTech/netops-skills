@@ -1,4 +1,4 @@
-# Vendor settings for network-security-check. One entry per network-snapshot profile name
+# Vendor settings for network-vuln-scan. One entry per network-snapshot profile name
 # (the inventory's device_type). Adding a vendor for CVE matching is a settings change here,
 # no Python: say where the version lives, how NVD names the OS (CPE), and how the vendor
 # names it in its own CVE records (CNA "product").

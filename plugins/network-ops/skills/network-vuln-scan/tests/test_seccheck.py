@@ -1,7 +1,9 @@
-# Tests for network-security-check. Everything runs offline from tests/fixtures:
+# Tests for the PARKED full security check (seccheck.py: CVEs plus config checks) and the
+# CVE, version and event code it shares with vulnscan.py. Everything runs offline from
+# tests/fixtures:
 #   snapshots/   seven devices laid out the way network-snapshot saves them
 #   advisories/  a real advisory cache (CVE.org, CISA KEV, FIRST EPSS), fetched 2026-11-07
-#                with: seccheck.py fetch --cves <the IDs in it>
+#                with: vulnscan.py fetch --cves <the IDs in it>
 #   events/      firewall event exports, built by make_events.py
 import json
 import shutil

@@ -1,4 +1,7 @@
-# Check catalog for network-security-check. Every check names its source (the keys point at
+# Check catalog. network-vuln-scan (vulnscan.py) uses only the EV-* event checks. Every
+# other check is a config check, PARKED for network-hardening-audit and
+# network-lifecycle-check (ADR 0001); only seccheck.py and its tests run them.
+# Every check names its source (the keys point at
 # research/sources.md) and the four BOD 26-04 inputs the score needs. "exposed" is NOT set
 # here: the engine works it out per finding from the device config (is the thing reachable
 # from a public network?).

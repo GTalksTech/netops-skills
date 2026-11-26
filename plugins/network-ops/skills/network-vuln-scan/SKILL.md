@@ -1,0 +1,74 @@
+---
+name: network-vuln-scan
+description: Read-only vulnerability scan of routers, switches and firewalls from network-snapshot files. Matches each device's software version to published CVEs, checks whether the affected feature is on and internet-facing, and ranks what to patch first (CISA KEV, EPSS, exposure). Use for CVE reviews, vulnerability scans, or "what do I patch first".
+---
+
+# Network vulnerability scan
+
+You run a bundled script, then explain its report. The script never touches a device. It reads:
+
+1. **The snapshot repo** that network-snapshot keeps (default `~/network-snapshots`): each
+   device's saved config and version output.
+2. **A local advisory cache** (default `~/network-security/advisories`) built from public
+   sources: CVE.org, NVD, CISA KEV, FIRST EPSS, Palo Alto's advisory JSON.
+3. **Firewall event exports** the user gives you (optional): PAN-OS threat log CSV, FMC
+   intrusion event CSV, FortiGate IPS logs, Suricata/OPNsense eve.json, most SIEM CSV exports.
+   They only raise CVEs that someone is already attacking.
+
+This skill does not audit configuration hardening or end-of-support dates. Those are separate
+skills (network-hardening-audit, network-lifecycle-check), not built yet. If the user asks for
+them, say so.
+
+## Rules
+
+- Read-only. Never configure a device and never connect to one (no SSH, API or MCP calls to
+  devices). If the snapshot is missing or old, ask the user to run network-snapshot first.
+- Don't send device names, addresses, configs or versions to any outside service. The fetch
+  step only asks public sources about products and CVE IDs.
+- The report names real weaknesses on the user's network. Keep it local. Don't paste configs
+  or credentials into the chat.
+- Never change a score by hand. If a score looks wrong, find the input that is wrong (see
+  `references/reading-results.md`) and tell the user.
+- For each CVE, give the fixed version only if you can read it from the vendor advisory linked
+  in `refs`. Otherwise say "see the vendor advisory" and link it. Don't guess a fixed release.
+
+## Run
+
+```
+python <skill folder>/scripts/vulnscan.py fetch [--repo ~/network-snapshots]
+python <skill folder>/scripts/vulnscan.py run   [--repo ~/network-snapshots] [--events FILE ...] [--site S | --device D]
+```
+
+- `fetch` needs internet access and refreshes the advisory cache for the vendors in the
+  inventory. Run it if the cache is missing or `run` says it is over 7 days old. The first
+  fetch for a vendor takes several minutes (NVD allows 5 requests per 30 seconds without a
+  key). If the user has an NVD API key, they can set `NVD_API_KEY` in their own shell. Never
+  ask them for the key.
+- `run` works offline. It prints a short JSON summary and writes the full report to
+  `~/network-security/reports/`: `<date>.json` (the source of truth, also `last-report.json`),
+  `<date>.md` and `<date>.html` (one self-contained file that opens offline in any browser).
+- Python 3.9+ with `pyyaml`. No other packages.
+
+## Explain the report
+
+Read `references/reading-results.md` before you write the summary for the user. It gives the
+order to report in, what each JSON field means, and how to trace a score that looks wrong.
+
+Then, for each vendor in the inventory, read its reference file. It says which snapshot files
+the scan reads, which feature conditions it can confirm from the config, and what it cannot
+see. Mention those limits when they affect a finding.
+
+| Inventory `device_type` | Reference |
+|---|---|
+| `cisco_ios` (IOS, IOS-XE) | `references/cisco-ios-xe.md` |
+| `cisco_asa` | `references/cisco-asa.md` |
+| `fortinet` (FortiGate) | `references/fortinet.md` |
+| `paloalto_panos` | `references/palo-alto.md` |
+| `juniper_junos` | `references/juniper.md` |
+| `arista_eos`, `cisco_nxos`, `aruba_aoscx`, `dell_os10`, `extreme_exos`, `hp_procurve`, `huawei_vrp`, `nokia_sros` | `references/version-only.md` |
+
+Other vendors (Check Point, SonicWall, Sophos, pfSense/OPNsense, Ubiquiti) are not covered
+yet. Say so if the inventory has them.
+
+How each finding is scored (CISA BOD 26-04 Table 1 and the house rules): `SCORING.md`. The
+source behind every score input: `research/sources.md`.

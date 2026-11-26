@@ -22,7 +22,7 @@ from pathlib import Path
 
 import versions
 
-UA = "Mozilla/5.0 (compatible; netops-skills network-security-check)"
+UA = "Mozilla/5.0 (compatible; netops-skills network-vuln-scan)"
 KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
 EPSS_URL = "https://api.first.org/data/v1/epss?cve="
 NVD_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"

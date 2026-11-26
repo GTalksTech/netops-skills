@@ -1,0 +1,18 @@
+# Services that should not be published to the internet (config checks: VIP / NAT rules).
+# Source: CISA #StopRansomware Guide (RDP, SMB), NSA NISG 7.1 (clear text admin: Telnet). The
+# rest are remote admin and database ports with the same exposure. The interface and zone names
+# that mark a segment or the internet side are device facts: lib/devicefacts/naming.yaml at the
+# network-ops plugin root.
+risky_ports:
+  22: SSH
+  23: Telnet
+  135: MS-RPC
+  139: NetBIOS
+  445: SMB
+  1433: MS-SQL
+  3306: MySQL
+  3389: RDP
+  5432: PostgreSQL
+  5900: VNC
+  5985: WinRM
+  5986: WinRM

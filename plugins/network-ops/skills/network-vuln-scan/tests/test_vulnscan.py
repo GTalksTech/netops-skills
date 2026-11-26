@@ -85,3 +85,60 @@ def test_skill_md_is_a_short_table_of_contents():
         assert f.exists(), r
         # one level deep: a reference file never sends the reader to another reference file
         assert "references/" not in f.read_text(encoding="utf-8"), r
+
+
+# ---------- shared device facts (issue #18) ----------
+def _cve(text):
+    return {"record": {"id": "CVE-X", "title": text, "description": "",
+                       "cvss": {"vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"},
+                       "ssvc": {"automatable": "yes", "technical_impact": "total"}}}
+
+
+def _feat(state, internet=False):
+    return {"state": state, "internet": None if state == "unknown" else internet, "where": None,
+            "evidence": [], "detail": ""}
+
+
+PCFG = {"features": {"smart_install": "smart install", "http_server": "web ui"}}
+DEV = {"internet_facing": True, "exposure_reason": "public IP on Gi0/0"}
+
+
+@pytest.mark.parametrize("feats", [
+    {"smart_install": _feat("unknown")},                                     # the only named feature unknown
+    {"smart_install": _feat("unknown"), "http_server": _feat("off")},        # one off, one unknown
+    {"http_server": _feat("off")},                                           # one off, one not read at all
+])
+def test_unknown_feature_is_never_taken_as_off(feats):
+    exposed, *_, why, off, named = vulnscan.cve_inputs(_cve("Smart Install and the web UI"), {**DEV, "features": feats},
+                                                       PCFG, {"kev": {}}, set())
+    assert off is False and exposed is True
+    assert why["publicly_exposed"] == DEV["exposure_reason"]
+
+
+def test_known_features_still_decide():
+    hit = _cve("Smart Install and the web UI")
+    off_all = {"smart_install": _feat("off"), "http_server": _feat("off")}
+    exposed, *_, off, _ = vulnscan.cve_inputs(hit, {**DEV, "features": off_all}, PCFG, {"kev": {}}, set())
+    assert off is True and exposed is False
+    on_one = {"smart_install": _feat("unknown"), "http_server": _feat("on", internet=True)}
+    exposed, *_, why, off, _ = vulnscan.cve_inputs(hit, {**DEV, "features": on_one}, PCFG, {"kev": {}}, set())
+    assert off is False and exposed is True and "internet-facing" in why["publicly_exposed"]
+
+
+def test_scan_devices_carry_facts_with_proof(tmp_path):
+    rep = scan(tmp_path)
+    devs = {d["name"]: d for d in rep["devices"]}
+    for d in rep["devices"]:
+        assert "_parsed" not in d, d["name"]
+        assert not d["version"] or d["version_evidence"], d["name"]
+        for i in d["internet_interfaces"]:
+            assert i["why"] and i["evidence"], (d["name"], i)
+        for name, f in d["features"].items():
+            assert f["state"] in ("on", "off", "unknown"), (d["name"], name)
+            assert f["evidence"] or f["detail"], (d["name"], name)
+            if f["state"] == "unknown":
+                assert f["internet"] is None
+    assert devs["hq-edge-rtr-01"]["internet_interfaces"][0]["name"] == "GigabitEthernet0/0/0"
+    assert devs["asa-01"]["internet_interfaces"][0]["evidence"][1] == "nameif outside"
+    assert devs["hq-core-sw-01"]["features"]["smart_install"]["evidence"] == ["no vstack"]
+    assert devs["hq-edge-rtr-01"]["features"]["smart_install"]["state"] == "unknown"

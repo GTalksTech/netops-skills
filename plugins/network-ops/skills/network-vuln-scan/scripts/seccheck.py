@@ -15,7 +15,8 @@
 # GitHub:       github.com/GTalksTech/netops-skills (plugins/network-ops)
 # Notes:        Never connects to a network device and never changes config. Scoring method:
 #               SCORING.md. Sources for every check: research/sources.md. The CVE, event and
-#               device-reading code lives in vulnscan.py and is used from there.
+#               device-reading code lives in vulnscan.py and the shared device-facts library
+#               (plugins/network-ops/lib/devicefacts); the vendor_*.py modules hold the checks.
 # ============================================================
 import argparse
 import datetime as dt
@@ -30,29 +31,61 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import fgt_hardening  # noqa: E402
 import lifecycle  # noqa: E402
+import pluginlib  # noqa: E402,F401  (puts the network-ops lib on the path)
 import report  # noqa: E402
 import rollup as fleet  # noqa: E402
 import scoring  # noqa: E402
+import vendor_asa  # noqa: E402
+import vendor_fortios  # noqa: E402
+import vendor_ios  # noqa: E402
+import vendor_junos  # noqa: E402
+import vendor_panos  # noqa: E402
 import vulnscan  # noqa: E402
-from common import STATUSES, result  # noqa: E402
+import devicefacts  # noqa: E402
+from common import STATUSES, fails, result  # noqa: E402
 from vulnscan import cve_inputs, event_findings, load_devices, snapshot_info  # noqa: E402,F401  (cve_inputs: tests)
 
 PLANES = ("management", "control", "data", "l2", "visibility", "lifecycle")
 VALIDATED = ("lab-v2", "fixture")
 ZT_PILLARS = ("identity", "devices", "networks", "applications", "data", "visibility")
 STALE_SIGNATURE_DAYS = 30   # house rule, SCORING.md: FortiGuard pushes IPS updates daily
+# Config checks per reader in lib/devicefacts/platforms.yaml (config: parser).
+CHECKERS = {"ios": vendor_ios, "fortios": vendor_fortios, "panos": vendor_panos, "asa": vendor_asa,
+            "junos_set": vendor_junos}
 
 
 def load_settings():
     return vulnscan.load_platforms(), vulnscan.load_all_checks()
 
 
-def device_facts(dev, repo, platforms):
-    """Version, model, kind, exposure and config findings for one device, from its snapshot."""
-    out = vulnscan.read_device(dev, repo, platforms)
-    vf = out.pop("_version_file", None)
-    if vf is None:      # the device was skipped before its snapshot was read
-        return out
+def check_device(dev, repo, platforms):
+    """One device's facts (lib/devicefacts) plus its config check results: findings (fails)
+    and results (every status), from its snapshot."""
+    out = devicefacts.read_device(dev, repo, platforms)
+    parsed = out.pop("_parsed", None)
+    out["findings"], out["results"] = [], []
+    if "vendor" not in out or not (repo / out["site"] / out["name"]).exists():
+        return out      # skipped before its snapshot was read
+    pcfg = platforms[out["platform"]]
+    mod = CHECKERS.get(pcfg["config"]["parser"])
+    if parsed and mod:
+        facts = parsed["facts"]
+        seen = len(facts["notes"])
+        try:
+            out["results"] = mod.check(parsed["text"], facts, parsed["dev"])
+        except Exception as e:  # one config a check cannot read never stops the run
+            out["notes"].append(f"config checks failed on {pcfg['config']['file']} ({type(e).__name__}: {e}): "
+                                "skipped. Please report this with a sanitized copy of the config.")
+        out["notes"] += facts["notes"][seen:]       # notes the checks made
+        if not facts["interfaces"]:
+            # Nothing the parser read can be trusted as a pass when it found no interfaces.
+            out["results"] = [r if r["status"] == "fail" else
+                              {**r, "status": "not-visible", "detail": "config parsed to no interfaces"}
+                              for r in out["results"]]
+        out["findings"] = fails(out["results"])
+    elif not mod:
+        out["notes"].append("no config checks for this platform yet (CVE matching only)")
+    vf = repo / out["site"] / out["name"] / pcfg["version"]["file"]
     if out["platform"] == "fortinet" and vf.exists():
         m = re.search(r"^IPS-DB:\s*\S+\((\d{4}-\d{2}-\d{2})", vf.read_text(encoding="utf-8", errors="replace"), re.M)
         try:
@@ -73,13 +106,12 @@ def device_facts(dev, repo, platforms):
     out["result_counts"] = {st: sum(1 for r in out["results"] if r["status"] == st) for st in STATUSES}
     return out
 
-
 def build(args):
     repo = Path(args.repo).expanduser()
     out_dir = Path(args.out).expanduser()
     platforms, checks = load_settings()
     devices = load_devices(repo, args.site, args.device)
-    facts = [device_facts(d, repo, platforms) for d in devices]
+    facts = [check_device(d, repo, platforms) for d in devices]
     by_name = {f["name"]: f for f in facts}
     notes = []
     lifecycle.apply(facts, notes)   # R8: end-of-support results, scored below as config findings

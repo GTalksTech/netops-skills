@@ -84,7 +84,7 @@ def test_external_skips_loopbacks_and_igp_links():
     cfg = GOOD + ("interface GigabitEthernet0/2\n ip address 198.51.100.9 255.255.255.252\n"
                   "router ospf 1\n network 198.51.100.8 0.0.0.3 area 0\n")
     facts, _ = vendor_ios.analyze(cfg, {})
-    from parsers import ios_blocks
+    from devicefacts.parsers import ios_blocks
     ext = [i["name"] for i in ios_cp.external_interfaces(ios_blocks(cfg), facts["interfaces"])]
     assert ext == ["GigabitEthernet0/0"]          # Loopback0 public, Gi0/2 runs OSPF: both left out
 
@@ -263,7 +263,7 @@ def test_peer_group_resolution():
   neighbor ISP maximum-prefix 1000 80
   neighbor 198.51.100.1 activate
 """)
-    sess = ios_edge.bgp_sessions(__import__("parsers").ios_blocks(cfg))
+    sess = ios_edge.bgp_sessions(vendor_ios.ios_blocks(cfg))
     assert [s["neighbor"] for s in sess] == ["198.51.100.1"] and sess[0]["peer_group"] == "ISP"
     res = _res(cfg)
     assert {c: res[c]["status"] for c in ios_edge.CHECKS[1:]} == {c: "pass" for c in ios_edge.CHECKS[1:]}

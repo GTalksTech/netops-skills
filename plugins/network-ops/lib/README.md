@@ -1,0 +1,73 @@
+# network-ops shared library
+
+Code that more than one network-ops skill uses lives here once, not copied into each skill
+(ADR 0001, `docs/adr/0001-split-security-skills-share-plugin-code.md`). Skills ship together in
+this plugin, so a skill's scripts can rely on this folder being next to `skills/`.
+
+## Layout
+
+One Python package per job, each a folder directly under `lib/`:
+
+| Package | What it does | Used by |
+|---|---|---|
+| `devicefacts/` | Device facts from saved snapshot files: version, model, internet-facing interfaces, features on / off / unknown, each with the lines that prove it | network-vuln-scan |
+
+Rules for a new package (the shared credential lookup, issue #19, goes here the same way):
+
+- Its own folder with an `__init__.py` that says, in its header, what it does and how to call it.
+- Settings it owns (YAML) sit inside its folder; skill-specific settings stay in the skill.
+- Tests in `lib/tests/test_<package>.py`, run by `py -m pytest plugins` from the repo root.
+- Only Python 3.9+ and `pyyaml`. Read-only unless the package's job is to write.
+
+## Importing from a skill
+
+A skill script puts `lib/` on the import path, then imports the package. network-vuln-scan does
+it with a three-line module, `scripts/pluginlib.py`:
+
+```python
+import pluginlib  # noqa: F401  (puts plugins/network-ops/lib on sys.path)
+import devicefacts
+```
+
+## devicefacts
+
+```python
+platforms = devicefacts.load_platforms()            # devicefacts/platforms.yaml
+rec = devicefacts.read_device(entry, repo, platforms)
+```
+
+`entry` is one inventory entry (`name`, `site`, `device_type`, optional `kind` and
+`exposure: public|internal`); `repo` is the network-snapshot repo. The device's files are read
+from `<repo>/<site>/<name>/`. A skill may merge its own per-platform settings into `platforms`
+(network-vuln-scan adds its CVE settings); each entry needs `vendor`, `kind`, `version` and
+`config`.
+
+The record:
+
+| Field | Meaning |
+|---|---|
+| `version`, `model` | Read from the show output named in `platforms.yaml` |
+| `version_evidence`, `model_evidence` | `<file>: <the line read>` |
+| `internet_facing`, `exposure_reason` | Whether the device faces the internet, and why (inventory override, interfaces, or an assumption for firewalls and unparsed configs) |
+| `internet_interfaces` | `[{name, why, evidence}]`: each internet-facing interface or zone and its config lines |
+| `interface_ips` | Every interface address (used to match event targets to a device) |
+| `features` | `{name: {state, internet, where, evidence, detail}}` |
+| `hostname`, `vendor`, `kind`, `notes` | `notes` lists what could not be read and why |
+| `_parsed` | `{text, facts, dev}`: the parsed config, for a caller that runs config checks on the same facts. Drop it before saving the record |
+
+A feature's `state` is `on`, `off` or `unknown`:
+
+- `on` and `off` carry the lines that decided them in `evidence` (secrets masked), or, when a
+  feature is off because no line turns it on, a `detail` that says which line is missing.
+- `unknown` means the saved output cannot show it: a missing `vstack` line on a Catalyst
+  switch, a nearly empty config, a config that parsed to no interfaces. Its `internet` is
+  `None`. A caller must never treat it as off.
+
+Readers: `ios.py` (IOS, IOS-XE), `asa.py`, `fortios.py`, `panos.py`, `junos.py`; each has
+`read(text, dev) -> facts` and a `FEATURES` tuple. Text parsers are in `parsers.py`, address
+and naming rules in `net.py` and `naming.yaml` (the interface names that mean "internet" or
+"segment": edit for your naming), secret masking in `mask.py`.
+
+Adding a platform: an entry in `devicefacts/platforms.yaml` (version file and regex, config file,
+`parser: none` until a reader exists). A new reader is a module with `read(text, dev)` added to
+`READERS` in `devicefacts/__init__.py`.

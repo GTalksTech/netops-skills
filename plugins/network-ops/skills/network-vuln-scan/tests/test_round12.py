@@ -218,7 +218,7 @@ def test_lifecycle_eos_scores_low_in_its_band():
 @pytest.mark.parametrize("site,name", [("..", "x"), ("hq", "../../etc"), ("hq", "a\\b"), ("h/q", "r1")])
 def test_inventory_path_traversal_is_skipped(tmp_path, site, name):
     platforms, _ = seccheck.load_settings()
-    out = seccheck.device_facts({"name": name, "site": site, "device_type": "cisco_ios"}, tmp_path, platforms)
+    out = seccheck.check_device({"name": name, "site": site, "device_type": "cisco_ios"}, tmp_path, platforms)
     assert any("device skipped" in n for n in out["notes"]) and not out["findings"]
 
 

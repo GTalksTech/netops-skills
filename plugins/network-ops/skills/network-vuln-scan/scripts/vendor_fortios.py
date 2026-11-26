@@ -1,6 +1,7 @@
 # ============================================================
 # Script:       vendor_fortios.py
-# Purpose:      FortiGate (FortiOS): facts and config checks from the saved "show" output.
+# Purpose:      FortiGate (FortiOS) config checks from the saved "show" output (PARKED with
+#               seccheck.py, ADR 0001). Device facts come from lib/devicefacts/fortios.py.
 # Author:       G Talks Tech
 # Notes:        Read-only. Multi-VDOM configs ("config global" + "config vdom / edit X")
 #               are flattened: policies of every VDOM are checked together. Management-plane
@@ -8,26 +9,18 @@
 # ============================================================
 import re
 
-from common import (RISKY_PORTS, fails, feature, finding, is_public, is_segmented, looks_internet,
-                    mask_to_prefix, new_facts, result)
 import fgt_hardening
-from parsers import fortios_tree
+import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
+from common import RISKY_PORTS, fails, finding, is_public, is_segmented, mask_to_prefix, result
+from devicefacts import fortios
+from devicefacts.fortios import section as _section
+from devicefacts.parsers import fortios_tree
 
 MGMT = {"http", "https", "ssh", "telnet", "snmp"}
 ANY_ADDR = {"all", "any", "all6", "any6"}
 POLICY_CHECKS = ("FGT-ANY-ANY", "FGT-INBOUND-ANY-SERVICE", "FGT-NO-LOG", "FGT-INBOUND-NO-IPS",
                  "FGT-VIP-RISKY", "FGT-SEGMENT")
 CHECKS = ("FGT-MGMT-ON-WAN", "FGT-ADMIN-NO-TRUSTHOST") + POLICY_CHECKS + fgt_hardening.CHECKS
-
-
-def _section(tree, name):
-    """A config section, wherever it sits: top level, 'config global' (multi-VDOM: interfaces,
-    admins) or inside 'config vdom / edit X' (policies, VIPs)."""
-    out = dict(tree.get(name, {}))
-    out.update(tree.get("global", {}).get(name, {}))
-    for vd in tree.get("vdom", {}).values():
-        out.update(vd.get(name, {}))
-    return out
 
 
 def _ports(spec):
@@ -64,31 +57,20 @@ def _limited_sources(names, addrs, groups, depth=0):
 
 
 def analyze(text, dev):
-    tree = fortios_tree(text)
-    facts = new_facts()
-    found = []
-    facts["hostname"] = (_section(tree, "system global").get("hostname") or [None])[0]
+    """(facts, failed results): the shared device facts plus every check result under
+    facts['results']."""
+    facts = fortios.read(text, dev)
+    facts["results"] = check(text, facts, dev)
+    return facts, fails(facts["results"])
 
+
+def check(text, facts, dev):
+    """Every FortiOS config check on one config, given the device facts already read from it."""
+    tree = fortios_tree(text)
+    found = []
     ifaces = _section(tree, "system interface")
     zones = _section(tree, "system zone")
-    internet_if = set()
-    for name, cfg in ifaces.items():
-        ip = cfg.get("ip", [])
-        addr = f"{ip[0]}/{mask_to_prefix(ip[1])}" if len(ip) >= 2 else None
-        public = bool(addr and is_public(addr))
-        wan = cfg.get("role") == ["wan"] or public or looks_internet(name) or looks_internet(
-            (cfg.get("alias") or [""])[0])
-        facts["interfaces"].append({"name": name, "ips": [addr] if addr else [], "public": public,
-                                    "role": (cfg.get("role") or [None])[0],
-                                    "alias": (cfg.get("alias") or [None])[0],
-                                    "allowaccess": cfg.get("allowaccess", [])})
-        if wan and cfg.get("status") != ["down"]:
-            internet_if.add(name)
-    for zname, z in zones.items():
-        members = set(z.get("interface", []))
-        if members & internet_if or looks_internet(zname):
-            internet_if.add(zname)
-    facts["internet_interfaces"] = sorted(internet_if)
+    internet_if = set(facts["internet_interfaces"])
 
     def is_inet(intfs):
         return any(i in internet_if for i in intfs)
@@ -101,11 +83,9 @@ def analyze(text, dev):
         return False
 
     # --- management on internet-facing interfaces ---
-    admin_web_inet = False
     for itf in facts["interfaces"]:
         bad = MGMT & set(itf["allowaccess"])
         if itf["name"] in internet_if and bad:
-            admin_web_inet |= bool({"http", "https"} & bad)
             found.append(finding("FGT-MGMT-ON-WAN",
                                  f"{itf['name']} ({itf['ips'][0] if itf['ips'] else 'no IP'}) allows "
                                  + " ".join(sorted(bad)),
@@ -120,15 +100,6 @@ def analyze(text, dev):
                             + ", ".join(sorted(internet_if)),
                             [f"{i['name']}: set allowaccess {' '.join(i['allowaccess']) or '(none)'}"
                              for i in facts["interfaces"] if i["name"] in internet_if]))
-    feature(facts, "fgfm", any("fgfm" in i["allowaccess"] for i in facts["interfaces"]),
-            any("fgfm" in i["allowaccess"] for i in facts["interfaces"] if i["name"] in internet_if))
-    any_admin_web = any({"http", "https"} & set(i["allowaccess"]) for i in facts["interfaces"])
-    feature(facts, "admin_web", any_admin_web, admin_web_inet)
-
-    ssl = _section(tree, "vpn ssl settings")
-    ssl_on = bool(ssl.get("source-interface")) and ssl.get("status") != ["disable"]
-    feature(facts, "sslvpn", ssl_on, ssl_on and is_inet(ssl.get("source-interface", [])),
-            ",".join(ssl.get("source-interface", [])))
 
     # --- admins ---
     wan_admin = any({"https", "http", "ssh", "telnet"} & set(i["allowaccess"])
@@ -160,10 +131,7 @@ def analyze(text, dev):
     vips = _section(tree, "firewall vip")
     vipgrp = {g: v.get("member", []) for g, v in _section(tree, "firewall vipgrp").items()}
     policies = _section(tree, "firewall policy")
-    # network-vuln-scan reads device facts only (dev _config_checks False): the policy checks and the
-    # hardening module (fgt_hardening.py) are parked (ADR 0001) and not run.
-    run_checks = dev.get("_config_checks", True)
-    for pid, p in (policies.items() if run_checks else ()):
+    for pid, p in policies.items():
         if p.get("action") != ["accept"] or p.get("status") == ["disable"]:
             continue
         src, dst = p.get("srcintf", []), p.get("dstintf", [])
@@ -217,7 +185,7 @@ def analyze(text, dev):
                                          f"internet, used by {label}", ev, exposed=True, where=vname))
 
     # Every policy check that found nothing: pass, or n/a when there is nothing for it to look at.
-    for c in (POLICY_CHECKS if run_checks else ()):
+    for c in POLICY_CHECKS:
         if any(r["check"] == c for r in found):
             continue
         if not policies:
@@ -231,12 +199,5 @@ def analyze(text, dev):
             found.append(result(c, "pass", f"{n} active accept policies checked, none match"))
 
     # --- management-plane hardening (R7): fgt_hardening.py ---
-    if run_checks:
-        found += fgt_hardening.analyze(tree, text, dev, _section, ifaces, zones, internet_if, policies, vips,
-                                       vipgrp)
-
-    facts["internet_facing"] = bool(internet_if)
-    facts["exposure_reason"] = ("internet-facing: " + ", ".join(sorted(internet_if))) if internet_if \
-        else "no WAN-role or public interface found"
-    facts["results"] = found
-    return facts, fails(found)
+    found += fgt_hardening.analyze(tree, text, dev, _section, ifaces, zones, internet_if, policies, vips, vipgrp)
+    return found

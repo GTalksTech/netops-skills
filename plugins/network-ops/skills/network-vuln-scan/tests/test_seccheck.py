@@ -277,7 +277,7 @@ def test_inventory_exposure_override(tmp_path):
     (repo / "inventory.yaml").write_text(inv)
     platforms, _ = seccheck.load_settings()
     dev = next(d for d in seccheck.load_devices(repo) if d["name"] == "hq-core-sw-01")
-    facts = seccheck.device_facts(dev, repo, platforms)
+    facts = seccheck.check_device(dev, repo, platforms)
     assert facts["internet_facing"] is True and "inventory" in facts["exposure_reason"]
 
 
@@ -287,7 +287,7 @@ import vendor_fortios  # noqa: E402
 import vendor_ios  # noqa: E402
 import vendor_junos  # noqa: E402
 import vendor_panos  # noqa: E402
-import parsers  # noqa: E402
+from devicefacts import parsers  # noqa: E402
 
 
 def ids(found):
@@ -310,8 +310,9 @@ def test_unparsed_config_never_marks_features_off(tmp_path):
     (repo / "dc/pa-fw-01/show-config-running.txt").write_text("set deviceconfig system hostname pa-fw-01\n")
     platforms, _ = seccheck.load_settings()
     dev = next(d for d in seccheck.load_devices(repo) if d["name"] == "pa-fw-01")
-    facts = seccheck.device_facts(dev, repo, platforms)
-    assert facts["features"] == {} and facts["internet_facing"] is True
+    facts = seccheck.check_device(dev, repo, platforms)
+    assert facts["features"] and facts["internet_facing"] is True
+    assert {f["state"] for f in facts["features"].values()} == {"unknown"}
     assert any("parsed to no interfaces" in n for n in facts["notes"])
 
 
@@ -534,7 +535,7 @@ def test_lab_ssh_v2_read_from_show_ip_ssh(tmp_path):
 def test_lab_feature_conditions_off():
     facts, _ = _lab_ios()
     for f in ("http_server", "ssl_vpn", "webauth", "nbar_capwap", "beep", "xmcp", "meraki"):
-        assert facts["features"][f]["on"] is False, f
+        assert facts["features"][f]["state"] == "off", f
 
 
 def test_feature_conditions_on():
@@ -546,12 +547,12 @@ def test_feature_conditions_on():
         "service meraki connect", "!"]) + "\n"
     facts, _ = vendor_ios.analyze(text, {})
     for f in ("http_server", "ssl_vpn", "webauth", "nbar_capwap", "beep", "xmcp", "meraki"):
-        assert facts["features"][f]["on"] is True, f
+        assert facts["features"][f]["state"] == "on", f
     # crypto ssl policy with shutdown is off; webauth needs the HTTP server too
     off = text.replace(" ip address local 198.51.100.9 port 443", " shutdown").replace(
         "ip http server\n", "no ip http server\n")
     facts, _ = vendor_ios.analyze(off, {})
-    assert not facts["features"]["ssl_vpn"]["on"] and not facts["features"]["webauth"]["on"]
+    assert facts["features"]["ssl_vpn"]["state"] == facts["features"]["webauth"]["state"] == "off"
 
 
 @pytest.mark.parametrize("text,feat", [
@@ -799,7 +800,7 @@ def test_unparsed_config_results_are_not_visible(tmp_path):
     (repo / "dc/pa-fw-01/show-config-running.txt").write_text("set deviceconfig system hostname pa-fw-01\n")
     platforms, _ = seccheck.load_settings()
     dev = next(d for d in seccheck.load_devices(repo) if d["name"] == "pa-fw-01")
-    facts = seccheck.device_facts(dev, repo, platforms)
+    facts = seccheck.check_device(dev, repo, platforms)
     assert facts["results"] and all(r["status"] in ("fail", "not-visible") for r in facts["results"])
 
 

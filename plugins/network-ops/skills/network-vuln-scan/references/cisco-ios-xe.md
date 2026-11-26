@@ -25,7 +25,7 @@ When a CVE names one of these features, its exposure comes from the feature, not
 | Feature in the CVE text | On when the config has | Internet-reachable when |
 |---|---|---|
 | Web UI (HTTP server) | `ip http server` or `ip http secure-server` | the device faces the internet and there is no `ip http access-class` |
-| Smart Install | `vstack` | the device faces the internet |
+| Smart Install | `vstack` (off with `no vstack`) | the device faces the internet |
 | SNMP | any `snmp-server` line | a community has no ACL and the device faces the internet |
 | SD-WAN | `sdwan` | the device faces the internet |
 | DHCP snooping | `ip dhcp snooping` | never (access-layer feature) |
@@ -46,5 +46,7 @@ The conditions come from the "vulnerable products" section of Cisco's advisories
 - Smart Install state is not in the config of every release. On a Catalyst switch with neither
   `vstack` nor `no vstack`, the feature is unknown and a Smart Install CVE falls back to the
   device's exposure. `show vstack config` on the switch settles it.
+- Each feature in the report carries the config lines that decided it. A feature is off by
+  absence (no line turns it on) except Smart Install, which needs `no vstack` to be off.
 - Cisco's software checker (linked as `psirt` in the report) is the place to confirm a fixed
   release. The scan does not name one.

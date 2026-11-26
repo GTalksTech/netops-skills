@@ -21,9 +21,11 @@ BASELINE = Path("history") / "last-calls.json"
 
 
 def _calls(rep, name):
-    """{cve: {status, priority, title}} for one device in a report."""
+    """{cve: {status, priority, title}} for one device in a report. An accepted risk is still an
+    affected call: accepting it does not make it 'no longer affected'."""
     out = {}
-    for key, status in (("not_affected", "not affected"), ("unconfirmed", "unconfirmed"), ("findings", "affected")):
+    for key, status in (("not_affected", "not affected"), ("unconfirmed", "unconfirmed"), ("findings", "affected"),
+                        ("accepted_risk", "affected")):
         for f in rep.get(key) or []:
             if f.get("type") != "cve":
                 continue

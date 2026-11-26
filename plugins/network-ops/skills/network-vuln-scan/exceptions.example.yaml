@@ -1,5 +1,6 @@
-# Accepted risk for the PARKED config checks (seccheck.py). network-vuln-scan does not
-# read this file yet. Copy to exceptions.yaml in the snapshot repo
+# Accepted risk for the PARKED config checks (seccheck.py). network-vuln-scan never reads
+# this file: its accepted CVEs go in vuln-exceptions.yaml (vuln-exceptions.example.yaml).
+# Copy to exceptions.yaml in the snapshot repo
 # (next to inventory.yaml) and edit. Optional: without the file nothing is waived.
 #
 # A waiver moves a matching config finding to the "Accepted risk" section of the report. It is

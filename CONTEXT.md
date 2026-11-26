@@ -106,6 +106,10 @@ _Avoid_: End of life, EOL, end of sale
 How much the business depends on a device: essential, support or minimal.
 _Avoid_: Importance, tier, role
 
+**Accepted risk**:
+An affected CVE on a device that the owner decided to live with for now, written down with a reason and a required expiry date; it leaves the priority counts but stays listed in its own report section until it expires.
+_Avoid_: Waiver (for CVEs), exception (as the report term), suppression, false positive
+
 **Untagged device**:
 A device whose asset criticality or internet exposure is not known yet; it is reported, never silently guessed.
 _Avoid_: Unknown device, default device

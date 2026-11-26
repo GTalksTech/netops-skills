@@ -14,8 +14,9 @@
 #                advisory it came from (url) and the date it was read (research/sources.md).
 #
 # A CVE in neither place is matched to features by the keywords in platforms.yaml. On a platform
-# with depth: full in platforms.yaml, a CVE with no condition the scan can read is unconfirmed.
-# On a platform with depth: version (FortiOS, PAN-OS, AOS-CX, ArubaOS-Switch, ArubaOS, SonicOS)
+# with depth: full in platforms.yaml (IOS-XE, FortiOS), a CVE with no condition the scan can read
+# is unconfirmed.
+# On a platform with depth: version (PAN-OS, AOS-CX, ArubaOS-Switch, ArubaOS, SonicOS)
 # every match is unconfirmed: these entries give the vendor's condition and the check commands,
 # and the feature states stay a lead only. Never write features: [] on such a platform unless the
 # advisory truly names no condition: it makes the call affected on version alone.
@@ -116,7 +117,8 @@ cisco_ios:
       condition: 'The device is managed from the Meraki dashboard (service meraki).'
 
 fortinet:
-  # FortiOS CLI; show is what network-snapshot saves (show.txt)
+  # FortiOS CLI; show is what network-snapshot saves (show.txt). Full depth (issue #34): each
+  # feature below is read from show.txt by lib/devicefacts/fortios.py, checked on the lab FortiGate.
   config_check: ['show']
   features:
     sslvpn:
@@ -128,6 +130,13 @@ fortinet:
     fgfm:
       check: ['show system interface | grep -f allowaccess']
       workaround: 'Remove fgfm from allowaccess on every interface that does not face the FortiManager.'
+    ospf:
+      check: ['show router ospf', 'get router info ospf neighbor']
+    ibgp:
+      check: ['show router bgp', 'get router info bgp summary']
+    gcp_os_login:
+      # set in the Google Cloud instance metadata, not on the FortiGate: check the VM in Google Cloud
+      check: ['get system status']
   advisories:
     # read 2026-11-26 (Fortinet PSIRT CSAF and advisory page), research/sources.md fortinet-psirt
     FG-IR-24-015:
@@ -150,6 +159,28 @@ fortinet:
       cves: [CVE-2024-55591, CVE-2025-24472]
       features: [admin_web]
       condition: 'The administrative interface is reachable over HTTP or HTTPS: crafted requests to the Node.js websocket module or crafted CSF proxy requests.'
+    # read 2026-11-26 (advisory pages, published 2026-11-10), research/sources.md fortinet-psirt;
+    # these four match the lab FortiGate (FortiOS 8.0.1), issue #34
+    FG-IR-26-267:
+      url: https://fortiguard.fortinet.com/psirt/FG-IR-26-267
+      cves: [CVE-2026-126253]
+      features: [ospf]
+      condition: 'OSPF is configured: the authentication bypass is in the ospf daemon, which accepts crafted LSAs.'
+    FG-IR-26-268:
+      url: https://fortiguard.fortinet.com/psirt/FG-IR-26-268
+      cves: [CVE-2026-126254]
+      features: [ibgp]
+      condition: 'BGP has an iBGP neighbor: the flaw in the bgp daemon is reached by a configured iBGP neighbor sending malformed attributes.'
+    FG-IR-26-269:
+      url: https://fortiguard.fortinet.com/psirt/FG-IR-26-269
+      cves: [CVE-2026-126255]
+      features: [gcp_os_login]
+      condition: 'Fortinet: "The product is impacted only if GPC OS Login is enabled": a FortiGate-VM on Google Cloud with OS Login on (instance metadata enable-oslogin). The flaw is in the ssh daemon.'
+    FG-IR-26-270:
+      url: https://fortiguard.fortinet.com/psirt/FG-IR-26-270
+      cves: [CVE-2026-126256]
+      features: []    # out-of-bounds read/write in the kernel via crafted packets: no condition
+      condition: 'None: the out-of-bounds read/write is in the kernel, reached with crafted packets, on every configuration.'
 
 paloalto_panos:
   # PAN-OS operational CLI. Untested: written from Palo Alto docs, never run on a device.

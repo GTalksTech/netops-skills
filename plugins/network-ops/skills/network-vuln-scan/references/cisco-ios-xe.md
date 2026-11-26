@@ -22,8 +22,10 @@ Classic IOS uses the same parser and is untested.
      (`cisco:ios_xe`, `cisco:ios`).
   Cisco lists every affected release, so a rebuild letter matters: 17.09.04 is affected by
   CVE-2023-20198, 17.09.04a is not. Where openVuln and the CSAF (or CSAF and CVE.org) disagree on
-  a version, the finding says so under `disagreements`; openVuln wins when it lists a release, and
-  a release only the CSAF lists is kept as affected.
+  a version, the finding says so under `disagreements`. openVuln answers per advisory and the CSAF
+  per CVE: when openVuln lists a release the CSAF rules out for one CVE of a bundled advisory, the
+  CSAF's answer stands; against CVE.org's list alone, openVuln's answer is used; a release only the
+  CSAF lists is kept as affected.
 - The key: a free app at apiconsole.cisco.com (any Cisco.com account; type Service, grant Client
   Credentials, API "Cisco PSIRT openVuln API"), stored as the credentials
   `cisco-psirt-client-id` and `cisco-psirt-client-secret` through the shared lookup (environment

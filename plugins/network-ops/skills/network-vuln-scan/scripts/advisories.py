@@ -730,8 +730,8 @@ def from_cisco_csaf(csaf, cid, product_rx):
 class _Cisco:
     """One CSAF per Cisco advisory for a fetch run (several CVEs often share one advisory)."""
 
-    def __init__(self, log=print):
-        self.once, self.log = _Once(), log
+    def __init__(self):
+        self.once = _Once()
 
     def csaf(self, aid):
         return self.once.get(aid, lambda a: http_json(CISCO_CSAF.format(id=a)))
@@ -849,12 +849,14 @@ def psirt_key(creds):
 def _openvuln_fetch(platforms, versions_in_use, creds, log):
     """Cisco's answer for every Cisco software version in use: ({platform: {version: {os,
     advisories} or {os, error}}}, status). status: {status: used | no key | failed, why}."""
-    cisco = {p: vs for p, vs in (versions_in_use or {}).items() if is_cisco(platforms.get(p)) and vs}
-    if not cisco:
+    if not any(is_cisco(c) for c in platforms.values()):
         return {}, None
+    cisco = {p: vs for p, vs in (versions_in_use or {}).items() if is_cisco(platforms.get(p)) and vs}
     key, why = psirt_key(creds)
     if not key:
         return {}, {"status": "no key", "why": why}
+    if not cisco:       # the key is there; no Cisco version could be read to ask about
+        return {}, {"status": "key set", "why": "no Cisco software version read from the snapshot"}
     ov, out, failed = OpenVuln(*key, log=log), {}, []
     try:
         ov.token()
@@ -999,7 +1001,7 @@ def fetch(platforms, used, out_dir, only=None, max_age_days=30, log=print, versi
                 vendor_for.setdefault(cid, []).append((platforms[p]["advisory_source"], platforms[p]))
     sources = {"vendor": {s: 0 for s in {platforms[p].get("advisory_source") for p in used} - {None}},
                "cve_org_fallback": 0, "errors": []}
-    ctx = {"fortinet": _Fortinet(log), "aruba": _Aruba(log), "sonicwall": _SonicWall(log), "cisco": _Cisco(log)}
+    ctx = {"fortinet": _Fortinet(log), "aruba": _Aruba(log), "sonicwall": _SonicWall(log), "cisco": _Cisco()}
     lock = threading.Lock()
     cutoff = time.time() - max_age_days * 86400
 
@@ -1150,7 +1152,12 @@ def match(device, pcfg, cache):
             how = "NVD CPE data"
         if ov is not None:
             sc = "Cisco's Software Checker (openVuln)"
-            if adv:
+            if adv and state == "unaffected" and how.startswith("Cisco CSAF"):
+                # openVuln answers per advisory; Cisco's CSAF lists releases per CVE, so a bundled
+                # advisory's CVE the CSAF rules out for this release stays ruled out
+                disagree.append(f"{sc} lists {ver} under {adv['id']}, which covers several CVEs; {how} lists "
+                                f"{ver} as not affected by this one: the CSAF's per-CVE answer is used")
+            elif adv:
                 if state == "unaffected":
                     disagree.append(f"{sc} lists {ver} as affected ({adv['id']}); {how} lists it as not "
                                     f"affected: {sc} is used")

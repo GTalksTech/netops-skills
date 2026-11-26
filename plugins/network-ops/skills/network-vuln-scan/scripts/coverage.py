@@ -23,7 +23,7 @@ import yaml
 
 import advisories
 
-HERE =Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parent
 SETTINGS = HERE.parent / "settings"
 PROFILES = HERE.parent.parent / "network-snapshot" / "platforms"
 HISTORY = Path("history") / "coverage-gaps.json"
@@ -127,16 +127,26 @@ def _cisco_devices(facts):
     return [d["name"] for d in facts if d.get("platform") in advisories.CISCO_DEFAULTS]
 
 
+KEY_OK = ("used", "key set")      # the key was found (and used, or no version to ask about)
+
+
 def psirt_status(cache):
-    """'used', 'no key', 'failed' or None (no fetch with Cisco gear yet): the last advisory
-    refresh's use of the Cisco PSIRT key."""
+    """'used', 'key set', 'no key', 'failed' or None (no fetch with Cisco gear yet): the last
+    advisory refresh's use of the Cisco PSIRT key."""
     return ((cache or {}).get("cisco_psirt") or {}).get("status")
 
 
 def setup_tips(facts, cache):
     """One-time setup tips shown first in every run until done ({id, text, fix}): today the Cisco
-    PSIRT key, whenever Cisco devices are in scope and the last refresh did not use it."""
-    if not _cisco_devices(facts) or psirt_status(cache) == "used":
+    PSIRT key, whenever Cisco devices are in scope and the last refresh did not find a usable key."""
+    if not _cisco_devices(facts) or psirt_status(cache) in KEY_OK:
+        return []
+    return psirt_tip(cache)
+
+
+def psirt_tip(cache):
+    """The Cisco PSIRT key tip for this cache's key status ([] when the key was found)."""
+    if psirt_status(cache) in KEY_OK:
         return []
     if psirt_status(cache) == "failed":
         why = ((cache or {}).get("cisco_psirt") or {}).get("why") or "no reason given"
@@ -340,7 +350,7 @@ def gaps(facts, devices, unconfirmed, cache, platforms, conds, snap, repo, label
                             "the cache: no CVE was matched on these devices", "run 'vulnscan.py fetch' (it fetches "
                             "the platforms in the inventory)")
             cisco = _cisco_devices(in_scope)
-            if cisco and psirt_status(cache) != "used":
+            if cisco and psirt_status(cache) not in KEY_OK:
                 out.add("key:cisco-psirt", "key", cisco, "no usable Cisco PSIRT API key: Cisco CVEs were matched "
                         "from Cisco's CSAF advisories and CVE.org, without Cisco's severity rating (SIR) or first "
                         "fixed releases", "set up the free key as the setup tip at the top of the report says")

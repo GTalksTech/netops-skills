@@ -8,6 +8,7 @@
 #               lines are masked again before they are printed (common.mask), and every string
 #               that goes into the HTML is escaped.
 # ============================================================
+import functools
 import html
 import re
 from collections import OrderedDict
@@ -183,10 +184,11 @@ def _check_meta(checks, cid):
     return checks.get(cid) or {}
 
 
-def first_fixed_hint(fixed):
-    """'first fixed in the same train: 17.9.5 (Cisco Software Checker)' when Cisco gave first fixed
-    releases for every CVE of one upgrade: the newest of them per train, since one upgrade has to
-    clear them all. '' when any CVE has none (the advisory is then the place to look)."""
+def first_fixed_hint(fixed, running=None):
+    """'first fixed for all its CVEs: 17.9.8, 17.12.7 (Cisco Software Checker)' when Cisco gave
+    first fixed releases for every CVE of one upgrade: per train, the newest of them, since one
+    upgrade has to clear them all. Trains older than the running one are left out (a downgrade).
+    '' when any CVE has none (the advisory is then the place to look)."""
     if not fixed or not all(fixed.values()):
         return ""
     best = {}
@@ -199,7 +201,9 @@ def first_fixed_hint(fixed):
         for t, r in per.items():
             best.setdefault(t, []).append(r)
     # a train that fixes every CVE, with the newest of those fixes
-    full = {t: max(rs, key=versions._key) for t, rs in best.items() if len(rs) == len(fixed)}
+    newest = functools.cmp_to_key(versions.cmp)
+    full = {t: max(rs, key=newest) for t, rs in best.items() if len(rs) == len(fixed)
+            and (running is None or t >= versions.train(running))}
     if not full:
         return ""
     picks = [full[t] for t in sorted(full)]
@@ -268,7 +272,7 @@ def upgrade_actions(rep):
             reasons.append(_plural(len(g["cves"]), "CVE") + (f" ({len(g['kev'])} in CISA KEV)" if g["kev"] else ""))
         if exposed:
             reasons.append(f"{len(exposed)} internet-facing" if len(names) > 1 else "internet-facing")
-        fixed = first_fixed_hint(g.get("fixed") or {})
+        fixed = first_fixed_hint(g.get("fixed") or {}, g["version"])
         hint = f" ({g['hint']})" if g["hint"] else f" ({fixed})" if fixed else " (fixed release: see the vendor advisory)"
         out.append({"kind": "upgrade", "key": f"upgrade:{g['platform']}:{g['version']}",
                     "action": f"Upgrade {g['label_name']} {g['version']} on "

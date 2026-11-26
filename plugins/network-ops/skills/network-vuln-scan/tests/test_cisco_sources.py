@@ -246,11 +246,17 @@ def test_openvuln_match_brings_cisco_rating_and_first_fixed():
 
 def test_openvuln_and_csaf_disagreements_are_named_both_ways():
     rec = cisco_record("CVE-2023-20273")
-    # openVuln lists 17.09.04a, the CSAF does not: openVuln is used, the disagreement is said
+    # openVuln lists 17.09.04a under the advisory, the CSAF rules it out for this CVE: openVuln
+    # answers per advisory, the CSAF per CVE, so the CSAF's answer stands and the disagreement is said
     hits, stats = advisories.match({**DEV, "version": "17.09.04a"}, PCFG,
                                    ov_cache([ADV], "17.09.04a", {"CVE-2023-20273": rec}, ["CVE-2023-20273"]))
+    assert hits == [] and stats["disagree"] == ["CVE-2023-20273"]
+    # against CVE.org's list alone (no CSAF), openVuln's answer is used and the disagreement is said
+    org = advisories.trim(load(REC / "cveorg" / "CVE-2023-20273.json"))
+    hits, _ = advisories.match({**DEV, "version": "17.09.04a"}, PCFG,
+                               ov_cache([ADV], "17.09.04a", {"CVE-2023-20273": org}, ["CVE-2023-20273"]))
+    assert hits[0]["matched_by"].startswith("Cisco openVuln API")
     assert hits[0]["disagree"][0].startswith("Cisco's Software Checker (openVuln) lists 17.09.04a as affected")
-    assert stats["disagree"] == ["CVE-2023-20273"]
     # the CSAF lists 17.09.04, openVuln does not: kept as affected, with the disagreement
     hits, _ = advisories.match(DEV, PCFG, ov_cache([], recs={"CVE-2023-20273": rec}, ids=["CVE-2023-20273"]))
     assert hits[0]["matched_by"].startswith("Cisco CSAF")
@@ -378,3 +384,14 @@ def test_first_fixed_hint_needs_a_fix_for_every_cve():
         "first fixed for all its CVEs: 17.9.8, 17.12.7 (Cisco Software Checker)"
     assert first_fixed_hint({"A": ["17.9.8"], "B": None}) == ""
     assert first_fixed_hint({"A": ["17.9.8"], "B": ["17.12.6"]}) == ""
+    # never a train older than the one running (a downgrade)
+    assert first_fixed_hint({"A": ["17.9.8", "17.12.6"]}, "17.12.04") == \
+        "first fixed for all its CVEs: 17.12.6 (Cisco Software Checker)"
+
+
+def test_a_stored_key_with_no_cisco_version_read_shows_no_tip(monkeypatch, no_store):
+    with_key(monkeypatch)
+    ov, status = advisories._openvuln_fetch({"cisco_ios": vulnscan.load_platforms()["cisco_ios"]}, {},
+                                            credentials.Credentials(), lambda *a: None)
+    assert ov == {} and status["status"] == "key set"
+    assert coverage.setup_tips([{"name": "r1", "platform": "cisco_ios"}], {"cisco_psirt": status}) == []

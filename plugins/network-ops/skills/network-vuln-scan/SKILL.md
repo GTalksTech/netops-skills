@@ -15,9 +15,10 @@ You run a bundled script, then explain its report. The script never touches a de
    intrusion event CSV, FortiGate IPS logs, Suricata/OPNsense eve.json, most SIEM CSV exports.
    They only raise CVEs that someone is already attacking.
 
-This skill does not audit configuration hardening or end-of-support dates. Those are separate
+This skill does not audit configuration hardening or plan for end of support. Those are separate
 skills (network-hardening-audit, network-lifecycle-check), not built yet. If the user asks for
-them, say so.
+them, say so. It only warns, in one line per device, when a device's release no longer receives
+security fixes.
 
 ## Rules
 
@@ -33,9 +34,10 @@ them, say so.
   or credentials into the chat.
 - Never change a score by hand. If a score looks wrong, find the input that is wrong (see
   `references/reading-results.md`) and tell the user.
-- For each CVE, give the fixed version only if you can read it from the vendor advisory linked
-  in `links.advisory`. Otherwise say "see the vendor advisory" and link it. Don't guess a fixed
-  release.
+- Give each device one upgrade target: `upgrade_to` in `upgrade_plan`, the release that fixes
+  every affected CVE on it, with its per-CVE fixed releases as proof. For a CVE in
+  `no_fixed_release`, give its workaround and say "see the vendor advisory" with the link. Never
+  name a fixed release the report or the linked advisory does not give.
 - Every version match gets a call: **affected** (in `findings`), **unconfirmed** (in
   `unconfirmed`, with the check commands) or **not affected** (in `not_affected`, the appendix).
   Quote the call's `proof` when you explain it. Never turn an unconfirmed call into affected or

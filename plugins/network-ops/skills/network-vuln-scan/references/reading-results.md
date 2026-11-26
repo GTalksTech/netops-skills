@@ -6,6 +6,9 @@
 - Tell the user, in this order
 - Changes since the last run
 - Fields on a finding
+- The upgrade plan
+- Fields on a device
+- Coverage gaps
 - Wrong score?
 
 ## Where to start
@@ -39,7 +42,8 @@ summary below.
    the device should also be checked for signs someone already got in (the vendor advisory
    usually lists indicators), not just patched.
 4. **P2, then P3:** follow `top_actions`, which already groups by fix; add a device detail only
-   where the action line leaves it out.
+   where the action line leaves it out. For each upgrade, give the target release from
+   `upgrade_plan` (below) and any end-of-security-support warning.
 5. **P4:** counts plus one line each for the top few. Don't list every low finding unless asked.
 6. **Unconfirmed** (`unconfirmed`): CVEs that match the version but whose condition the saved
    output cannot show. Name the top few by the priority they would have if confirmed, the
@@ -87,7 +91,7 @@ without one, check `now` (`not affected`: the condition is off now).
   which answer the scan used. Mention them when you report the CVE; the report prints them as
   "Sources disagree on ...".
 - A device entry can carry `first_fixed`: the first fixed releases Cisco's Software Checker gives
-  for that device's version (Cisco, with the PSIRT key only). Use them in the upgrade advice.
+  for that device's version (Cisco, with the PSIRT key only). The upgrade plan uses them.
 - `kev` is the CISA KEV entry, `epss` the FIRST EPSS score, `refs` the CVE record's links,
   `conditions` the vendor's wording of when the device is affected, `links` the CVE record
   (`cve`) and the vendor advisory (`advisory`).
@@ -105,9 +109,34 @@ without one, check `now` (`not affected`: the condition is off now).
   attempts at this CVE: targeted, so P1.
 - Event findings (`type: event`): `EV-TARGETS-VULNERABLE` (attempts at a CVE a device here is
   affected by), `EV-NOT-BLOCKED`, `EV-SPIKE-SIGNATURE`, `EV-SPIKE-SOURCE`.
-- `upgrade_plan`: per device, how many CVEs, how many in KEV, `by_priority` and the worst
-  priority (`worst`), with the
-  vendor page to find the fixed release.
+- Each device entry also has `fixed_releases`: the releases newer than the running one that fix
+  this CVE per the advisory data (the earliest on each train), from the Software Checker's
+  `first_fixed` where Cisco gave it, else from the releases the advisories name where an affected
+  range ends, each checked against this CVE's own version data. Empty: the data names none.
+- A CVE finding's `workaround` is the vendor's workaround text (null when the record has none).
+
+## The upgrade plan
+
+`upgrade_plan` has one row per device with an affected CVE (unconfirmed CVEs are not counted):
+`cves`, `kev`, `by_priority`, `worst`, and one upgrade target:
+
+- `upgrade_to`: the one release that fixes every affected CVE that has a fixed release, never
+  older than the running release. A train still getting security fixes is chosen over one not in
+  `settings/lifecycle.yaml`, and that over one past its end; `upgrade_to_past_support: true` means
+  only past trains fix them all. `clears` is how many CVEs it fixes; `upgrade_options` is the
+  earliest release on each train that would also fix them all. Null when the data names no fixed
+  release, or no single release fixes them all.
+- `fixed_per_cve`: the proof, per CVE, the `fixed_releases` above.
+- `no_fixed_release`: each CVE the data names no fixed release for, with its `workaround` and
+  `advisory` link. Give the workaround, and say the fixed release has to be looked up at
+  `check_fixed_release` (for Cisco without the PSIRT key, the Software Checker).
+- `end_of_security_support`: set when the running release's train no longer receives security
+  fixes (vendor date from `settings/lifecycle.yaml`, with `source`). Say its `line` as written:
+  no patch will come, so the device moves to a supported release or is replaced. The top-level
+  `end_of_security_support` lists every such device, with or without an affected CVE.
+
+Lead each upgrade with `upgrade_to` and what it clears; name the warning in the same line.
+End-of-support planning as a whole is the later network-lifecycle-check skill, not this scan.
 
 ## Fields on a device
 

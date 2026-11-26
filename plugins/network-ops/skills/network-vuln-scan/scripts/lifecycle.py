@@ -7,6 +7,8 @@
 # Author:       G Talks Tech
 # Notes:        Read-only, works from the version network-snapshot saved. Dates only come from
 #               vendor pages (research/sources.md). Hardware end of life is out of scope.
+#               The checks are parked (seccheck.py, ADR 0001); network-vuln-scan reads only the
+#               dates, through security_support, for its upgrade target and its one-line warning.
 # ============================================================
 import datetime as dt
 import re
@@ -38,6 +40,23 @@ def train(version):
         return None
     nums = re.findall(r"\d+", v)
     return f"{int(nums[0])}.{int(nums[1])}" if len(nums) >= 2 else None
+
+
+def security_support(platform, version, table, today=None):
+    """When this release's train stops getting security fixes, from the vendor dates in the table:
+    {name, train, end, label, past, source}, or None when the table has no date for it. Used by
+    network-vuln-scan for its one-line warning and its upgrade target; the parked LIFECYCLE checks
+    (evaluate, apply) are not run."""
+    plat = (table or {}).get(platform)
+    tr = train(version)
+    row = ((plat or {}).get("trains") or {}).get(tr)
+    field = next((f for f in (plat or {}).get("security_end", []) if (row or {}).get(f)), None)
+    if not field:
+        return None
+    end = _date(row[field])
+    return {"name": plat["name"], "train": tr, "end": end.isoformat(),
+            "label": plat.get("labels", {}).get(field, field), "past": end < (today or dt.date.today()),
+            "source": row.get("url") or plat["vendor_page"]}
 
 
 def evaluate(dev, table, today=None):

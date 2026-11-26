@@ -22,25 +22,30 @@ summary below.
 ## Tell the user, in this order
 
 1. **One line on scope:** devices checked, advisory cache date, event window if any.
-2. **P1, fix now** (score 96-100): actively exploited and reachable from the internet, or
+2. **Setup tips and coverage gaps** (`setup_tips`, `coverage`): any setup tip first. Then the
+   gaps marked `new`, each with its `fix` as written, a count of those `still open`, and the
+   gaps `fixed` since the last run. If `coverage.proposals` is not empty, name each proposed
+   show command, what it settles, and ask whether to apply it (SKILL.md, Snapshot profile
+   proposals).
+3. **P1, fix now** (score 96-100): actively exploited and reachable from the internet, or
    targeted in the user's own logs. For each: what it is, which devices, and its `rule` in plain
    words (e.g. "CVE-2024-3400 on pa-fw-01: in CISA KEV, GlobalProtect is on the internet-facing
    interface, attempts seen in your logs, 20 not blocked"). For an actively exploited P1, say
    the device should also be checked for signs someone already got in (the vendor advisory
    usually lists indicators), not just patched.
-3. **P2, then P3:** follow `top_actions`, which already groups by fix; add a device detail only
+4. **P2, then P3:** follow `top_actions`, which already groups by fix; add a device detail only
    where the action line leaves it out.
-4. **P4:** counts plus one line each for the top few. Don't list every low finding unless asked.
-5. **Unconfirmed** (`unconfirmed`): CVEs that match the version but whose condition the saved
+5. **P4:** counts plus one line each for the top few. Don't list every low finding unless asked.
+6. **Unconfirmed** (`unconfirmed`): CVEs that match the version but whose condition the saved
    output cannot show. Name the top few by the priority they would have if confirmed, the
    feature that is unknown, and the `check_commands` that settle it. Never call them affected
    or not affected yourself.
-6. **Untagged devices** (`untagged`): name them. For each, show the suggested tag with its `why`
+7. **Untagged devices** (`untagged`): name them. For each, show the suggested tag with its `why`
    and `evidence`, and ask the `ask` question where there is no suggestion. Offer to set the tags
    the user approves (SKILL.md, Tags); never choose a criticality for them.
-7. **What the scan couldn't see:** devices with no version found, platforms matched by
+8. **What the scan couldn't see:** devices with no version found, platforms matched by
    version only, the `notes`, and anything marked "assumed".
-8. **Not affected** (`not_affected`): only when asked ("why didn't it flag CVE-X?"): quote the
+9. **Not affected** (`not_affected`): only when asked ("why didn't it flag CVE-X?"): quote the
    call's `proof` (the config lines, or the missing line, that rule it out).
 
 ## Fields on a finding
@@ -92,6 +97,18 @@ Each entry under `devices` is the device facts the scan used, each with the line
   It is never read as off: a CVE is not affected only when every feature it names is known to be
   off. With one feature on it is affected; otherwise it is unconfirmed, scored on the device's
   exposure, with the command that would settle it.
+
+## Coverage gaps
+
+`coverage.gaps` lists what the run could not get. Each gap has `kind` (`unreachable`,
+`no_snapshot`, `rejected`, `command_failed`, `output`, `advisories`, `key`, `condition`,
+`by_hand`), `devices` (empty: the whole run), `what`, `fix` (the change that closes it), `cves`
+(the CVEs it leaves unconfirmed), `since` (`new` or `still open`) and `first_seen`. A gap with
+`carried` comes from an earlier snapshot run: the last one did not try that device. A `condition`
+gap with `proposal` names the show command that the snapshot profile lacks; `coverage.proposals`
+groups them per profile and command, with `show` and `apply` (the approved command).
+`coverage.fixed` lists the gaps closed since `coverage.previous_run`. The history is in
+`coverage.history`; a run on one site or device leaves the other devices' gaps as they were.
 
 ## Wrong score?
 

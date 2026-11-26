@@ -416,6 +416,12 @@ def analyze(text, dev):
     else:
         res.append(result("IOS-SMART-INSTALL", "n/a", "model is not a known Catalyst switch (Smart Install is a switch feature)"))
 
+    if not dev.get("_config_checks", True):
+        # network-vuln-scan reads device facts only: the config check modules below are parked
+        # (ADR 0001) and not called. The checks above share their lines with the facts and stay
+        # until the shared device-facts library (issue #18) separates them.
+        return _finish(facts, internet, res)
+
     # --- routing protocol authentication (ios_routing.py) ---
     res += ios_routing.check(blocks, facts["interfaces"])
 
@@ -464,7 +470,10 @@ def analyze(text, dev):
     elif not any(r["check"] == "IOS-SEGMENT-ROUTED" for r in res):
         res.append(result("IOS-SEGMENT-ROUTED", "pass", "segmented SVIs are filtered or in their own VRF",
                           [f"interface {s['name']}" for s in seg]))
+    return _finish(facts, internet, res)
 
+
+def _finish(facts, internet, res):
     facts["internet_facing"] = internet
     facts["exposure_reason"] = ("public IP on " + ", ".join(facts["internet_interfaces"])) if internet else \
         "no interface with a public IP"

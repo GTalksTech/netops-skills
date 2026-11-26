@@ -614,10 +614,39 @@ def _md_cell(c):
     return f"**{txt}**" if c["worst"] in ("3d+triage", "3d", "14d") else txt
 
 
+def _md_posture(p):
+    L = ["## Posture by plane\n",
+         "Each cell: failing checks / passing checks. **Bold**: a finding there is due within 14 days. "
+         "CVEs: open CVEs on the device. `-`: nothing checked.\n",
+         "| Device | " + " | ".join(PLANE_LABEL.get(x, "CVEs") for x in p["planes"]) + " |",
+         "|---|" + "---|" * len(p["planes"])]
+    for row in p["devices"]:
+        name = row["device"] + (" (internet)" if row["internet_facing"] else "")
+        cells = [(_md_cell(row["cells"][x]) if x != "cves" else
+                  (f"**{row['cells'][x]['fail']}**" if row["cells"][x]["worst"] in ("3d+triage", "3d", "14d")
+                   else str(row["cells"][x]["fail"] or "-"))) for x in p["planes"]]
+        L.append(f"| {name} | " + " | ".join(cells) + " |")
+    tot = p["total"]
+    L.append("| **Total** | " + " | ".join((f"{tot[x]['fail']} / {tot[x]['pass']}" if x != "cves"
+                                           else str(tot[x]["fail"])) for x in p["planes"]) + " |")
+    L.append("")
+    return L
+
+
+def _scan_only(rep):
+    """A network-vuln-scan report (kind 'vuln-scan'): no config check results, so no config
+    sections. The parked full security check (seccheck.py) sets no kind."""
+    return rep.get("kind") == "vuln-scan"
+
+
+def _title(rep):
+    return "Network vulnerability scan" if _scan_only(rep) else "Network security check"
+
+
 def markdown(rep, checks):
     rep = _ensure(rep, checks)
     order = [d["name"] for d in rep["devices"]]
-    L = [f"# Network security check, {rep['generated'][:16].replace('T', ' ')}", ""]
+    L = [f"# {_title(rep)}, {rep['generated'][:16].replace('T', ' ')}", ""]
     L += [f"- **{k}:** {v}" for k, v in _scope(rep)]
     L += ["", METHOD, ""]
 
@@ -633,31 +662,18 @@ def markdown(rep, checks):
     L.append("")
     L.append(_summary_note(rep, hyg))
     L.append("")
-    L.append(f"Config check results: {rc.get('fail', 0)} fail, {rc.get('pass', 0)} pass, {rc.get('n/a', 0)} n/a, "
-             f"{rc.get('not-visible', 0)} not visible."
-             + (f" {s['accepted']} finding(s) accepted as risk, not counted above." if s["accepted"] else ""))
+    if not _scan_only(rep):
+        L.append(f"Config check results: {rc.get('fail', 0)} fail, {rc.get('pass', 0)} pass, "
+                 f"{rc.get('n/a', 0)} n/a, {rc.get('not-visible', 0)} not visible."
+                 + (f" {s['accepted']} finding(s) accepted as risk, not counted above." if s["accepted"] else ""))
     L.append("\n### Top actions\n")
     for i, a in enumerate(s["top_actions"], 1):
         L.append(f"{i}. **{SHORT[a['deadline']]}**: {a['action']}. {'; '.join(a['reasons'])}.")
     L.append("")
 
-    # 3. posture
-    p = rep["posture"]
-    L.append("## Posture by plane\n")
-    L.append("Each cell: failing checks / passing checks. **Bold**: a finding there is due within 14 days. "
-             "CVEs: open CVEs on the device. `-`: nothing checked.\n")
-    L.append("| Device | " + " | ".join(PLANE_LABEL.get(x, "CVEs") for x in p["planes"]) + " |")
-    L.append("|---|" + "---|" * len(p["planes"]))
-    for row in p["devices"]:
-        name = row["device"] + (" (internet)" if row["internet_facing"] else "")
-        cells = [(_md_cell(row["cells"][x]) if x != "cves" else
-                  (f"**{row['cells'][x]['fail']}**" if row["cells"][x]["worst"] in ("3d+triage", "3d", "14d")
-                   else str(row["cells"][x]["fail"] or "-"))) for x in p["planes"]]
-        L.append(f"| {name} | " + " | ".join(cells) + " |")
-    tot = p["total"]
-    L.append("| **Total** | " + " | ".join((f"{tot[x]['fail']} / {tot[x]['pass']}" if x != "cves"
-                                           else str(tot[x]["fail"])) for x in p["planes"]) + " |")
-    L.append("")
+    # 3. posture (config check results per plane: none in a vulnerability scan)
+    if not _scan_only(rep):
+        L += _md_posture(rep["posture"])
 
     # 4. findings
     L.append("## Findings by deadline\n")
@@ -811,49 +827,14 @@ def _cell_class(c):
     return "b-ok" if c["pass"] else "b-none"
 
 
-def html_report(rep, checks):
-    rep = _ensure(rep, checks)
-    order = [d["name"] for d in rep["devices"]]
-    c = _unique_counts(rep)
-    s = rep["summary"]
-    hyg = _hygiene(rep, checks)
-    H = ["<!doctype html>", '<html lang="en"><head><meta charset="utf-8">',
-         '<meta name="viewport" content="width=device-width, initial-scale=1">',
-         f"<title>Network security check {_e(rep['generated'][:10])}</title>",
-         f"<style>{CSS}</style></head><body><main>",
-         f"<h1>Network security check, {_e(rep['generated'][:16].replace('T', ' '))}</h1>", '<dl class="scope">']
-    H += [f"<dt>{_e(k)}</dt><dd>{_e(v)}</dd>" for k, v in _scope(rep)]
-    H += ["</dl>", f'<p class="muted">{_e(METHOD)}</p>']
-
-    # summary
-    H.append("<h2>Summary</h2>")
-    mx = max([c.get(b, 0) for b in scoring.ORDER] + [1])
-    H.append('<div class="bars">')
-    for b in scoring.ORDER:
-        n = c.get(b, 0)
-        H.append(f"<div>{_e(_band_title(b))}</div><div><div class=\"bar {_CLS[b] if n else 'zero'}\" "
-                 f"style=\"width:{(n / mx * 100) if n else 0:.1f}%\"></div></div><div class=\"num\">{n}</div>")
-    H.append("</div>")
-    H.append(f'<p class="muted">{_e(_summary_note(rep, hyg))}</p>')
-    rc = rep.get("result_counts") or {}
-    H.append(f"<p>Config check results: {rc.get('fail', 0)} fail, {rc.get('pass', 0)} pass, {rc.get('n/a', 0)} n/a, "
-             f"{rc.get('not-visible', 0)} not visible."
-             + (f" {s['accepted']} finding(s) accepted as risk, not counted above." if s["accepted"] else "") + "</p>")
-    H.append("<h3>Top actions</h3><ol class=\"actions\">")
-    for a in s["top_actions"]:
-        H.append(f"<li><span class=\"tag {_CLS[a['deadline']]}\">{_e(SHORT[a['deadline']])}</span>"
-                 f"<strong>{_e(a['action'])}</strong>. {_e('; '.join(a['reasons']))}.</li>")
-    H.append("</ol>")
-
-    # posture
-    p = rep["posture"]
-    H.append("<h2>Posture by plane</h2>")
-    H.append('<p class="legend muted">Each cell: failing checks / passing checks, colored by the shortest deadline '
-             'of an open finding in it. <span class="b-3dt">3 days + check</span><span class="b-3d">3 days</span>'
-             '<span class="b-14d">14 days</span><span class="b-60d">60 days</span><span class="b-upgrade">next '
-             'upgrade or window</span><span class="b-ok">all pass</span><span class="b-none">not checked</span></p>')
-    H.append('<div class="wrap"><table><tr><th>Device</th>'
-             + "".join(f"<th>{_e(PLANE_LABEL.get(x, 'CVEs'))}</th>" for x in p["planes"]) + "</tr>")
+def _html_posture(p):
+    H = ["<h2>Posture by plane</h2>",
+         '<p class="legend muted">Each cell: failing checks / passing checks, colored by the shortest deadline '
+         'of an open finding in it. <span class="b-3dt">3 days + check</span><span class="b-3d">3 days</span>'
+         '<span class="b-14d">14 days</span><span class="b-60d">60 days</span><span class="b-upgrade">next '
+         'upgrade or window</span><span class="b-ok">all pass</span><span class="b-none">not checked</span></p>',
+         '<div class="wrap"><table><tr><th>Device</th>'
+         + "".join(f"<th>{_e(PLANE_LABEL.get(x, 'CVEs'))}</th>" for x in p["planes"]) + "</tr>"]
     for row in p["devices"]:
         tds = []
         for x in p["planes"]:
@@ -869,6 +850,48 @@ def html_report(rep, checks):
     tot = p["total"]
     tot_txt = [str(tot[x]["fail"]) if x == "cves" else "%d / %d" % (tot[x]["fail"], tot[x]["pass"]) for x in p["planes"]]
     H.append("<tr><th>Total</th>" + "".join(f"<th>{t}</th>" for t in tot_txt) + "</tr></table></div>")
+    return H
+
+
+def html_report(rep, checks):
+    rep = _ensure(rep, checks)
+    order = [d["name"] for d in rep["devices"]]
+    c = _unique_counts(rep)
+    s = rep["summary"]
+    hyg = _hygiene(rep, checks)
+    H = ["<!doctype html>", '<html lang="en"><head><meta charset="utf-8">',
+         '<meta name="viewport" content="width=device-width, initial-scale=1">',
+         f"<title>{_title(rep)} {_e(rep['generated'][:10])}</title>",
+         f"<style>{CSS}</style></head><body><main>",
+         f"<h1>{_title(rep)}, {_e(rep['generated'][:16].replace('T', ' '))}</h1>", '<dl class="scope">']
+    H += [f"<dt>{_e(k)}</dt><dd>{_e(v)}</dd>" for k, v in _scope(rep)]
+    H += ["</dl>", f'<p class="muted">{_e(METHOD)}</p>']
+
+    # summary
+    H.append("<h2>Summary</h2>")
+    mx = max([c.get(b, 0) for b in scoring.ORDER] + [1])
+    H.append('<div class="bars">')
+    for b in scoring.ORDER:
+        n = c.get(b, 0)
+        H.append(f"<div>{_e(_band_title(b))}</div><div><div class=\"bar {_CLS[b] if n else 'zero'}\" "
+                 f"style=\"width:{(n / mx * 100) if n else 0:.1f}%\"></div></div><div class=\"num\">{n}</div>")
+    H.append("</div>")
+    H.append(f'<p class="muted">{_e(_summary_note(rep, hyg))}</p>')
+    rc = rep.get("result_counts") or {}
+    if not _scan_only(rep):
+        H.append(f"<p>Config check results: {rc.get('fail', 0)} fail, {rc.get('pass', 0)} pass, "
+                 f"{rc.get('n/a', 0)} n/a, {rc.get('not-visible', 0)} not visible."
+                 + (f" {s['accepted']} finding(s) accepted as risk, not counted above." if s["accepted"] else "")
+                 + "</p>")
+    H.append("<h3>Top actions</h3><ol class=\"actions\">")
+    for a in s["top_actions"]:
+        H.append(f"<li><span class=\"tag {_CLS[a['deadline']]}\">{_e(SHORT[a['deadline']])}</span>"
+                 f"<strong>{_e(a['action'])}</strong>. {_e('; '.join(a['reasons']))}.</li>")
+    H.append("</ol>")
+
+    # posture (config check results per plane: none in a vulnerability scan)
+    if not _scan_only(rep):
+        H += _html_posture(rep["posture"])
 
     # findings
     H.append("<h2>Findings by deadline</h2>")

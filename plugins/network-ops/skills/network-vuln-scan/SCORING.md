@@ -1,4 +1,23 @@
-# How network-security-check scores a finding
+# How a finding is scored
+
+network-vuln-scan scores CVE and event findings with this method. The parts about config
+findings (house rules 4, 5, 8, 10, accepted risk, and counting rules 11-13 beyond CVEs) belong to
+the configuration checks, which are parked for the future network-hardening-audit and
+network-lifecycle-check skills (ADR 0001). They are kept here because those skills will reuse
+the same method.
+
+## Contents
+
+- The short version
+- Why this method
+- The four questions
+- CISA BOD 26-04, Table 1
+- Position inside the band
+- House rules (our judgment, not CISA's)
+- Passes, not applicable, not visible (config checks)
+- Accepted risk (config checks)
+- Counting: distinct problems, hygiene and dependent checks
+- Reading a finding
 
 Every finding (a CVE on a device, a configuration problem, or a firewall event) gets one
 **security impact score from 0 to 100** and a **deadline**. The deadline does the real work.

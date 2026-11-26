@@ -160,7 +160,10 @@ def analyze(text, dev):
     vips = _section(tree, "firewall vip")
     vipgrp = {g: v.get("member", []) for g, v in _section(tree, "firewall vipgrp").items()}
     policies = _section(tree, "firewall policy")
-    for pid, p in policies.items():
+    # network-vuln-scan reads device facts only (dev _config_checks False): the policy checks and the
+    # hardening module (fgt_hardening.py) are parked (ADR 0001) and not run.
+    run_checks = dev.get("_config_checks", True)
+    for pid, p in (policies.items() if run_checks else ()):
         if p.get("action") != ["accept"] or p.get("status") == ["disable"]:
             continue
         src, dst = p.get("srcintf", []), p.get("dstintf", [])
@@ -214,7 +217,7 @@ def analyze(text, dev):
                                          f"internet, used by {label}", ev, exposed=True, where=vname))
 
     # Every policy check that found nothing: pass, or n/a when there is nothing for it to look at.
-    for c in POLICY_CHECKS:
+    for c in (POLICY_CHECKS if run_checks else ()):
         if any(r["check"] == c for r in found):
             continue
         if not policies:
@@ -228,7 +231,9 @@ def analyze(text, dev):
             found.append(result(c, "pass", f"{n} active accept policies checked, none match"))
 
     # --- management-plane hardening (R7): fgt_hardening.py ---
-    found += fgt_hardening.analyze(tree, text, dev, _section, ifaces, zones, internet_if, policies, vips, vipgrp)
+    if run_checks:
+        found += fgt_hardening.analyze(tree, text, dev, _section, ifaces, zones, internet_if, policies, vips,
+                                       vipgrp)
 
     facts["internet_facing"] = bool(internet_if)
     facts["exposure_reason"] = ("internet-facing: " + ", ".join(sorted(internet_if))) if internet_if \

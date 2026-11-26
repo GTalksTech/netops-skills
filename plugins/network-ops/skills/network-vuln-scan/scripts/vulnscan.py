@@ -1,20 +1,24 @@
 #!/usr/bin/env python3
 # ============================================================
-# Script:       seccheck.py
-# Purpose:      Read-only network security check. Works from files only: the configs and
-#               show-command output that network-snapshot saved, a local cache of public
-#               advisory data (CVE.org, NVD, CISA KEV, FIRST EPSS), and firewall event
-#               exports. Finds CVEs that affect the versions you run, risky configuration,
-#               and IPS event spikes, and scores each one with CISA BOD 26-04 Table 1.
-# Usage:        python seccheck.py fetch [--repo DIR] [--out DIR]
-#               python seccheck.py run   [--repo DIR] [--out DIR] [--events FILE ...]
-#                                        [--site S | --device D] [--no-cves]
-#               python seccheck.py check-settings
+# Script:       vulnscan.py
+# Purpose:      Read-only vulnerability scan for network devices. Works from files only: the
+#               configs and show-command output that network-snapshot saved, a local cache of
+#               public advisory data (CVE.org, NVD, CISA KEV, FIRST EPSS, Palo Alto JSON), and
+#               optional firewall event exports. Finds the CVEs that affect the versions you run
+#               and scores each one with CISA BOD 26-04 Table 1.
+# Usage:        python vulnscan.py fetch [--repo DIR] [--out DIR]
+#               python vulnscan.py run   [--repo DIR] [--out DIR] [--events FILE ...]
+#                                        [--site S | --device D]
 # Dependencies: Python 3.9+, pyyaml. fetch needs HTTPS to the public sources above.
 # Author:       G Talks Tech
 # GitHub:       github.com/GTalksTech/netops-skills (plugins/network-ops)
-# Notes:        Never connects to a network device and never changes config. Scoring method:
-#               SCORING.md. Sources for every check: research/sources.md.
+# Notes:        Never connects to a network device and never changes config. Configuration
+#               hardening, end-of-support and IPS-age checks are parked for network-hardening-audit
+#               and network-lifecycle-check (ADR 0001, seccheck.py): this scan does not call the
+#               check modules (ios_*.py, fgt_hardening.py, lifecycle.py) or score config
+#               findings. vendor_ios and vendor_fortios still evaluate a few checks inline from
+#               the same lines that give device facts; the scan drops those results. The shared
+#               device-facts library (issue #18) separates the two.
 # ============================================================
 import argparse
 import datetime as dt
@@ -30,8 +34,6 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import advisories  # noqa: E402
 import events as events_mod  # noqa: E402
-import fgt_hardening  # noqa: E402
-import lifecycle  # noqa: E402
 import report  # noqa: E402
 import rollup as fleet  # noqa: E402
 import scoring  # noqa: E402
@@ -40,14 +42,10 @@ import vendor_fortios  # noqa: E402
 import vendor_ios  # noqa: E402
 import vendor_junos  # noqa: E402
 import vendor_panos  # noqa: E402
-from common import STATUSES, result  # noqa: E402
 
 SETTINGS = HERE.parent / "settings"
 SWITCH_MODELS = r"(?i)^(C9[2-6]\d\d|WS-C|C[1-3]\d{3}|IE-|C1000|CBS)"
-PLANES = ("management", "control", "data", "l2", "visibility", "lifecycle")
-VALIDATED = ("lab-v2", "fixture")
-ZT_PILLARS = ("identity", "devices", "networks", "applications", "data", "visibility")
-STALE_SIGNATURE_DAYS = 30   # house rule, SCORING.md: FortiGuard pushes IPS updates daily
+EVENT_CHECK = re.compile(r"^EV-")   # the only entries in settings/checks.yaml the scan uses
 FEATURE_LABELS = {"http_server": "the web UI (ip http server)", "smart_install": "Smart Install",
                   "snmp": "SNMP", "webvpn": "AnyConnect / WebVPN", "mgmt_http": "ASDM (http server)",
                   "sslvpn": "SSL VPN", "admin_web": "the admin web interface",
@@ -60,10 +58,17 @@ PARSERS = {"ios": vendor_ios, "fortios": vendor_fortios, "panos": vendor_panos, 
            "junos_set": vendor_junos}
 
 
-def load_settings():
-    platforms = yaml.safe_load((SETTINGS / "platforms.yaml").read_text(encoding="utf-8"))
-    checks = yaml.safe_load((SETTINGS / "checks.yaml").read_text(encoding="utf-8"))
-    return platforms, checks
+def load_platforms():
+    return yaml.safe_load((SETTINGS / "platforms.yaml").read_text(encoding="utf-8"))
+
+
+def load_all_checks():
+    return yaml.safe_load((SETTINGS / "checks.yaml").read_text(encoding="utf-8"))
+
+
+def load_checks():
+    """The event checks the scan reports. Config checks in the same file are parked."""
+    return {k: v for k, v in load_all_checks().items() if EVENT_CHECK.match(k)}
 
 
 def load_devices(repo, site=None, device=None):
@@ -77,8 +82,11 @@ def load_devices(repo, site=None, device=None):
     return devs
 
 
-def device_facts(dev, repo, platforms):
-    """Version, model, kind, exposure and config findings for one device, from its snapshot."""
+def read_device(dev, repo, platforms, config_checks=True):
+    """Version, model, kind, exposure and feature facts for one device, from its snapshot. With
+    config_checks (the parked seccheck.py), the vendor parser also runs the config checks and
+    returns their results (findings, results). Without (the scan), the parser skips the parked
+    check modules; the few check results it still makes from the same lines are dropped."""
     p = dev.get("device_type", "")
     out = {"name": dev["name"], "site": dev.get("site", "unassigned"), "platform": p,
            "version": None, "model": None, "findings": [], "results": [], "features": {}, "notes": [],
@@ -99,6 +107,7 @@ def device_facts(dev, repo, platforms):
         out["notes"].append(f"no snapshot folder {folder}: run network-snapshot first")
         return out
     vf = folder / pcfg["version"]["file"]
+    out["_version_file"] = vf
     if vf.exists():
         txt = vf.read_text(encoding="utf-8", errors="replace")
         m = re.search(pcfg["version"]["regex"], txt, re.M)
@@ -115,7 +124,8 @@ def device_facts(dev, repo, platforms):
     cfg = folder / pcfg["config"]["file"]
     mod = PARSERS.get(pcfg["config"]["parser"])
     facts = None
-    dev = {**dev, "_is_switch": bool(re.match(SWITCH_MODELS, out["model"] or "")), "_folder": folder}
+    dev = {**dev, "_is_switch": bool(re.match(SWITCH_MODELS, out["model"] or "")), "_folder": folder,
+           "_config_checks": config_checks}
     if mod and cfg.exists():
         try:
             facts, found = mod.analyze(cfg.read_text(encoding="utf-8", errors="replace"), dev)
@@ -158,25 +168,14 @@ def device_facts(dev, repo, platforms):
         out["exposure_reason"] = ("firewall: assumed internet-facing" if edge else
                                   "assumed internal (no config parser): set exposure: public in the "
                                   "inventory if it faces the internet")
-    if p == "fortinet" and vf.exists():
-        m = re.search(r"^IPS-DB:\s*\S+\((\d{4}-\d{2}-\d{2})", vf.read_text(encoding="utf-8", errors="replace"), re.M)
-        try:
-            when = dt.date.fromisoformat(m.group(1)) if m else None
-        except ValueError:
-            when = None
-        if when:
-            taken = fgt_hardening.snapshot_date(folder, vf)   # the snapshot day, not today
-            age = (taken - when).days
-            stale = age > STALE_SIGNATURE_DAYS
-            r = result("FGT-IPS-STALE", "fail" if stale else "pass", f"IPS-DB dated {m.group(1)}, {age} days old "
-                       "when the snapshot was taken", [m.group(0)], exposed=out["internet_facing"])
-            if stale:
-                out["findings"].append(r)
-        else:
-            r = result("FGT-IPS-STALE", "not-visible", f"no IPS-DB date in {vf.name}")
-        out["results"].append(r)
-    out["result_counts"] = {st: sum(1 for r in out["results"] if r["status"] == st) for st in STATUSES}
+    return out
 
+
+def device_facts(dev, repo, platforms):
+    """What the scan keeps about one device: no config check results."""
+    out = read_device(dev, repo, platforms, config_checks=False)
+    out.pop("_version_file", None)
+    out["findings"], out["results"] = [], []
     return out
 
 
@@ -248,72 +247,62 @@ def cve_title(rec, cache):
     return re.split(r"(?<=[a-z0-9)])\. ", rec.get("description", ""), maxsplit=1)[0][:160]
 
 
-def build(args):
-    repo = Path(args.repo).expanduser()
-    out_dir = Path(args.out).expanduser()
-    platforms, checks = load_settings()
-    devices = load_devices(repo, args.site, args.device)
-    facts = [device_facts(d, repo, platforms) for d in devices]
-    by_name = {f["name"]: f for f in facts}
-    findings, notes = [], []
-    lifecycle.apply(facts, notes)   # R8: end-of-support results, scored below as config findings
+def read_events(args, out_dir, notes):
+    """Event summary from the exported files, with signatures mapped to CVEs. None without events."""
+    if not args.events:
+        return None
+    evs = []
+    for f in args.events:
+        evs += events_mod.read_events(f)
+    sig_cves = {}
+    for rec in (advisories.load(out_dir / "advisories") or {}).get("records", {}).values():
+        for sid in rec.get("sig_ids", []):
+            sig_cves.setdefault(sid, set()).add(rec["id"])
+    for e in evs:
+        e["cves"] = sorted(set(e["cves"]) | sig_cves.get(e["sig_id"], set()))
+    if not evs:
+        notes.append("event files given, but no IPS/threat events could be read from them")
+    return events_mod.summarize(evs, args.bucket_minutes) if evs else None
 
-    # ---------- events first: attack attempts raise the CVE findings they hit ----------
-    ev_summary = None
-    if args.events:
-        evs = []
-        for f in args.events:
-            evs += events_mod.read_events(f)
-        sig_cves = {}
-        for rec in (advisories.load(out_dir / "advisories") or {}).get("records", {}).values():
-            for sid in rec.get("sig_ids", []):
-                sig_cves.setdefault(sid, set()).add(rec["id"])
-        for e in evs:
-            e["cves"] = sorted(set(e["cves"]) | sig_cves.get(e["sig_id"], set()))
-        ev_summary = events_mod.summarize(evs, args.bucket_minutes) if evs else None
-        if not evs:
-            notes.append("event files given, but no IPS/threat events could be read from them")
-    attacked = set((ev_summary or {}).get("cve_events", {}))
 
-    # ---------- CVEs ----------
-    cache = None if args.no_cves else advisories.load(out_dir / "advisories")
-    if not args.no_cves and cache is None:
-        notes.append("no advisory cache: run 'seccheck.py fetch' first. CVE matching skipped.")
-    cve_groups = {}
-    if cache:
-        try:
-            fetched = dt.datetime.fromisoformat(cache.get("fetched", ""))
-            fetched = fetched if fetched.tzinfo else fetched.replace(tzinfo=dt.timezone.utc)
-            age = dt.datetime.now(dt.timezone.utc) - fetched
-        except ValueError:
-            age = dt.timedelta(days=999)
-        if age.days > 7:
-            notes.append(f"advisory cache is {age.days} days old: run fetch again for current KEV and EPSS")
-        for d in facts:
-            if not d.get("version"):
-                continue
-            pcfg = platforms[d["platform"]]
-            if pcfg.get("cve_matching") == "manual":
-                d["notes"].append(f"{pcfg['vendor']} CVE records aren't machine-readable: check version "
-                                  f"{d['version']} by hand at {pcfg['psirt']}")
-                continue
-            if d["platform"] not in cache["platform_cves"]:
-                d["notes"].append("no advisory data for this platform in the cache: run fetch again")
-                continue
-            hits, stats = advisories.match(d, pcfg, cache)
-            d["cve_stats"] = stats
-            for h in hits:
-                cid = h["cve"]
-                exposed, kev, auto, total, why, off, named = cve_inputs(h, d, pcfg, cache, attacked)
-                epss = cache["epss"].get(cid, {})
-                s = scoring.score(exposed, kev, auto, total, epss.get("percentile", 0),
-                                  cap="upgrade" if off else None)
-                g = cve_groups.setdefault(cid, {"type": "cve", "id": cid, "title": cve_title(h["record"], cache),
-                                                "record": h["record"], "epss": epss,
-                                                "kev": cache["kev"].get(cid), "devices": []})
-                g["devices"].append({"device": d["name"], "version": d["version"], "model": d.get("model"),
-                                     "matched_by": h["matched_by"], "feature_off": off,
-                                     "features_named": named, "why": why, **s})
+def cve_findings(facts, platforms, cache, attacked, notes):
+    """One finding per CVE, listing every device it affects. Returns (findings, groups by CVE)."""
+    cve_groups, findings = {}, []
+    if not cache:
+        return findings, cve_groups
+    try:
+        fetched = dt.datetime.fromisoformat(cache.get("fetched", ""))
+        fetched = fetched if fetched.tzinfo else fetched.replace(tzinfo=dt.timezone.utc)
+        age = dt.datetime.now(dt.timezone.utc) - fetched
+    except ValueError:
+        age = dt.timedelta(days=999)
+    if age.days > 7:
+        notes.append(f"advisory cache is {age.days} days old: run fetch again for current KEV and EPSS")
+    for d in facts:
+        if not d.get("version"):
+            continue
+        pcfg = platforms[d["platform"]]
+        if pcfg.get("cve_matching") == "manual":
+            d["notes"].append(f"{pcfg['vendor']} CVE records aren't machine-readable: check version "
+                              f"{d['version']} by hand at {pcfg['psirt']}")
+            continue
+        if d["platform"] not in cache["platform_cves"]:
+            d["notes"].append("no advisory data for this platform in the cache: run fetch again")
+            continue
+        hits, stats = advisories.match(d, pcfg, cache)
+        d["cve_stats"] = stats
+        for h in hits:
+            cid = h["cve"]
+            exposed, kev, auto, total, why, off, named = cve_inputs(h, d, pcfg, cache, attacked)
+            epss = cache["epss"].get(cid, {})
+            s = scoring.score(exposed, kev, auto, total, epss.get("percentile", 0),
+                              cap="upgrade" if off else None)
+            g = cve_groups.setdefault(cid, {"type": "cve", "id": cid, "title": cve_title(h["record"], cache),
+                                            "record": h["record"], "epss": epss,
+                                            "kev": cache["kev"].get(cid), "devices": []})
+            g["devices"].append({"device": d["name"], "version": d["version"], "model": d.get("model"),
+                                 "matched_by": h["matched_by"], "feature_off": off,
+                                 "features_named": named, "why": why, **s})
     for g in cve_groups.values():
         g["devices"].sort(key=lambda x: -x["score"])
         best = g["devices"][0]
@@ -324,35 +313,11 @@ def build(args):
                          "vendor_exploited": rec.get("vendor_exploited"),
                          "conditions": rec.get("configurations") or None,
                          "attacks_seen": g["id"] in attacked})
+    return findings, cve_groups
 
-    # ---------- config findings ----------
-    for d in facts:
-        for f in d["findings"]:
-            c = checks[f["check"]]
-            # House rules (SCORING.md): the exploitation a config check cites happened against
-            # internet-reachable devices, so it only counts when this one is reachable too; and a
-            # misconfiguration alone is not evidence of compromise, so never "+ forensic triage".
-            s = scoring.score(f["exposed"], c["known_exploited"] and f["exposed"], c["automatable"],
-                              c["total_control"], c["weight"], cap="3d", cve=False)
-            findings.append({"type": "config", "id": f["check"], "title": c["title"], "device": d["name"],
-                             "detail": f["detail"], "evidence": f["evidence"], "where": f.get("where"),
-                             "why_it_matters": c["why"], "fix": c["fix"], "sources": c["sources"],
-                             "plane": c.get("plane"), "controls": c.get("controls", []),
-                             "validated": c.get("validated"),
-                             "why": {"publicly_exposed": d.get("exposure_reason") if f["exposed"] else
-                                     "not reachable from a public network per this config"}, **s})
 
-    # ---------- event findings ----------
-    if ev_summary:
-        findings += event_findings(ev_summary, checks, cve_groups, by_name, cache)
-
-    findings.sort(key=lambda f: (-f["score"], f["id"]))
-    findings, accepted = apply_waivers(findings, load_waivers(repo, notes), notes)
-    # House rules 11-13 (SCORING.md): dependent checks fold into their parent, advisory checks
-    # move to hygiene, and counts_unique counts a check failing on 3+ devices as one problem.
-    findings = fleet.fold_dependents(findings, checks)
-    findings, hygiene = fleet.split_tiers(findings, checks)
-    unique = fleet.unique(findings)
+def upgrade_plan(findings, facts, platforms):
+    """Per device: how many CVEs, how many in KEV, and the worst deadline among them."""
     rollup = []
     for d in facts:
         mine = [(f, x) for f in findings if f["type"] == "cve" for x in f["devices"] if x["device"] == d["name"]]
@@ -365,15 +330,38 @@ def build(args):
                        "feature_off": sum(1 for _, x in mine if x["feature_off"]),
                        "check_fixed_release": platforms[d["platform"]].get("psirt")})
     rollup.sort(key=lambda r: (scoring.ORDER.index(r["worst"]), -r["kev"], -r["cves"]))
-    rep = {"generated": dt.datetime.now().isoformat(timespec="seconds"), "repo": str(repo),
-            "snapshot": snapshot_info(repo),
-            "advisory_cache": {"fetched": cache["fetched"], "kev_version": cache["kev_version"]} if cache else None,
-            "devices": [{k: v for k, v in d.items() if k != "findings"} for d in facts],
-            "counts": fleet.counts(findings), "counts_unique": fleet.counts(unique),
-            "result_counts": {st: sum(d.get("result_counts", {}).get(st, 0) for d in facts) for st in STATUSES},
-            "upgrade_plan": rollup,
-            "findings": findings, "findings_unique": unique, "hygiene": hygiene, "accepted_risk": accepted, "events": _ev_light(ev_summary), "notes": notes}
-    rep.update(report.analysis(rep, checks))   # R9: summary, posture grid, control map
+    return rollup
+
+
+def build(args):
+    """The scan: device facts, then events, then CVEs. No config check is run or reported."""
+    repo = Path(args.repo).expanduser()
+    out_dir = Path(args.out).expanduser()
+    platforms, checks = load_platforms(), load_checks()
+    devices = load_devices(repo, args.site, args.device)
+    facts = [device_facts(d, repo, platforms) for d in devices]
+    by_name = {f["name"]: f for f in facts}
+    notes = []
+    ev_summary = read_events(args, out_dir, notes)   # attack attempts raise the CVE findings they hit
+    attacked = set((ev_summary or {}).get("cve_events", {}))
+    cache = None if args.no_cves else advisories.load(out_dir / "advisories")
+    if not args.no_cves and cache is None:
+        notes.append("no advisory cache: run 'vulnscan.py fetch' first. CVE matching skipped.")
+    findings, cve_groups = cve_findings(facts, platforms, cache, attacked, notes)
+    if ev_summary:
+        findings += event_findings(ev_summary, checks, cve_groups, by_name, cache)
+    findings.sort(key=lambda f: (-f["score"], f["id"]))
+    findings, hygiene = fleet.split_tiers(findings, checks)
+    unique = fleet.unique(findings)
+    rep = {"kind": "vuln-scan", "generated": dt.datetime.now().isoformat(timespec="seconds"), "repo": str(repo),
+           "snapshot": snapshot_info(repo),
+           "advisory_cache": {"fetched": cache["fetched"], "kev_version": cache["kev_version"]} if cache else None,
+           "devices": [{k: v for k, v in d.items() if k != "findings"} for d in facts],
+           "counts": fleet.counts(findings), "counts_unique": fleet.counts(unique),
+           "upgrade_plan": upgrade_plan(findings, facts, platforms),
+           "findings": findings, "findings_unique": unique, "hygiene": hygiene, "accepted_risk": [],
+           "events": _ev_light(ev_summary), "notes": notes}
+    rep.update(report.analysis(rep, checks))
     return rep
 
 
@@ -388,63 +376,6 @@ def snapshot_info(repo):
         return None
     commit, date = out.stdout.strip().split("|", 1)
     return {"commit": commit, "date": date}
-
-
-# ---------- accepted risk (exceptions.yaml) ----------
-# NIST SP 800-53r5 CA-5 (plan of action and milestones) and RA-7 (risk response): a finding the
-# owner decides to accept is recorded with a reason and a date to look at it again. It is never
-# dropped: the report lists it under "Accepted risk", outside the deadline counts.
-def load_waivers(repo, notes, today=None):
-    """Active waivers from <repo>/exceptions.yaml. Bad and expired entries are skipped with a note."""
-    f = repo / "exceptions.yaml"
-    if not f.exists():
-        return []
-    today = today or dt.date.today()
-    try:
-        raw = yaml.safe_load(f.read_text(encoding="utf-8")) or []
-    except yaml.YAMLError as e:
-        notes.append(f"exceptions.yaml could not be read ({type(e).__name__}): no waivers applied")
-        return []
-    if isinstance(raw, dict):
-        raw = raw.get("exceptions") or []
-    out = []
-    for n, w in enumerate(raw if isinstance(raw, list) else [], 1):
-        if not isinstance(w, dict):
-            notes.append(f"exceptions.yaml entry {n} is not a mapping: ignored")
-            continue
-        missing = [k for k in ("check", "device", "reason", "expires") if not w.get(k)]
-        if missing:
-            notes.append(f"exceptions.yaml entry {n} is missing {', '.join(missing)}: ignored")
-            continue
-        try:
-            exp = w["expires"] if isinstance(w["expires"], dt.date) else dt.date.fromisoformat(str(w["expires"]))
-        except ValueError:
-            notes.append(f"exceptions.yaml entry {n}: expires '{w['expires']}' is not YYYY-MM-DD: ignored")
-            continue
-        label = f"{w['check']} on {w['device']}"
-        if exp < today:
-            notes.append(f"waiver for {label} expired on {exp}: no longer applied, the finding counts again")
-            continue
-        out.append({"check": str(w["check"]), "device": str(w["device"]), "reason": str(w["reason"]),
-                    "expires": exp.isoformat(), "owner": w.get("owner"), "label": label})
-    return out
-
-
-def apply_waivers(findings, waivers, notes):
-    """Split config findings matched by an active waiver into the accepted list. CVE and event
-    findings are never waived: they are cleared by patching or by blocking the attack."""
-    kept, accepted, used = [], [], set()
-    for f in findings:
-        w = next((w for w in waivers if f["type"] == "config" and w["check"] == f["id"]
-                  and w["device"] in ("*", f["device"])), None)
-        if w:
-            used.add(w["label"])
-            accepted.append({**f, "accepted": {k: w[k] for k in ("reason", "expires", "owner")}})
-        else:
-            kept.append(f)
-    notes += [f"waiver for {w['label']} matches no finding in this run: remove it from exceptions.yaml"
-              for w in waivers if w["label"] not in used]
-    return kept, accepted
 
 
 def event_findings(summ, checks, cve_groups, by_name, cache):
@@ -512,87 +443,53 @@ def _ev_light(s):
     return {k: s[k] for k in ("events", "rows", "buckets", "bucket_minutes", "first", "last", "top_signatures")}
 
 
-def markdown(rep, checks):
-    """The markdown report. Kept here for callers of the old name: report.py renders it."""
-    return report.markdown(rep, checks)
+def fetch(args, platforms):
+    repo = Path(args.repo).expanduser()
+    used = sorted(p for p in {d.get("device_type") for d in load_devices(repo)} & set(platforms)
+                  if platforms[p].get("cve_matching") != "manual")
+    idx = advisories.fetch(platforms, used, Path(args.out).expanduser() / "advisories", args.cves,
+                           args.max_age_days, log=lambda m: print(m, file=sys.stderr))
+    print(json.dumps({"fetched": idx["fetched"], "kev_version": idx["kev_version"],
+                      "platforms": {p: len(v) for p, v in idx["platform_cves"].items()}}, indent=1))
 
 
-def main():
-    ap = argparse.ArgumentParser(description="Read-only network security check from snapshot files.")
-    ap.add_argument("action", choices=["fetch", "run", "check-settings"])
-    ap.add_argument("--repo", default="~/network-snapshots", help="network-snapshot repo")
-    ap.add_argument("--out", default="~/network-security", help="advisory cache and reports")
-    ap.add_argument("--site")
-    ap.add_argument("--device")
-    ap.add_argument("--events", nargs="*", help="exported IPS / threat event files")
-    ap.add_argument("--bucket-minutes", type=int, default=60)
-    ap.add_argument("--no-cves", action="store_true", help="skip CVE matching")
-    ap.add_argument("--cves", nargs="*", help="fetch only these CVE IDs (testing)")
-    ap.add_argument("--max-age-days", type=int, default=30, help="refetch cached CVE records older than this")
-    args = ap.parse_args()
-    platforms, checks = load_settings()
-
-    if args.action == "check-settings":
-        return check_settings(platforms, checks)
-    if args.action == "fetch":
-        repo = Path(args.repo).expanduser()
-        used = sorted(p for p in {d.get("device_type") for d in load_devices(repo)} & set(platforms)
-                      if platforms[p].get("cve_matching") != "manual")
-        idx = advisories.fetch(platforms, used, Path(args.out).expanduser() / "advisories", args.cves,
-                               args.max_age_days, log=lambda m: print(m, file=sys.stderr))
-        print(json.dumps({"fetched": idx["fetched"], "kev_version": idx["kev_version"],
-                          "platforms": {p: len(v) for p, v in idx["platform_cves"].items()}}, indent=1))
-        return
-    rep = build(args)
-    out = Path(args.out).expanduser() / "reports"
+def write_reports(rep, checks, out_dir):
+    out = Path(out_dir).expanduser() / "reports"
     out.mkdir(parents=True, exist_ok=True)
     stamp = dt.datetime.now().strftime("%Y-%m-%d-%H%M")
     (out / f"{stamp}.json").write_text(json.dumps(rep, indent=1, default=str), encoding="utf-8")
     (out / f"{stamp}.md").write_text(report.markdown(rep, checks), encoding="utf-8")
     (out / f"{stamp}.html").write_text(report.html_report(rep, checks), encoding="utf-8")
     (out / "last-report.json").write_text(json.dumps(rep, indent=1, default=str), encoding="utf-8")
+    return out, stamp
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Read-only vulnerability scan from snapshot files.")
+    ap.add_argument("action", choices=["fetch", "run"])
+    ap.add_argument("--repo", default="~/network-snapshots", help="network-snapshot repo")
+    ap.add_argument("--out", default="~/network-security", help="advisory cache and reports")
+    ap.add_argument("--site")
+    ap.add_argument("--device")
+    ap.add_argument("--events", nargs="*", help="exported IPS / threat event files")
+    ap.add_argument("--bucket-minutes", type=int, default=60)
+    ap.add_argument("--cves", nargs="*", help="fetch only these CVE IDs (testing)")
+    ap.add_argument("--max-age-days", type=int, default=30, help="refetch cached CVE records older than this")
+    args = ap.parse_args()
+    args.no_cves = False
+    if args.action == "fetch":
+        return fetch(args, load_platforms())
+    checks = load_checks()
+    rep = build(args)
+    out, stamp = write_reports(rep, checks, args.out)
     print(json.dumps({"report_json": str(out / f"{stamp}.json"), "report_md": str(out / f"{stamp}.md"),
                       "report_html": str(out / f"{stamp}.html"),
                       "counts": rep["counts"], "counts_unique": rep["counts_unique"],
-                      "findings": len(rep["findings"]), "hygiene": len(rep["hygiene"]),
+                      "findings": len(rep["findings"]),
                       "top_actions": [f"{a['deadline']}: {a['action']}" for a in rep["summary"]["top_actions"]],
                       "top": [{k: f.get(k) for k in ("score", "deadline", "type", "id", "device", "title")}
                               for f in rep["findings"][:10]],
                       "notes": rep["notes"]}, indent=1, default=str))
-
-
-def check_settings(platforms, checks):
-    keys = set(re.findall(r"^\| ([a-z0-9-]+) \|", (HERE.parent / "research" / "sources.md").read_text(
-        encoding="utf-8"), re.M))
-    bad = []
-    for cid, c in checks.items():
-        for k in ("title", "why", "fix", "known_exploited", "automatable", "total_control", "weight", "sources",
-                  "plane", "validated"):
-            if k not in c:
-                bad.append(f"{cid}: missing {k}")
-        if "plane" in c and c["plane"] not in PLANES:
-            bad.append(f"{cid}: plane '{c['plane']}' is not one of {', '.join(PLANES)}")
-        if "validated" in c and c["validated"] not in VALIDATED:
-            bad.append(f"{cid}: validated '{c['validated']}' is not one of {', '.join(VALIDATED)}")
-        if c.get("tier", "standard") not in fleet.TIERS:
-            bad.append(f"{cid}: tier '{c['tier']}' is not one of {', '.join(fleet.TIERS)}")
-        for p in c.get("suppressed_by") or []:
-            if p == cid or p not in checks:
-                bad.append(f"{cid}: suppressed_by '{p}' is not another check in checks.yaml")
-            elif checks[p].get("suppressed_by"):
-                bad.append(f"{cid}: suppressed_by '{p}', which is itself suppressed by a check (no chains)")
-        bad += [f"{cid}: control '{x}' is not an 800-53 ID like AC-17 or SC-7(5)"
-                for x in c.get("controls", []) if not re.match(r"^[A-Z]{2}-\d{1,2}(\(\d{1,2}\))?$", str(x))]
-        if c.get("zt_pillar") not in (None, *ZT_PILLARS):
-            bad.append(f"{cid}: zt_pillar '{c['zt_pillar']}' is not one of {', '.join(ZT_PILLARS)}")
-        bad += [f"{cid}: source '{s}' not in research/sources.md" for s in c.get("sources", []) if s not in keys]
-    for p, cfg in platforms.items():
-        for k in ("vendor", "kind", "version", "config", "cpe", "cna_product"):
-            if k not in cfg:
-                bad.append(f"platform {p}: missing {k}")
-    bad += lifecycle.validate(lifecycle.load(), keys)
-    print("\n".join(bad) or f"OK: {len(checks)} checks, {len(platforms)} platforms, every check sourced")
-    return 1 if bad else 0
 
 
 if __name__ == "__main__":

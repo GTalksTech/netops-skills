@@ -7,6 +7,7 @@
 # are "not affected" and leave the findings for the appendix.
 import json
 import re
+from collections import Counter
 import shutil
 import sys
 from pathlib import Path
@@ -30,9 +31,9 @@ def scan(tmp_path, events=None):
     return json.loads(json.dumps(vulnscan.build(args), sort_keys=True, default=str))
 
 
-# FortiOS and PAN-OS (issue #28) and ArubaOS-Switch (issue #29) are at depth: version: every match
-# on them is unconfirmed.
-VERSION_ONLY = {"fw-01", "pa-fw-01", "hp-sw-01"}
+# PAN-OS (issue #28) and ArubaOS-Switch (issue #29) are at depth: version: every match on them is
+# unconfirmed. FortiOS has full depth since issue #34: its calls are back to affected / not affected.
+VERSION_ONLY = {"pa-fw-01", "hp-sw-01"}
 
 
 def _answers(i):
@@ -51,17 +52,28 @@ def calls(findings, off=None, devices=None):
                   and (x["device"] in devices if devices else x["device"] not in VERSION_ONLY))
 
 
+# Calls the capture had as affected that a vendor condition mapped since rules out. Issue #34:
+# CVE-2024-26010 (FG-IR-24-036) needs fgfm in an interface's allowaccess; fw-01 has none.
+RULED_OUT_SINCE = {("CVE-2024-26010", "fw-01")}
+
+
+def before_calls(label):
+    """The captured CVE findings, with RULED_OUT_SINCE marked feature_off."""
+    return [{**f, "devices": [{**x, "feature_off": x["feature_off"] or (f["id"], x["device"]) in RULED_OUT_SINCE}
+                              for x in f["devices"]]} for f in BEFORE[label]["cve_findings"]]
+
+
 @pytest.mark.parametrize("label,events", [("with_events", EVENTS), ("no_events", None)])
 def test_same_cve_calls_as_before_the_rename(tmp_path, label, events):
     """Issue #20: every device call from before the rename is kept, now split by the call. Those whose
     feature was off are not affected (appendix only), the rest stay affected with the same inputs
     (issue #21 replaced the deadline and score with a priority: test_priority.py).
-    Issue #28: on FortiOS and PAN-OS every call is unconfirmed; those whose saved config does not
-    suggest the feature is off keep their inputs (ranked as if confirmed). A "looks off" lead still
-    feeds publicly_exposed = false today (CVE-2024-26010 on fw-01: fgfm off; still P3, on the
-    internal rule): story 15, an open question for the user."""
+    Issue #28: on PAN-OS and ArubaOS-Switch every call is unconfirmed; those whose saved config does
+    not suggest the feature is off keep their inputs (ranked as if confirmed).
+    Issue #34: FortiOS has full depth, so fw-01's calls are affected or not affected again; the one
+    change from the capture is RULED_OUT_SINCE."""
     rep = scan(tmp_path, events)
-    before = BEFORE[label]["cve_findings"]
+    before = before_calls(label)
     assert calls(rep["findings"]) == calls(before, off=False)
     assert [(c[0], c[1]) for c in calls(rep["not_affected"])] == [(c[0], c[1]) for c in calls(before, off=True)]
     assert calls(rep["unconfirmed"]) == []
@@ -72,8 +84,9 @@ def test_same_cve_calls_as_before_the_rename(tmp_path, label, events):
                    for f in rep["unconfirmed"]]
     assert set(calls(unproven_on, devices=VERSION_ONLY)) <= set(calls(before, off=False, devices=VERSION_ONLY))
     plan = {r["device"]: (r["cves"], r["kev"], r["worst"]) for r in rep["upgrade_plan"]}
-    old = {r["device"]: (r["cves"] - r["feature_off"], r["kev"]) for r in BEFORE[label]["upgrade_plan"]
-           if r["device"] not in VERSION_ONLY}
+    ruled_out = Counter(d for _, d in RULED_OUT_SINCE)
+    old = {r["device"]: (r["cves"] - r["feature_off"] - ruled_out.get(r["device"], 0), r["kev"])
+           for r in BEFORE[label]["upgrade_plan"] if r["device"] not in VERSION_ONLY}
     assert {d: v[:2] for d, v in plan.items()} == old
 
 
@@ -112,7 +125,7 @@ def test_parked_check_modules_are_never_called(tmp_path, monkeypatch):
                     (lifecycle, "apply"), (lifecycle, "evaluate")):
         monkeypatch.setattr(mod, fn, parked)
     rep = scan(tmp_path, EVENTS)
-    assert calls(rep["findings"]) == calls(BEFORE["with_events"]["cve_findings"], off=False)
+    assert calls(rep["findings"]) == calls(before_calls("with_events"), off=False)
 
 
 def test_skill_md_is_a_short_table_of_contents():

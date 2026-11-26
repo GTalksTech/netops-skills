@@ -2,16 +2,17 @@
 # Script:       fortios.py
 # Purpose:      FortiGate (FortiOS) device facts from the saved "show" output: interfaces and
 #               zones (which face the internet and the lines that show it) and the features
-#               CVE conditions name (FortiManager access, the admin web UI, SSL VPN).
+#               CVE conditions name (FortiManager access, the admin web UI, SSL VPN, OSPF, iBGP
+#               neighbors; GCP OS Login is never in the config, so always unknown).
 # Author:       G Talks Tech
 # Notes:        Read-only text parsing. Multi-VDOM configs ("config global" + "config vdom /
 #               edit X") are flattened: see section().
 # ============================================================
-from .facts import feature, internet_evidence, new_facts
+from .facts import feature, internet_evidence, new_facts, unknown
 from .net import is_public, looks_internet, mask_to_prefix
 from .parsers import fortios_tree
 
-FEATURES = ("fgfm", "admin_web", "sslvpn")
+FEATURES = ("fgfm", "admin_web", "sslvpn", "ospf", "ibgp", "gcp_os_login")
 
 
 def section(tree, name):
@@ -24,8 +25,50 @@ def section(tree, name):
     return out
 
 
+def has_section(tree, name):
+    """Whether the saved output has this config section at all (see section() for where)."""
+    return name in tree or name in tree.get("global", {}) or any(name in vd for vd in tree.get("vdom", {}).values())
+
+
 def _access(itf):
     return f"{itf['name']}: set allowaccess {' '.join(itf['allowaccess']) or '(none)'}"
+
+
+def _routing(facts, tree):
+    """OSPF (ospfd) and iBGP neighbors (bgpd). 'show' prints a router section only when the account
+    can see it: no section is unknown, never off."""
+    hidden = "no 'config router {}' in the saved output: the snapshot account may not see routing"
+    if not has_section(tree, "router ospf"):
+        unknown(facts, "ospf", hidden.format("ospf"))
+    else:
+        ospf = section(tree, "router ospf")
+        parts = [k for k in ("area", "network", "ospf-interface") if ospf.get(k)]
+        prefixes = [_set("prefix", n["prefix"]) for n in (ospf.get("network") or {}).values() if n.get("prefix")]
+        feature(facts, "ospf", bool(parts), False, None,
+                ["config router ospf"] + ([_set("router-id", ospf["router-id"])] if ospf.get("router-id") else [])
+                + prefixes,
+                "OSPF configured: " + ", ".join(parts) if parts else
+                "no area, network or ospf-interface under 'config router ospf'")
+    if not has_section(tree, "router bgp"):
+        unknown(facts, "ibgp", hidden.format("bgp"))
+    else:
+        bgp = section(tree, "router bgp")
+        local = (bgp.get("as") or [""])[0]
+        peers = [(name, cfg) for k in ("neighbor", "neighbor-group") for name, cfg in (bgp.get(k) or {}).items()
+                 if isinstance(cfg, dict)]
+        internal = [(n, c) for n, c in peers if local not in ("", "0") and (c.get("remote-as") or [""])[0] == local]
+        head = ["config router bgp"] + ([_set("as", bgp["as"])] if bgp.get("as") else [])
+        shown = [ln for n, c in (internal or peers)
+                 for ln in (f'edit "{n}"', _set("remote-as", c.get("remote-as") or []))]
+        feature(facts, "ibgp", bool(internal), False, None, head + shown,
+                f"iBGP neighbor in the local AS {local}: " + ", ".join(n for n, _ in internal) if internal else
+                f"no BGP neighbor or neighbor-group in the local AS {local or '(no set as)'}")
+
+
+def _set(key, values):
+    """A 'set' line as the config shows it: empty and spaced values quoted again."""
+    shown = ["''" if v == "" else f'"{v}"' if " " in v else v for v in values]
+    return " ".join(["set", key] + shown)
 
 
 def read(text, dev=None):
@@ -63,24 +106,40 @@ def read(text, dev=None):
     facts["internet_interfaces"] = sorted(internet_if)
     facts["zones"] = zone_proof
 
-    inet_itfs = [i for i in facts["interfaces"] if i["name"] in internet_if]
-    fgfm = [i for i in facts["interfaces"] if "fgfm" in i["allowaccess"]]
-    feature(facts, "fgfm", bool(fgfm), any(i["name"] in internet_if for i in fgfm), None,
-            [_access(i) for i in fgfm], "fgfm in an interface's allowaccess" if fgfm else
-            "no interface allows fgfm")
-    web = [i for i in facts["interfaces"] if {"http", "https"} & set(i["allowaccess"])]
-    feature(facts, "admin_web", bool(web), any(i in inet_itfs for i in web), None, [_access(i) for i in web],
-            "http or https in an interface's allowaccess" if web else "no interface allows http or https")
+    # allowaccess features: on = the interfaces that allow it; off = proven by every allowaccess
+    # line in the config, none of which names it ('show' omits defaults: no line, no access).
+    allowing = [i for i in facts["interfaces"] if i["allowaccess"]]
+    checked = f"allowaccess on {', '.join(i['name'] for i in allowing)}"
 
-    ssl = section(tree, "vpn ssl settings")
-    src = ssl.get("source-interface", [])
-    ssl_on = bool(src) and ssl.get("status") != ["disable"]
-    feature(facts, "sslvpn", ssl_on, ssl_on and any(i in internet_if for i in src), ",".join(src),
-            ["config vpn ssl settings"] + [f"set {k} {' '.join(ssl[k])}" for k in ("status", "source-interface")
-                                           if k in ssl],
-            "SSL VPN listens on " + ", ".join(src) if ssl_on else
-            "SSL VPN status disable" if ssl.get("status") == ["disable"] else
-            "no source-interface under 'config vpn ssl settings'")
+    def access_feature(name, protocols, label):
+        hit = [i for i in facts["interfaces"] if set(protocols) & set(i["allowaccess"])]
+        feature(facts, name, bool(hit), any(i["name"] in internet_if for i in hit), None,
+                [_access(i) for i in (hit or allowing)],
+                f"{label} in an interface's allowaccess" if hit else
+                f"no interface allows {label} ({checked})" if allowing else "no interface has set allowaccess")
+
+    access_feature("fgfm", ("fgfm",), "fgfm")
+    access_feature("admin_web", ("http", "https"), "http or https")
+
+    if not has_section(tree, "vpn ssl settings"):
+        # Absent is not off: a profile without VPN read access shows no section at all.
+        unknown(facts, "sslvpn", "no 'config vpn ssl settings' in the saved output: the snapshot account "
+                                 "may not see VPN settings")
+    else:
+        ssl = section(tree, "vpn ssl settings")
+        src = ssl.get("source-interface", [])
+        ssl_on = bool(src) and ssl.get("status") != ["disable"]
+        decisive = ("status", "source-interface") if ssl_on or src else tuple(ssl)
+        feature(facts, "sslvpn", ssl_on, ssl_on and any(i in internet_if for i in src), ",".join(src),
+                ["config vpn ssl settings"] + [_set(k, ssl[k]) for k in decisive
+                                               if k in ssl and isinstance(ssl[k], list)],
+                "SSL VPN listens on " + ", ".join(src) if ssl_on else
+                "SSL VPN status disable" if ssl.get("status") == ["disable"] else
+                "no source-interface under 'config vpn ssl settings'")
+
+    _routing(facts, tree)
+    unknown(facts, "gcp_os_login", "GCP OS Login is set in the Google Cloud instance metadata (enable-oslogin), "
+                                   "not in the FortiGate config")
 
     facts["internet_facing"] = bool(internet_if)
     facts["exposure_reason"] = ("internet-facing: " + ", ".join(sorted(internet_if))) if internet_if \

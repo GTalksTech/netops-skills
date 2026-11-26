@@ -160,3 +160,89 @@ def test_platforms_name_a_reader_for_every_parser():
     for p, cfg in devicefacts.load_platforms().items():
         assert {"vendor", "kind", "version", "config"} <= set(cfg), p
         assert cfg["config"]["parser"] in set(devicefacts.READERS) | {"none"}, p
+
+
+# ---------- FortiOS at full depth (issue #34): off is proven by the lines that rule it out ----------
+LAB_FGT = LIB.parent / "skills" / "network-vuln-scan" / "tests" / "fixtures" / "lab-v2" / "fw-01" / "show.txt"
+
+
+def test_fortios_lab_features_and_the_lines_that_decide_them():
+    """The lab FortiGate (FortiOS 8.0.1), checked by hand against show.txt."""
+    f = fortios.read(LAB_FGT.read_text(encoding="utf-8"))["features"]
+    access = ["port1: set allowaccess ping https ssh", "port2: set allowaccess ping",
+              "port3: set allowaccess ping", "fortilink: set allowaccess ping fabric"]
+    # fgfm: no interface allows it; the proof is every allowaccess line in the config
+    assert f["fgfm"]["state"] == "off" and f["fgfm"]["evidence"] == access
+    assert f["fgfm"]["detail"] == "no interface allows fgfm (allowaccess on port1, port2, port3, fortilink)"
+    # admin web: https on port1 (mgmt, 192.168.1.242/24), not on the WAN port
+    assert f["admin_web"]["state"] == "on" and f["admin_web"]["internet"] is False
+    assert f["admin_web"]["evidence"] == ["port1: set allowaccess ping https ssh"]
+    # SSL VPN: the section is there, with no source-interface: off, the section is the proof
+    assert f["sslvpn"]["state"] == "off"
+    assert f["sslvpn"]["evidence"] == ["config vpn ssl settings", "set banned-cipher SHA1 SHA256 SHA384",
+                                       "set servercert ''", "set port 443"]
+    assert f["sslvpn"]["detail"] == "no source-interface under 'config vpn ssl settings'"
+
+
+def test_fortios_web_off_is_proven_by_the_allowaccess_lines():
+    f = fortios.read('config system interface\n edit "wan1"\n  set ip 203.0.113.10 255.255.255.248\n'
+                     '  set allowaccess ping ssh\n  set role wan\n next\n edit "lan"\n  set ip 10.0.0.1 '
+                     '255.255.255.0\n next\nend\nconfig vpn ssl settings\n set status disable\n'
+                     ' set source-interface "wan1"\nend\n')["features"]
+    assert f["admin_web"]["state"] == "off" and f["admin_web"]["evidence"] == ["wan1: set allowaccess ping ssh"]
+    assert f["admin_web"]["detail"] == "no interface allows http or https (allowaccess on wan1)"
+    assert f["sslvpn"]["state"] == "off" and "set status disable" in f["sslvpn"]["evidence"]
+
+
+def test_fortios_no_allowaccess_anywhere_is_still_off_with_its_reason():
+    f = fortios.read('config system interface\n edit "lan"\n  set ip 10.0.0.1 255.255.255.0\n next\nend\n'
+                     'config vpn ssl settings\n set port 443\nend\n')["features"]
+    assert f["fgfm"]["state"] == "off" and f["fgfm"]["detail"] == "no interface has set allowaccess"
+
+
+FGT_IF = 'config system interface\n edit "port3"\n  set ip 10.0.0.13 255.255.255.252\n next\nend\n'
+
+
+def test_fortios_routing_sections_missing_are_unknown():
+    """The lab FortiGate peers OSPF with hq-dist-sw-01 and hq-edge-rtr-01, yet its saved show has no
+    'config router' section at all: absence there is never taken as OSPF or BGP off."""
+    f = fortios.read(LAB_FGT.read_text(encoding="utf-8"))["features"]
+    for name in ("ospf", "ibgp"):
+        assert f[name]["state"] == "unknown", name
+        assert "config router" in f[name]["detail"]
+    assert f["gcp_os_login"]["state"] == "unknown"
+    assert "Google Cloud" in f["gcp_os_login"]["detail"]
+
+
+def test_fortios_ospf_on_and_off():
+    on = fortios.read(FGT_IF + 'config router ospf\n set router-id 10.255.0.2\n config area\n  edit 0.0.0.0\n'
+                               '  next\n end\n config network\n  edit 1\n   set prefix 10.0.0.12 255.255.255.252\n'
+                               '  next\n end\nend\n')["features"]["ospf"]
+    assert on["state"] == "on" and on["internet"] is False
+    assert on["evidence"] == ["config router ospf", "set router-id 10.255.0.2", "set prefix 10.0.0.12 255.255.255.252"]
+    off = fortios.read(FGT_IF + 'config router ospf\nend\n')["features"]["ospf"]
+    assert off["state"] == "off" and off["evidence"] == ["config router ospf"]
+    assert off["detail"] == "no area, network or ospf-interface under 'config router ospf'"
+
+
+def test_fortios_ibgp_is_a_neighbor_in_the_local_as():
+    bgp = ('config router bgp\n set as 65010\n config neighbor\n  edit "10.0.0.14"\n   set remote-as {}\n'
+           '  next\n end\nend\n')
+    on = fortios.read(FGT_IF + bgp.format(65010))["features"]["ibgp"]
+    assert on["state"] == "on" and on["evidence"] == ["config router bgp", "set as 65010", 'edit "10.0.0.14"',
+                                                      "set remote-as 65010"]
+    off = fortios.read(FGT_IF + bgp.format(64500))["features"]["ibgp"]
+    assert off["state"] == "off" and off["detail"] == "no BGP neighbor or neighbor-group in the local AS 65010"
+    assert off["evidence"] == ["config router bgp", "set as 65010", 'edit "10.0.0.14"', "set remote-as 64500"]
+    group = ('config router bgp\n set as 65010\n config neighbor-group\n  edit "spokes"\n   set remote-as 65010\n'
+             '  next\n end\nend\n')
+    assert fortios.read(FGT_IF + group)["features"]["ibgp"]["state"] == "on"
+    assert fortios.read(FGT_IF + 'config router bgp\nend\n')["features"]["ibgp"]["state"] == "off"
+
+
+def test_fortios_ssl_vpn_section_missing_is_unknown_not_off():
+    # A read-only profile without VPN access shows no 'config vpn ssl settings' at all.
+    f = fortios.read('config system interface\n edit "wan1"\n  set ip 203.0.113.10 255.255.255.248\n'
+                     '  set role wan\n next\nend\n')["features"]
+    assert f["sslvpn"]["state"] == "unknown" and f["sslvpn"]["internet"] is None
+    assert "config vpn ssl settings" in f["sslvpn"]["detail"]

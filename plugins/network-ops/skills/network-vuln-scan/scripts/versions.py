@@ -209,6 +209,83 @@ def affected_only_by_eom(version, affected_blocks, product_regex):
     return not any(status_in_entry(version, e) == "affected" for b in blocks for e in b.get("versions", []))
 
 
+def _entry_text(e):
+    """One CVE 5 versions[] entry in words: '17.9.1 to before 17.9.5', '10.5.6.x', 'up to 7.0.1-5035'."""
+    e = from_prose(e)
+    start, lt, le = str(e.get("version", "")).strip(), e.get("lessThan"), e.get("lessThanOrEqual")
+    head = "" if _open_start(start) else start
+    if lt and lt != "*":
+        txt = f"{head} to before {lt}" if head else f"before {lt}"
+    elif le and le != "*":
+        txt = f"{head} to {le}" if head else f"up to {le}"
+    elif lt or le:
+        txt = f"{head} and later" if head else "every release"
+    else:
+        txt = head or "every release"
+    fixed = [c["at"] for c in e.get("changes", []) if c.get("status") == "unaffected" and c.get("at")]
+    if fixed:
+        txt += f" (fixed in {', '.join(fixed[:3])}{', ...' if len(fixed) > 3 else ''})"
+    if e.get("x_trains"):
+        txt = f"{'/'.join(e['x_trains'])} {txt}"
+    return txt
+
+
+def ranges_text(affected_blocks, product_regex, version=None, limit=6):
+    """The affected ranges a record gives the platform's product, in words, for the proof of a
+    version rule-out: 'Cisco IOS XE Software: 17.9.1 to before 17.9.5; 17.12.1'. When there are
+    more than limit, only those on the running version's train are shown, up to 4 x limit ('182
+    affected entries; on the 17.9 train: 17.9.1; ...'): they are what shows the version is left out.
+    '' when the record lists none for the product."""
+    rx = re.compile(product_regex, re.I)
+    mine = train(version) if version else ()
+    parts = []
+    for blk in affected_blocks or []:
+        if not rx.search(blk.get("product", "")):
+            continue
+        listed = blk.get("x_affectedList")
+        rs = [(str(x), str(x)) for x in listed] if listed else \
+            [(str(e.get("version", "")), _entry_text(e)) for e in blk.get("versions", [])
+             if e.get("status", "affected") == "affected"]
+        rs = list(dict.fromkeys(rs))
+        texts = [t for _, t in rs]
+        if len(texts) > limit and mine:
+            near = [t for s, t in rs if train(s) == mine]
+            label = ".".join(map(str, mine))
+            cap = limit * 4     # the train's entries are the proof: show most of them
+            texts = ([f"{len(rs)} affected entries; on the {label} train: {'; '.join(near[:cap])}"
+                      + (f" (+{len(near) - cap} more)" if len(near) > cap else "")] if near else
+                     [f"{len(rs)} affected entries, none on the {label} train"])
+        elif len(texts) > limit:
+            texts = texts[:limit] + [f"(+{len(rs) - limit} more)"]
+        if blk.get("defaultStatus") == "affected":
+            texts.append("every release not listed as unaffected")
+        if texts:
+            parts.append(f"{blk.get('product')}: {'; '.join(texts)}")
+    return " | ".join(dict.fromkeys(parts))
+
+
+def cpe_ranges_text(cpe_matches, cpe_prefixes, limit=6):
+    """NVD's vulnerable CPE matches for the platform in words: 'from 21.4 to before 21.4R3-S5'."""
+    rs = []
+    for m in cpe_matches or []:
+        parts = m.get("criteria", "").split(":")
+        if len(parts) < 6 or f"{parts[3]}:{parts[4]}" not in cpe_prefixes or not m.get("vulnerable", True):
+            continue
+        lo = m.get("versionStartIncluding") or m.get("versionStartExcluding")
+        hi_lt, hi_le = m.get("versionEndExcluding"), m.get("versionEndIncluding")
+        if not (lo or hi_lt or hi_le):
+            rs.append(parts[5] if parts[5] not in ("*", "-") else "every release")
+            continue
+        txt = f"from {lo}" if lo else ""
+        txt += (f" to before {hi_lt}" if hi_lt else f" to {hi_le}" if hi_le else " and later")
+        rs.append(txt.strip())
+    rs = list(dict.fromkeys(rs))
+    if not rs:
+        return ""
+    more = f" (+{len(rs) - limit} more)" if len(rs) > limit else ""
+    return f"NVD CPE: {'; '.join(rs[:limit])}{more}"
+
+
 def fix_points(affected_blocks, product_regex, cpe_matches=(), cpe_prefixes=()):
     """The releases a record names where an affected range ends: the lessThan bound of an affected
     entry, an 'unaffected' change, NVD's versionEndExcluding. Wildcard bounds (21.1*) name no

@@ -41,6 +41,8 @@ security fixes.
   name a fixed release the report or the linked advisory does not give.
 - Every version match gets a call: **affected** (in `findings`), **unconfirmed** (in
   `unconfirmed`, with the check commands) or **not affected** (in `not_affected`, the appendix).
+  CVEs whose affected ranges leave the running version out are listed per device in
+  `not_affected_by_version` (appendix too, with the version line and ranges as proof).
   Quote the call's `proof` when you explain it. Never turn an unconfirmed call into affected or
   not affected yourself: give the user the check commands instead.
 - Untagged devices (no `criticality` or `exposure` in the inventory) are listed in every report

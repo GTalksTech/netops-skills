@@ -1162,8 +1162,11 @@ def match(device, pcfg, cache):
     data: Cisco's rating and the first fixed releases come with it). Then the record's own version
     data (the vendor's, where the platform has a vendor source), then CVE.org's copy, then NVD CPE
     data. Each hit lists in "disagree" where the sources differ on this version, in words;
-    stats["disagree"]: those CVEs, and the ones the vendor rules out but CVE.org's copy does not."""
-    hits, stats = [], {"checked": 0, "no_version_data": 0, "disagree": []}
+    stats["disagree"]: those CVEs, and the ones the vendor rules out but CVE.org's copy does not.
+    stats["ruled_out"]: the non-matches, every CVE whose version data leaves this version out, as
+    {cve, record, ruled_out_by (the data that decided), affected (its ranges, in words)} for the
+    not-affected appendix (spec #16 story 13). A caller that keeps stats pops it first."""
+    hits, stats = [], {"checked": 0, "no_version_data": 0, "disagree": [], "ruled_out": []}
     ver = device.get("version")
     if not ver:
         return hits, stats
@@ -1211,6 +1214,9 @@ def match(device, pcfg, cache):
             stats["disagree"].append(cid)
         if state == "unknown":
             stats["no_version_data"] += 1
+        if state == "unaffected":
+            stats["ruled_out"].append({"cve": cid, "record": rec, "ruled_out_by": how,
+                                       "affected": affected_ranges(rec, pcfg, how, ver)})
         if state == "affected":
             hit = {"cve": cid, "record": rec, "matched_by": how, "product": product, "disagree": disagree}
             if adv:
@@ -1220,6 +1226,18 @@ def match(device, pcfg, cache):
                 hit["first_fixed"] = adv.get("first_fixed") or []
             hits.append(hit)
     return hits, stats
+
+
+def affected_ranges(rec, pcfg, how, version=None):
+    """The affected ranges of the version data that decided a call (how, as match names it), in
+    words: NVD's CPE ranges, CVE.org's copy, or the record's own (the vendor's) data; those on the
+    running version's train first when there are many."""
+    if how == "NVD CPE data":
+        txt = versions.cpe_ranges_text(rec.get("cpe", []), [cpe_part(c)[1] for c in pcfg.get("cpe", [])])
+    else:
+        data = rec.get("cve_org_affected") if how == "CVE.org record" else rec.get("affected")
+        txt = versions.ranges_text(data or [], pcfg["cna_product"], version)
+    return txt or "no affected range for this product"
 
 
 def _word(state):

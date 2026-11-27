@@ -40,7 +40,7 @@ top-level keys follow it, after the run's own facts: `kind`, `generated`, `mode`
 7. Unconfirmed (`unconfirmed`), ranked by the priority each would have if confirmed.
 8. Untagged devices (`untagged`).
 9. What the scan could not see (`notes`).
-10. Appendix: not affected (`not_affected`).
+10. Appendix: not affected (`not_affected`, then `not_affected_by_version`).
 
 The per-device facts (`devices`) and the rest follow the appendix in the JSON.
 
@@ -79,7 +79,16 @@ The per-device facts (`devices`) and the rest follow the appendix in the JSON.
 8. **What the scan couldn't see:** devices with no version found, platforms matched by
    version only, the `notes`, and anything marked "assumed".
 9. **Not affected** (`not_affected`): only when asked ("why didn't it flag CVE-X?"): quote the
-   call's `proof` (the config lines, or the missing line, that rule it out).
+   call's `proof` (the config lines, or the missing line, that rule it out). A CVE the advisory
+   data lists for the platform but whose affected ranges leave the running version out is in
+   `not_affected_by_version` instead: one entry per device (`device`, `version`,
+   `version_evidence`: the version line, `count`) with every such CVE under `cves` (`id`,
+   `ruled_out_by`: the version data that decided, `affected`: its ranges in words, those on the
+   running train when there are many, `links`). Quote the version line and the ranges. The list can
+   be long, so the reports keep it compact: markdown gives one line per device with the count and
+   the CVE IDs, HTML a collapsed table per device (CVE, affected ranges, source); only the JSON is
+   the full proof. A CVE in neither list was not in the advisory data for the platform (or had no
+   version data: `devices[].cve_stats.no_version_data`).
 
 ## Changes since the last run
 

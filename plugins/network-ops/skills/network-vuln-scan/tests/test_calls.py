@@ -198,6 +198,75 @@ def test_every_call_has_clickable_cve_and_advisory_links(tmp_path):
     assert seen == {"findings", "unconfirmed", "not_affected"}
 
 
+# ---------- rule-outs by version (spec #16 story 13) ----------
+def test_affected_ranges_in_words():
+    import versions
+    blk = [{"product": "FortiOS", "versions": [
+        {"version": "7.2.0", "lessThanOrEqual": "7.2.1", "status": "affected"},
+        {"version": "7.0.0", "lessThan": "7.0.7", "status": "affected"},
+        {"version": "0", "lessThan": "6.4.9", "status": "affected", "changes": [{"at": "6.4.9", "status": "unaffected"}]},
+        {"version": "7.4.0", "status": "unaffected"}]}]
+    assert versions.ranges_text(blk, "^FortiOS$") == \
+        "FortiOS: 7.2.0 to 7.2.1; 7.0.0 to before 7.0.7; before 6.4.9 (fixed in 6.4.9)"
+    # many exact releases: those on the running train are the proof
+    many = [{"product": "IOS XE", "versions": [{"version": v, "status": "affected"} for v in
+                                                ["16.1.1", "16.2.1", "16.3.1", "16.4.1", "17.3.1", "17.9.1", "17.9.2"]]}]
+    assert versions.ranges_text(many, "IOS XE", "17.09.04a") == \
+        "IOS XE: 7 affected entries; on the 17.9 train: 17.9.1; 17.9.2"
+    assert versions.ranges_text(many, "IOS XE", "17.15.01") == "IOS XE: 7 affected entries, none on the 17.15 train"
+    assert versions.ranges_text(many, "^FortiOS$") == ""
+    cpe = [{"criteria": "cpe:2.3:o:juniper:junos:*:*:*:*:*:*:*:*", "vulnerable": True,
+            "versionStartIncluding": "21.4", "versionEndExcluding": "21.4R3-S5"}]
+    assert versions.cpe_ranges_text(cpe, ["juniper:junos"]) == "NVD CPE: from 21.4 to before 21.4R3-S5"
+
+
+def test_match_returns_the_cves_it_rules_out_by_version():
+    import advisories
+    pcfg = vulnscan.load_platforms()["fortinet"]
+    cache = advisories.load(FX / "advisories")
+    hits, stats = advisories.match({"platform": "fortinet", "version": "7.4.2"}, pcfg, cache)
+    out = {r["cve"]: r for r in stats["ruled_out"]}
+    assert not out.keys() & {h["cve"] for h in hits}
+    r = out["CVE-2022-40684"]
+    assert r["ruled_out_by"].startswith("Fortinet PSIRT CSAF") and r["affected"] == "FortiOS: 7.2.0 to 7.2.1; 7.0.0 to 7.0.6"
+    assert r["record"]["id"] == "CVE-2022-40684"
+
+
+def test_the_appendix_lists_every_cve_ruled_out_by_version_with_its_proof(tmp_path):
+    """Story 13: 'why didn't it flag CVE-X?' The JSON carries every version rule-out per device (the
+    version line, the data that decided and its ranges, the links); markdown lists the IDs per device
+    with a count, HTML a compact table per device."""
+    shutil.copytree(FX / "advisories", tmp_path / "advisories")
+    args = type("A", (), {"repo": str(FX / "snapshots"), "out": str(tmp_path), "site": None, "device": None,
+                          "events": None, "bucket_minutes": 60, "no_cves": False})()
+    rep = json.loads(json.dumps(vulnscan.report.ordered(vulnscan.build(args)), default=str))
+    keys = list(rep)
+    assert keys.index("not_affected_by_version") == keys.index("not_affected") + 1
+    by = {r["device"]: r for r in rep["not_affected_by_version"]}
+    fw = by["fw-01"]
+    assert fw["version"] == "7.4.2" and fw["version_evidence"].startswith("get-system-status.txt: Version:")
+    assert fw["count"] == len(fw["cves"])
+    c = {x["id"]: x for x in fw["cves"]}["CVE-2022-40684"]
+    assert c["affected"] == "FortiOS: 7.2.0 to 7.2.1; 7.0.0 to 7.0.6" and c["ruled_out_by"].startswith("Fortinet")
+    assert c["links"]["cve"].endswith("CVE-2022-40684") and c["links"]["advisory"].startswith("https://")
+    # never both: a CVE ruled out by version on a device is no call on it
+    for r in rep["not_affected_by_version"]:
+        calls_on = {f["id"] for sec in ("findings", "unconfirmed", "not_affected") for f in rep[sec]
+                    if f.get("type", "cve") == "cve" for x in f["devices"] if x["device"] == r["device"]}
+        assert not calls_on & {x["id"] for x in r["cves"]}, r["device"]
+    dev = next(d for d in rep["devices"] if d["name"] == "fw-01")
+    assert dev["cve_stats"]["ruled_out_by_version"] == fw["count"] and "ruled_out" not in dev["cve_stats"]
+    md = vulnscan.report.markdown(rep, vulnscan.load_checks())
+    app = md.split("## Appendix: not affected", 1)[1]
+    total = len(rep["not_affected"]) + sum(r["count"] for r in rep["not_affected_by_version"])
+    assert app.startswith(f" ({total})")
+    sec = app.split("### Ruled out by version", 1)[1]
+    line = next(ln for ln in sec.splitlines() if ln.startswith("- **fw-01**"))
+    assert "get-system-status.txt: Version:" in line and "CVE-2022-40684" in line and f"{fw['count']} not affected" in line
+    page = vulnscan.report.html_report(rep, vulnscan.load_checks())
+    assert "Ruled out by version" in page and "FortiOS: 7.2.0 to 7.2.1; 7.0.0 to 7.0.6" in page
+
+
 # ---------- a platform with no depth setting (spec #16 story 16) ----------
 def test_a_platform_with_no_depth_is_at_version_depth():
     import advisories

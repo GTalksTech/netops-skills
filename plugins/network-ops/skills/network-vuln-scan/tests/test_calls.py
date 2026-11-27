@@ -229,5 +229,9 @@ def test_version_matches_on_a_platform_with_no_depth_are_unconfirmed(tmp_path):
     unc = md[md.index("## Unconfirmed"):]
     assert "  - Check: " + vulnscan.report.NO_CHECK in unc
     gaps = {g["key"]: g for g in rep["coverage"]["gaps"]}
-    for n in unset:     # none of the three has check commands in conditions.yaml
-        assert "vendor advisory" in gaps[f"by_hand:version:{n}"]["fix"], n
+    # none of the three has check commands in conditions.yaml; dell-sw-01 and exos-sw-01 have no config
+    # reader either, so their CVEs sit under that gap (test_coverage.py)
+    assert "vendor advisory" in gaps["by_hand:version:srx-01"]["fix"]
+    for n in ("dell-sw-01", "exos-sw-01"):
+        assert "vendor advisory" in gaps[f"parser:{n}"]["fix"] and gaps[f"parser:{n}"]["cves"], n
+        assert f"by_hand:version:{n}" not in gaps

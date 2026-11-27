@@ -116,6 +116,29 @@ def test_every_gap_states_a_specific_fix(tmp_path):
     assert "snapshot.py --device ghost-01" in gaps(rep)["no_snapshot:ghost-01"]["fix"]
 
 
+def test_a_platform_with_no_config_reader_is_a_gap_at_the_top(tmp_path):
+    """Spec #16 story 40: dell-sw-01 and exos-sw-01 have no config reader, so their config is not
+    read: a gap with its fix, listed at the top with the others and tracked across runs."""
+    repo = repo_with(tmp_path, snap_report())
+    first = run(tmp_path, repo)
+    g = gaps(first)
+    for n, plat in (("dell-sw-01", "dell_os10"), ("exos-sw-01", "extreme_exos")):
+        gap = g[f"parser:{n}"]
+        assert gap["kind"] == "parser" and gap["devices"] == [n] and gap["since"] == "new"
+        assert "not read" in gap["what"] and "assumed internal" in gap["what"]
+        assert "exposure: public" in gap["fix"] and "test report" in gap["fix"] and "by hand" in gap["fix"]
+        assert plat in gap["fix"]
+    assert not [k for k in g if k.startswith("parser:") and k.split(":")[1] in ("hq-edge-rtr-01", "srx-01")]
+    # where conditions.yaml has a check command, the fix names it; huawei's CVEs are matched by hand anyway
+    assert "'show running-config'" in g["parser:hp-sw-01"]["fix"] and g["parser:hp-sw-01"]["cves"]
+    assert "Unconfirmed" not in g["parser:huawei-sw-01"]["fix"] and "test report" in g["parser:huawei-sw-01"]["fix"]
+    md = (tmp_path / "out" / "reports" / "last-report.json").read_text(encoding="utf-8")
+    assert "parser:dell-sw-01" in md
+    hist = coverage.load_history(tmp_path / "out")
+    assert hist["gaps"]["parser:dell-sw-01"]["status"] == "open"
+    assert gaps(run(tmp_path, repo))["parser:dell-sw-01"]["since"] == "still open"
+
+
 def test_a_missing_advisory_cache_is_a_gap(tmp_path):
     out = tmp_path / "out"
     out.mkdir()

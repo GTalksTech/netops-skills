@@ -199,9 +199,11 @@ Each entry under `devices` is the device facts the scan used, each with the line
 ## Coverage gaps
 
 `coverage.gaps` lists what the run could not get. Each gap has `kind` (`unreachable`,
-`no_snapshot`, `rejected`, `command_failed`, `output`, `advisories`, `key`, `condition`,
+`no_snapshot`, `rejected`, `command_failed`, `output`, `parser`, `advisories`, `key`, `condition`,
 `by_hand`), `devices` (empty: the whole run), `what`, `fix` (the change that closes it), `cves`
-(the CVEs it leaves unconfirmed), `since` (`new` or `still open`) and `first_seen`. A gap with
+(the CVEs it leaves unconfirmed), `since` (`new` or `still open`) and `first_seen`. A `parser`
+gap (`parser:<device>`) is a platform with no config reader: the config is not read, so the scan
+is version only there and exposure comes from the inventory; its CVEs are listed on it. A gap with
 `carried` comes from an earlier snapshot run: the last one did not try that device. A `condition`
 gap with `proposal` names the show command that the snapshot profile lacks; `coverage.proposals`
 groups them per profile and command, with `show` and `apply` (the approved command).

@@ -375,6 +375,20 @@ def split_calls(findings):
     return out[applicability.AFFECTED], out[applicability.UNCONFIRMED], out[applicability.NOT_AFFECTED]
 
 
+def by_priority(findings, field="priority"):
+    """A CVE finding whose devices sit at different priorities becomes one finding per priority, each
+    over the devices at that priority (spec #16 stories 19 and 52): the sections and the summary
+    counts then follow each device's own priority, not the worst device's. Other findings pass."""
+    out = []
+    for f in findings:
+        bands = list(dict.fromkeys(x[field] for x in f.get("devices") or [])) if f["type"] == "cve" else []
+        if len(bands) < 2:
+            out.append(f)
+            continue
+        out += [cve_subset(f, [x for x in f["devices"] if x[field] == b]) for b in bands]
+    return out
+
+
 def cve_subset(f, devs):
     """One CVE finding over some of its device entries, keeping only those devices' version
     disagreements (severity ones hold for every device)."""
@@ -516,6 +530,7 @@ def build(args):
     # accepted risk after the event findings: attempts at an accepted CVE still raise their P1
     findings, accepted, exceptions = accepted_risk.apply(findings, accepted_risk.load(repo), cve_subset)
     notes += accepted_risk.problems(exceptions)
+    findings = by_priority(findings)    # a CVE at P1 on one device and P2 on two is listed under each
     findings.sort(key=lambda f: (*scoring.sort_key(f), f["id"]))
     findings, hygiene = fleet.split_tiers(findings, checks)
     unique = fleet.unique(findings)

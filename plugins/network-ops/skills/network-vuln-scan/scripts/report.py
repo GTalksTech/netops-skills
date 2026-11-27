@@ -83,6 +83,12 @@ HYGIENE_INTRO = ("Low-value hygiene checks (tier: advisory in checks.yaml): wort
                  "change, not counted in the deadlines or top actions. Fixes: the HTML or JSON report.")
 ROLLUP_NOTE = ("Counts are distinct problems: a check that fails in the same band on 3 or more devices "
                "counts once ({n} findings device by device, each listed in the JSON report).")
+# The vulnerability scan has no config checks to roll up: a problem is a CVE at one priority (with
+# every device it has that priority on) or an event finding.
+SCAN_COUNT_NOTE = ("Counts are problems as listed under Findings by priority: a CVE counts once per priority, "
+                   "with every device it has that priority on, so a CVE that is P1 on one device and P2 on "
+                   "others is listed, and counted, under both; each event finding counts once, and several can "
+                   "share one check heading.")
 KIND_NAMES = {"router_switch": ("router or switch", "routers or switches"), "firewall": ("firewall", "firewalls"),
               "router": ("router", "routers"), "switch": ("switch", "switches")}
 
@@ -443,7 +449,7 @@ def _hygiene_text(g):
 
 def _summary_note(rep, hyg):
     """The one line under the deadline table: what the counts mean and what sits outside them."""
-    txt = ROLLUP_NOTE.format(n=sum(rep["counts"].values()))
+    txt = SCAN_COUNT_NOTE if _scan_only(rep) else ROLLUP_NOTE.format(n=sum(rep["counts"].values()))
     if hyg:
         txt += (f" {_plural(len(hyg), 'hygiene check')} also "
                 f"{'fail' if len(hyg) > 1 else 'fails'}: listed under Hygiene notes, not counted here.")

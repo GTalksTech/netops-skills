@@ -94,7 +94,10 @@ without one, check `now` (`not affected`: the condition is off now).
 
 ## Fields on a finding
 
-- CVE findings (`type: cve`) list every affected device under `devices`, each with its own
+- CVE findings (`type: cve`) are one per CVE and priority: a CVE that is P1 on one device and P2
+  on two is two findings, one under P1 with that device and one under P2 with the other two, so
+  `counts` and the report sections follow each device's own priority. Each lists its affected
+  devices under `devices`, each with its own
   `priority` (P1 to P4), `score` (0-100, orders findings inside a priority), `rule` (the rule
   that set the priority, in words), `drivers` (exposure, exploitation, automatable, technical
   impact), `inputs` (the answers: `publicly_exposed`, `actively_exploited`, `targeted`,

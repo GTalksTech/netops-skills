@@ -234,7 +234,8 @@ hidden from the snapshot account) and OS Login is not in the config (references/
 **Sample network** (tests/fixtures/snapshots, 12 devices). Every device call by priority; those
 marked (u) are unconfirmed (a platform at depth: version, or with no depth set: PAN-OS, ASA,
 ArubaOS-Switch, Junos, Dell OS10, EXOS), ranked by the priority they would have if confirmed.
-Affected: 4 P1, 2 P2 and 1 P3 device calls.
+Affected: 4 P1, 2 P2 and 1 P3 device calls; the summary counts 4 P1, 1 P2 (CVE-2025-20352 on
+the two switches; on hq-edge-rtr-01 it is one of the P1s) and 1 P3 problem without events.
 
 - P1: every CVE in CISA KEV on an internet-facing feature: CVE-2024-3400, -0012 and -9474 on
   pa-fw-01 (u) (GlobalProtect, management web interface), CVE-2023-20198 and -20273 on
@@ -395,7 +396,9 @@ problems that do. Nothing is dropped: every per device-check finding stays in th
 13. **A check failing in one band on 3 or more devices counts as one problem.** `counts` stays
     per device-check; `counts_unique` (used in the report summary) counts that check once, and
     `findings_unique` holds the rolled-up finding with its device list, score range, one
-    example and a per-device list. CVEs are already one finding per CVE.
+    example and a per-device list. The roll-up groups by check and band, so a check is never
+    merged across bands. CVEs are one finding per CVE and priority (the scan's `by_priority`): a
+    CVE on devices at two priorities is listed, and counted, under each with its devices there.
 
 ## Reading a finding
 

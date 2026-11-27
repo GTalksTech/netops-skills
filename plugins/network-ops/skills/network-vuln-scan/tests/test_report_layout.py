@@ -35,9 +35,11 @@ INTERACTIVE = ["setup_tips", "coverage", "changes", "summary", "upgrade_plan", "
                "unconfirmed", "untagged", "notes", "not_affected"]
 UNATTENDED = ["changes"] + [s for s in INTERACTIVE if s != "changes"]
 
+# An affected call that is the only P3 finding in the sample network (dell-sw-01's CVEs, the example
+# before, are unconfirmed since a platform with no depth is at depth: version).
 ACTIVE = """\
-- cve: CVE-2024-37125
-  device: dell-sw-01
+- cve: CVE-2025-20162
+  device: hq-acc-sw-01
   reason: Lab switch, replaced in Q1.
   expires: 2999-01-01
   owner: network team
@@ -127,33 +129,33 @@ def test_no_config_check_leftovers_in_a_scan_report(net, monkeypatch, capsys):
 # ---------- accepted risk ----------
 def test_an_accepted_cve_moves_to_its_own_section_and_out_of_the_counts(net, monkeypatch, capsys):
     _, before, _, _ = run(net, monkeypatch, capsys)
-    assert calls_on(before["findings"], "CVE-2024-37125") == ["dell-sw-01"] and before["counts"]["P4"] == 1
+    assert calls_on(before["findings"], "CVE-2025-20162") == ["hq-acc-sw-01"] and before["counts"]["P3"] == 1
     printed, rep, md, page = run(net, monkeypatch, capsys, exceptions=ACTIVE + """\
 - cve: CVE-2025-20352
   device: hq-core-sw-01
   reason: SNMP only from the management subnet <MGMT-ONLY>.
   expires: 2999-01-01
 """)
-    assert not calls_on(rep["findings"], "CVE-2024-37125") and rep["counts"]["P4"] == 0
+    assert not calls_on(rep["findings"], "CVE-2025-20162") and rep["counts"]["P3"] == 0
     # one device of a CVE on three: the other two stay findings
     assert calls_on(rep["findings"], "CVE-2025-20352") == ["hq-edge-rtr-01", "hq-acc-sw-01"]
     acc = {(f["id"], f["device"]): f for f in rep["accepted_risk"]}
-    assert set(acc) == {("CVE-2024-37125", "dell-sw-01"), ("CVE-2025-20352", "hq-core-sw-01")}
-    dell = acc[("CVE-2024-37125", "dell-sw-01")]
-    assert dell["accepted"] == {"reason": "Lab switch, replaced in Q1.", "expires": "2999-01-01",
+    assert set(acc) == {("CVE-2025-20162", "hq-acc-sw-01"), ("CVE-2025-20352", "hq-core-sw-01")}
+    sw = acc[("CVE-2025-20162", "hq-acc-sw-01")]
+    assert sw["accepted"] == {"reason": "Lab switch, replaced in Q1.", "expires": "2999-01-01",
                                 "owner": "network team"}
-    assert dell["priority"] == "P4" and dell["devices"][0]["proof"]       # the call, with its proof
+    assert sw["priority"] == "P3" and sw["devices"][0]["proof"]       # the call, with its proof
     assert rep["summary"]["accepted"] == 2
     assert not rep["exceptions"]["rejected"] and not rep["exceptions"]["expired"]
     sec = md[md.index("## Accepted risk"):md.index("## Unconfirmed")]
-    assert "## Accepted risk (2)" in sec and "CVE-2024-37125 on dell-sw-01" in sec
+    assert "## Accepted risk (2)" in sec and "CVE-2025-20162 on hq-acc-sw-01" in sec
     assert "Lab switch, replaced in Q1." in sec and "Expires 2999-01-01" in sec and "network team" in sec
     assert "Accepted risk (2)" in page and "&lt;MGMT-ONLY&gt;" in page
     assert "2 accepted as risk" in md
     assert printed["accepted_risk"] == ["CVE-2025-20352 on hq-core-sw-01 until 2999-01-01",
-                                        "CVE-2024-37125 on dell-sw-01 until 2999-01-01"]
+                                        "CVE-2025-20162 on hq-acc-sw-01 until 2999-01-01"]
     # still affected: the next run's changes do not call them resolved
-    assert not [r for r in rep["changes"].get("resolved") or [] if r["id"] in ("CVE-2024-37125", "CVE-2025-20352")]
+    assert not [r for r in rep["changes"].get("resolved") or [] if r["id"] in ("CVE-2025-20162", "CVE-2025-20352")]
 
 
 def test_an_exception_without_an_expiry_is_rejected(net, monkeypatch, capsys):
@@ -191,7 +193,7 @@ def test_an_expired_exception_stops_applying_and_is_reported(net, monkeypatch, c
   expires: 2999-01-01
 """)
     assert calls_on(rep["findings"], "CVE-2024-21762") == ["fw-01"]
-    assert [(f["id"], f["device"]) for f in rep["accepted_risk"]] == [("CVE-2024-37125", "dell-sw-01")]
+    assert [(f["id"], f["device"]) for f in rep["accepted_risk"]] == [("CVE-2025-20162", "hq-acc-sw-01")]
     assert [(x["cve"], x["device"], x["expires"]) for x in rep["exceptions"]["expired"]] == \
         [("CVE-2024-21762", "fw-01", "2020-01-01")]
     assert [(x["cve"], x["device"]) for x in rep["exceptions"]["unused"]] == [("CVE-1999-0001", "*")]
@@ -205,16 +207,16 @@ def test_an_expired_exception_stops_applying_and_is_reported(net, monkeypatch, c
 def test_a_timestamp_expiry_and_overlapping_entries_are_handled(net, monkeypatch, capsys):
     """A YAML timestamp is read as its date; two entries for the same call both count as used."""
     _, rep, md, _ = run(net, monkeypatch, capsys, exceptions="""\
-- cve: CVE-2024-37125
-  device: dell-sw-01
+- cve: CVE-2025-20162
+  device: hq-acc-sw-01
   reason: Lab switch
   expires: 2999-01-01 10:00:00
-- cve: CVE-2024-37125
+- cve: CVE-2025-20162
   device: "*"
   reason: Same, for every device
   expires: 2999-01-01
 """)
-    assert [(f["id"], f["accepted"]["expires"]) for f in rep["accepted_risk"]] == [("CVE-2024-37125", "2999-01-01")]
+    assert [(f["id"], f["accepted"]["expires"]) for f in rep["accepted_risk"]] == [("CVE-2025-20162", "2999-01-01")]
     assert not rep["exceptions"]["unused"] and not rep["exceptions"]["rejected"]
     assert "Reason: Lab switch. Expires 2999-01-01" in md
 

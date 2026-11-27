@@ -638,14 +638,17 @@ OPENVULN_PAUSE = 2.1        # seconds between calls: Cisco allows 30 a minute pe
 # (env NETOPS_SECRET_CISCO_PSIRT_CLIENT_ID / _SECRET, the configured command, the OS store).
 PSIRT_KEY = ("cisco-psirt-client-id", "cisco-psirt-client-secret")
 SETTINGS = Path(__file__).resolve().parent.parent / "settings"
+DEFAULT_DEPTH = "version"   # platforms.yaml depth when a platform sets none: unproven, so unconfirmed
 
 
 def for_device(pcfg, dev):
     """The platform settings for this device: the platform's, with what differs for the OS the device
     runs laid over them (by_os in platforms.yaml, keyed by the device facts' os). Classic IOS and
-    IOS XE share cisco_ios; classic IOS is at depth: version."""
+    IOS XE share cisco_ios; classic IOS is at depth: version. A platform with no depth setting is at
+    depth: version: a match there is unconfirmed until its condition checks are proven (spec #16,
+    story 16)."""
     over = ((pcfg or {}).get("by_os") or {}).get((dev or {}).get("os")) or {}
-    return {**pcfg, **over} if over else pcfg
+    return {"depth": DEFAULT_DEPTH, **(pcfg or {}), **over}
 
 
 def is_cisco(pcfg):

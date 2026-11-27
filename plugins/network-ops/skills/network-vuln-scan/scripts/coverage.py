@@ -389,8 +389,10 @@ def gaps(facts, devices, unconfirmed, cache, platforms, conds, snap, repo, label
                             f"not proven on real devices yet: CVEs on {n} stay unconfirmed on the version match",
                             "", commands=[])
                 g["commands"] = list(dict.fromkeys(g["commands"] + checks))
-                g["fix"] = "check each CVE's condition by hand (listed under Unconfirmed): " + \
-                    ", ".join(f"'{c}'" for c in g["commands"])
+                g["fix"] = ("check each CVE's condition by hand (listed under Unconfirmed): " +
+                            ", ".join(f"'{c}'" for c in g["commands"])) if g["commands"] else \
+                    ("check each CVE's condition by hand (listed under Unconfirmed) against the vulnerable "
+                     "products section of its vendor advisory: the scan has no check command for this platform")
                 out.cve(g["key"], f["id"])
             elif x.get("unknown"):
                 for feat in x["unknown"]:

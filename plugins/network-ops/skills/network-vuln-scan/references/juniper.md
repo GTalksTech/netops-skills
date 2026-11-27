@@ -17,7 +17,14 @@ Junos defaults to router/switch. Set `kind: firewall` on an SRX in the inventory
 faces the internet when it has a public IP or sits in a security zone named like an internet
 link (untrust, outside...).
 
-## Feature conditions read from the config
+## Calls: unconfirmed until full depth
+
+Junos sets no `depth` in `settings/platforms.yaml`, which means depth: version: every version
+match is **unconfirmed**, ranked by the priority it would have if confirmed. What the config
+shows (J-Web below) is the call's **lead**, never the call. There are no check commands for Junos
+in `settings/conditions.yaml` yet: check each CVE against Juniper's advisory.
+
+## Feature conditions read from the config (leads only)
 
 | Feature in the CVE text | On when the config has | Internet-reachable when |
 |---|---|---|

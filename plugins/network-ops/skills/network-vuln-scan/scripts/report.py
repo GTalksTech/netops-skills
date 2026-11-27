@@ -670,6 +670,8 @@ CALL_INTRO = {
 
 
 CALL_HEADS = {"unconfirmed": "Unconfirmed", "not_affected": "Appendix: not affected"}
+NO_CHECK = "no check command for this platform yet: compare the device with the vulnerable products section " \
+           "of the vendor advisory"
 
 
 def proof_text(p):
@@ -740,7 +742,7 @@ def _md_calls(rep, section):
                      + (f", because {x['rule']}" if x["rule"] else "") + f". {links}.")
             L += [_md_proof(d, p) for d, p in x["per_device"]]
             L += [f"  - Vendor condition: {x['conditions']}", f"  - Workaround: {x['workaround']}",
-                  "  - Check: " + ", ".join(f"`{c}`" for c in x["check"])]
+                  "  - Check: " + (", ".join(f"`{c}`" for c in x["check"]) or NO_CHECK)]
             L += _md_extra(x)
         else:
             L.append(f"- **{x['id']}**: {x['title']}. {links}.")
@@ -770,7 +772,8 @@ def _html_calls(rep, section):
         H += [_html_proof(d, p) for d, p in x["per_device"]]
         if unc:
             H.append(f"<li>Vendor condition: {_e(x['conditions'])}</li><li>Workaround: {_e(x['workaround'])}</li>"
-                     "<li>Check: " + " ".join(f"<code>{_e(c)}</code>" for c in x["check"]) + "</li>")
+                     "<li>Check: " + (" ".join(f"<code>{_e(c)}</code>" for c in x["check"]) or _e(NO_CHECK))
+                     + "</li>")
         H.append(_html_extra(x))
         H.append("</ul></div></details>")
     return H

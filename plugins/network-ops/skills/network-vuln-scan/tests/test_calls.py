@@ -196,3 +196,38 @@ def test_every_call_has_clickable_cve_and_advisory_links(tmp_path):
                                        "not_affected": "not affected"}[sec]
                 assert x["proof"]["version"] and x["proof"]["condition"]
     assert seen == {"findings", "unconfirmed", "not_affected"}
+
+
+# ---------- a platform with no depth setting (spec #16 story 16) ----------
+def test_a_platform_with_no_depth_is_at_version_depth():
+    import advisories
+    plats = vulnscan.load_platforms()
+    unset = [p for p, c in plats.items() if "depth" not in c and c.get("cve_matching") != "manual"]
+    assert {"juniper_junos", "arista_eos", "dell_os10", "extreme_exos"} <= set(unset)
+    for p in unset:
+        assert advisories.for_device(plats[p], {})["depth"] == "version", p
+
+
+def test_version_matches_on_a_platform_with_no_depth_are_unconfirmed(tmp_path):
+    """Junos, Dell OS10 and EXOS set no depth: every match is unconfirmed, never affected on the
+    version alone, with the would-be priority, a lead where the config shows the feature, and the
+    vendor advisory to check against where the scan has no check command."""
+    shutil.copytree(FX / "advisories", tmp_path / "advisories")
+    args = type("A", (), {"repo": str(FX / "snapshots"), "out": str(tmp_path), "site": None, "device": None,
+                          "events": None, "bucket_minutes": 60, "no_cves": False})()
+    rep = json.loads(json.dumps(vulnscan.build(args), default=str))
+    unset = {"srx-01", "dell-sw-01", "exos-sw-01"}
+    assert not [x for f in rep["findings"] if f["type"] == "cve" for x in f["devices"] if x["device"] in unset]
+    got = {(f["id"], x["device"]): x for f in rep["unconfirmed"] for x in f["devices"] if x["device"] in unset}
+    assert {d for _, d in got} == unset
+    for x in got.values():
+        assert x["proof"]["condition"].startswith("version match only: ")
+    srx = got[("CVE-2023-36845", "srx-01")]
+    assert srx["priority"] == "P1" and srx["lead"] == "affected" and "J-Web looks on" in srx["proof"]["condition"]
+    assert got[("CVE-2024-37125", "dell-sw-01")]["check_commands"] == []
+    md = vulnscan.report.markdown(rep, vulnscan.load_checks())
+    unc = md[md.index("## Unconfirmed"):]
+    assert "  - Check: " + vulnscan.report.NO_CHECK in unc
+    gaps = {g["key"]: g for g in rep["coverage"]["gaps"]}
+    for n in unset:     # none of the three has check commands in conditions.yaml
+        assert "vendor advisory" in gaps[f"by_hand:version:{n}"]["fix"], n

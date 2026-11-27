@@ -32,8 +32,9 @@
 #                with the vendor's condition, workaround and the commands to check it by hand;
 #                what the saved config suggests is shown as a lead, never as the call. Only an
 #                advisory that names no condition at all (features: [] in conditions.yaml) is
-#                affected on version alone. Without depth, a CVE that names no feature the scan
-#                reads stays affected on version alone.
+#                affected on version alone. No depth set means version (spec #16 story 16: an
+#                unproven platform is labeled unconfirmed); with no check command in
+#                conditions.yaml the report says to check against the vendor advisory.
 #   by_os:       settings that differ by the OS the device runs, where one profile covers two
 #                (cisco_ios: IOS XE and classic IOS). Keyed by the device facts' os (read from
 #                show version, lib/devicefacts/platforms.yaml); scripts/advisories.for_device.

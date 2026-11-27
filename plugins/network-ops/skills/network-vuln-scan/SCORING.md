@@ -231,23 +231,25 @@ CVE-2026-126256 (kernel, no condition) is affected; CVE-2026-126253 (OSPF), -126
 -126255 (GCP OS Login) are unconfirmed: the saved `show` has no routing section (most likely
 hidden from the snapshot account) and OS Login is not in the config (references/fortinet.md).
 
-**Sample network** (tests/fixtures/snapshots, 12 devices): 12 P1, 1 P2 problem (3 device calls),
-4 P3, 2 P4.
+**Sample network** (tests/fixtures/snapshots, 12 devices). Every device call by priority; those
+marked (u) are unconfirmed (a platform at depth: version, or with no depth set: PAN-OS, ASA,
+ArubaOS-Switch, Junos, Dell OS10, EXOS), ranked by the priority they would have if confirmed.
+Affected: 4 P1, 2 P2 and 1 P3 device calls.
 
 - P1: every CVE in CISA KEV on an internet-facing feature: CVE-2024-3400, -0012 and -9474 on
-  pa-fw-01 (GlobalProtect, management web interface), CVE-2023-20198 and -20273 on hq-edge-rtr-01
-  (web UI), CVE-2023-36844 and -36845 on srx-01 (J-Web), CVE-2025-20333, -20362 and CVE-2024-20353
-  on asa-01 (AnyConnect), CVE-2024-21762 on fw-01, CVE-2025-20352 on hq-edge-rtr-01 (SNMP with no
-  ACL). With the event exports, CVE-2023-20198 and CVE-2024-3400 are also targeted (score 100, top
-  of P1), and their EV-TARGETS-VULNERABLE findings are P1.
+  pa-fw-01 (u) (GlobalProtect, management web interface), CVE-2023-20198 and -20273 on
+  hq-edge-rtr-01 (web UI), CVE-2023-36844 and -36845 on srx-01 (u) (J-Web), CVE-2025-20333, -20362
+  and CVE-2024-20353 on asa-01 (u) (AnyConnect), CVE-2024-21762 on fw-01, CVE-2025-20352 on
+  hq-edge-rtr-01 (SNMP with no ACL). With the event exports, CVE-2023-20198 and CVE-2024-3400 are
+  also targeted (score 100, top of P1), and their EV-TARGETS-VULNERABLE findings are P1.
 - P2: CVE-2025-20352 on hq-core-sw-01 and hq-acc-sw-01 (KEV, SNMP behind an ACL), CVE-2024-20359
-  on asa-01 (KEV, local attack vector). With events, the RDP signature that was allowed
+  on asa-01 (u) (KEV, local attack vector). With events, the RDP signature that was allowed
   (EV-NOT-BLOCKED: public source, critical) is P2.
-- P3: internal total-control CVEs on exos-sw-01, dell-sw-01 (two) and hq-acc-sw-01.
+- P3: internal total-control CVEs on exos-sw-01 (u), dell-sw-01 (u, two) and hq-acc-sw-01.
   CVE-2024-26010 on fw-01 is not affected since FortiOS full depth (issue #34): no interface
   allows fgfm. With events, the source spike (every event
   blocked, house rule 6) is P3.
-- P4: CVE-2024-37125 on dell-sw-01 and CVE-2023-39267 on hp-sw-01 (internal, partial impact).
+- P4: CVE-2024-37125 on dell-sw-01 (u) and CVE-2023-39267 on hp-sw-01 (u) (internal, partial impact).
 
 Compared with the deadline the same inputs got under BOD 26-04 Table 1 (the run before this
 change): no actively exploited, internet-reachable call is below P1. Three calls rank differently

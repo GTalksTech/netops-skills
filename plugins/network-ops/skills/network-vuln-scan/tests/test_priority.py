@@ -88,29 +88,29 @@ EVENTS = [str(p) for p in sorted((FX / "events").iterdir())]
 # The sample network (fixtures/snapshots + the recorded advisory cache), each affected device call
 # worked out by hand from its inputs (exposure from the config, CISA KEV, Vulnrichment):
 SAMPLE = {
-    "P1": [("CVE-2023-20198", "hq-edge-rtr-01"), ("CVE-2023-20273", "hq-edge-rtr-01"), ("CVE-2023-36844", "srx-01"),
-           ("CVE-2023-36845", "srx-01"),
+    "P1": [("CVE-2023-20198", "hq-edge-rtr-01"), ("CVE-2023-20273", "hq-edge-rtr-01"),
            # FortiOS at full depth (issue #34): SSL VPN listens on wan1, in CISA KEV
            ("CVE-2024-21762", "fw-01"),
            ("CVE-2025-20352", "hq-edge-rtr-01")],
     # in CISA KEV, internal: SNMP with an ACL on the switches
     "P2": [("CVE-2025-20352", "hq-core-sw-01"), ("CVE-2025-20352", "hq-acc-sw-01")],
     # internal total control
-    "P3": [("CVE-2023-43119", "exos-sw-01"), ("CVE-2025-20162", "hq-acc-sw-01"),
-           ("CVE-2026-63695", "dell-sw-01"), ("CVE-2024-38486", "dell-sw-01")],
-    "P4": [("CVE-2024-37125", "dell-sw-01")],
+    "P3": [("CVE-2025-20162", "hq-acc-sw-01")],
+    "P4": [],
 }
 # PAN-OS (issue #28) and ArubaOS-Switch (issue #29) calls are unconfirmed until full depth, ranked by
 # the priority they would have if confirmed: the same as when they were affected findings. FortiOS
 # has full depth (issue #34): CVE-2024-26010 on fw-01 (no fgfm in any allowaccess) is not affected.
 # Cisco ASA is at depth: version (issue #27): its calls keep the priority they had as findings (the
-# ASA P2 is an ASA flaw needing local access).
+# ASA P2 is an ASA flaw needing local access). Junos, Dell OS10 and EXOS set no depth, which means
+# depth: version (spec #16 story 16): their calls are unconfirmed at the priority they had as findings.
 SAMPLE_UNCONFIRMED = {
     "P1": [("CVE-2024-0012", "pa-fw-01"), ("CVE-2024-3400", "pa-fw-01"), ("CVE-2024-9474", "pa-fw-01"),
-           ("CVE-2025-20333", "asa-01"), ("CVE-2024-20353", "asa-01"), ("CVE-2025-20362", "asa-01")],
+           ("CVE-2025-20333", "asa-01"), ("CVE-2024-20353", "asa-01"), ("CVE-2025-20362", "asa-01"),
+           ("CVE-2023-36844", "srx-01"), ("CVE-2023-36845", "srx-01")],
     "P2": [("CVE-2024-20359", "asa-01")],
-    "P3": [],
-    "P4": [("CVE-2023-39267", "hp-sw-01")],
+    "P3": [("CVE-2023-43119", "exos-sw-01"), ("CVE-2026-63695", "dell-sw-01"), ("CVE-2024-38486", "dell-sw-01")],
+    "P4": [("CVE-2023-39267", "hp-sw-01"), ("CVE-2024-37125", "dell-sw-01")],
 }
 
 

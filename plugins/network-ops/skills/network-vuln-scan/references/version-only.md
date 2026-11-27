@@ -3,7 +3,9 @@
 Profile status for this scan: **untested** for all of them (run on sample version output only).
 
 These platforms have no config parser yet. The scan reads the software version, matches it to
-CVEs, and cannot see whether a feature a CVE needs is on. Every CVE is scored on the device's
+CVEs, and cannot see whether a feature a CVE needs is on, so every match is **unconfirmed** (no
+`depth` in `settings/platforms.yaml` means depth: version): check it against the vendor
+advisory's vulnerable products section. Every CVE is ranked on the device's
 exposure, which is **assumed internal** unless the inventory says `exposure: public`. Tell the
 user to tag internet-facing devices; otherwise their CVEs may score too low.
 

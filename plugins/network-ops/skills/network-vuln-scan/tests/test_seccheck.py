@@ -908,4 +908,5 @@ def test_port_range_is_one_helper(spec, ports):
     import vendor_fortios
     import vendor_panos
     assert common.port_range(spec) == ports
+    assert common.port_range("80abc") == {80} and common.port_range("80abc", exact=True) == set()   # as before
     assert vendor_fortios.port_range is common.port_range and vendor_panos.port_range is common.port_range

@@ -215,6 +215,7 @@ def test_affected_ranges_in_words():
         "IOS XE: 7 affected entries; on the 17.9 train: 17.9.1; 17.9.2"
     assert versions.ranges_text(many, "IOS XE", "17.15.01") == "IOS XE: 7 affected entries, none on the 17.15 train"
     assert versions.ranges_text(many, "^FortiOS$") == ""
+    assert versions.ranges_text([{"product": "IOS", "versions": [{"version": "N/A", "status": "affected"}]}], "IOS") == ""
     cpe = [{"criteria": "cpe:2.3:o:juniper:junos:*:*:*:*:*:*:*:*", "vulnerable": True,
             "versionStartIncluding": "21.4", "versionEndExcluding": "21.4R3-S5"}]
     assert versions.cpe_ranges_text(cpe, ["juniper:junos"]) == "NVD CPE: from 21.4 to before 21.4R3-S5"
@@ -258,8 +259,12 @@ def test_the_appendix_lists_every_cve_ruled_out_by_version_with_its_proof(tmp_pa
     assert dev["cve_stats"]["ruled_out_by_version"] == fw["count"] and "ruled_out" not in dev["cve_stats"]
     md = vulnscan.report.markdown(rep, vulnscan.load_checks())
     app = md.split("## Appendix: not affected", 1)[1]
-    total = len(rep["not_affected"]) + sum(r["count"] for r in rep["not_affected_by_version"])
-    assert app.startswith(f" ({total})")
+    n = sum(r["count"] for r in rep["not_affected_by_version"])
+    assert app.startswith(f" ({len(rep['not_affected'])} CVEs by condition, {n} device calls by version)")
+    # only real version rule-outs: each names an affected range for the device's product
+    assert all(c["affected"] and "N/A" not in c["affected"] for r in rep["not_affected_by_version"] for c in r["cves"])
+    assert "fw-01" in {r["device"] for r in rep["not_affected_by_version"]}
+    assert "CVE-2025-20352" not in {c["id"] for c in fw["cves"]}       # a Cisco CVE: no FortiOS range at all
     sec = app.split("### Ruled out by version", 1)[1]
     line = next(ln for ln in sec.splitlines() if ln.startswith("- **fw-01**"))
     assert "get-system-status.txt: Version:" in line and "CVE-2022-40684" in line and f"{fw['count']} not affected" in line

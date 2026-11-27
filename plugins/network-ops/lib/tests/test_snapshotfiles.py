@@ -22,9 +22,15 @@ def test_slug_is_the_saved_file_name(cmd, file):
 def test_both_skills_use_the_one_slug():
     """network-snapshot writes the files and network-vuln-scan finds them by the same name: one
     function in lib, not a copy in each skill (ADR 0001)."""
+    import importlib.util
     skills = Path(__file__).resolve().parents[2] / "skills"
     for script in (skills / "network-snapshot" / "scripts" / "snapshot.py",
                    skills / "network-vuln-scan" / "scripts" / "coverage.py"):
-        text = script.read_text(encoding="utf-8")
-        assert "def slug(" not in text, script
-        assert "from snapshotfiles import slug" in text, script
+        sys.path.insert(0, str(script.parent))
+        try:
+            spec = importlib.util.spec_from_file_location(f"_slug_check_{script.stem}", script)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+        finally:
+            sys.path.remove(str(script.parent))
+        assert mod.slug is snapshotfiles.slug, script

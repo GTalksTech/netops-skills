@@ -31,7 +31,7 @@ def _ports(svc_names, services):
         for proto in ("tcp", "udp"):
             spec = get(services, s, "protocol", proto, "port")
             for part in str(spec or "").split(","):
-                ports |= port_range(part)
+                ports |= port_range(part, exact=True)
         m = re.search(r"(\d{2,5})$", s)  # service-rdp-3389 style names with no object
         if not get(services, s) and m:
             ports.add(int(m.group(1)))

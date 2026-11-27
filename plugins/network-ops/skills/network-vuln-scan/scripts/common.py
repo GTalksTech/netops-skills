@@ -1,6 +1,6 @@
 # ============================================================
 # Script:       common.py
-# Purpose:      Helpers shared by the check modules: the check result record, risky ports and
+# Purpose:      Helpers shared by the check modules: the check result record, risky ports,
 #               port-range specs,
 #               and (re-exported from the network-ops lib, devicefacts) public vs private
 #               addresses, segment and internet names, and secret masking.
@@ -31,10 +31,11 @@ STATUSES = ("pass", "fail", "n/a", "not-visible")
 PORT_RANGE_CAP = 2000   # ports past the start of a range: '1-65535' reads as 1-2001, enough to hit any risky port
 
 
-def port_range(spec):
+def port_range(spec, exact=False):
     """'3389' or '3389-3390' (a FortiOS or PAN-OS port spec) -> set of ints; empty when it holds no
-    port number."""
-    m = re.match(r"(\d+)(?:-(\d+))?", str(spec or "").strip())
+    port number. exact: the whole spec must be the range (PAN-OS service ports); otherwise a range
+    at its start counts (FortiOS VIP ports)."""
+    m = re.match(r"(\d+)(?:-(\d+))?" + ("$" if exact else ""), str(spec or "").strip())
     if not m:
         return set()
     a, b = int(m.group(1)), int(m.group(2) or m.group(1))

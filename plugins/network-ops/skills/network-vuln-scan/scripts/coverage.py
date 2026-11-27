@@ -324,9 +324,9 @@ def gaps(facts, devices, unconfirmed, cache, platforms, conds, snap, repo, label
                                                   else f" (the full '{cmd_for(cfg_file) or 'config'}' output)")
                               + ", then run network-snapshot again")["key"]
             elif x.startswith("no config parser"):
-                manual = pcfg.get("cve_matching") == "manual"
                 key = out.add(f"parser:{n}", "parser", [n], _parser_what(n, d, dev, pcfg, p),
-                              _parser_fix(n, p, cmd_for(cfg_file), manual=manual), commands=[])["key"]
+                              _parser_fix(n, p, cmd_for(cfg_file) or cfg_file,
+                                          manual=pcfg.get("cve_matching") == "manual"), commands=[])["key"]
             elif x.startswith("config parser failed"):
                 key = out.add(f"output:{n}:{cfg_file}", "output", [n], f"the config reader failed on {n}: {x}",
                               f"report it with a sanitized copy of {cfg_file}; until it is fixed, check the "
@@ -390,7 +390,8 @@ def gaps(facts, devices, unconfirmed, cache, platforms, conds, snap, repo, label
                     g = out.by_key.get(k)
                     if k.startswith("parser:") and g and x.get("check_commands"):   # conditions.yaml has some
                         g["commands"] = list(dict.fromkeys(g["commands"] + x["check_commands"]))
-                        g["fix"] = _parser_fix(n, p, config_of(p), g["commands"])
+                        g["fix"] = _parser_fix(n, p, config_of(p) or (pcfg.get("config") or {}).get("file"),
+                                               g["commands"], manual=pcfg.get("cve_matching") == "manual")
                 continue
             checks = list(x.get("check_commands") or [])
             if pcfg.get("depth") == "version":
@@ -429,8 +430,9 @@ def _parser_what(n, d, dev, pcfg, p):
             f"CVE condition on it can be confirmed and its internet exposure is {exposure}")
 
 
-def _parser_fix(n, p, config_cmd, commands=(), manual=False):
-    """The fix for a platform with no config reader: version only until one exists. commands: the
+def _parser_fix(n, p, config, commands=(), manual=False):
+    """The fix for a platform with no config reader: version only until one exists. config: the
+    profile command that saves its config, else the config file name, else None. commands: the
     check commands of its unconfirmed CVEs (conditions.yaml), if any; manual: its CVEs are matched by
     hand anyway (cve_matching: manual), so there is no Unconfirmed list to check."""
     by_hand = "" if manual else (
@@ -438,7 +440,7 @@ def _parser_fix(n, p, config_cmd, commands=(), manual=False):
         (f"with {', '.join(repr(c) for c in commands)}" if commands else "against the vendor advisory"))
     return (f"until {p} has a config reader the scan is version only on {n}: set exposure: public in the inventory "
             f"if {n} faces the internet{by_hand}, and file a test report with a sanitized copy of its config"
-            + (f" ('{config_cmd}')" if config_cmd else "") + " so a reader can be added")
+            + (f" ('{config}')" if config else " (its full configuration)") + " so a reader can be added")
 
 
 def _condition_gap(out, n, d, p, feat, conds, labels, saved, config_cmd, repo):

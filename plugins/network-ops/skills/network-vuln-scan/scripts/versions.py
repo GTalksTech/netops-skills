@@ -230,6 +230,12 @@ def _entry_text(e):
     return txt
 
 
+def _placeholder(e):
+    """An entry that names no release ('N/A' with no bounds): it says nothing about a version."""
+    return str(e.get("version", "")).strip().lower() in ("n/a", "na", "unspecified", "") \
+        and not e.get("lessThan") and not e.get("lessThanOrEqual")
+
+
 def ranges_text(affected_blocks, product_regex, version=None, limit=6):
     """The affected ranges a record gives the platform's product, in words, for the proof of a
     version rule-out: 'Cisco IOS XE Software: 17.9.1 to before 17.9.5; 17.12.1'. When there are
@@ -245,7 +251,7 @@ def ranges_text(affected_blocks, product_regex, version=None, limit=6):
         listed = blk.get("x_affectedList")
         rs = [(str(x), str(x)) for x in listed] if listed else \
             [(str(e.get("version", "")), _entry_text(e)) for e in blk.get("versions", [])
-             if e.get("status", "affected") == "affected"]
+             if e.get("status", "affected") == "affected" and not _placeholder(e)]
         rs = list(dict.fromkeys(rs))
         texts = [t for _, t in rs]
         if len(texts) > limit and mine:

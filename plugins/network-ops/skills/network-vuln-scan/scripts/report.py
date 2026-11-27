@@ -756,6 +756,15 @@ def by_version_items(rep):
             for r in rows if r.get("cves")]
 
 
+def _appendix_head(items, by_version):
+    """'Appendix: not affected (4 CVEs by condition, 26 device calls by version)': the two lists
+    count different things, so each keeps its own unit, as in the summary note."""
+    n = sum(x["count"] for x in by_version)
+    count = f"{len(items)}" if not n else \
+        f"{_plural(len(items), 'CVE')} by condition, {_plural(n, 'device call')} by version"
+    return f"{CALL_HEADS['not_affected']} ({count})"
+
+
 def _by_version_head(items):
     n = sum(x["count"] for x in items)
     return f"{BY_VERSION_HEAD} ({_plural(n, 'CVE')} on {_plural(len(items), 'device')})"
@@ -792,8 +801,7 @@ def _md_calls(rep, section):
     if not items and not by_version:
         return []
     if section == "not_affected":
-        L = [f"## {CALL_HEADS[section]} ({len(items) + sum(x['count'] for x in by_version)})\n",
-             APPENDIX_INTRO + "\n"]
+        L = [f"## {_appendix_head(items, by_version)}\n", APPENDIX_INTRO + "\n"]
         if items:
             L += [f"### {BY_CONDITION_HEAD} ({len(items)})\n", CALL_INTRO[section] + "\n"]
     else:
@@ -830,8 +838,7 @@ def _html_calls(rep, section):
     if unc:
         H = [f"<h2>{CALL_HEADS[section]} ({len(items)})</h2><p class=\"muted\">{_e(CALL_INTRO[section])}</p>"]
     else:
-        H = [f"<h2>{CALL_HEADS[section]} ({len(items) + sum(x['count'] for x in by_version)})</h2>"
-             f"<p class=\"muted\">{_e(APPENDIX_INTRO)}</p>"]
+        H = [f"<h2>{_e(_appendix_head(items, by_version))}</h2><p class=\"muted\">{_e(APPENDIX_INTRO)}</p>"]
         if items:
             H.append(f"<h3>{BY_CONDITION_HEAD} ({len(items)})</h3><p class=\"muted\">{_e(CALL_INTRO[section])}</p>")
     for x in items:

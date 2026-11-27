@@ -1163,7 +1163,9 @@ def match(device, pcfg, cache):
     data (the vendor's, where the platform has a vendor source), then CVE.org's copy, then NVD CPE
     data. Each hit lists in "disagree" where the sources differ on this version, in words;
     stats["disagree"]: those CVEs, and the ones the vendor rules out but CVE.org's copy does not.
-    stats["ruled_out"]: the non-matches, every CVE whose version data leaves this version out, as
+    stats["ruled_out"]: the non-matches, every CVE whose version data names affected ranges for
+    this platform's product that leave this version out (a CVE whose data names no range for the
+    product at all is another product's, not a rule-out, and is left out), as
     {cve, record, ruled_out_by (the data that decided), affected (its ranges, in words)} for the
     not-affected appendix (spec #16 story 13). A caller that keeps stats pops it first."""
     hits, stats = [], {"checked": 0, "no_version_data": 0, "disagree": [], "ruled_out": []}
@@ -1214,9 +1216,9 @@ def match(device, pcfg, cache):
             stats["disagree"].append(cid)
         if state == "unknown":
             stats["no_version_data"] += 1
-        if state == "unaffected":
-            stats["ruled_out"].append({"cve": cid, "record": rec, "ruled_out_by": how,
-                                       "affected": affected_ranges(rec, pcfg, how, ver)})
+        ranges = affected_ranges(rec, pcfg, how, ver) if state == "unaffected" else ""
+        if ranges:      # no range for this product at all: another product's CVE, not a version rule-out
+            stats["ruled_out"].append({"cve": cid, "record": rec, "ruled_out_by": how, "affected": ranges})
         if state == "affected":
             hit = {"cve": cid, "record": rec, "matched_by": how, "product": product, "disagree": disagree}
             if adv:
@@ -1237,7 +1239,7 @@ def affected_ranges(rec, pcfg, how, version=None):
     else:
         data = rec.get("cve_org_affected") if how == "CVE.org record" else rec.get("affected")
         txt = versions.ranges_text(data or [], pcfg["cna_product"], version)
-    return txt or "no affected range for this product"
+    return txt      # '' when the data names no affected range for this platform's product
 
 
 def _word(state):

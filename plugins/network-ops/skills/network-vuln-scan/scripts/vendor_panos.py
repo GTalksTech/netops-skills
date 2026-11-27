@@ -10,7 +10,7 @@
 import re
 
 import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
-from common import RISKY_PORTS, fails, fill_passes, finding, is_segmented
+from common import RISKY_PORTS, fails, fill_passes, finding, is_segmented, port_range
 from devicefacts import panos
 from devicefacts.parsers import as_list, get, panos_tree
 
@@ -31,10 +31,7 @@ def _ports(svc_names, services):
         for proto in ("tcp", "udp"):
             spec = get(services, s, "protocol", proto, "port")
             for part in str(spec or "").split(","):
-                m = re.match(r"(\d+)(?:-(\d+))?$", part.strip())
-                if m:
-                    a, b = int(m.group(1)), int(m.group(2) or m.group(1))
-                    ports |= set(range(a, min(b, a + 2000) + 1))
+                ports |= port_range(part)
         m = re.search(r"(\d{2,5})$", s)  # service-rdp-3389 style names with no object
         if not get(services, s) and m:
             ports.add(int(m.group(1)))

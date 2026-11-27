@@ -24,6 +24,8 @@ from pathlib import Path
 import yaml
 
 import advisories
+import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
+from snapshotfiles import slug  # the file network-snapshot saves a command's output to
 
 HERE = Path(__file__).resolve().parent
 SETTINGS = HERE.parent / "settings"
@@ -41,11 +43,6 @@ KIND_LABEL = {"unreachable": "device not reached", "no_snapshot": "no snapshot",
               "by_hand": "checked by hand only"}
 KINDS = tuple(KIND_LABEL)
 SNAPSHOT_KINDS = ("unreachable", "rejected", "command_failed")   # read from the snapshot's own report
-
-
-def slug(cmd):
-    """The file network-snapshot saves a command's output to (snapshot.py slug)."""
-    return re.sub(r"[^a-z0-9]+", "-", cmd.lower()).strip("-") + ".txt"
 
 
 def base(cmd):

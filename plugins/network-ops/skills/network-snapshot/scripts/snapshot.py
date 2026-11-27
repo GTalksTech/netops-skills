@@ -34,6 +34,7 @@ import yaml
 
 import pluginlib  # noqa: F401  (puts plugins/network-ops/lib on sys.path)
 import credentials
+from snapshotfiles import slug  # the file each command's output is saved to
 
 READ_VERBS = ("show", "get", "display")
 HERE = Path(__file__).resolve().parent
@@ -54,10 +55,6 @@ def load_profile(device_type):
     prof["_strip"] = [re.compile(p) for p in prof.get("strip", [])]
     prof["_mask"] = [(re.compile(m["pattern"], re.M), m["replace"]) for m in prof.get("mask", [])]
     return prof
-
-
-def slug(cmd):
-    return re.sub(r"[^a-z0-9]+", "-", cmd.lower()).strip("-") + ".txt"
 
 
 def normalize(text, prof, cmd=None):

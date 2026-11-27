@@ -7,6 +7,14 @@ setup files or expected work seem missing, check `git branch --show-current` and
 feature branches before suggesting setup or a merge. (Learned 2026-11-26: a session started in a
 stale worktree based on main and asked to re-run setup.)
 
+## GitHub account
+
+All GitHub work in this repo (push, gh issues/PRs/comments, commit author) uses the GTalksTech
+account, never gmasters428. Before any gh write, check `gh api user --jq .login` says GTalksTech;
+on this desktop `.claude/settings.local.json` sets `GH_CONFIG_DIR` to a GTalksTech-only gh config.
+(Learned 2026-11-27: gh ran as gmasters428, which has read-only access, so ticket claims and
+closes failed.)
+
 ## Agent skills
 
 ### Issue tracker

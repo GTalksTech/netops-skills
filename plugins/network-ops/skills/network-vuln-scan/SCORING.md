@@ -343,7 +343,9 @@ disagree with it. They are in the code as named constants or caps.
     more releases means no more fixes) or end of Extended Support+ (Palo Alto). LIFECYCLE-SOON
     (end within 12 months, the BOD 26-02 planning window) is always the lowest band. Dates live
     in `settings/lifecycle.yaml`, each with its vendor page; a train not in the table reports
-    n/a, and a table older than 180 days adds a report note. Hardware end of life is not checked.
+    n/a, and a table older than 180 days adds a report note. Only software trains are checked: when
+    the vendor stops supporting a hardware model needs per-model tables and cannot be read from the
+    software version.
 
 ## Passes, not applicable, not visible
 

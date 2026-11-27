@@ -60,7 +60,7 @@ def _json(get, url):
         raise SourceFailed(f"not JSON ({e.__class__.__name__}): {url}") from None
 
 
-def _rx(platforms, name):
+def _cna_product(platforms, name):
     try:
         return platforms[name]["cna_product"]
     except (KeyError, TypeError):
@@ -123,7 +123,7 @@ def fortinet_csaf(get, post, platforms):
     url = advisories.fortinet_csaf_url_from_page(page)
     if not url:
         raise SourceFailed(f"advisory page {aid} has no CSAF link on filestore.fortinet.com")
-    _read(advisories.from_fortinet_csaf(_json(get, url), cid, _rx(platforms, "fortinet")), f"FortiOS versions for {cid}")
+    _read(advisories.from_fortinet_csaf(_json(get, url), cid, _cna_product(platforms, "fortinet")), f"FortiOS versions for {cid}")
     return f"{aid} page and CSAF read"
 
 
@@ -137,7 +137,7 @@ def aruba_csaf(get, post, platforms):
     aid, cid = ARUBA
     index = _body(get, advisories.ARUBA_CSAF + "index.txt").decode("utf-8", "replace")
     path = _read(advisories.aruba_csaf_path(index, aid), f"entry for {aid} in index.txt")
-    _read(advisories.from_aruba_csaf(_json(get, advisories.ARUBA_CSAF + path), cid, _rx(platforms, "aruba_aoscx")),
+    _read(advisories.from_aruba_csaf(_json(get, advisories.ARUBA_CSAF + path), cid, _cna_product(platforms, "aruba_aoscx")),
           f"AOS-CX versions for {cid}")
     return f"{aid} read"
 
@@ -158,7 +158,7 @@ def sonicwall_detail(get, post, platforms):
 def cisco_csaf(get, post, platforms):
     aid, cid = CISCO
     doc = _json(get, advisories.CISCO_CSAF.format(id=aid))
-    found = advisories.from_cisco_csaf(doc, cid, _rx(platforms, "cisco_ios"))
+    found = advisories.from_cisco_csaf(doc, cid, _cna_product(platforms, "cisco_ios"))
     _read(found and found.get("affected"), f"IOS XE releases for {cid}")
     return f"{aid} read"
 
@@ -257,6 +257,31 @@ def load_platforms():
     return yaml.safe_load((HERE.parent / "settings" / "platforms.yaml").read_text(encoding="utf-8")) or {}
 
 
+# ---------- the tracking issue: one, never duplicates ----------
+def failed_probes(results):
+    return [r.get("probe") for r in results or [] if r.get("status") != "pass"]
+
+
+def _failed(results):
+    """No results (the check crashed) counts as a failure."""
+    return not results or bool(failed_probes(results))
+
+
+def _ours(issue):
+    return issue.get("title") == ISSUE_TITLE or ISSUE_LABEL in {l.get("name") for l in issue.get("labels") or []}
+
+
+def plan(results, open_issues):
+    """(action, issue number) for the tracking issue: create on a first failure, comment on the open
+    one (the oldest, should there be two) on a later failure, close it on a clean run, else none.
+    An open issue counts as ours by its title or its label, so editing one of them does not make
+    the next failure open a duplicate."""
+    ours = sorted(i["number"] for i in open_issues or [] if _ours(i))
+    if _failed(results):
+        return ("comment", ours[0]) if ours else ("create", None)
+    return ("close", ours[0]) if ours else ("none", None)
+
+
 # ---------- report and issue text ----------
 def _cell(text):
     """Table-safe: no pipes, newlines or backticks from an error message."""
@@ -273,7 +298,7 @@ def markdown(results):
 
 
 def issue_body(results, action, run_url=""):
-    """(action, issue text) for plan()'s answer."""
+    """The issue text, or comment, for plan()'s answer."""
     today = dt.date.today().isoformat()
     run = f"\n\nRun: {run_url}" if run_url else ""
     if not results:
@@ -281,8 +306,8 @@ def issue_body(results, action, run_url=""):
     else:
         table = markdown(results)
     if action[0] == "close":
-        return action, f"All {len(results)} sources pass on {today}. Closing.\n\n{table}{run}\n"
-    failed = [r["probe"] for r in results or [] if r.get("status") != "pass"]
+        return f"All {len(results)} sources pass on {today}. Closing.\n\n{table}{run}\n"
+    failed = failed_probes(results)
     head = (f"Still failing on {today}: {', '.join(failed) or 'the check itself'}." if action[0] == "comment" else
             f"The monthly advisory source health check failed on {today}: {', '.join(failed) or 'the check itself'}.\n\n"
             "A failed source means the vulnerability scan falls back to CVE.org (or loses the data) for that "
@@ -291,21 +316,7 @@ def issue_body(results, action, run_url=""):
             f"`{SOURCES_MD}`, and the recorded advisory in `tests/fixtures/vendor-advisories`. "
             f"Re-run by hand: Actions > Advisory source health > Run workflow, or `gh workflow run {WORKFLOW}`. "
             "This issue closes itself on the next clean run.")
-    return action, f"{head}\n\n{table}{run}\n"
-
-
-# ---------- the per-vendor source table (research/sources.md) ----------
-def vendor_sources(path):
-    """Vendor -> [sources] from the 'Advisory sources per vendor' table in research/sources.md."""
-    text = Path(path).read_text(encoding="utf-8")
-    m = re.search(r"^## Advisory sources per vendor\n(.*?)(?=^## |\Z)", text, re.M | re.S)
-    out = {}
-    for line in (m.group(1) if m else "").splitlines():
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) < 2 or not line.startswith("|") or cells[0] in ("Vendor", "") or set(cells[0]) <= {"-"}:
-            continue
-        out[cells[0]] = [s.strip() for s in re.split(r";|<br>", cells[1]) if s.strip() and s.strip() != "-"]
-    return out
+    return f"{head}\n\n{table}{run}\n"
 
 
 # ---------- command line ----------
@@ -339,12 +350,12 @@ def main(argv=None):
     if a.cmd == "plan":
         results = _load(a.results)
         action = plan(results, _load(a.issues) or [])
-        _, body = issue_body(results, action, a.run_url)
+        body = issue_body(results, action, a.run_url)
         Path(a.body).write_text(body, encoding="utf-8")
         print(action[0] if action[1] is None else f"{action[0]} {action[1]}")
         return 0
     results = _load(a.results)
-    failed = [r["probe"] for r in results or [] if r.get("status") != "pass"]
+    failed = failed_probes(results)
     if not results or failed:
         print(f"Advisory sources failing: {', '.join(failed) or 'no results written'}", file=sys.stderr)
         return 1
@@ -353,24 +364,3 @@ def main(argv=None):
 
 if __name__ == "__main__":
     sys.exit(main())
-
-
-# ---------- the tracking issue: one, never duplicates ----------
-def _failed(results):
-    """No results (the check crashed) counts as a failure."""
-    return not results or any(r.get("status") != "pass" for r in results)
-
-
-def _ours(issue):
-    return issue.get("title") == ISSUE_TITLE or ISSUE_LABEL in {l.get("name") for l in issue.get("labels") or []}
-
-
-def plan(results, open_issues):
-    """(action, issue number) for the tracking issue: create on a first failure, comment on the open
-    one (the oldest, should there be two) on a later failure, close it on a clean run, else none.
-    An open issue counts as ours by its title or its label, so editing one of them does not make
-    the next failure open a duplicate."""
-    ours = sorted(i["number"] for i in open_issues or [] if _ours(i))
-    if _failed(results):
-        return ("comment", ours[0]) if ours else ("create", None)
-    return ("close", ours[0]) if ours else ("none", None)

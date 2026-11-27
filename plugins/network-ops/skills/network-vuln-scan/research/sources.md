@@ -46,7 +46,7 @@ cyber.trackr.live mirror of the DISA XCCDF files.
 ## Advisory sources per vendor
 
 Where each vendor's version data comes from, in the order the scan reads it (keys from the table
-above; separated by semicolons, read by `scripts/source_health.py`). Every vendor has at least two,
+above; separated by semicolons, checked by `tests/test_source_health.py`). Every vendor has at least two,
 so a vendor source that moves still leaves the scan a fallback. CISA KEV (cisa-kev) and FIRST EPSS
 (first-epss) serve every vendor. The monthly GitHub Action `.github/workflows/advisory-health.yml`
 (issue #39) fetches each source on one known advisory with the scan's own reader and opens one

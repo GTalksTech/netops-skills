@@ -5,6 +5,7 @@
 # KEV and EPSS answers are small stand-ins built here.
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -104,7 +105,7 @@ class Web:
 
     def __init__(self, **changes):
         self.pages = recorded_web()
-        self.pages.update({k: v for k, v in changes.items()})
+        self.pages.update(changes)
         self.token_status = 401
 
     def get(self, url):
@@ -213,13 +214,13 @@ def test_failure_text_cannot_break_the_issue_table():
 
 # ---------- the issue text ----------
 def test_issue_body_names_the_failed_source_and_the_run():
-    action, body = source_health.issue_body(failed(), ("create", None), run_url="https://example.invalid/run/1")
+    body = source_health.issue_body(failed(), ("create", None), run_url="https://example.invalid/run/1")
     assert "sonicwall-detail" in body and "https://example.invalid/run/1" in body
     assert "research/sources.md" in body
 
 
 def test_closing_comment_says_all_sources_pass():
-    _, body = source_health.issue_body(ok(3), ("close", 12), run_url="")
+    body = source_health.issue_body(ok(3), ("close", 12), run_url="")
     assert "All 3 sources pass" in body
 
 
@@ -238,6 +239,18 @@ def test_cli_plan_with_no_results_file_opens_an_issue(tmp_path, capsys):
     source_health.main(["plan", "--results", str(tmp_path / "missing.json"), "--issues", str(iss), "--body", str(body)])
     assert capsys.readouterr().out.strip() == "create"
     assert "did not finish" in body.read_text(encoding="utf-8")
+
+
+def test_the_script_runs_as_the_action_runs_it(tmp_path):
+    # The Action calls the file as a script, not as an imported module.
+    res, iss, body = tmp_path / "health.json", tmp_path / "issues.json", tmp_path / "body.md"
+    res.write_text(json.dumps(failed()), encoding="utf-8")
+    iss.write_text(json.dumps([issue(7)]), encoding="utf-8")
+    script = str(Path(source_health.__file__))
+    out = subprocess.run([sys.executable, script, "plan", "--results", str(res), "--issues", str(iss),
+                          "--body", str(body)], capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "comment 7"
+    assert subprocess.run([sys.executable, script, "status", "--results", str(res)], capture_output=True).returncode == 1
 
 
 def test_cli_status_fails_the_run_on_a_failed_source(tmp_path):
@@ -278,8 +291,21 @@ def test_action_and_script_agree_on_the_issue():
 
 
 # ---------- the per-vendor source table ----------
+def vendor_sources(path):
+    """Vendor -> [sources] from the 'Advisory sources per vendor' table in research/sources.md."""
+    text = Path(path).read_text(encoding="utf-8")
+    m = re.search(r"^## Advisory sources per vendor\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+    out = {}
+    for line in (m.group(1) if m else "").splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if not line.startswith("|") or len(cells) < 2 or cells[0] == "Vendor" or set(cells[0]) <= {"-"}:
+            continue
+        out[cells[0]] = [s.strip() for s in cells[1].split(";") if s.strip()]
+    return out
+
+
 def test_sources_table_names_at_least_two_sources_per_vendor():
-    rows = source_health.vendor_sources(HERE.parent / "research" / "sources.md")
+    rows = vendor_sources(HERE.parent / "research" / "sources.md")
     assert {"Cisco", "Fortinet", "Palo Alto Networks", "HPE Aruba Networking", "SonicWall"} <= set(rows)
     short = {v: s for v, s in rows.items() if len(s) < 2 and v != "Check Point"}
     assert short == {}

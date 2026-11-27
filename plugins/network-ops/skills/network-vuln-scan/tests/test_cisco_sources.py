@@ -373,7 +373,9 @@ def test_keyed_scan_uses_cisco_rating_first_fixed_and_shows_disagreements(tmp_pa
     assert d["devices"] == ["hq-edge-rtr-01"] and "does not list 17.09.04" in d["text"]
     assert "Sources disagree on versions: Cisco's Software Checker (openVuln) does not list 17.09.04" in md
     assert "Sources disagree on severity: Cisco SIR cisco-sa-iosxe-webui-privesc-j22SaA4z rates it Critical" in md
-    assert "First fixed (Cisco Software Checker): hq-edge-rtr-01 (17.09.04): 17.9.8, 17.12.6, 17.15.4; hq-core-sw-01 (17.09.04a): 17.9.8, 17.12.6, 17.15.4" in md
+    # CVE-2025-20352 is P1 on the router and P2 on the switches: listed under each priority
+    assert "First fixed (Cisco Software Checker): hq-edge-rtr-01 (17.09.04): 17.9.8, 17.12.6, 17.15.4\n" in md
+    assert "First fixed (Cisco Software Checker): hq-core-sw-01 (17.09.04a): 17.9.8, 17.12.6, 17.15.4\n" in md
     assert "Sources disagree on" in page and "First fixed (Cisco Software Checker)" in page
     assert "severity Critical (Cisco SIR cisco-sa-iosxe-webui-privesc-j22SaA4z)" in md
 

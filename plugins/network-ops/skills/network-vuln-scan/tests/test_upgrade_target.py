@@ -97,7 +97,13 @@ def test_security_support_reads_the_vendor_dates():
 # ---------- the scan (fixture snapshots and the recorded advisory cache in, the report out) ----------
 @pytest.fixture
 def rep(tmp_path, monkeypatch):
+    """The sample network with Junos taken as proven (depth: full), so srx-01's J-Web calls stay
+    affected and its upgrade target shows the train rule. Junos sets no depth, which means
+    depth: version: those calls are unconfirmed in a real run and set no target."""
     monkeypatch.setattr(vulnscan, "_today", lambda: TODAY)
+    plats = vulnscan.load_platforms()
+    monkeypatch.setattr(vulnscan, "load_platforms",
+                        lambda: {**plats, "juniper_junos": {**plats["juniper_junos"], "depth": "full"}})
     shutil.copytree(FX / "advisories", tmp_path / "advisories")
     args = type("A", (), {"repo": str(FX / "snapshots"), "out": str(tmp_path), "site": None, "device": None,
                           "events": None, "bucket_minutes": 60, "no_cves": False})()
@@ -123,8 +129,12 @@ def test_the_target_clears_every_affected_cve_on_the_device(rep):
                 assert cid in no_fix or versions.clears(r["upgrade_to"], x["fixed_releases"]), (name, cid)
                 assert not x["fixed_releases"] or cid in r["fixed_per_cve"]
             assert versions.cmp(r["upgrade_to"], r["version"]) > 0
-    assert p["dell-sw-01"]["upgrade_to"] == "10.6.1.3" and p["dell-sw-01"]["clears"] == 3
-    assert p["dell-sw-01"]["fixed_per_cve"]["CVE-2026-63695"] == ["10.6.1.3"]     # Dell's own range end
+    # dell-sw-01's calls are unconfirmed (Dell OS10 is at depth: version): no target from them, but
+    # each call still carries its fixed releases, read from Dell's own range end
+    assert "dell-sw-01" not in p
+    dell = {f["id"]: x for f in rep["unconfirmed"] for x in f["devices"] if x["device"] == "dell-sw-01"}
+    assert len(dell) == 3 and dell["CVE-2026-63695"]["fixed_releases"] == ["10.6.1.3"]
+    assert dell["CVE-2024-38486"]["fixed_releases"] == ["10.5.5.11", "10.6.1.3"]
 
 
 def test_the_target_skips_a_train_past_its_security_support(rep):
@@ -169,12 +179,14 @@ def test_the_report_shows_the_plan(rep):
     md = vulnscan.report.markdown(rep, vulnscan.load_checks())
     page = vulnscan.report.html_report(rep, vulnscan.load_checks())
     sec = md[md.index("## Upgrade plan"):md.index("## Findings by priority")]
-    assert "- **dell-sw-01** (10.5.5.4): upgrade to 10.6.1.3: fixes all 3 affected CVEs." in sec
+    assert "- **srx-01** (21.4R3-S4.9): upgrade to 23.2R2: fixes all 2 affected CVEs." in sec
+    assert "dell-sw-01" not in sec      # unconfirmed calls are not counted
     assert "  - Warning: Junos OS 21.4 no longer receives security fixes" in sec
     assert "  - No fixed release for [CVE-2024-21762](https://fortiguard.fortinet.com/psirt/FG-IR-24-015). " \
            "Workaround: Workaround : disable SSL VPN" in sec
     assert "Fixed in, per CVE: CVE-2023-36844: 21.4R3-S5," in sec
     assert "<h2>Upgrade plan (" in page and "no longer receives security fixes" in page
     acts = {a["key"]: a for a in rep["summary"]["actions"]}
-    assert "(to 10.6.1.3: fixes all its CVEs)" in acts["upgrade:dell_os10:10.5.5.4"]["action"]
+    assert "(to 23.2R2: fixes all its CVEs)" in acts["upgrade:juniper_junos:21.4R3-S4.9"]["action"]
+    assert "upgrade:dell_os10:10.5.5.4" not in acts
     assert "past end of security support" in acts["upgrade:juniper_junos:21.4R3-S4.9"]["reasons"][0].lower()

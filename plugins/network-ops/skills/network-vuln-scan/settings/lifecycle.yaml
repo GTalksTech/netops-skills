@@ -12,8 +12,8 @@
 #   vendor names an "end of engineering" date (no more releases), that is the security end.
 # - train: the first two numbers of the running version (17.09.04a -> 17.9, v7.4.2 -> 7.4,
 #   10.2.7-h3 -> 10.2, 21.4R3-S5.4 -> 21.4). Special trains (Junos X releases) are not mapped.
-# - Hardware end of life is out of scope: it needs per-model tables and is not derivable from
-#   the software version.
+# - Hardware is out of scope: when the vendor stops supporting a device model needs per-model
+#   tables and is not derivable from the software version.
 
 cisco_ios:
   name: IOS-XE
@@ -87,7 +87,7 @@ paloalto_panos:
   # Palo Alto: Extended Support "begins automatically when Standard Support ends".
   security_end: [extended_support_end, end_of_support]
   labels:
-    end_of_support: end of life (standard support)
+    end_of_support: end of standard support
     extended_support_end: end of Extended Support+
   trains:
     "10.1": {end_of_support: 2024-12-01, extended_support_end: 2026-03-31, source: panw-eol-summary}

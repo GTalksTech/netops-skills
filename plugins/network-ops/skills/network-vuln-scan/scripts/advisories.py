@@ -638,14 +638,17 @@ OPENVULN_PAUSE = 2.1        # seconds between calls: Cisco allows 30 a minute pe
 # (env NETOPS_SECRET_CISCO_PSIRT_CLIENT_ID / _SECRET, the configured command, the OS store).
 PSIRT_KEY = ("cisco-psirt-client-id", "cisco-psirt-client-secret")
 SETTINGS = Path(__file__).resolve().parent.parent / "settings"
+DEFAULT_DEPTH = "version"   # platforms.yaml depth when a platform sets none: unproven, so unconfirmed
 
 
 def for_device(pcfg, dev):
     """The platform settings for this device: the platform's, with what differs for the OS the device
     runs laid over them (by_os in platforms.yaml, keyed by the device facts' os). Classic IOS and
-    IOS XE share cisco_ios; classic IOS is at depth: version."""
+    IOS XE share cisco_ios; classic IOS is at depth: version. A platform with no depth setting is at
+    depth: version: a match there is unconfirmed until its condition checks are proven (spec #16,
+    story 16)."""
     over = ((pcfg or {}).get("by_os") or {}).get((dev or {}).get("os")) or {}
-    return {**pcfg, **over} if over else pcfg
+    return {"depth": DEFAULT_DEPTH, **(pcfg or {}), **over}
 
 
 def is_cisco(pcfg):
@@ -1159,8 +1162,13 @@ def match(device, pcfg, cache):
     data: Cisco's rating and the first fixed releases come with it). Then the record's own version
     data (the vendor's, where the platform has a vendor source), then CVE.org's copy, then NVD CPE
     data. Each hit lists in "disagree" where the sources differ on this version, in words;
-    stats["disagree"]: those CVEs, and the ones the vendor rules out but CVE.org's copy does not."""
-    hits, stats = [], {"checked": 0, "no_version_data": 0, "disagree": []}
+    stats["disagree"]: those CVEs, and the ones the vendor rules out but CVE.org's copy does not.
+    stats["ruled_out"]: the non-matches, every CVE whose version data names affected ranges for
+    this platform's product that leave this version out (a CVE whose data names no range for the
+    product at all is another product's, not a rule-out, and is left out), as
+    {cve, record, ruled_out_by (the data that decided), affected (its ranges, in words)} for the
+    not-affected appendix (spec #16 story 13). A caller that keeps stats pops it first."""
+    hits, stats = [], {"checked": 0, "no_version_data": 0, "disagree": [], "ruled_out": []}
     ver = device.get("version")
     if not ver:
         return hits, stats
@@ -1208,6 +1216,9 @@ def match(device, pcfg, cache):
             stats["disagree"].append(cid)
         if state == "unknown":
             stats["no_version_data"] += 1
+        ranges = affected_ranges(rec, pcfg, how, ver) if state == "unaffected" else ""
+        if ranges:      # no range for this product at all: another product's CVE, not a version rule-out
+            stats["ruled_out"].append({"cve": cid, "record": rec, "ruled_out_by": how, "affected": ranges})
         if state == "affected":
             hit = {"cve": cid, "record": rec, "matched_by": how, "product": product, "disagree": disagree}
             if adv:
@@ -1217,6 +1228,18 @@ def match(device, pcfg, cache):
                 hit["first_fixed"] = adv.get("first_fixed") or []
             hits.append(hit)
     return hits, stats
+
+
+def affected_ranges(rec, pcfg, how, version=None):
+    """The affected ranges of the version data that decided a call (how, as match names it), in
+    words: NVD's CPE ranges, CVE.org's copy, or the record's own (the vendor's) data; those on the
+    running version's train first when there are many."""
+    if how == "NVD CPE data":
+        txt = versions.cpe_ranges_text(rec.get("cpe", []), [cpe_part(c)[1] for c in pcfg.get("cpe", [])])
+    else:
+        data = rec.get("cve_org_affected") if how == "CVE.org record" else rec.get("affected")
+        txt = versions.ranges_text(data or [], pcfg["cna_product"], version)
+    return txt      # '' when the data names no affected range for this platform's product
 
 
 def _word(state):

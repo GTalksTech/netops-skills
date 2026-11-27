@@ -897,3 +897,16 @@ def test_evidence_never_contains_a_secret(report):
     for e in evidence + [r["detail"] for r in results]:
         assert not any(c in e for c in communities | {"Zz9-secret-comm"}), e
         assert not any(s in e for s in secrets | {"$9$leakme$xyz"}), e
+
+
+@pytest.mark.parametrize("spec,ports", [("3389", {3389}), ("3389-3390", {3389, 3390}), (" 22 ", {22}),
+                                        ("", set()), ("abc", set()), ("1-65535", set(range(1, 2002)))])
+def test_port_range_is_one_helper(spec, ports):
+    """FortiOS and PAN-OS read port specs with the same helper (common.port_range), capped at 2000
+    ports past the start of a range."""
+    import common
+    import vendor_fortios
+    import vendor_panos
+    assert common.port_range(spec) == ports
+    assert common.port_range("80abc") == {80} and common.port_range("80abc", exact=True) == set()   # as before
+    assert vendor_fortios.port_range is common.port_range and vendor_panos.port_range is common.port_range

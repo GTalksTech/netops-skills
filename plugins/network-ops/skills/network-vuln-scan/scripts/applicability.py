@@ -80,7 +80,7 @@ def call(rec, dev, pcfg, conds, labels, matched_by="version data"):
     on = [f for f in known if feats[f]["state"] == devicefacts.ON]
     lab = lambda fs: " / ".join(labels.get(f, f) for f in fs)  # noqa: E731
     full = pcfg.get("depth") == "full"
-    version_only = pcfg.get("depth") == "version"   # every match unconfirmed until full depth
+    version_only = not full     # depth: version, or none set: every match unconfirmed until full depth
     lead_call = None
 
     def lines(fs):
@@ -101,13 +101,10 @@ def call(rec, dev, pcfg, conds, labels, matched_by="version data"):
     elif entry is not None:
         status, cond, proof_lines = AFFECTED, "the advisory names no configuration condition: every " \
                                               "configuration on an affected release is affected", []
-    elif full:
+    else:   # at version depth the call below replaces this condition with the version-only one
         status, proof_lines = UNCONFIRMED, []
         cond = "the scan has no condition it can check for this CVE: read the advisory's vulnerable " \
                "products section and check the device for it"
-    else:
-        status, cond, proof_lines = AFFECTED, "version match only: condition checks for this platform " \
-                                              "are not built yet", []
     no_condition = entry is not None and not named     # the advisory names none: version decides
     if version_only and not no_condition:
         # Not at full depth yet (platforms.yaml): the condition is the user's to check. What the

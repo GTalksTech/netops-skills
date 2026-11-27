@@ -24,6 +24,8 @@ from pathlib import Path
 import yaml
 
 import advisories
+import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
+from snapshotfiles import slug  # the file network-snapshot saves a command's output to
 
 HERE = Path(__file__).resolve().parent
 SETTINGS = HERE.parent / "settings"
@@ -36,16 +38,12 @@ RUNS_KEPT = 50
 # Report order: what blocks the most first.
 KIND_LABEL = {"unreachable": "device not reached", "no_snapshot": "no snapshot",
               "rejected": "command not allowed", "api_access": "API access", "command_failed": "command failed",
-              "output": "output missing or unreadable", "advisories": "advisory data",
+              "output": "output missing or unreadable", "parser": "config not read (no config reader)",
+              "advisories": "advisory data",
               "key": "missing key", "condition": "condition not in the saved output",
               "by_hand": "checked by hand only"}
 KINDS = tuple(KIND_LABEL)
 SNAPSHOT_KINDS = ("unreachable", "rejected", "command_failed")   # read from the snapshot's own report
-
-
-def slug(cmd):
-    """The file network-snapshot saves a command's output to (snapshot.py slug)."""
-    return re.sub(r"[^a-z0-9]+", "-", cmd.lower()).strip("-") + ".txt"
 
 
 def base(cmd):
@@ -325,6 +323,10 @@ def gaps(facts, devices, unconfirmed, cache, platforms, conds, snap, repo, label
                                                   "config-output-format set/json/xml'" if p == "paloalto_panos"
                                                   else f" (the full '{cmd_for(cfg_file) or 'config'}' output)")
                               + ", then run network-snapshot again")["key"]
+            elif x.startswith("no config parser"):
+                key = out.add(f"parser:{n}", "parser", [n], _parser_what(n, d, dev, pcfg, p),
+                              _parser_fix(n, p, cmd_for(cfg_file) or cfg_file,
+                                          manual=pcfg.get("cve_matching") == "manual"), commands=[])["key"]
             elif x.startswith("config parser failed"):
                 key = out.add(f"output:{n}:{cfg_file}", "output", [n], f"the config reader failed on {n}: {x}",
                               f"report it with a sanitized copy of {cfg_file}; until it is fixed, check the "
@@ -385,6 +387,11 @@ def gaps(facts, devices, unconfirmed, cache, platforms, conds, snap, repo, label
             if lost.get(n):
                 for k in lost[n]:
                     out.cve(k, f["id"])
+                    g = out.by_key.get(k)
+                    if k.startswith("parser:") and g and x.get("check_commands"):   # conditions.yaml has some
+                        g["commands"] = list(dict.fromkeys(g["commands"] + x["check_commands"]))
+                        g["fix"] = _parser_fix(n, p, config_of(p) or (pcfg.get("config") or {}).get("file"),
+                                               g["commands"], manual=pcfg.get("cve_matching") == "manual")
                 continue
             checks = list(x.get("check_commands") or [])
             if pcfg.get("depth") == "version":
@@ -392,8 +399,10 @@ def gaps(facts, devices, unconfirmed, cache, platforms, conds, snap, repo, label
                             f"not proven on real devices yet: CVEs on {n} stay unconfirmed on the version match",
                             "", commands=[])
                 g["commands"] = list(dict.fromkeys(g["commands"] + checks))
-                g["fix"] = "check each CVE's condition by hand (listed under Unconfirmed): " + \
-                    ", ".join(f"'{c}'" for c in g["commands"])
+                g["fix"] = ("check each CVE's condition by hand (listed under Unconfirmed): " +
+                            ", ".join(f"'{c}'" for c in g["commands"])) if g["commands"] else \
+                    ("check each CVE's condition by hand (listed under Unconfirmed) against the vulnerable "
+                     "products section of its vendor advisory: the scan has no check command for this platform")
                 out.cve(g["key"], f["id"])
             elif x.get("unknown"):
                 for feat in x["unknown"]:
@@ -410,6 +419,28 @@ def gaps(facts, devices, unconfirmed, cache, platforms, conds, snap, repo, label
             if k in out.by_key:
                 out.by_key[k]["hides_conditions"] = True
     return out.sorted()
+
+
+def _parser_what(n, d, dev, pcfg, p):
+    """What a device with no config reader for its platform leaves unseen."""
+    tag = dev.get("exposure")
+    exposure = (f"taken from the inventory (exposure: {tag})" if tag in ("public", "internal") else
+                "assumed internet-facing (a firewall)" if d.get("internet_facing") else "assumed internal")
+    return (f"no config reader for {pcfg.get('vendor', p)} ({p}) yet: the saved config of {n} is not read, so no "
+            f"CVE condition on it can be confirmed and its internet exposure is {exposure}")
+
+
+def _parser_fix(n, p, config, commands=(), manual=False):
+    """The fix for a platform with no config reader: version only until one exists. config: the
+    profile command that saves its config, else the config file name, else None. commands: the
+    check commands of its unconfirmed CVEs (conditions.yaml), if any; manual: its CVEs are matched by
+    hand anyway (cve_matching: manual), so there is no Unconfirmed list to check."""
+    by_hand = "" if manual else (
+        ", check each of its CVEs by hand (listed under Unconfirmed) " +
+        (f"with {', '.join(repr(c) for c in commands)}" if commands else "against the vendor advisory"))
+    return (f"until {p} has a config reader the scan is version only on {n}: set exposure: public in the inventory "
+            f"if {n} faces the internet{by_hand}, and file a test report with a sanitized copy of its config"
+            + (f" ('{config}')" if config else " (its full configuration)") + " so a reader can be added")
 
 
 def _condition_gap(out, n, d, p, feat, conds, labels, saved, config_cmd, repo):

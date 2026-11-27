@@ -40,7 +40,7 @@ top-level keys follow it, after the run's own facts: `kind`, `generated`, `mode`
 7. Unconfirmed (`unconfirmed`), ranked by the priority each would have if confirmed.
 8. Untagged devices (`untagged`).
 9. What the scan could not see (`notes`).
-10. Appendix: not affected (`not_affected`).
+10. Appendix: not affected (`not_affected`, then `not_affected_by_version`).
 
 The per-device facts (`devices`) and the rest follow the appendix in the JSON.
 
@@ -79,7 +79,16 @@ The per-device facts (`devices`) and the rest follow the appendix in the JSON.
 8. **What the scan couldn't see:** devices with no version found, platforms matched by
    version only, the `notes`, and anything marked "assumed".
 9. **Not affected** (`not_affected`): only when asked ("why didn't it flag CVE-X?"): quote the
-   call's `proof` (the config lines, or the missing line, that rule it out).
+   call's `proof` (the config lines, or the missing line, that rule it out). A CVE the advisory
+   data lists for the platform but whose affected ranges leave the running version out is in
+   `not_affected_by_version` instead: one entry per device (`device`, `version`,
+   `version_evidence`: the version line, `count`) with every such CVE under `cves` (`id`,
+   `ruled_out_by`: the version data that decided, `affected`: its ranges in words, those on the
+   running train when there are many, `links`). Quote the version line and the ranges. The list can
+   be long, so the reports keep it compact: markdown gives one line per device with the count and
+   the CVE IDs, HTML a collapsed table per device (CVE, affected ranges, source); only the JSON is
+   the full proof. A CVE in neither list was not in the advisory data for the platform (or had no
+   version data: `devices[].cve_stats.no_version_data`).
 
 ## Changes since the last run
 
@@ -94,7 +103,10 @@ without one, check `now` (`not affected`: the condition is off now).
 
 ## Fields on a finding
 
-- CVE findings (`type: cve`) list every affected device under `devices`, each with its own
+- CVE findings (`type: cve`) are one per CVE and priority: a CVE that is P1 on one device and P2
+  on two is two findings, one under P1 with that device and one under P2 with the other two, so
+  `counts` and the report sections follow each device's own priority. Each lists its affected
+  devices under `devices`, each with its own
   `priority` (P1 to P4), `score` (0-100, orders findings inside a priority), `rule` (the rule
   that set the priority, in words), `drivers` (exposure, exploitation, automatable, technical
   impact), `inputs` (the answers: `publicly_exposed`, `actively_exploited`, `targeted`,
@@ -126,9 +138,12 @@ without one, check `now` (`not affected`: the condition is off now).
 - Unconfirmed entries also have `unknown` (the features the saved output cannot show),
   `conditions` (the vendor's condition), `workaround` and `check_commands`. Their priority and
   score are the ones they would have if confirmed.
-- On a platform without full condition checks (every platform but `cisco_ios` and `fortinet` for now), a CVE
-  that names no feature the scan reads stays affected on version alone; its `proof.condition`
-  says "version match only". Say so when you report it.
+- On a platform without full condition checks (every platform but `cisco_ios` on IOS XE and
+  `fortinet` for now, including any platform with no `depth` in `settings/platforms.yaml`), every
+  match is unconfirmed: its `proof.condition` starts "version match only" and, where the config
+  shows the feature, carries what it suggests as a `lead`. Only an advisory that names no
+  condition at all is affected on version alone. With no `check_commands` the user checks the
+  device against the vendor advisory's vulnerable products section. Say so when you report it.
 - `attacks_seen: true` (and `inputs.targeted`) means the user's own event exports show
   attempts at this CVE: targeted, so P1.
 - Event findings (`type: event`): `EV-TARGETS-VULNERABLE` (attempts at a CVE a device here is
@@ -193,9 +208,11 @@ Each entry under `devices` is the device facts the scan used, each with the line
 ## Coverage gaps
 
 `coverage.gaps` lists what the run could not get. Each gap has `kind` (`unreachable`,
-`no_snapshot`, `rejected`, `command_failed`, `output`, `advisories`, `key`, `condition`,
+`no_snapshot`, `rejected`, `command_failed`, `output`, `parser`, `advisories`, `key`, `condition`,
 `by_hand`), `devices` (empty: the whole run), `what`, `fix` (the change that closes it), `cves`
-(the CVEs it leaves unconfirmed), `since` (`new` or `still open`) and `first_seen`. A gap with
+(the CVEs it leaves unconfirmed), `since` (`new` or `still open`) and `first_seen`. A `parser`
+gap (`parser:<device>`) is a platform with no config reader: the config is not read, so the scan
+is version only there and exposure comes from the inventory; its CVEs are listed on it. A gap with
 `carried` comes from an earlier snapshot run: the last one did not try that device. A `condition`
 gap with `proposal` names the show command that the snapshot profile lacks; `coverage.proposals`
 groups them per profile and command, with `show` and `apply` (the approved command).

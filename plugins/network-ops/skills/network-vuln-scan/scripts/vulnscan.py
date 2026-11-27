@@ -278,9 +278,23 @@ def read_events(args, out_dir, notes):
     return events_mod.summarize(evs, args.bucket_minutes) if evs else None
 
 
-def cve_findings(facts, platforms, cache, attacked, notes, ranking="priority"):
+def version_rule_outs(d, pcfg, pconds, ruled):
+    """One device's version rule-outs for the not-affected appendix: the CVEs the advisory cache
+    lists for its platform whose affected ranges leave its running version out, each with its proof
+    (the device's version line, the version data that decided and its ranges) and links."""
+    by_cve = (pconds or {}).get("by_cve") or {}
+    pcfg = advisories.for_device(pcfg, d)
+    return {"device": d["name"], "version": d["version"], "version_evidence": d.get("version_evidence"),
+            "count": len(ruled),
+            "cves": [{"id": r["cve"], "ruled_out_by": r["ruled_out_by"], "affected": r["affected"],
+                      "links": applicability.links(r["record"], pcfg, by_cve.get(r["cve"]))}
+                     for r in sorted(ruled, key=lambda r: r["cve"])]}
+
+
+def cve_findings(facts, platforms, cache, attacked, notes, ranking="priority", ruled_out=None):
     """One finding per CVE, listing every device it affects. Returns (findings, groups by CVE).
-    ranking: 'priority' (P1-P4, this scan) or 'deadline' (BOD 26-04, the parked seccheck.py)."""
+    ranking: 'priority' (P1-P4, this scan) or 'deadline' (BOD 26-04, the parked seccheck.py).
+    ruled_out: a list that gets each device's version rule-outs (version_rule_outs), when given."""
     cve_groups, findings = {}, []
     if not cache:
         return findings, cve_groups
@@ -300,8 +314,12 @@ def cve_findings(facts, platforms, cache, attacked, notes, ranking="priority"):
             d["notes"].append("no advisory data for this platform in the cache: run fetch again")
             continue
         hits, stats = advisories.match(d, pcfg, cache)
+        ruled = stats.pop("ruled_out", [])
+        stats["ruled_out_by_version"] = len(ruled)
         d["cve_stats"] = stats
         pconds = conds.get(d["platform"], {})
+        if ruled_out is not None and ruled:
+            ruled_out.append(version_rule_outs(d, pcfg, pconds, ruled))
         fixed = fixed_releases(hits, d["version"], pcfg)
         for h in hits:
             cid = h["cve"]
@@ -373,6 +391,20 @@ def split_calls(findings):
     for lst in out.values():
         lst.sort(key=lambda f: (*scoring.sort_key(f), f["id"]))
     return out[applicability.AFFECTED], out[applicability.UNCONFIRMED], out[applicability.NOT_AFFECTED]
+
+
+def by_priority(findings, field="priority"):
+    """A CVE finding whose devices sit at different priorities becomes one finding per priority, each
+    over the devices at that priority (spec #16 stories 19 and 52): the sections and the summary
+    counts then follow each device's own priority, not the worst device's. Other findings pass."""
+    out = []
+    for f in findings:
+        bands = list(dict.fromkeys(x[field] for x in f.get("devices") or [])) if f["type"] == "cve" else []
+        if len(bands) < 2:
+            out.append(f)
+            continue
+        out += [cve_subset(f, [x for x in f["devices"] if x[field] == b]) for b in bands]
+    return out
 
 
 def cve_subset(f, devs):
@@ -508,7 +540,8 @@ def build(args):
     cache = None if args.no_cves else advisories.load(out_dir / "advisories")
     if not args.no_cves and cache is None:
         notes.append("no advisory cache: run 'vulnscan.py fetch' first. CVE matching skipped.")
-    findings, _ = cve_findings(facts, platforms, cache, attacked, notes)
+    by_version = []     # the not-affected appendix's version rule-outs, per device
+    findings, _ = cve_findings(facts, platforms, cache, attacked, notes, ruled_out=by_version)
     findings, unconfirmed, not_affected = split_calls(findings)
     if ev_summary:     # attempts count only against CVEs a device here is affected by
         affected = {f["id"]: f for f in findings if f["type"] == "cve"}
@@ -516,6 +549,7 @@ def build(args):
     # accepted risk after the event findings: attempts at an accepted CVE still raise their P1
     findings, accepted, exceptions = accepted_risk.apply(findings, accepted_risk.load(repo), cve_subset)
     notes += accepted_risk.problems(exceptions)
+    findings = by_priority(findings)    # a CVE at P1 on one device and P2 on two is listed under each
     findings.sort(key=lambda f: (*scoring.sort_key(f), f["id"]))
     findings, hygiene = fleet.split_tiers(findings, checks)
     unique = fleet.unique(findings)
@@ -536,7 +570,7 @@ def build(args):
            "upgrade_plan": upgrade_plan(findings, facts, platforms, today=today, table=table),
            "end_of_security_support": support_warnings,
            "findings": findings, "findings_unique": unique, "unconfirmed": unconfirmed,
-           "not_affected": not_affected, "hygiene": hygiene,
+           "not_affected": not_affected, "not_affected_by_version": by_version, "hygiene": hygiene,
            "accepted_risk": sorted(accepted, key=lambda f: (*scoring.sort_key(f), f["id"], f["device"])),
            "exceptions": exceptions,
            "fmc": fmc, "events": _ev_light(ev_summary), "notes": notes, "untagged": tags.untagged(facts),

@@ -83,6 +83,12 @@ HYGIENE_INTRO = ("Low-value hygiene checks (tier: advisory in checks.yaml): wort
                  "change, not counted in the deadlines or top actions. Fixes: the HTML or JSON report.")
 ROLLUP_NOTE = ("Counts are distinct problems: a check that fails in the same band on 3 or more devices "
                "counts once ({n} findings device by device, each listed in the JSON report).")
+# The vulnerability scan has no config checks to roll up: a problem is a CVE at one priority (with
+# every device it has that priority on) or an event finding.
+SCAN_COUNT_NOTE = ("Counts are problems as listed under Findings by priority: a CVE counts once per priority, "
+                   "with every device it has that priority on, so a CVE that is P1 on one device and P2 on "
+                   "others is listed, and counted, under both; each event finding counts once, and several can "
+                   "share one check heading.")
 KIND_NAMES = {"router_switch": ("router or switch", "routers or switches"), "firewall": ("firewall", "firewalls"),
               "router": ("router", "routers"), "switch": ("switch", "switches")}
 
@@ -443,14 +449,16 @@ def _hygiene_text(g):
 
 def _summary_note(rep, hyg):
     """The one line under the deadline table: what the counts mean and what sits outside them."""
-    txt = ROLLUP_NOTE.format(n=sum(rep["counts"].values()))
+    txt = SCAN_COUNT_NOTE if _scan_only(rep) else ROLLUP_NOTE.format(n=sum(rep["counts"].values()))
     if hyg:
         txt += (f" {_plural(len(hyg), 'hygiene check')} also "
                 f"{'fail' if len(hyg) > 1 else 'fails'}: listed under Hygiene notes, not counted here.")
     unc, off = len(rep.get("unconfirmed") or []), len(rep.get("not_affected") or [])
-    if unc or off:
+    by_ver = sum(r.get("count", 0) for r in rep.get("not_affected_by_version") or [])
+    if unc or off or by_ver:
         txt += (f" Not counted here: {_plural(unc, 'unconfirmed CVE')} (their own section, with the commands "
-                f"to check them) and {_plural(off, 'CVE')} ruled out as not affected (appendix).")
+                f"to check them) and {_plural(off, 'CVE')} ruled out as not affected (appendix)"
+                + (f", plus {by_ver} device calls ruled out by version (appendix)." if by_ver else "."))
     acc = len(rep.get("accepted_risk") or [])
     if acc and _scan_only(rep):
         txt += f" {acc} accepted as risk: listed under Accepted risk with reason and expiry, not counted here."
@@ -670,6 +678,8 @@ CALL_INTRO = {
 
 
 CALL_HEADS = {"unconfirmed": "Unconfirmed", "not_affected": "Appendix: not affected"}
+NO_CHECK = "no check command for this platform yet: compare the device with the vulnerable products section " \
+           "of the vendor advisory"
 
 
 def proof_text(p):
@@ -726,12 +736,76 @@ def _md_proof(dev, p, indent="  "):
     return f"{indent}- {dev}: {proof_text(p)}" + (f". Config: {lines}" if lines else "")
 
 
+APPENDIX_INTRO = ("Every CVE the scan considered and ruled out, each with its proof, so you can answer \"why "
+                  "didn't it flag CVE-X?\": first the version matches whose condition is off in the config, then, "
+                  "per device, the CVEs whose affected ranges leave the running version out.")
+BY_CONDITION_HEAD = "Ruled out by the condition"
+BY_VERSION_HEAD = "Ruled out by version"
+BY_VERSION_INTRO = ("The advisory data lists these CVEs for the device's platform, but its running version is "
+                    "outside every affected range. The proof is the device's version line and, per CVE, the "
+                    "affected ranges and the data that decided (the JSON report, not_affected_by_version, has "
+                    "every entry; the HTML report lists them per device).")
+
+
+def by_version_items(rep):
+    """Per device in rep['not_affected_by_version'], in inventory order: what the report prints."""
+    order = {d["name"]: i for i, d in enumerate(rep.get("devices") or [])}
+    rows = sorted(rep.get("not_affected_by_version") or [], key=lambda r: order.get(r["device"], len(order)))
+    return [{"device": r["device"], "version": r.get("version"), "count": r.get("count", len(r["cves"])),
+             "evidence": mask(r.get("version_evidence") or f"version {r.get('version')}"), "cves": r["cves"]}
+            for r in rows if r.get("cves")]
+
+
+def _appendix_head(items, by_version):
+    """'Appendix: not affected (4 CVEs by condition, 26 device calls by version)': the two lists
+    count different things, so each keeps its own unit, as in the summary note."""
+    n = sum(x["count"] for x in by_version)
+    count = f"{len(items)}" if not n else \
+        f"{_plural(len(items), 'CVE')} by condition, {_plural(n, 'device call')} by version"
+    return f"{CALL_HEADS['not_affected']} ({count})"
+
+
+def _by_version_head(items):
+    n = sum(x["count"] for x in items)
+    return f"{BY_VERSION_HEAD} ({_plural(n, 'CVE')} on {_plural(len(items), 'device')})"
+
+
+def _md_by_version(items):
+    """Markdown: one line per device with its version proof, the count and the CVE IDs."""
+    if not items:
+        return []
+    L = [f"### {_by_version_head(items)}\n", BY_VERSION_INTRO + "\n"]
+    L += [f"- **{x['device']}** ({x['evidence']}): {x['count']} not affected: "
+          + ", ".join(c["id"] for c in x["cves"]) for x in items]
+    return L + [""]
+
+
+def _html_by_version(items):
+    """HTML: one collapsed block per device, a compact table of CVE, affected ranges and source."""
+    if not items:
+        return []
+    H = [f"<h3>{_e(_by_version_head(items))}</h3><p class=\"muted\">{_e(BY_VERSION_INTRO)}</p>"]
+    for x in items:
+        rows = "".join(f"<tr><td>{_alink(c['id'], (c.get('links') or {}).get('cve'))}</td><td>{_e(c['affected'])}"
+                       f"</td><td>{_e(c['ruled_out_by'])}</td></tr>" for c in x["cves"])
+        H.append(f"<details><summary><strong>{_e(x['device'])}</strong>: {x['count']} not affected "
+                 f"({_e(x['evidence'])})</summary><table><tr><th>CVE</th><th>Affected ranges</th>"
+                 f"<th>Decided by</th></tr>{rows}</table></details>")
+    return H
+
+
 def _md_calls(rep, section):
     """The Unconfirmed section or the not-affected appendix, in markdown."""
     items = call_items(rep, section)
-    if not items:
+    by_version = by_version_items(rep) if section == "not_affected" else []
+    if not items and not by_version:
         return []
-    L = [f"## {CALL_HEADS[section]} ({len(items)})\n", CALL_INTRO[section] + "\n"]
+    if section == "not_affected":
+        L = [f"## {_appendix_head(items, by_version)}\n", APPENDIX_INTRO + "\n"]
+        if items:
+            L += [f"### {BY_CONDITION_HEAD} ({len(items)})\n", CALL_INTRO[section] + "\n"]
+    else:
+        L = [f"## {CALL_HEADS[section]} ({len(items)})\n", CALL_INTRO[section] + "\n"]
     for x in items:
         links = _md_links(x["cve_link"], x["advisory"])
         if section == "unconfirmed":
@@ -740,13 +814,13 @@ def _md_calls(rep, section):
                      + (f", because {x['rule']}" if x["rule"] else "") + f". {links}.")
             L += [_md_proof(d, p) for d, p in x["per_device"]]
             L += [f"  - Vendor condition: {x['conditions']}", f"  - Workaround: {x['workaround']}",
-                  "  - Check: " + ", ".join(f"`{c}`" for c in x["check"])]
+                  "  - Check: " + (", ".join(f"`{c}`" for c in x["check"]) or NO_CHECK)]
             L += _md_extra(x)
         else:
             L.append(f"- **{x['id']}**: {x['title']}. {links}.")
             L += [_md_proof(d, p) for d, p in x["per_device"]]
             L += _md_extra(x)
-    return L + [""]
+    return L + [""] + _md_by_version(by_version)
 
 
 def _html_proof(dev, p):
@@ -757,10 +831,16 @@ def _html_proof(dev, p):
 def _html_calls(rep, section):
     """The Unconfirmed section or the not-affected appendix, in HTML."""
     items = call_items(rep, section)
-    if not items:
+    by_version = by_version_items(rep) if section == "not_affected" else []
+    if not items and not by_version:
         return []
     unc = section == "unconfirmed"
-    H = [f"<h2>{CALL_HEADS[section]} ({len(items)})</h2><p class=\"muted\">{_e(CALL_INTRO[section])}</p>"]
+    if unc:
+        H = [f"<h2>{CALL_HEADS[section]} ({len(items)})</h2><p class=\"muted\">{_e(CALL_INTRO[section])}</p>"]
+    else:
+        H = [f"<h2>{_e(_appendix_head(items, by_version))}</h2><p class=\"muted\">{_e(APPENDIX_INTRO)}</p>"]
+        if items:
+            H.append(f"<h3>{BY_CONDITION_HEAD} ({len(items)})</h3><p class=\"muted\">{_e(CALL_INTRO[section])}</p>")
     for x in items:
         tag = (f" <span class=\"tag {_CLS[x['band']]}\">if confirmed: {_e(SHORT[x['band']])}</span>"
                if unc else "")
@@ -770,10 +850,11 @@ def _html_calls(rep, section):
         H += [_html_proof(d, p) for d, p in x["per_device"]]
         if unc:
             H.append(f"<li>Vendor condition: {_e(x['conditions'])}</li><li>Workaround: {_e(x['workaround'])}</li>"
-                     "<li>Check: " + " ".join(f"<code>{_e(c)}</code>" for c in x["check"]) + "</li>")
+                     "<li>Check: " + (" ".join(f"<code>{_e(c)}</code>" for c in x["check"]) or _e(NO_CHECK))
+                     + "</li>")
         H.append(_html_extra(x))
         H.append("</ul></div></details>")
-    return H
+    return H + _html_by_version(by_version)
 
 
 # ---------- upgrade plan: one target per device ----------
@@ -1165,7 +1246,8 @@ JSON_HEAD = ("kind", "ranking", "generated", "mode", "repo", "snapshot", "snapsh
              "events")
 JSON_KEYS = {"summary": ("summary", "counts", "counts_unique"),
              "upgrade_plan": ("upgrade_plan", "end_of_security_support"),
-             "findings": ("findings", "findings_unique"), "accepted_risk": ("accepted_risk", "exceptions")}
+             "findings": ("findings", "findings_unique"), "accepted_risk": ("accepted_risk", "exceptions"),
+             "not_affected": ("not_affected", "not_affected_by_version")}
 
 
 def sections(rep):

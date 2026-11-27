@@ -7,11 +7,10 @@
 #               are flattened: policies of every VDOM are checked together. Management-plane
 #               hardening checks (lockout, timeout, TLS, 2FA, logging...) are in fgt_hardening.py.
 # ============================================================
-import re
 
 import fgt_hardening
 import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
-from common import RISKY_PORTS, fails, finding, is_public, is_segmented, mask_to_prefix, result
+from common import RISKY_PORTS, fails, finding, is_public, is_segmented, mask_to_prefix, port_range, result
 from devicefacts import fortios
 from devicefacts.fortios import section as _section
 from devicefacts.parsers import fortios_tree
@@ -24,14 +23,8 @@ CHECKS = ("FGT-MGMT-ON-WAN", "FGT-ADMIN-NO-TRUSTHOST") + POLICY_CHECKS + fgt_har
 
 
 def _ports(spec):
-    """'3389' or '3389-3390' or '' -> set of ints (empty = unknown)."""
-    out = set()
-    for part in spec:
-        m = re.match(r"(\d+)(?:-(\d+))?", part)
-        if m:
-            a, b = int(m.group(1)), int(m.group(2) or m.group(1))
-            out |= set(range(a, min(b, a + 2000) + 1))
-    return out
+    """['3389', '3389-3390'] -> set of ints (empty = unknown)."""
+    return set().union(*(port_range(part) for part in spec))
 
 
 def _limited_sources(names, addrs, groups, depth=0):

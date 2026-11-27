@@ -43,6 +43,32 @@ cyber.trackr.live mirror of the DISA XCCDF files.
 | cisco-sa-feature-conditions | The "Vulnerable Products" section of each Cisco advisory, read 2026-11-13: cisco-sa-http-code-exec-WmfP3h3O (CVE-2025-20363, IOS-XE only with Remote Access SSL VPN: `crypto ssl policy` without `shutdown`), cisco-sa-ios-xe-cmd-inject-rPJM8BGL (CVE-2025-20334, `ip http server` or `ip http secure-server`), cisco-sa-webui-xss-VWyDgjOU (CVE-2025-20240, HTTP server plus Web Authentication: `ip admission name ... proxy http` or `parameter-map type webauth`), cisco-sa-nbar-dos-LAvwTmeT (CVE-2025-20315, `ip nbar classification tunneled-traffic capwap`), cisco-sa-iosxe-bing-MGHrFAkd (CVE-2026-20263, `netconf beep listener`), cisco-sa-ios-xmcp-thbAr34t (CVE-2026-20301, `service-routing xmcp listen`), cisco-sa-iosxe_infodis-6J847uEB (CVE-2026-20115, Meraki dashboard management). Base https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/ | 1 | Y | Feature keywords in platforms.yaml (cisco_ios); on/off conditions in the shared device-facts library (plugins/network-ops/lib/devicefacts/ios.py). A CVE whose feature is off goes to "next upgrade". Gaps: a BEEP listener made with the exec command `bingd device` is not in the config, so it can't be seen. |
 | cisco-other-platforms | Cisco CSAF and CVE.org records for NX-OS, IOS XR and ISE, read 2026-11-26: cisco-sa-nxos-cmd-injection-xD9OhyOP (CVE-2024-20399: CSAF lists every NX-OS release), cisco-sa-iosxr-bgp-dos-O7stePhX (CVE-2025-20115: IOS XR with BGP confederation; the CSAF names the product only, CVE.org lists the releases), cisco-sa-ise-unauth-rce-ZAd2GnJ6 (CVE-2025-20281, CVE-2025-20337: ISE 3.3 and 3.4 "regardless of device configuration"; CSAF product only, CVE.org lists '3.3 Patch 2' style releases). Cisco's Software Checker covers neither IOS XR nor ISE (research-cisco.md). show version layouts: IOS XR 'Cisco IOS XR Software, Version 6.5.3[Default]' (Cisco field note fn63717, TAC guide 215365); ISE 'Cisco Identity Services Engine Patch' blocks with 'Version : N' (Cisco doc 215406) | 1 | Y | Issue #27: settings/platforms.yaml cisco_nxos, cisco_xr, cisco_ise (depth: version); conditions.yaml ISE features: []; recorded in tests/fixtures/vendor-advisories (cisco/xD9OhyOP, O7stePhX, ZAd2GnJ6). No device output read for IOS XR or ISE. |
 
+## Advisory sources per vendor
+
+Where each vendor's version data comes from, in the order the scan reads it (keys from the table
+above; separated by semicolons, read by `scripts/source_health.py`). Every vendor has at least two,
+so a vendor source that moves still leaves the scan a fallback. CISA KEV (cisa-kev) and FIRST EPSS
+(first-epss) serve every vendor. The monthly GitHub Action `.github/workflows/advisory-health.yml`
+(issue #39) fetches each source on one known advisory with the scan's own reader and opens one
+issue (labeled advisory-source-health) when a source fails; it closes the issue on the next clean
+run. Run it by hand from the Actions tab (Advisory source health, Run workflow) or with
+`gh workflow run advisory-health.yml`.
+
+| Vendor | Sources, in order read | Health probes |
+|---|---|---|
+| Cisco | cisco-openvuln (with the user's key); cisco-csaf; cve-org-api; nvd-api | cisco-openvuln-token (token service answers, no key), cisco-csaf (cisco-sa-iosxe-webui-privesc-j22SaA4z), cve-org, nvd |
+| Fortinet | fortinet-psirt CSAF via the RSS feed; fortinet-psirt CSAF via the advisory page; cve-org-api; nvd-api | fortinet-rss, fortinet-csaf (FG-IR-24-015), cve-org, nvd |
+| Palo Alto Networks | panw-json; cve-org-api; nvd-api | paloalto-json (CVE-2024-3400), cve-org, nvd |
+| HPE Aruba Networking | hpe-aruba-csaf (index.txt, then the advisory file); cve-org-api; nvd-api | aruba-index, aruba-csaf (HPESBNW04888), cve-org, nvd |
+| SonicWall | sonicwall-psirt (advisory list, then detail); cve-org-api; nvd-api | sonicwall-list, sonicwall-detail (SNWLID-2024-0015), cve-org, nvd |
+| Juniper | cve-org-api; nvd-api | cve-org, nvd |
+| Arista | cve-org-api; nvd-api | cve-org, nvd |
+| Dell (SmartFabric OS10) | cve-org-api; nvd-api | cve-org, nvd |
+| Extreme Networks | cve-org-api; nvd-api | cve-org, nvd |
+| Huawei | Huawei PSIRT bulletins, read by hand (cve_matching: manual); Huawei CSAF provider metadata, not read yet | none: no automatic match |
+| Nokia | Nokia PSIRT notices, read by hand (cve_matching: manual); cve-org-api prose records, not matched | none: no automatic match |
+| Check Point | Not in v1: issue #32 moved to v1.1. Add its sources here, a reader in advisories.py and a probe in PROBES (scripts/source_health.py) | none yet |
+
 ## Checks
 
 | Key | Source | Tier | Verified | Supports |

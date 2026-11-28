@@ -14,7 +14,9 @@
 #               live advisory fetch, no device) and points HOME/USERPROFILE at a throwaway folder,
 #               so the user's ~/network-security and ~/network-snapshots are never read or written.
 #               Needs the claude CLI signed in; never reads or needs a secret itself.
+# Dependencies: pyyaml; the claude CLI (Claude Code) on PATH
 # ============================================================
+"""Run the network-vuln-scan release evals through claude -p and grade them (issue #40)."""
 import argparse
 import datetime as dt
 import json

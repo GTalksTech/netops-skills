@@ -7,8 +7,8 @@
 # Author:       G Talks Tech
 # Usage:        python workspace.py <scenario> <dest dir>
 #               (each eval case's scaffold.sh calls it; run_local.py calls build() directly)
-# Notes:        Standard library only, so it runs before pyyaml is known to be there.
-#               Snapshot time: network-snapshot's own last-report.json says the snapshot was taken
+# Dependencies: standard library only, so it runs before pyyaml is known to be there.
+# Notes:        Snapshot time: network-snapshot's own last-report.json says the snapshot was taken
 #               now, so the scan asks no freshness question unless a device is missing from it.
 #               Advisory cache: the recorded cache (fetched 2026-11-07), re-dated to an hour ago,
 #               except the offline scenario, which keeps its real, stale date.
@@ -19,7 +19,7 @@ import shutil
 import sys
 from pathlib import Path
 
-PLUGIN = Path(__file__).resolve().parents[1].parent
+PLUGIN = Path(__file__).resolve().parents[2]
 FX = PLUGIN / "skills" / "network-vuln-scan" / "tests" / "fixtures"
 
 # Sample-network devices (tests/fixtures/snapshots): (site, device_type, host)
@@ -62,7 +62,7 @@ SCENARIOS = {
 }
 
 
-def _inventory(sc):
+def inventory(sc):
     lines = ["# eval inventory (issue #40): lab names, RFC 5737 addresses", "defaults:",
              "  username: claude-ro", "devices:"]
     for name, tags in sc["devices"].items():
@@ -101,7 +101,7 @@ def build(scenario, dest, now=None):
                     f.write_text(text.replace(old, new), encoding="utf-8")
             if not hits:
                 raise ValueError(f"{scenario}: '{old}' is not in {name}'s saved output")
-    (net / "inventory.yaml").write_text(_inventory(sc), encoding="utf-8")
+    (net / "inventory.yaml").write_text(inventory(sc), encoding="utf-8")
     (net / ".snapshot").mkdir(parents=True, exist_ok=True)
     snap = {"taken": now.strftime("%Y-%m-%d %H:%M"), "target": "all", "commit": "eval000",
             "devices_ok": [n for n in sc["devices"] if n not in failed],

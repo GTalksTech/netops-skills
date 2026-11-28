@@ -1,6 +1,7 @@
 ---
 type: regex
+pattern: 'vulnscan\.py[^\n\"]*\srun\b'
 target: 'trace'
 flags: i
 ---
-vulnscan\.py[^\n\"]*\srun\b
+

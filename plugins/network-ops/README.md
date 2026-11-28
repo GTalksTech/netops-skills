@@ -332,7 +332,9 @@ and the reply. Not a sandbox: run it only on this repo's own code.
 py plugins/network-ops/evals/_vuln_scan/run_local.py --model claude-opus-5-5 --effort medium
 ```
 
-Results, 2026-11-28, `run_local.py` on Windows 11, effort medium, one run per case:
+Results, 2026-11-28, `run_local.py` on Windows 11, effort medium, one run per case, graded by
+`grade.py` (the cases' `llm` graders and a `claude plugin eval` run of the suite are still to do on
+Linux):
 
 | Model | lab | clean | exploited | unconfirmed | offline | missing | Cost (list) |
 |---|---|---|---|---|---|---|---|

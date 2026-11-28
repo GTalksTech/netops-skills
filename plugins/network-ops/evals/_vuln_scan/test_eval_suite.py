@@ -2,6 +2,8 @@
 # builds from the saved fixtures, the scan run the model is expected to make produces the report the
 # graders expect (so a failing eval points at the model or the skill, never at a broken fixture),
 # and each case's file graders match that report.
+# Seams: the scenario workspace (workspace.build), the 'run' command as a subprocess (offline, on
+# the built workspace) and grade() on the report it writes; the case files' frontmatter.
 import json
 import re
 import subprocess
@@ -9,6 +11,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 HERE = Path(__file__).resolve().parent
 EVALS = HERE.parent
@@ -45,9 +48,36 @@ def test_each_case_file_grader_matches_the_expected_report(name, tmp_path):
     graders = sorted((EVALS / f"vuln-scan-{name}" / "graders").glob("*.md"))
     assert graders
     for g in graders:
-        _, fm, body = g.read_text(encoding="utf-8").split("---\n", 2)
-        if "type: regex" in fm and "source: file" in fm:
-            assert re.search(body.strip(), report, re.I), g.name
+        fm = frontmatter(g)
+        if fm["type"] == "regex" and isinstance(fm.get("target"), dict):
+            assert re.search(fm["pattern"], report, re.I), g.name
+
+
+def frontmatter(path):
+    text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+    return yaml.safe_load(text.split("---\n", 2)[1])
+
+
+def test_graders_use_the_documented_options():
+    """claude plugin eval: regex takes 'pattern' as an option; tool_used min defaults to 1, so a
+    never-called check needs min: 0 and max: 0."""
+    for g in EVALS.glob("vuln-scan-*/graders/*.md"):
+        fm = frontmatter(g)
+        if fm["type"] == "regex":
+            assert fm.get("pattern"), g
+        if fm["type"] == "tool_used" and fm.get("max") == 0:
+            assert fm.get("min") == 0, g
+
+
+def test_unconfirmed_file_graders_fail_a_not_affected_call(tmp_path):
+    """Moving the OSPF CVE to not affected must fail the lab's ospf-unconfirmed grader."""
+    ws, _ = scripted_run("lab", tmp_path)
+    rep = json.loads((ws / "sec" / "reports" / "last-report.json").read_text(encoding="utf-8"))
+    ospf = next(f for f in rep["unconfirmed"] if f["id"] == "CVE-2026-126253")
+    rep["unconfirmed"].remove(ospf)
+    rep["not_affected"].append(ospf)
+    pattern = frontmatter(EVALS / "vuln-scan-lab" / "graders" / "ospf-unconfirmed.md")["pattern"]
+    assert not re.search(pattern, json.dumps(rep, indent=1), re.I)
 
 
 def test_only_the_missing_scenario_asks_about_the_snapshot(tmp_path):

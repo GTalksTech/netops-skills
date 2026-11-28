@@ -1021,7 +1021,7 @@ def annotate(rep, fr, refreshed, err, offline):
             who = fr["unknown"]
             who = ", ".join(who) if len(who) <= 3 else f"{', '.join(who[:2])} and {len(who) - 2} other devices"
             parts.append(f"no snapshot time is recorded for {who}")
-        rep["notes"].append("; ".join(parts) + "; scanned as saved (--keep-snapshot)")
+        rep["notes"].append("; ".join(parts or ["the snapshot was kept"]) + "; scanned as saved (--keep-snapshot)")
     elif fr["decision"] == "refresh failed":
         rep["notes"].append(f"network-snapshot could not refresh the snapshot ({fr['refresh']['error']}): "
                             f"scanned the saved output, {old}")

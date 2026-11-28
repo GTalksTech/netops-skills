@@ -14,7 +14,7 @@
 status: lab-tested        # lab v2 (IOL 17.16 in CML), 2026-10-23; state set 2026-11-28
 netmiko_device_type: cisco_ios
 invalid_markers: ["% Invalid input", "% Incomplete command", "% Ambiguous command", "% Authorization failed"]
-no_data_markers: ["does not exist", "% BGP not active", "No MPLS apps enabled"]
+no_data_markers: ["% IPv6 routing table ", "% VRF ", "% BGP not active", "No MPLS apps enabled"]
 privilege: {cmd: show privilege, regex: 'privilege level is (\d+)'}   # reported, not saved
 vrfs: {cmd: show vrf detail, regex: '^VRF (\S+) \(VRF Id'}
 uptime:

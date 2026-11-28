@@ -80,3 +80,12 @@ def test_fortigate_route_age_with_weeks_is_masked():
     assert same(a, a.replace("01w6d19h", "01w6d20h"), prof=FGT)
     assert same(a, a.replace("01w6d19h", "02w0d00h"), prof=FGT)
     assert not same(a, a.replace("via 10.0.0.14", "via 10.0.0.18"), prof=FGT)
+
+
+def test_no_data_markers_match_missing_tables_not_show_boot():
+    # lab: show boot prints "BOOT variable does not exist" next to real data (config register)
+    assert not snapshot.is_no_data("BOOT variable does not exist\nConfiguration register is 0x0\n", IOS)
+    assert snapshot.is_no_data("% IPv6 routing table MGMT does not exist\n", IOS)
+    assert snapshot.is_no_data("% IPv6 routing table * does not exist\n", IOS)
+    assert snapshot.is_no_data("% VRF RED does not exist\n", IOS)
+    assert snapshot.is_no_data("% BGP not active\n", IOS)

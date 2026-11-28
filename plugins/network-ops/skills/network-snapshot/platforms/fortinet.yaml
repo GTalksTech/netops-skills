@@ -56,6 +56,8 @@ mask:
     replace: '--:--:--'
   - pattern: '\b\d+d\d+h\d+m\b'                 # long route ages
     replace: '--'
+  - pattern: '\b\d+w\d+d\d+h\b'                 # route ages over a week (FortiOS 8: 01w6d19h)
+    replace: '--'
   - pattern: 'Hello received \d+ sent \d+, DD received \d+ sent \d+'   # OSPF packet counters
     replace: 'Hello/DD counters'
   - pattern: 'LS-Req received \d+ sent \d+, LS-Upd received \d+ sent \d+'

@@ -72,3 +72,11 @@ def test_route_ages_in_every_vrf_are_masked():
 def test_fortigate_ospf_dead_time_is_masked():
     a = "OSPF process 0, VRF 0:\nNeighbor ID     Pri   State           Dead Time   Address         Interface\n10.255.0.1        1   Full/DR         00:00:35    10.0.1.1        port2\n"
     assert same(a, a.replace("00:00:35", "00:00:31"), prof=FGT)
+
+
+def test_fortigate_route_age_with_weeks_is_masked():
+    # FortiOS 8.0.1 lab: the age rolled from 01w6d19h to 01w6d20h between two runs
+    a = "O       10.0.0.4/30 [110/11] via 10.0.0.14, port3, 01w6d19h, [1/0]\nC       10.0.0.12/30 is directly connected, port3, 01w6d19h\n"
+    assert same(a, a.replace("01w6d19h", "01w6d20h"), prof=FGT)
+    assert same(a, a.replace("01w6d19h", "02w0d00h"), prof=FGT)
+    assert not same(a, a.replace("via 10.0.0.14", "via 10.0.0.18"), prof=FGT)

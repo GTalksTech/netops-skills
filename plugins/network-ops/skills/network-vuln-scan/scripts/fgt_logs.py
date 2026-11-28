@@ -40,7 +40,6 @@ MAX_PAGES = 50          # 50,000 rows a run; more is reported as truncated
 NOT_DONE_RETRIES = 5    # a page FortiOS has not finished searching ('completed' < 100)
 FIRST_DAYS = 7
 KEEP_DAYS = 30
-EVIDENCE_LINES = 10
 STATE = Path("history") / "fortigate-logs.json"
 KEYS = ("api_credential", "api_host", "api_port", "ca_file", "verify_tls", "api_log_source", "api_vdom")
 
@@ -178,7 +177,7 @@ def _done(data):
     return not isinstance(c, (int, float)) or c >= 100
 
 
-def key(entry, creds):
+def api_key(entry, creds):
     """The REST API key through the shared lookup, by the device's api_credential name."""
     import credentials
     name = entry["credential"]
@@ -199,7 +198,7 @@ def collect(entry, creds, since_ms=None, transport=None, now=None, sleep=time.sl
     now_ms, read_at, rows, total, truncated, partial, entries: [normalize()]}. Raises FGTError."""
     when = now or dt.datetime.now(dt.timezone.utc)
     since = since_ms if isinstance(since_ms, int) else epoch_ms(when - dt.timedelta(days=FIRST_DAYS))
-    c = Client(entry, key(entry, creds), transport, sleep)
+    c = Client(entry, api_key(entry, creds), transport, sleep)
     source = c.log_source()
     rows, dev_now, total, truncated, partial = c.ips(source, since)
     norm = [e for e in (normalize(r, entry["name"], source) for r in rows) if e]
@@ -228,7 +227,7 @@ def normalize(row, device, source):
     """One IPS log row as a stored, JSON-ready entry: {ts_ms, when, attack, attackid, src, dst,
     action, blocked, severity, cves, firewall, source}; None for a row with no attack name."""
     flat = {str(k).lower(): v for k, v in row.items() if not isinstance(v, (dict, list))}
-    ev = events_mod._event(flat, f"{device} {source} IPS log (REST API)")
+    ev = events_mod.to_event(flat,f"{device} {source} IPS log (REST API)")
     if not ev:
         return None
     when = " ".join(str(row[k]) for k in ("date", "time", "tz") if row.get(k) not in (None, ""))
@@ -258,7 +257,8 @@ def match(found, sig_ids, sig_names, affected):
     return out
 
 
-def _key(e):
+def dedupe_key(e):
+    """What makes two stored entries the same attempt (a re-read window returns rows again)."""
     return (e.get("ts_ms"), e.get("attackid"), e.get("attack"), e.get("src"), e.get("dst"), e.get("action"))
 
 
@@ -267,15 +267,15 @@ def merge(old, new, now_ms, keep_days=KEEP_DAYS):
     floor = now_ms - keep_days * 86_400_000
     seen, out = set(), []
     for e in sorted(list(new) + list(old or []), key=lambda e: -(e.get("ts_ms") or 0)):
-        if (e.get("ts_ms") or 0) < floor or _key(e) in seen:
+        if (e.get("ts_ms") or 0) < floor or dedupe_key(e) in seen:
             continue
-        seen.add(_key(e))
+        seen.add(dedupe_key(e))
         out.append(e)
     return out
 
 
 def as_events(evidence):
-    """Stored entries in the shape events.summarize and events._by_cve read."""
+    """Stored entries in the shape events.summarize and events.by_cve read."""
     out = []
     for e in evidence:
         t = dt.datetime.fromtimestamp(e["ts_ms"] / 1000, dt.timezone.utc).replace(tzinfo=None) if e.get("ts_ms") else None

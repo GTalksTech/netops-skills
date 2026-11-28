@@ -276,6 +276,16 @@ def test_next_run_reads_only_since_the_last_and_keeps_the_evidence(net, monkeypa
     assert [f["priority"] for f in rep["findings"] if f["id"] == "EV-TARGETS-VULNERABLE"] == ["P1"]
 
 
+def test_an_unfinished_read_is_read_again_next_run():
+    """FortiOS answered before it finished searching: the cursor stays where the read started."""
+    read = fgt_logs.collect(ENTRY, Creds(), since_ms=1000, transport=FakeFGT())
+    entry = {"entry": ENTRY, "name": "fw-01", "host": "h", "prev": {}}
+    for partial, through in ((True, 1000), (False, read["now_ms"])):
+        f = {**entry, "status": {"tried": True, "error": None, "read": {**read, "partial": partial}}}
+        _, _, state = vulnscan.fortigate_evidence([f], {"devices": {}}, {}, ({}, {}))
+        assert state["devices"]["fw-01"]["read_through_ms"] == through
+
+
 def test_offline_reads_nothing_and_keeps_gaps_open(net, monkeypatch, capsys):
     net.fake.status = 403
     _, rep, _, _ = run(net, monkeypatch, capsys)

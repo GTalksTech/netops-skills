@@ -162,6 +162,11 @@ certificate not checked; 401 (wrong or replaced key, or the scan machine is not 
 - IPS log entries map to a CVE only through a CVE ID in the entry or a signature an advisory
   names. Fortinet's log reference has no `cve` field for log ID 16384 (7.6.2), and FortiGuard's
   signature encyclopedia (attack ID to CVE) is not read, so an attempt on a signature no advisory
-  names is not raised. Only the `ips` log is read (not `anomaly`).
+  names is not raised. Only the `ips` log is read (not `anomaly`, `virus` or other UTM logs).
+- An entry is matched once, when it is read: an attempt at a CVE the advisory cache did not list
+  yet is dropped, and the window moves past it. Refresh the advisories before the scan (every
+  `run` does, unless `--offline`).
+- Giving an `--events` export of a FortiGate whose log is also read over the API counts the same
+  attempts twice. Use one or the other per FortiGate.
 - The lab FortiGate's IPS log was empty when the API read was built (2026-11-28): the read is
   tested on its recorded answers, the matching on entries built from the log reference.

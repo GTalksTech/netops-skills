@@ -328,7 +328,6 @@ def fortigate_evidence(fgts, state, affected, maps):
         st, prev, read = f["status"], f["prev"], f["status"].get("read")
         row = {"name": f["name"], "host": f["host"], "configured": f["entry"] is not None,
                "account": (f["entry"] or {}).get("credential"), "port": (f["entry"] or {}).get("port"),
-               "verify_tls": (f["entry"] or {}).get("verify_tls") is not False,
                "tried": st["tried"], "error": st["error"], "read_at": prev.get("read_at"),
                "source": prev.get("source"), "window_from": None, "window_to": None,
                "rows": None, "matched": 0, "evidence": 0, "truncated": False, "partial": False}
@@ -341,7 +340,10 @@ def fortigate_evidence(fgts, state, affected, maps):
             row.update(read_at=read["read_at"], source=read["source"], rows=read["rows"], matched=len(kept),
                        window_from=_ms_text(read["since_ms"]), window_to=_ms_text(read["now_ms"]),
                        truncated=read["truncated"], partial=read["partial"])
-            new_state["devices"][f["name"]] = {"read_through_ms": read["now_ms"], "read_at": read["read_at"],
+            # a read the FortiGate had not finished searching is read again from the same start next run
+            # (merge drops the repeats); a truncated one moves on: the rows past the cap are not read
+            through = read["since_ms"] if read["partial"] else read["now_ms"]
+            new_state["devices"][f["name"]] = {"read_through_ms": through, "read_at": read["read_at"],
                                                "source": read["source"], "evidence": evidence}
         elif prev:
             new_state["devices"][f["name"]] = {**prev, "evidence": evidence}
@@ -655,7 +657,7 @@ def build(args):
     if ev_summary or api_evs:
         summ = ev_summary or {"signature_spikes": [], "source_spikes": [], "not_blocked": {}}
         # spikes and not-blocked read the exported files only: the API keeps matched entries alone
-        summ = {**summ, "cve_events": events_mod._by_cve(file_evs + api_evs)}
+        summ = {**summ, "cve_events": events_mod.by_cve(file_evs + api_evs)}
         findings += event_findings(summ, checks, affected, by_name, cache)
     # accepted risk after the event findings: attempts at an accepted CVE still raise their P1
     findings, accepted, exceptions = accepted_risk.apply(findings, accepted_risk.load(repo), cve_subset)
@@ -1004,10 +1006,12 @@ def annotate(rep, fr, refreshed, err, offline):
                                    if f.get("read_at") else "it has never been read"))
         if f.get("truncated"):
             rep["notes"].append(f"FortiGate {f['name']}: more than {fgt_logs.PAGE * fgt_logs.MAX_PAGES} IPS log rows "
-                                "since the last run: only the newest were read")
+                                "since the last run: only the newest were read, the older ones in the window "
+                                "are not read again")
         if f.get("partial"):
             rep["notes"].append(f"FortiGate {f['name']}: the FortiGate had not finished searching its "
-                                f"{f['source']} IPS log when it answered: some entries may be missing")
+                                f"{f['source']} IPS log when it answered: some entries may be missing; the next "
+                                "run reads the same window again")
     old = freshness.age_text(fr)
     limit = freshness.limit_text(fr["max_age_hours"])
     if fr["decision"] == "kept":

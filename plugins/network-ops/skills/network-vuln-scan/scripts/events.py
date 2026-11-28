@@ -78,7 +78,8 @@ def _pick(row, field):
     return None
 
 
-def _event(row, source):
+def to_event(row, source):
+    """One log row (lower-case field names) as a normalized event, or None without a signature."""
     sig = _pick(row, "signature")
     if not sig:
         return None
@@ -121,7 +122,7 @@ def read_events(path):
     else:
         rd = csv.DictReader(io.StringIO(text))
         rows = [{(k or "").strip().lower(): v for k, v in r.items()} for r in rd]
-    evs = [e for e in (_event(r, str(path)) for r in rows) if e]
+    evs = [e for e in (to_event(r, str(path)) for r in rows) if e]
     return evs
 
 
@@ -208,7 +209,7 @@ def summarize(evs, bucket_minutes=60):
                                 "public_source": any(is_public(e["src"]) for e in v),
                                 "cves": sorted({c for e in v for c in e["cves"]})}
                             for k, v in not_blocked.items()},
-            "cve_events": _by_cve(evs),
+            "cve_events": by_cve(evs),
             "top_signatures": Counter({s: sum(e["count"] for e in evs if e["signature"] == s)
                                        for s in {e["signature"] for e in evs}}).most_common(5)}
 
@@ -226,7 +227,9 @@ def evidence_line(e):
             f"action {e.get('action') or 'none'} ({os.path.basename(str(e.get('file') or ''))})")
 
 
-def _by_cve(evs):
+def by_cve(evs):
+    """{CVE: count, blocked, targets, sources, signatures, logs, evidence} over normalized events
+    (exported files, or a FortiGate's log read over its API: fgt_logs.as_events)."""
     out = defaultdict(lambda: {"count": 0, "blocked": 0, "targets": Counter(), "sources": Counter(),
                                "signatures": set(), "public_source": False, "logs": set(), "_evs": []})
     for e in evs:

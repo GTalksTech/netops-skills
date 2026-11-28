@@ -5,16 +5,21 @@
 #               in an inventory over SSH, runs the read-only commands its vendor
 #               profile lists, strips the lines that change on their own (clocks,
 #               timers, counters), saves one text file per command, and commits the
-#               run to a git repo so any two runs can be compared. Writes a JSON
-#               report: failures first, reboots (uptime went down), changed files.
+#               run to a git repo so any two runs can be compared. Also saves device
+#               state (ARP, MAC tables, bindings; per VRF) outside git with the previous
+#               run beside it, and joins it into a host table (.snapshot/hosts.csv).
+#               Writes a JSON report: failures first, reboots, changed files, hosts.
 # Usage:        python snapshot.py --inventory inventory.yaml [--site S | --device D]
+#                                  [--no-state] [--full] [--health]
 #               python snapshot.py --set-credential <username>
 #               python snapshot.py --check-profiles
 # Dependencies: Python 3.9+, netmiko, keyring, pyyaml, git on PATH.
 # Author:       G Talks Tech
 # GitHub:       github.com/GTalksTech/netops-skills (plugins/network-snapshot)
 # Notes:        Never changes config. Every profile command must start with a
-#               read verb (show / get / display) or the profile is refused at load.
+#               read verb (show / get / display) or the profile is refused at load;
+#               commands built from device output (VRF names) are checked again just
+#               before they are sent. FortiGate logins go through fortigate_guard.py.
 #               Passwords come from the shared credential lookup (lib/credentials):
 #               an environment variable, the inventory's credentials command, then the
 #               OS credential store. Never from files or arguments; never printed.

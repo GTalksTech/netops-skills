@@ -1,6 +1,6 @@
 """devicefacts.tables: host and link tables read from saved show output.
 Inputs are real output from lab v2 (IOL IOS-XE 17.16, FortiGate-VM 8.0.1), 2026-11-28, unless
-the test says otherwise. Run: py -m pytest plugins (repo root)."""
+the test says otherwise. Run: python -m pytest plugins (repo root)."""
 import sys
 from pathlib import Path
 

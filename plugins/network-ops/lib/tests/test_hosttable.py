@@ -1,5 +1,5 @@
 """hosttable: one row per host a snapshot saw, joined from ARP, MAC table, neighbors and DHCP,
-each row naming the tables that showed it. Run: py -m pytest plugins (repo root)."""
+each row naming the tables that showed it. Run: python -m pytest plugins (repo root)."""
 import sys
 from pathlib import Path
 

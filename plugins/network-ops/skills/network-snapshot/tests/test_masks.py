@@ -1,6 +1,6 @@
 """The masks and strip rules that keep the committed set quiet: two runs on an unchanged network
 must save the same text, and a real change must still show. Text from lab v2 (IOL IOS-XE 17.16)
-unless a test says otherwise. Run: py -m pytest plugins (repo root)."""
+unless a test says otherwise. Run: python -m pytest plugins (repo root)."""
 import sys
 from pathlib import Path
 

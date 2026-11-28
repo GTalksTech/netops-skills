@@ -116,14 +116,41 @@ These follow from settled answers or from facts; none needed a Jev run.
   network-diagram skill can reuse them; the join goes in a new package `lib/hosttable/`. No new
   dependency: small own parsers, written after reading how SuzieQ, Genie, NAPALM and
   ntc-templates model these tables (no code or templates copied).
-- **D15. Edge port rule.** A host's port is a MAC-table port that is not a trunk, not a
-  port-channel member's parent uplink, and has no CDP/LLDP neighbor. If the MAC is only seen on
+- **D15. Edge port rule.** A host's port is a MAC-table port that is not a trunk and has no
+  CDP/LLDP neighbor that is a switch or router (a phone or AP neighbor does not count). If the MAC is only seen on
   such uplinks, the port is left empty and the note says "seen only on uplinks". A MAC seen on two
   edge ports gets both, with a note. Rows are keyed by (VRF, IP) for ARP-backed hosts and by MAC
   for MAC-only sightings.
 - **D16. Version.** network-ops plugin 0.2.1 → 0.3.0 (new behavior, default run changes).
 
+- **D17. State is saved raw.** Like health, state keeps the output as the device printed it;
+  the host table is the stable, derived view. (The spec first proposed masking and sorting state;
+  dropped as needless: nothing diffs state files.)
+- **D18. Timer masks absorb padding.** On Cisco, `00:41:07`, `1d02h` and `2w3d` all become `--`
+  with the padding after them shrunk to one space, so an age that changes width does not shift the
+  line. Costs a one-time diff on upgrade (said in the README).
+
+## After the build: review and lab findings
+
+An independent review (a fresh agent given the diff, not my conclusions) found no path to a write.
+Fixed from it: NX-OS `>`, `>>` and `;` refused by the guard; phone and AP neighbors no longer make
+a port an uplink; CSV cells from device text cannot start a spreadsheet formula; DHCP bindings
+without a MAC match only within their VRF; a host-table error can no longer cost the run its commit.
+Not fixed: an access (non-trunk) port-channel whose CDP neighbor sits on a member port is not seen
+as an uplink (MAC table shows Po1, CDP shows the member); FortiOS 6 (no `get system console`) is
+refused by the guard.
+
+The lab runs found two profile issues, both fixed with a test: FortiOS 8 route ages over a week
+(`01w6d19h`) had no mask (a gap that predates this build), and the `does not exist` no-data marker
+also matched `show boot` (`BOOT variable does not exist`); markers are now specific.
+
 ## Follow-ups (not in this release)
+
+- Access port-channels with CDP on members (see above).
+- BGP per-neighbor advertised and received routes (`--full`): need a `{neighbor}` template
+  validated like `{vrf}`.
+- network-health-check runs `--health`, which now also collects state; it could pass `--no-state`
+  for speed.
 
 - Size gates before `show ip route vrf *` and `show mac address-table` (research 6.6, suggested
   20,000 entries, per-device override).

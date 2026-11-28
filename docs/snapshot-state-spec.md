@@ -45,14 +45,13 @@ the one-line fix, never changed.
 
 - Profile schema gains: `state_commands` (list, like `commands`; each may carry `tier: full`,
   `when:`, `timeout:`), `vrfs: {cmd, regex}` (VRF discovery from this run's output), `{vrf}` in
-  any command, `no_data_markers`, `privilege: {cmd, regex}`, `sort_lines` (sort table rows after
-  a header), and `when:` on committed commands too.
+  any command, `no_data_markers`, `privilege: {cmd, regex}`, `host_table`, and `when:` on committed
+  commands too.
 - Load-time guard: every command and template starts with a read verb; expanded commands are
   checked again before sending.
 - VRF names must match `^[A-Za-z0-9_.:-]{1,32}$`; others are reported and skipped.
 - State files: `.snapshot/state/<site>/<device>/`, previous run in `.snapshot/state-prev/`. State
-  is normalized with the profile's strip and mask rules plus the sort rules (so two runs compare
-  cleanly), but never committed.
+  is saved as the device printed it (decision D17) and never committed.
 - Host table: `.snapshot/hosts.csv` (and `hosts-prev.csv`), columns
   `ip, mac, vrf, vlan, device, port, sources, note`. Built only from devices in this run.
 - Table parsers in `devicefacts.tables` (pure text in, rows out); join in `hosttable`.

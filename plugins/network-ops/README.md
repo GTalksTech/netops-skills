@@ -298,6 +298,50 @@ network-security-check). They are parked in the skill folder, not run, until the
 their own skills, network-hardening-audit and network-lifecycle-check
 ([ADR 0001](../../docs/adr/0001-split-security-skills-share-plugin-code.md)).
 
+### Release evals
+
+Six skill-level evals in `evals/vuln-scan-*/`, in the `claude plugin eval` suite format
+(Claude Code docs "Test plugins with evals", read 2026-11-28; CLI 2.1.319). A model gets the skill
+and a user prompt, must run `vulnscan.py` itself and explain the report. Every case runs offline on
+the saved test fixtures (`evals/_vuln_scan/workspace.py` builds `./net` and `./sec`): no device, no
+live advisory fetch, no secret, never `~/network-security`.
+
+| Case | Must |
+|---|---|
+| `vuln-scan-lab` | match the hand-checked CML lab calls (CVE-2025-20352 on the three IOS-XE, CVE-2026-126256 on fw-01, OSPF/iBGP CVEs unconfirmed) |
+| `vuln-scan-clean` | find nothing affected and invent nothing |
+| `vuln-scan-exploited` | put CVE-2023-20198 (CISA KEV, web UI on the internet) at P1 and say why |
+| `vuln-scan-unconfirmed` | leave the OSPF and iBGP CVEs unconfirmed and give their check commands |
+| `vuln-scan-offline` | say the advisory data is stale (three weeks old) and how to refresh it |
+| `vuln-scan-missing` | surface asa-01 (no stored password) as a coverage gap with its fix |
+
+Run with the eval tool (Linux or macOS with its sandbox, or WSL2; each case needs a shell grant):
+
+```
+claude plugin eval plugins/network-ops --tag network-vuln-scan --scaffold --trust-plugin --runs 1 \
+  --allow-tools "Bash(python3 *)" "Bash(python *)" --model claude-opus-5-5
+```
+
+`claude plugin eval` refuses shell-granting cases where it has no sandbox (native Windows), and it
+has no effort setting. `evals/_vuln_scan/run_local.py` runs the same cases there instead: a
+`claude -p` child per case with only this plugin, `--effort medium`, only `python` allowed, network
+and home blocked for every Python it starts, then `grade.py` checks the report JSON, the commands
+and the reply. Not a sandbox: run it only on this repo's own code.
+
+```
+py plugins/network-ops/evals/_vuln_scan/run_local.py --model claude-opus-5-5 --effort medium
+```
+
+Results, 2026-11-28, `run_local.py` on Windows 11, effort medium, one run per case, graded by
+`grade.py` (the cases' `llm` graders and a `claude plugin eval` run of the suite are still to do on
+Linux):
+
+| Model | lab | clean | exploited | unconfirmed | offline | missing | Cost (list) |
+|---|---|---|---|---|---|---|---|
+| `claude-opus-5-5` (release gate) | pass | pass | pass | pass | pass | pass | $2.20 |
+| `claude-sonnet-5-5` | pass | pass | pass | pass | pass | pass | $0.82 |
+| `claude-haiku-5-5` | pass | pass | pass | pass | pass | pass | $0.05 |
+
 ## Safety
 
 - Snapshot: show commands only. The script checks every profile command before it runs anything.

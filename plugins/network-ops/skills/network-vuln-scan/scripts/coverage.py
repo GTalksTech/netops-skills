@@ -203,14 +203,15 @@ def _reach_fix(err, dev):
 
 
 def gaps(facts, devices, unconfirmed, cache, platforms, conds, snap, repo, labels=None, no_cves=False,
-         profiles=None, fmc=None):
+         profiles=None, fmc=None, fgt=None):
     """Every coverage gap of this run, worst kind first: [{key, kind, devices, what, fix, cves,
     source, and for a condition a show command could settle: proposal {platform, command}}].
 
     facts: the device facts records; devices: their inventory entries; unconfirmed: the unconfirmed
     CVE findings; cache: the advisory cache (None: none); platforms: the merged platform settings;
     conds: applicability.load_conditions(); snap: load_snapshot_report(repo); labels: feature ->
-    readable name; fmc: the FMC reads of this run (vulnscan.fmc_state), for the FTDs they manage."""
+    readable name; fmc: the FMC reads of this run (vulnscan.fmc_state), for the FTDs they manage;
+    fgt: the FortiGate IPS log reads of this run (vulnscan.fortigate_evidence)."""
     labels = labels or {}
     hints = role_hints()
     inv = {d["name"]: d for d in devices}
@@ -337,6 +338,7 @@ def gaps(facts, devices, unconfirmed, cache, platforms, conds, snap, repo, label
             lost[n].append(gone(cfg_file))
 
     fmc_gaps(out, fmc)
+    fgt_gaps(out, fgt)
 
     # advisory data
     in_scope = [d for d in facts if d.get("version")]
@@ -526,6 +528,71 @@ def fmc_gaps(out, fmc):
                     source="fmc")
 
 
+# ---------- FortiGate IPS log over the REST API (issue #36) ----------
+FGT_SOURCE = "fortigate_api"
+FGT_SETUP = ("references/fortinet.md, 'IPS log over the REST API': a REST API admin with a read-only profile "
+             "that has Log & Report read (loggrp read), trusted hosts set to the scan machine")
+FGT_WHY = ("so attacks on a CVE a device here is affected by are not raised to P1 as targeted from this "
+           "FortiGate's log")
+
+
+def fgt_gaps(out, fgt):
+    """The gaps of each FortiGate's IPS log read (vulnscan.fortigate_evidence): no api_credential in
+    the inventory, no stored key, not reachable, the key or the profile refused, the log source
+    empty or missing, or never read. Each names the FortiGate as its device."""
+    import credentials
+    for f in fgt or []:
+        n, err = f["name"], f.get("error") or {}
+        kind, text, acct = err.get("kind"), err.get("text") or "", f.get("account")
+        if not f.get("configured"):
+            out.add(f"api_access:fgt-log:{n}", "api_access", [n], f"the IPS log of FortiGate {n} is not read: the "
+                    f"inventory gives it no api_credential, {FGT_WHY}",
+                    f"create the API user ({FGT_SETUP}), store its key: python snapshot.py --set-credential "
+                    f"fortigate-api-{n}, then set api_credential: fortigate-api-{n} on {n} in the inventory "
+                    "(or pass exported logs with --events)", source=FGT_SOURCE)
+            continue
+        used = (f" The scan used the evidence kept up to the read of {str(f['read_at'])[:16].replace('T', ' ')}."
+                if f.get("read_at") else " Its log has never been read.")
+        port = f.get("port") or 443
+        if kind == "key":
+            out.add(f"key:fgt-log:{n}", "key", [n], f"no REST API key found for FortiGate {n} ('{acct}').{used}",
+                    f"store it the way device passwords are stored: python snapshot.py --set-credential {acct}, or "
+                    f"the environment variable {credentials.env_name(str(acct))}, or the inventory's credentials "
+                    f"command ({FGT_SETUP})", source=FGT_SOURCE)
+        elif kind in ("unreachable", "tls"):
+            fix = (f"the FortiGate's certificate could not be checked ({text}): set ca_file: <the CA certificate "
+                   f"that signed it> on {n} in the inventory (verify_tls: false only in a lab)" if kind == "tls" else
+                   f"make {f.get('host')} reachable over HTTPS (TCP {port}) from the machine that runs the scan "
+                   f"(set api_host / api_port on {n} if the API listens elsewhere), then run the scan again")
+            out.add(f"unreachable:fgt-log:{n}", "unreachable", [n], f"the REST API of FortiGate {n} could not be "
+                    f"reached: {text}.{used}", fix, source=FGT_SOURCE)
+        elif kind == "auth":
+            out.add(f"api_access:fgt-log:{n}", "api_access", [n], f"FortiGate {n} refused the REST API key "
+                    f"'{acct}' ({text}).{used}",
+                    f"check that the key stored as '{acct}' is the current one (execute api-user generate-key "
+                    f"<user> makes a new one and voids the old), and that the API user's trusthost includes the "
+                    f"scan machine ({FGT_SETUP})", source=FGT_SOURCE)
+        elif kind == "permission":
+            out.add(f"api_access:fgt-log:{n}", "api_access", [n], f"FortiGate {n} would not let the API user read "
+                    f"its IPS log ({text}).{used}",
+                    "give the API user's admin profile Log & Report read: config system accprofile, edit "
+                    "<profile>, set loggrp read", source=FGT_SOURCE)
+        elif kind == "source":
+            out.add(f"api_access:fgt-log:{n}", "api_access", [n], f"FortiGate {n} has no IPS log where the scan "
+                    f"read it ({text}).{used}",
+                    f"set api_log_source: on {n} in the inventory to where its IPS log is kept (disk, memory, "
+                    "fortianalyzer or forticloud), and that the firewall policies use an IPS sensor whose entries "
+                    "log (config ips sensor, entries: set log enable)", source=FGT_SOURCE)
+        elif kind:
+            out.add(f"api_access:fgt-log:{n}", "api_access", [n], f"the IPS log of FortiGate {n} could not be read: "
+                    f"{text}.{used}", "run the scan again; if it fails the same way, report it with this error",
+                    source=FGT_SOURCE)
+        elif not f.get("tried") and not f.get("read_at"):
+            out.add(f"no_snapshot:fgt-log:{n}", "no_snapshot", [n], f"the IPS log of FortiGate {n} has never been "
+                    "read", "run the scan without --offline: it reads the log over the REST API (GET only)",
+                    source=FGT_SOURCE)
+
+
 # ---------- snapshot profile proposals ----------
 def proposals(gap_list, profiles=None):
     """One proposal per (profile, show command) the condition gaps ask for: [{platform, command,
@@ -634,12 +701,13 @@ def load_history(out_dir):
     return h if isinstance(h, dict) and isinstance(h.get("gaps"), dict) else None
 
 
-def compare(gap_list, history, scope, snap_scope, at):
+def compare(gap_list, history, scope, snap_scope, at, api_untried=()):
     """Mark each gap new or still open against the history, and list the gaps fixed since. scope:
     the device names this run covered; snap_scope: those the last snapshot run tried (None: no
     snapshot report). A gap on a device outside this run is left as it was. A snapshot gap on a
     device the last snapshot run did not try is carried forward as still open (its saved output is
-    as old as the run that failed), not called fixed. Returns {gaps, fixed, previous_run, counts}."""
+    as old as the run that failed), not called fixed; so is a FortiGate log gap on a FortiGate whose
+    API this run did not try (api_untried: --offline). Returns {gaps, fixed, previous_run, counts}."""
     prev = {k: h for k, h in ((history or {}).get("gaps") or {}).items() if isinstance(h, dict)}
     current = {g["key"] for g in gap_list}
     # Devices whose conditions this run could not read at all (no snapshot, config unreadable, no
@@ -669,6 +737,10 @@ def compare(gap_list, history, scope, snap_scope, at):
         if old.get("source") == "snapshot" and (snap_scope is None or not set(devs) & set(snap_scope)):
             out.append({**old, "since": "still open", "first_seen": h.get("first_seen"),
                         "carried": "the last network-snapshot run did not try this device"})
+            continue
+        if old.get("source") == FGT_SOURCE and set(devs) & set(api_untried):
+            out.append({**old, "since": "still open", "first_seen": h.get("first_seen"),
+                        "carried": "this run did not read the FortiGate's log (--offline)"})
             continue
         fixed.append({**old, "since": "fixed", "first_seen": h.get("first_seen")})
     out.sort(key=_order)

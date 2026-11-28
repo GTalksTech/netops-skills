@@ -137,6 +137,17 @@ def _sig_ids(text):
                    for i in re.findall(r"\d{4,6}", m.group(1))})
 
 
+FORTI_SIG = re.compile(r"(?:IPS signature|virtual patch)[^\"\n]{0,80}?\"([A-Za-z][\w-]*(?:\.[\w-]+)+?)\.?\"", re.I)
+
+
+def sig_names(text):
+    """Fortinet names the FortiGuard IPS signature (often a virtual patch) that covers a CVE in its
+    workaround or mitigation text: 'Virtual Patch named "HTTP.Chunk.Length.Invalid." is available'.
+    The IPS log's attack field carries the same name, so log entries can be tied to the CVE.
+    Lower case, without the sentence's trailing dot."""
+    return sorted({m.group(1).rstrip(".").lower() for m in FORTI_SIG.finditer(text or "")})
+
+
 # ---------- vendor sources ----------
 # Each returns the vendor's view of one CVE, or None when the vendor has nothing usable for it:
 # {source, affected (CVE 5 "affected" blocks), and when the vendor gives them: cvss, severity,

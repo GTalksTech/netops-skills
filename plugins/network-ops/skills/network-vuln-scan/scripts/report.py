@@ -35,6 +35,7 @@ PRIORITY_TITLES = {
 LIFECYCLE_CHECKS = ("LIFECYCLE-EOS", "LIFECYCLE-SOON")
 TOP_ACTIONS = 7
 FULL_BLOCK_LIMIT = 6        # the lowest band gets full blocks only when it has this few groups
+LOG_LINES = 5               # log entries shown per event finding (the JSON keeps up to 10)
 # Checks that one change fixes together are one action in "Top actions". Checks not listed, and
 # not layer 2, stand alone. Layer 2 checks group by plane (one access-port baseline).
 THEMES = {
@@ -495,8 +496,24 @@ def _scope(rep):
     items.append(("Advisory cache", f"fetched {cache['fetched'][:10]}{_cache_age(cache)}, CISA KEV "
                   f"{cache.get('kev_version')}" if cache else "none (CVE matching skipped)"))
     items.append(("Event window", f"{ev.get('first', '')[:16]} to {ev.get('last', '')[:16]}, {ev.get('events')} events"
-                  if ev else "no firewall events given"))
+                  if ev else "no event files given"))
+    for f in rep.get("fortigate_logs") or []:
+        if f.get("configured"):
+            items.append((f"IPS log {f['name']}", fortigate_log_text(f)))
     return items
+
+
+def fortigate_log_text(f):
+    """One FortiGate's IPS log read for the scope table: the window read this run, or why not."""
+    entries = lambda n: f"{n} {'entry' if n == 1 else 'entries'}"  # noqa: E731
+    kept = f"{entries(f.get('evidence') or 0)} kept as evidence"
+    if f.get("error"):
+        return f"not read this run ({f['error'].get('text')}); {kept}"
+    if not f.get("tried"):
+        return f"not read this run (--offline); {kept}"
+    span = f"{str(f.get('window_from'))[:16].replace('T', ' ')} to {str(f.get('window_to'))[:16].replace('T', ' ')} UTC"
+    return (f"{f.get('source')} log over the REST API, {span}: {entries(f.get('rows') or 0)} read, "
+            f"{f.get('matched')} on a CVE a device here is affected by; {kept}")
 
 
 def _cache_age(cache):
@@ -533,8 +550,9 @@ METHOD_PRIORITY = ("Method: each affected CVE gets a priority from fixed rules: 
                    "or the vendor) and reachable from the internet, or targeted in your own logs; P2 actively "
                    "exploited inside, or internet-reachable with automatable total control; P3 any other "
                    "internet-reachable, or total control inside; P4 the rest. A 0-100 score orders findings "
-                   "inside a priority, EPSS only breaks ties. Read-only: built from snapshot files, no device "
-                   "was contacted.")
+                   "inside a priority, EPSS only breaks ties. Read-only: built from snapshot files; the only "
+                   "devices contacted are FMCs and FortiGates with an API entry in the inventory, read over "
+                   "their REST APIs with GET requests (FTD versions, the IPS log since the last run).")
 
 
 def _method(rep):
@@ -587,7 +605,11 @@ def _band_groups(rep, checks, band):
                     "exposed": sorted({f["device"] for f in fs if f.get("device") and f["inputs"]["publicly_exposed"]}),
                     "example_device": ex.get("device"),
                     "example_detail": _clip(re.sub(r" Also: .*$", "", str(ex.get("detail") or "")), 200),
-                    "example_evidence": mask(ex["evidence"][0]) if ex.get("evidence") else ""})
+                    "example_evidence": mask(ex["evidence"][0]) if ex.get("evidence") and g["type"] != "event" else "",
+                    # event findings: the log entries behind each (time, attack and ID, source, target, action)
+                    "log_evidence": [{"cve": f.get("cve"), "lines": [mask(x) for x in f["evidence"][:LOG_LINES]],
+                                      "more": max(len(f["evidence"]) - LOG_LINES, 0)}
+                                     for f in fs if g["type"] == "event" and f.get("evidence")]})
     out.sort(key=lambda g: (-g["hi"], g["id"]))
     return out, cves
 
@@ -1448,6 +1470,11 @@ def _md_findings(rep, checks):
             ev = f" `{g['example_evidence']}`" if g["example_evidence"] else ""
             who = f"{g['example_device']}: " if g["example_device"] else ""
             L.append(f"- Evidence: {who}{g['example_detail']}{ev}")
+            for x in g["log_evidence"]:
+                L.append(f"- Log entries{' for ' + x['cve'] if x['cve'] else ''} (newest first):")
+                L += [f"  - `{line}`" for line in x["lines"]]
+                if x["more"]:
+                    L.append(f"  - and {x['more']} more in the JSON report")
             if g["also_text"]:
                 L.append(f"- Also failing, depends on this fix: {g['also_text']}")
             L.append(f"- Why: {_first_sentence(g['why'], 220)}.")
@@ -1665,6 +1692,10 @@ def _html_findings(rep, checks):
             who = f"{g['example_device']}: " if g["example_device"] else ""
             ev = f" <code>{_e(g['example_evidence'])}</code>" if g["example_evidence"] else ""
             H.append(f"<li>Evidence: {_e(who + g['example_detail'])}{ev}</li>")
+            for x in g["log_evidence"]:
+                H.append(f"<li>Log entries{' for ' + _e(x['cve']) if x['cve'] else ''} (newest first):<ul>"
+                         + "".join(f"<li><code>{_e(line)}</code></li>" for line in x["lines"])
+                         + (f"<li>and {x['more']} more in the JSON report</li>" if x["more"] else "") + "</ul></li>")
             if g["also_text"]:
                 H.append(f"<li>Also failing, depends on this fix: {_e(g['also_text'])}</li>")
             H.append(f"<li>Why: {_e(_first_sentence(g['why'], 220))}.</li><li>Fix: {_e(g['fix'])}</li>")

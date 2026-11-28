@@ -13,6 +13,7 @@ import csv
 import datetime as dt
 import io
 import json
+import os
 import re
 import statistics
 from collections import Counter, defaultdict
@@ -212,9 +213,22 @@ def summarize(evs, bucket_minutes=60):
                                        for s in {e["signature"] for e in evs}}).most_common(5)}
 
 
+EVIDENCE_LINES = 10
+
+
+def evidence_line(e):
+    """One event as the finding shows it: time, signature and ID, source, target, action, log."""
+    if e.get("evidence"):
+        return e["evidence"]
+    sid = f" (ID {e['sig_id']})" if e.get("sig_id") else ""
+    when = e["time"].isoformat(sep=" ") if e.get("time") else "time unknown"
+    return (f"{when} {e['signature']}{sid} from {e.get('src') or '?'} to {e.get('dst') or '?'}, "
+            f"action {e.get('action') or 'none'} ({os.path.basename(str(e.get('file') or ''))})")
+
+
 def _by_cve(evs):
     out = defaultdict(lambda: {"count": 0, "blocked": 0, "targets": Counter(), "sources": Counter(),
-                               "signatures": set(), "public_source": False})
+                               "signatures": set(), "public_source": False, "logs": set(), "_evs": []})
     for e in evs:
         for c in e["cves"]:
             o = out[c]
@@ -224,5 +238,11 @@ def _by_cve(evs):
             o["sources"][e["src"]] += e["count"]
             o["signatures"].add(e["signature"])
             o["public_source"] |= is_public(e["src"])
-    return {c: {**o, "targets": o["targets"].most_common(5), "sources": o["sources"].most_common(3),
-                "signatures": sorted(o["signatures"])} for c, o in out.items()}
+            o["logs"].add(os.path.basename(str(e.get("file") or "")))
+            o["_evs"].append(e)
+    newest = lambda e: e["time"] or dt.datetime.min  # noqa: E731
+    return {c: {**{k: v for k, v in o.items() if k != "_evs"}, "targets": o["targets"].most_common(5),
+                "sources": o["sources"].most_common(3), "signatures": sorted(o["signatures"]),
+                "logs": sorted(o["logs"] - {""}),
+                "evidence": [evidence_line(e) for e in sorted(o["_evs"], key=newest, reverse=True)[:EVIDENCE_LINES]]}
+            for c, o in out.items()}

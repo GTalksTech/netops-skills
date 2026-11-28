@@ -95,7 +95,9 @@ Each finding carries `rule` (the rule that set its priority, in words) and `driv
 exploitation, automatable, technical impact), so the ranking can be explained to someone else.
 The report prints both on every CVE line ("Why P2: ... (drivers: ...)") and on every unconfirmed
 item. Targeted is decided per CVE: attempts at a CVE make it targeted on every device here that
-is affected by it, as CONTEXT.md defines the term.
+is affected by it, as CONTEXT.md defines the term; an unconfirmed or not-affected call on the same
+CVE is never targeted (issue #36). The attempts come from `--events` exports or a FortiGate's IPS
+log read over its REST API (references in fortinet.md).
 After the rules, the device's asset criticality can move the priority by one level (next section).
 
 Sources: CISA BOD 26-04 "Prioritizing Security Updates Based on Risk", 2026-06-10, Appendix A

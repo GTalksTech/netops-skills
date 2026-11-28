@@ -13,6 +13,7 @@ import csv
 import datetime as dt
 import io
 import json
+import os
 import re
 import statistics
 from collections import Counter, defaultdict
@@ -77,7 +78,8 @@ def _pick(row, field):
     return None
 
 
-def _event(row, source):
+def to_event(row, source):
+    """One log row (lower-case field names) as a normalized event, or None without a signature."""
     sig = _pick(row, "signature")
     if not sig:
         return None
@@ -120,7 +122,7 @@ def read_events(path):
     else:
         rd = csv.DictReader(io.StringIO(text))
         rows = [{(k or "").strip().lower(): v for k, v in r.items()} for r in rd]
-    evs = [e for e in (_event(r, str(path)) for r in rows) if e]
+    evs = [e for e in (to_event(r, str(path)) for r in rows) if e]
     return evs
 
 
@@ -207,14 +209,29 @@ def summarize(evs, bucket_minutes=60):
                                 "public_source": any(is_public(e["src"]) for e in v),
                                 "cves": sorted({c for e in v for c in e["cves"]})}
                             for k, v in not_blocked.items()},
-            "cve_events": _by_cve(evs),
+            "cve_events": by_cve(evs),
             "top_signatures": Counter({s: sum(e["count"] for e in evs if e["signature"] == s)
                                        for s in {e["signature"] for e in evs}}).most_common(5)}
 
 
-def _by_cve(evs):
+EVIDENCE_LINES = 10
+
+
+def evidence_line(e):
+    """One event as the finding shows it: time, signature and ID, source, target, action, log."""
+    if e.get("evidence"):
+        return e["evidence"]
+    sid = f" (ID {e['sig_id']})" if e.get("sig_id") else ""
+    when = e["time"].isoformat(sep=" ") if e.get("time") else "time unknown"
+    return (f"{when} {e['signature']}{sid} from {e.get('src') or '?'} to {e.get('dst') or '?'}, "
+            f"action {e.get('action') or 'none'} ({os.path.basename(str(e.get('file') or ''))})")
+
+
+def by_cve(evs):
+    """{CVE: count, blocked, targets, sources, signatures, logs, evidence} over normalized events
+    (exported files, or a FortiGate's log read over its API: fgt_logs.as_events)."""
     out = defaultdict(lambda: {"count": 0, "blocked": 0, "targets": Counter(), "sources": Counter(),
-                               "signatures": set(), "public_source": False})
+                               "signatures": set(), "public_source": False, "logs": set(), "_evs": []})
     for e in evs:
         for c in e["cves"]:
             o = out[c]
@@ -224,5 +241,11 @@ def _by_cve(evs):
             o["sources"][e["src"]] += e["count"]
             o["signatures"].add(e["signature"])
             o["public_source"] |= is_public(e["src"])
-    return {c: {**o, "targets": o["targets"].most_common(5), "sources": o["sources"].most_common(3),
-                "signatures": sorted(o["signatures"])} for c, o in out.items()}
+            o["logs"].add(os.path.basename(str(e.get("file") or "")))
+            o["_evs"].append(e)
+    newest = lambda e: e["time"] or dt.datetime.min  # noqa: E731
+    return {c: {**{k: v for k, v in o.items() if k != "_evs"}, "targets": o["targets"].most_common(5),
+                "sources": o["sources"].most_common(3), "signatures": sorted(o["signatures"]),
+                "logs": sorted(o["logs"] - {""}),
+                "evidence": [evidence_line(e) for e in sorted(o["_evs"], key=newest, reverse=True)[:EVIDENCE_LINES]]}
+            for c, o in out.items()}

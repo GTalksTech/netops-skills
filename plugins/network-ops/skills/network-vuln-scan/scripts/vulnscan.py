@@ -53,6 +53,7 @@ import advisories  # noqa: E402
 import changes  # noqa: E402
 import coverage  # noqa: E402
 import events as events_mod  # noqa: E402
+import fgt_logs  # noqa: E402
 import fmc_api  # noqa: E402
 import freshness  # noqa: E402
 import lifecycle  # noqa: E402  (its vendor dates only: the parked LIFECYCLE checks are not run)
@@ -260,22 +261,120 @@ def cve_title(rec, cache):
     return re.split(r"(?<=[a-z0-9)])\. ", rec.get("description", ""), maxsplit=1)[0][:160]
 
 
-def read_events(args, out_dir, notes):
-    """Event summary from the exported files, with signatures mapped to CVEs. None without events."""
-    if not args.events:
-        return None
+def signature_maps(cache):
+    """({IPS signature ID: CVEs}, {signature name, lower case: CVEs}) from the advisory cache: the
+    threat IDs Palo Alto lists, and the FortiGuard IPS signature names Fortinet's workarounds give."""
+    ids, names = {}, {}
+    for rec in (cache or {}).get("records", {}).values():
+        for sid in rec.get("sig_ids", []):
+            ids.setdefault(sid, set()).add(rec["id"])
+        for name in advisories.sig_names(rec.get("workarounds")):
+            names.setdefault(name, set()).add(rec["id"])
+    return ids, names
+
+
+def read_event_files(args, out_dir, notes):
+    """(summary, events) from the exported event files (--events), with signatures mapped to CVEs.
+    (None, []) without event files."""
+    if not getattr(args, "events", None):
+        return None, []
     evs = []
     for f in args.events:
         evs += events_mod.read_events(f)
-    sig_cves = {}
-    for rec in (advisories.load(out_dir / "advisories") or {}).get("records", {}).values():
-        for sid in rec.get("sig_ids", []):
-            sig_cves.setdefault(sid, set()).add(rec["id"])
+    ids, names = signature_maps(advisories.load(out_dir / "advisories"))
     for e in evs:
-        e["cves"] = sorted(set(e["cves"]) | sig_cves.get(e["sig_id"], set()))
+        e["cves"] = sorted(set(e["cves"]) | ids.get(e["sig_id"], set())
+                           | names.get(e["signature"].strip().rstrip(".").lower(), set()))
     if not evs:
         notes.append("event files given, but no IPS/threat events could be read from them")
-    return events_mod.summarize(evs, args.bucket_minutes) if evs else None
+    return (events_mod.summarize(evs, args.bucket_minutes) if evs else None), evs
+
+
+def read_events(args, out_dir, notes):
+    """Event summary from the exported files, with signatures mapped to CVEs. None without events."""
+    return read_event_files(args, out_dir, notes)[0]
+
+
+# ---------- FortiGate IPS log over the REST API (issue #36) ----------
+def fortigate_reads(args, devices, out_dir):
+    """Per FortiGate in scope: its API entry (None: no api_credential), this run's read
+    ({tried, error, read}, fgt_step) and what the last runs kept (<out>/history/fortigate-logs.json).
+    Returns ([{name, host, entry, status, prev}], problems, state)."""
+    entries, problems = fgt_logs.entries(devices)
+    by = {e["name"]: e for e in entries}
+    state = fgt_logs.load_state(out_dir)
+    status = getattr(args, "fgt_status", None) or {}
+    out = [{"name": d["name"], "host": d.get("host"), "entry": by.get(d["name"]),
+            "status": status.get(d["name"]) or {"tried": False, "error": None, "read": None},
+            "prev": state["devices"].get(d["name"]) or {}}
+           for d in devices if d.get("device_type") == "fortinet"]
+    return out, problems, state
+
+
+def fortigate_entries(fgts):
+    """Every log entry this run can use: this run's reads, then the evidence the last runs kept."""
+    return [e for f in fgts for e in ((f["status"].get("read") or {}).get("entries") or [])
+            + list(f["prev"].get("evidence") or [])]
+
+
+def fortigate_evidence(fgts, state, affected, maps):
+    """The log entries that name a CVE a device here is affected by (this run's matches merged with
+    the evidence kept from earlier runs), as events; one report line per FortiGate; the state to
+    save once the run is written. Entries that match nothing are dropped."""
+    evs, rows = [], []
+    new_state = {"version": 1, "devices": dict(state.get("devices") or {})}
+    now_ms = fgt_logs.epoch_ms(dt.datetime.now(dt.timezone.utc))
+    for f in fgts:
+        st, prev, read = f["status"], f["prev"], f["status"].get("read")
+        row = {"name": f["name"], "host": f["host"], "configured": f["entry"] is not None,
+               "account": (f["entry"] or {}).get("credential"), "port": (f["entry"] or {}).get("port"),
+               "tried": st["tried"], "error": st["error"], "read_at": prev.get("read_at"),
+               "source": prev.get("source"), "window_from": None, "window_to": None,
+               "rows": None, "matched": 0, "evidence": 0, "truncated": False, "partial": False}
+        if f["entry"] is None:
+            rows.append(row)
+            continue
+        kept = fgt_logs.match(read["entries"], *maps, affected) if read else []
+        evidence = fgt_logs.merge(prev.get("evidence") or [], kept, read["now_ms"] if read else now_ms)
+        if read:
+            row.update(read_at=read["read_at"], source=read["source"], rows=read["rows"], matched=len(kept),
+                       window_from=_ms_text(read["since_ms"]), window_to=_ms_text(read["now_ms"]),
+                       truncated=read["truncated"], partial=read["partial"])
+            # a read the FortiGate had not finished searching is read again from the same start next run
+            # (merge drops the repeats); a truncated one moves on: the rows past the cap are not read
+            through = read["since_ms"] if read["partial"] else read["now_ms"]
+            new_state["devices"][f["name"]] = {"read_through_ms": through, "read_at": read["read_at"],
+                                               "source": read["source"], "evidence": evidence}
+        elif prev:
+            new_state["devices"][f["name"]] = {**prev, "evidence": evidence}
+        now_matching = [e for e in evidence if set(fgt_logs.cves_for(e, *maps)) & set(affected)]
+        row["evidence"] = len(now_matching)
+        evs += fgt_logs.as_events(now_matching)
+        rows.append(row)
+    return evs, rows, new_state
+
+
+def _ms_text(ms):
+    return dt.datetime.fromtimestamp(ms / 1000, dt.timezone.utc).isoformat(timespec="seconds") if ms else None
+
+
+def fgt_step(args, devices, repo):
+    """Read the IPS log of each FortiGate in scope that has an api_credential, for the window since
+    the last good read (GET only, fgt_logs), unless --offline. A failed read keeps the evidence
+    already stored; its error becomes a coverage gap. Returns {name: {tried, error, read}}."""
+    entries = fgt_logs.entries(devices)[0]
+    if args.offline or not entries:
+        return {}
+    creds = credential_lookup(repo, lambda m: print(m, file=sys.stderr))
+    state = fgt_logs.load_state(args.out)
+    out = {}
+    for e in entries:
+        since = (state["devices"].get(e["name"]) or {}).get("read_through_ms")
+        try:
+            out[e["name"]] = {"tried": True, "error": None, "read": fgt_logs.collect(e, creds, since)}
+        except fgt_logs.FGTError as x:
+            out[e["name"]] = {"tried": True, "error": {"kind": x.kind, "text": str(x)[:300]}, "read": None}
+    return out
 
 
 def version_rule_outs(d, pcfg, pconds, ruled):
@@ -324,7 +423,9 @@ def cve_findings(facts, platforms, cache, attacked, notes, ranking="priority", r
         for h in hits:
             cid = h["cve"]
             c = applicability.call(h["record"], d, pcfg, pconds, FEATURE_LABELS, h["matched_by"])
-            *inputs, why, _, named = cve_inputs(h, d, pcfg, cache, attacked, c["named"])
+            # attempts count as targeted only where the device is affected (spec #16 story 37)
+            seen = attacked if c["status"] == applicability.AFFECTED else ()
+            *inputs, why, _, named = cve_inputs(h, d, pcfg, cache, seen, c["named"])
             off = c["status"] == applicability.NOT_AFFECTED
             epss = cache["epss"].get(cid, {})
             # Unconfirmed: scored as if the condition held (the priority it would have if confirmed).
@@ -350,7 +451,9 @@ def cve_findings(facts, platforms, cache, attacked, notes, ranking="priority", r
                                       "refs": rec.get("refs"), "vendor_exploited": rec.get("vendor_exploited"),
                                       "conditions": rec.get("configurations") or None,
                                       "workaround": rec.get("workarounds") or None,
-                                      "attacks_seen": g["id"] in attacked}, g["devices"]))
+                                      "attacks_seen": g["id"] in attacked and any(
+                                          x["status"] == applicability.AFFECTED for x in g["devices"])},
+                                     g["devices"]))
     return findings, cve_groups
 
 
@@ -535,17 +638,27 @@ def build(args):
         else:
             facts.append(r)
     by_name = {f["name"]: f for f in facts}
-    ev_summary = read_events(args, out_dir, notes)   # attack attempts raise the CVE findings they hit
-    attacked = set((ev_summary or {}).get("cve_events", {}))
+    ev_summary, file_evs = read_event_files(args, out_dir, notes)  # attack attempts raise the CVEs they hit
     cache = None if args.no_cves else advisories.load(out_dir / "advisories")
     if not args.no_cves and cache is None:
         notes.append("no advisory cache: run 'vulnscan.py fetch' first. CVE matching skipped.")
+    maps = signature_maps(cache)
+    fgts, fgt_problems, fgt_state = fortigate_reads(args, devices, out_dir)     # IPS log over the API
+    notes += fgt_problems + [f"FortiGate {f['name']}: the API certificate is not checked (verify_tls: false in the "
+                             "inventory)" for f in fgts if f["entry"] and f["entry"].get("verify_tls") is False]
+    attacked = set((ev_summary or {}).get("cve_events", {})) | \
+        {c for e in fortigate_entries(fgts) for c in fgt_logs.cves_for(e, *maps)}
     by_version = []     # the not-affected appendix's version rule-outs, per device
     findings, _ = cve_findings(facts, platforms, cache, attacked, notes, ruled_out=by_version)
     findings, unconfirmed, not_affected = split_calls(findings)
-    if ev_summary:     # attempts count only against CVEs a device here is affected by
-        affected = {f["id"]: f for f in findings if f["type"] == "cve"}
-        findings += event_findings(ev_summary, checks, affected, by_name, cache)
+    # attempts count only against CVEs a device here is affected by
+    affected = {f["id"]: f for f in findings if f["type"] == "cve"}
+    api_evs, fgt_rows, args.fgt_new_state = fortigate_evidence(fgts, fgt_state, affected, maps)
+    if ev_summary or api_evs:
+        summ = ev_summary or {"signature_spikes": [], "source_spikes": [], "not_blocked": {}}
+        # spikes and not-blocked read the exported files only: the API keeps matched entries alone
+        summ = {**summ, "cve_events": events_mod.by_cve(file_evs + api_evs)}
+        findings += event_findings(summ, checks, affected, by_name, cache)
     # accepted risk after the event findings: attempts at an accepted CVE still raise their P1
     findings, accepted, exceptions = accepted_risk.apply(findings, accepted_risk.load(repo), cve_subset)
     notes += accepted_risk.problems(exceptions)
@@ -573,10 +686,11 @@ def build(args):
            "not_affected": not_affected, "not_affected_by_version": by_version, "hygiene": hygiene,
            "accepted_risk": sorted(accepted, key=lambda f: (*scoring.sort_key(f), f["id"], f["device"])),
            "exceptions": exceptions,
-           "fmc": fmc, "events": _ev_light(ev_summary), "notes": notes, "untagged": tags.untagged(facts),
+           "fmc": fmc, "events": _ev_light(ev_summary), "fortigate_logs": fgt_rows, "notes": notes,
+           "untagged": tags.untagged(facts),
            "setup_tips": coverage.setup_tips(facts, cache),
            "coverage": coverage_report(facts, devices, unconfirmed, cache, platforms, repo, out_dir, generated,
-                                       args.no_cves, fmc)}
+                                       args.no_cves, fmc, fgt_rows)}
     rep.update(report.analysis(rep, checks))
     return rep
 
@@ -586,14 +700,18 @@ def scope(devices, fmc=None):
     return [d["name"] for d in devices] + [f["name"] for f in fmc or [] if f.get("tried")]
 
 
-def coverage_report(facts, devices, unconfirmed, cache, platforms, repo, out_dir, at, no_cves=False, fmc=None):
-    """What the run could not get, each with its fix, compared with the last run (coverage.py)."""
+def coverage_report(facts, devices, unconfirmed, cache, platforms, repo, out_dir, at, no_cves=False, fmc=None,
+                    fgt=None):
+    """What the run could not get, each with its fix, compared with the last run (coverage.py).
+    fgt: the FortiGate log reads of this run (fortigate_evidence); a FortiGate whose API was not
+    tried (--offline) keeps its API gaps open."""
     snap = coverage.load_snapshot_report(repo)
     gaps = coverage.gaps(facts, devices, unconfirmed, cache, platforms, applicability.load_conditions(), snap,
-                         repo, FEATURE_LABELS, no_cves, fmc=fmc)
+                         repo, FEATURE_LABELS, no_cves, fmc=fmc, fgt=fgt)
     snap_scope = None if snap is None else set(snap.get("devices_ok") or []) | \
         {f.get("device") for f in snap.get("failures") or []}
-    cov = coverage.compare(gaps, coverage.load_history(out_dir), scope(facts, fmc), snap_scope, at)
+    untried = {f["name"] for f in fgt or [] if f["configured"] and not f["tried"]}
+    cov = coverage.compare(gaps, coverage.load_history(out_dir), scope(facts, fmc), snap_scope, at, untried)
     cov["proposals"] = coverage.proposals(cov["gaps"])
     cov["snapshot_report"] = {k: snap.get(k) for k in ("taken", "target", "commit")} if snap else None
     cov["history"] = str(coverage.history_path(out_dir))
@@ -648,10 +766,11 @@ def event_findings(summ, checks, cve_groups, by_name, cache, ranking="priority")
         add("EV-TARGETS-VULNERABLE",
             f"{e['count']} attempt(s) at {cid} ({e['signatures'][0]}); affected: {', '.join(devs)}"
             + (f", aimed at {', '.join(hit_dev)} directly" if hit_dev else "")
-            + (f"; {not_blocked} NOT blocked" if not_blocked else "; all blocked"),
+            + (f"; {not_blocked} NOT blocked" if not_blocked else "; all blocked")
+            + (f"; seen in {', '.join(e['logs'])}" if e.get("logs") else ""),
             e["public_source"], top_in.get("actively_exploited", False), top_in["automatable"],
             top_in["technical_impact"] == "total", 1.0, targeted=True, cve=cid, targets=e["targets"],
-            sources_seen=e["sources"], spike=spike)
+            sources_seen=e["sources"], spike=spike, evidence=e.get("evidence") or [])
 
     campaign_srcs = {s for sp in summ["signature_spikes"] if sp["key"] in covered_sigs for s, _ in sp["sources"]}
     for sig, e in summ["not_blocked"].items():
@@ -880,6 +999,19 @@ def annotate(rep, fr, refreshed, err, offline):
         if offline and f.get("read_at"):
             rep["notes"].append(f"FMC {f['name']} not read (--offline): FTD versions as read "
                                 f"{str(f['read_at'])[:16].replace('T', ' ')}")
+    for f in rep.get("fortigate_logs") or []:
+        if offline and f["configured"]:
+            rep["notes"].append(f"FortiGate {f['name']} IPS log not read (--offline): "
+                                + (f"evidence as kept up to the read of {str(f['read_at'])[:16].replace('T', ' ')}"
+                                   if f.get("read_at") else "it has never been read"))
+        if f.get("truncated"):
+            rep["notes"].append(f"FortiGate {f['name']}: more than {fgt_logs.PAGE * fgt_logs.MAX_PAGES} IPS log rows "
+                                "since the last run: only the newest were read, the older ones in the window "
+                                "are not read again")
+        if f.get("partial"):
+            rep["notes"].append(f"FortiGate {f['name']}: the FortiGate had not finished searching its "
+                                f"{f['source']} IPS log when it answered: some entries may be missing; the next "
+                                "run reads the same window again")
     old = freshness.age_text(fr)
     limit = freshness.limit_text(fr["max_age_hours"])
     if fr["decision"] == "kept":
@@ -904,6 +1036,7 @@ def scan(args):
         print(json.dumps(ask, indent=1))
         return 0
     args.fmc_status = fmc_step(args, repo, inventory)    # FTD versions, before the advisories ask about them
+    args.fgt_status = fgt_step(args, devices, repo)      # FortiGate IPS log since the last run (GET only)
     refreshed, err = advisory_step(args)
     checks = load_checks()
     rep = build(args)
@@ -913,6 +1046,7 @@ def scan(args):
     rep["changes"] = changes.compare(changes.load_previous(args.out), rep)
     out, stamp = write_reports(rep, checks, args.out)
     changes.save(args.out, rep)
+    fgt_logs.save_state(args.out, args.fgt_new_state)     # the next run reads the log from here on
     lead = {"changes": rep["changes"]} if args.unattended else {}
     # setup tips first; unattended, after what changed (the order the report uses)
     tips = {"setup_tips": rep["setup_tips"]} if rep.get("setup_tips") else {}
@@ -933,6 +1067,12 @@ def scan(args):
                                    "read_at": f["read_at"], "ftd_devices": f["devices"],
                                    "error": (f["error"] or {}).get("text")} for f in rep["fmc"]]}
                          if rep.get("fmc") else {}),
+                      **({"fortigate_logs": [{k: f[k] for k in ("name", "source", "window_from", "window_to", "rows",
+                                                                "matched", "evidence")}
+                                             | {"read_now": f["tried"] and not f["error"],
+                                                "error": (f["error"] or {}).get("text")}
+                                             for f in rep["fortigate_logs"] if f["configured"]]}
+                         if any(f["configured"] for f in rep.get("fortigate_logs") or []) else {}),
                       "profile_proposals": [p["apply"] for p in rep["coverage"]["proposals"]],
                       "snapshot": {k: fr.get(k) for k in ("decision", "oldest", "age_hours", "max_age_hours")},
                       "advisories": rep["advisory_cache"],

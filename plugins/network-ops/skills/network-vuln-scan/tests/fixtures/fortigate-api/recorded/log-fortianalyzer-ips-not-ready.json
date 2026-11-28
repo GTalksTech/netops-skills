@@ -1,0 +1,22 @@
+{
+ "_fixture": "RECORDED from the lab FortiGate fw-01 (FortiOS 8.0.1 build 245, FortiGate-VM64) on 2026-11-28 with a read-only REST API key (GET only). Sanitized: serial replaced with FGVMEVXXXXXXXXXX; no address or secret is in the answer. This '_fixture' key is the only addition.",
+ "_request": "GET /api/v2/log/fortianalyzer/ips?rows=1",
+ "_http_status": 200,
+ "http_method": "GET",
+ "results": [],
+ "vdom": "root",
+ "device": "fortianalyzer",
+ "category": "ips",
+ "start": 1,
+ "rows": 1,
+ "session_id": 0,
+ "completed": 0,
+ "percent_logs_processed": 0,
+ "total_lines": 4294967295,
+ "now": 1795863023356,
+ "ready": false,
+ "status": "success",
+ "serial": "FGVMEVXXXXXXXXXX",
+ "version": "v8.0.1",
+ "build": 245
+}

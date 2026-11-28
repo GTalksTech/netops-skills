@@ -232,3 +232,9 @@ def test_profile_with_a_non_read_state_command_is_refused(tmp_path, monkeypatch)
     (tmp_path / "y.yaml").write_text(PROFILE.replace("vrfs: {cmd: show vrf detail, regex: '^VRF (\\S+) \\(VRF Id'}\n", ""))
     with pytest.raises(ValueError, match="vrf"):
         snapshot.load_profile("y")
+
+
+def test_guard_refuses_nxos_style_redirection_and_chaining():
+    for bad in ("show run > bootflash:x", "show run >> bootflash:x", "show version ; conf t"):
+        with pytest.raises(ValueError):
+            snapshot.check_command(bad)

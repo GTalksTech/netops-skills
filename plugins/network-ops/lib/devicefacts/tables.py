@@ -100,8 +100,15 @@ def _blocks(text, start):
     return out
 
 
+def _is_network(found, rx):
+    """True when a neighbor's capabilities say switch or router, or when none are printed
+    (unknown is treated as a network device, so a host port is never claimed without proof)."""
+    return True if not found or not found.group(1).strip() else bool(re.search(rx, found.group(1)))
+
+
 def ios_cdp(text):
-    """`show cdp neighbors detail`: [{local_port, name, remote_port, macs}]."""
+    """`show cdp neighbors detail`: [{local_port, name, remote_port, macs, network}]. network:
+    the neighbor is a switch or router (a phone or AP is not)."""
     rows = []
     for b in _blocks(text, r"^Device ID:"):
         body = "\n".join(b)
@@ -110,7 +117,8 @@ def ios_cdp(text):
         if name and intf:
             rows.append({"local_port": short_if(intf.group(1).strip()), "name": name.group(1),
                          "remote_port": short_if(intf.group(2)),
-                         "macs": sorted({norm_mac(x) for x in re.findall(rf"Peer Source MAC:\s*({_MAC_DOTTED})", body)})})
+                         "macs": sorted({norm_mac(x) for x in re.findall(rf"Peer Source MAC:\s*({_MAC_DOTTED})", body)}),
+                         "network": _is_network(re.search(r"Capabilities:\s*(.*)$", body, re.M), r"\b(Router|Switch|Trans-Bridge|Source-Route-Bridge)\b")})
     return rows
 
 
@@ -126,7 +134,8 @@ def ios_lldp(text):
         macs = {norm_mac(x) for x in re.findall(rf"(?:Chassis id|Peer Source MAC):\s*({_MAC_DOTTED})", body)}
         if local:
             rows.append({"local_port": short_if(local.group(1)), "name": name.group(1) if name else None,
-                         "remote_port": short_if(port.group(1)) if port else None, "macs": sorted(macs - {None})})
+                         "remote_port": short_if(port.group(1)) if port else None, "macs": sorted(macs - {None}),
+                         "network": _is_network(re.search(r"^Enabled Capabilities:\s*(.*)$", body, re.M), r"\b[BR]\b")})
     return rows
 
 

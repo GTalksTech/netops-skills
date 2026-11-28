@@ -117,10 +117,10 @@ def test_ios_trunk_ports_come_from_the_first_section_only():
 def test_cdp_and_lldp_neighbors_give_local_port_name_and_mac():
     assert tables.ios_cdp(IOS_CDP) == [
         {"local_port": "Et0/2", "name": "hq-dist-sw-02.gtt.lab", "remote_port": "Et1/0",
-         "macs": ["aabb.cc00.7801"]}]
+         "macs": ["aabb.cc00.7801"], "network": True}]
     assert tables.ios_lldp(IOS_LLDP) == [
         {"local_port": "Et0/1", "name": "hq-dist-sw-01.gtt.lab", "remote_port": "Et1/0",
-         "macs": ["aabb.cc00.7700", "aabb.cc00.7701"]}]
+         "macs": ["aabb.cc00.7700", "aabb.cc00.7701"], "network": True}]
 
 
 def test_dhcp_snooping_binding():
@@ -163,3 +163,12 @@ def test_fortios_interface_addresses_skip_unnumbered():
     assert tables.fortios_interfaces(FGT_IFACES) == [
         {"name": "port1", "ip": "192.168.1.242"}, {"name": "port3", "ip": "10.0.0.13"}]
     assert tables.fortios_interfaces("") == []
+
+
+def test_neighbor_capabilities_say_whether_it_is_a_network_device():
+    assert tables.ios_cdp(IOS_CDP)[0]["network"] is True
+    assert tables.ios_lldp(IOS_LLDP + "Enabled Capabilities: B,R\n")[0]["network"] is True
+    phone = "Device ID: SEP0011\nPlatform: Cisco IP Phone,  Capabilities: Host Phone \nInterface: Gi1/0/7,  Port ID (outgoing port): Port 1\n"
+    assert tables.ios_cdp(phone)[0]["network"] is False
+    assert tables.ios_lldp("Local Intf: Gi1/0/8\nSystem Name: ap1\nEnabled Capabilities: W\n")[0]["network"] is False
+    assert tables.ios_lldp("Local Intf: Gi1/0/9\n")[0]["network"] is True   # unknown: treated as an uplink

@@ -144,3 +144,21 @@ def test_a_cdp_neighbor_in_the_run_is_named_as_the_inventory_names_it():
     [r] = hosttable.build([sw, {"name": "dist", "platform": "cisco_ios", "outputs": []}])
     assert (r["mac"], r["kind"], r["device"], r["port"], r["note"]) == (
         "aabb.cc00.7701", "network-device", "dist", "Et1/0", "neighbor from CDP/LLDP")
+
+
+def test_a_phone_or_ap_neighbor_does_not_turn_its_port_into_an_uplink():
+    sw = {"name": "acc", "platform": "cisco_ios", "outputs": [
+        out("show cdp neighbors detail", "Device ID: SEP001122334455\nPlatform: Cisco IP Phone 8845,  Capabilities: Host Phone Two-port Mac Relay \n"
+            "Interface: GigabitEthernet1/0/7,  Port ID (outgoing port): Port 1\n"),
+        out("show mac address-table", MAC_HEAD + "  10    0050.56b3.a2c7    DYNAMIC     Gi1/0/7\n")]}
+    [r] = hosttable.build([sw])
+    assert (r["device"], r["port"], r["kind"]) == ("acc", "Gi1/0/7", "host")
+
+
+def test_device_text_cannot_become_a_spreadsheet_formula(tmp_path):
+    rows = [{"ip": "", "mac": "", "vrf": "", "vlan": "", "device": "=HYPERLINK(\"x\")", "port": "+1",
+             "kind": "network-device", "sources": "@x", "note": "-2"}]
+    p = tmp_path / "h.csv"
+    hosttable.write_csv(rows, p)
+    line = p.read_text().splitlines()[1]
+    assert "'=HYPERLINK" in line and ",'+1," in line and "'@x" in line and line.endswith("'-2")

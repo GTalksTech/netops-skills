@@ -44,8 +44,8 @@ import hosttable
 from snapshotfiles import slug  # the file each command's output is saved to
 
 READ_VERBS = ("show", "get", "display")
-# output pipes that write a file on the device (IOS / IOS-XE): never allowed after a read verb
-WRITING_PIPES = re.compile(r"\|\s*(redirect|append|tee|copy|save)\b", re.I)
+# output pipes and redirects that write a file or chain a second command: never allowed
+WRITING_PIPES = re.compile(r"\|\s*(redirect|append|tee|copy|save)\b|[;>]", re.I)  # NX-OS: > >> ;
 # a VRF name comes from device output, so it is untrusted text until it matches this
 VRF_NAME = re.compile(r"^[A-Za-z0-9_.:-]{1,32}$")
 HERE = Path(__file__).resolve().parent
@@ -412,8 +412,11 @@ def run(args):
 
     hosts = None
     if do_state:
-        hosts = write_hosts(state_dir, [{"name": n, "platform": profiles[d["device_type"]].get("host_table", d["device_type"]),
-                                         "outputs": res["outputs"]} for n, (d, res) in sorted(results.items())])
+        try:  # a join error must never cost the run its commit
+            hosts = write_hosts(state_dir, [{"name": n, "platform": profiles[d["device_type"]].get("host_table", d["device_type"]),
+                                             "outputs": res["outputs"]} for n, (d, res) in sorted(results.items())])
+        except Exception as e:
+            hosts = {"error": f"host table not built: {type(e).__name__}: {e}"}
 
     stamp = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
     target = f"site {args.site}" if args.site else f"device {args.device}" if args.device else "all"

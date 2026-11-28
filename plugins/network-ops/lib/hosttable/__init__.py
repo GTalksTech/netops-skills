@@ -80,11 +80,12 @@ def build(devices):
         for table in ("cdp", "lldp"):
             for _, rows in p.get(table, []):
                 for n in rows:
-                    ups.add(n["local_port"])
+                    if n["network"]:  # a phone or AP neighbor does not make a port an uplink
+                        ups.add(n["local_port"])
                     # a neighbor that is in this run goes by its inventory name (CDP adds the domain)
                     nname = n["name"] or ""
                     nname = nname if nname in parsed or nname.split(".")[0] not in parsed else nname.split(".")[0]
-                    for m in n["macs"]:
+                    for m in n["macs"] if n["network"] else []:  # a phone or AP stays a host
                         neighbors.setdefault(m, (nname, n["remote_port"]))
         uplinks[name] = ups
         for _, rows in p.get("arp", []):
@@ -128,7 +129,7 @@ def build(devices):
                 r["vlans"].add(s["vlan"])
         for vrf, rows in p.get("dhcp", []):
             for b in rows:
-                match = [k for k in hosts if k[1] == b["ip"] and (b["mac"] is None or k[2] == b["mac"])]
+                match = [k for k in hosts if k[1] == b["ip"] and (k[2] == b["mac"] if b["mac"] else k[0] == vrf)]
                 r = hosts[match[0]] if match else row(vrf, b["ip"], b["mac"] or "")
                 r["sources"].append(f"dhcp-server:{name}")
 
@@ -177,16 +178,23 @@ def build(devices):
     return out
 
 
+def _cell(v):
+    # names come from device output (CDP/LLDP): never let one start a spreadsheet formula
+    v = str(v)
+    return "'" + v if v[:1] in ("=", "+", "-", "@") else v
+
+
 def write_csv(rows, path):
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=COLUMNS, lineterminator="\n")
         w.writeheader()
-        w.writerows(rows)
+        w.writerows({k: _cell(r[k]) for k in COLUMNS} for r in rows)
 
 
 def read_csv(path):
     with open(path, newline="", encoding="utf-8") as f:
-        return [dict(r) for r in csv.DictReader(f)]
+        return [{k: (v[1:] if v[:2] in ("'=", "'+", "'-", "'@") else v) for k, v in r.items()}
+                for r in csv.DictReader(f)]
 
 
 def _label(r):

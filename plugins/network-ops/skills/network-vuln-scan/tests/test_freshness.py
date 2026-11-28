@@ -154,6 +154,24 @@ def test_no_keeps_the_saved_snapshot_and_says_so_in_the_report(net, monkeypatch,
     assert any("scanned as saved (--keep-snapshot)" in n for n in report(net)["notes"])
 
 
+def test_keeping_a_snapshot_with_no_recorded_time_names_those_devices_not_an_age(net, monkeypatch, capsys):
+    """Found by the release evals (#40): asa-01 never snapshotted, the rest taken an hour ago. The
+    note said 'older than this network's limit of 1 day: 1 hour old'."""
+    snapshot_taken(net, ago(hours=1), ok=[n for n in NAMES if n != "asa-01"])
+    code, out = run(net, monkeypatch, capsys, "--keep-snapshot")
+    assert out["snapshot"]["decision"] == "kept"
+    notes = [n for n in report(net)["notes"] if "--keep-snapshot" in n]
+    assert notes == ["no snapshot time is recorded for asa-01; scanned as saved (--keep-snapshot)"]
+
+
+def test_keeping_a_stale_snapshot_with_an_unknown_device_says_both(net, monkeypatch, capsys):
+    snapshot_taken(net, ago(days=3), ok=[n for n in NAMES if n != "asa-01"])
+    run(net, monkeypatch, capsys, "--keep-snapshot")
+    notes = [n for n in report(net)["notes"] if "--keep-snapshot" in n]
+    assert len(notes) == 1 and notes[0].startswith("the snapshot is older than this network's limit of 1 day: 3 days")
+    assert "no snapshot time is recorded for asa-01" in notes[0]
+
+
 def test_yes_runs_network_snapshot_for_the_same_scope_with_no_terminal(net, monkeypatch, capsys):
     calls = fake_snapshot(net, monkeypatch)
     snapshot_taken(net, ago(days=3))

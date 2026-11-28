@@ -1015,8 +1015,13 @@ def annotate(rep, fr, refreshed, err, offline):
     old = freshness.age_text(fr)
     limit = freshness.limit_text(fr["max_age_hours"])
     if fr["decision"] == "kept":
-        rep["notes"].append(f"the snapshot is older than this network's limit of {limit}: {old}; scanned as saved "
-                            "(--keep-snapshot)")
+        # stale devices have an age; devices with no recorded time (never snapshotted) only have names
+        parts = [f"the snapshot is older than this network's limit of {limit}: {old}"] if fr["stale"] else []
+        if fr["unknown"]:
+            who = fr["unknown"]
+            who = ", ".join(who) if len(who) <= 3 else f"{', '.join(who[:2])} and {len(who) - 2} other devices"
+            parts.append(f"no snapshot time is recorded for {who}")
+        rep["notes"].append("; ".join(parts) + "; scanned as saved (--keep-snapshot)")
     elif fr["decision"] == "refresh failed":
         rep["notes"].append(f"network-snapshot could not refresh the snapshot ({fr['refresh']['error']}): "
                             f"scanned the saved output, {old}")

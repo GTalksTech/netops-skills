@@ -27,6 +27,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -177,6 +178,7 @@ def collect(dev, prof, password, health=False, state=False, full=False):
               "unsupported_state": [], "no_data": [], "no_data_state": [], "skipped_by_when": [],
               "command_errors": [], "uptime": None, "reload_reason": None, "privilege": None,
               "vrfs": [], "invalid_vrfs": [], "outputs": []}
+    started = time.monotonic()
     conn = connect(prof, params)
     cache = {}
 
@@ -257,6 +259,7 @@ def collect(dev, prof, password, health=False, state=False, full=False):
             run_list(entries, kind, True)
     finally:
         conn.disconnect()
+    result["run"] = {"seconds": round(time.monotonic() - started, 1), "commands_sent": len(cache)}
     return result
 
 
@@ -360,7 +363,7 @@ def run(args):
                 results[d["name"]] = (d, res)
 
     reboots, recent, unsupported, health, cmd_errors = [], [], {}, {}, {}
-    state, no_data, privilege, skipped = {}, {}, {}, {}
+    state, no_data, privilege, skipped, timing = {}, {}, {}, {}, {}
     for name, (d, res) in results.items():
         folder = repo / d.get("site", "unassigned") / name
         folder.mkdir(parents=True, exist_ok=True)
@@ -375,6 +378,7 @@ def run(args):
         if res["skipped_by_when"]:
             skipped[name] = sorted(set(res["skipped_by_when"]))
         privilege[name] = res["privilege"]
+        timing[name] = res["run"]
         if do_state:
             sdir, spdir, prev_taken = rotate(state_dir, "state", d, name)
             for fname, text in res["state"].items():
@@ -433,6 +437,7 @@ def run(args):
         "skipped_by_when": skipped,
         "privilege": {n: p for n, p in privilege.items() if p is not None},
         "command_errors": cmd_errors,
+        "run": timing,
     }
     if do_state:
         report["state"] = state

@@ -161,6 +161,16 @@ def ios_dhcp_binding(text):
     return rows
 
 
+def fortios_interfaces(text):
+    """`get system interface`: [{name, ip}] for every interface with an address (0.0.0.0 left out)."""
+    rows = []
+    for l in _lines(text):
+        m = re.match(r"^name:\s*(\S+)\s.*?\bip:\s*(\d+\.\d+\.\d+\.\d+)\s", l + " ")
+        if m and m.group(2) != "0.0.0.0":
+            rows.append({"name": m.group(1), "ip": m.group(2)})
+    return rows
+
+
 def fortios_arp(text):
     """`get system arp`: [{ip, mac, age, interface, own}] (FortiOS lists no own addresses)."""
     rows = []

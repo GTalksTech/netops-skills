@@ -148,3 +148,18 @@ def test_empty_or_rejected_output_gives_no_rows():
         assert fn("% Invalid input detected at '^' marker.\n") == []
         assert fn("") == []
     assert tables.ios_trunks("") == set()
+
+
+FGT_IFACES = """== [ port1 ]
+name: port1   mode: static    ip: 192.168.1.242 255.255.255.0   status: up    netbios-forward: disable    type: physical
+== [ port3 ]
+name: port3   mode: static    ip: 10.0.0.13 255.255.255.252   status: up    type: physical
+== [ naf.root ]
+name: naf.root   ip: 0.0.0.0 0.0.0.0   status: up    netbios-forward: disable    type: tunnel
+"""
+
+
+def test_fortios_interface_addresses_skip_unnumbered():
+    assert tables.fortios_interfaces(FGT_IFACES) == [
+        {"name": "port1", "ip": "192.168.1.242"}, {"name": "port3", "ip": "10.0.0.13"}]
+    assert tables.fortios_interfaces("") == []

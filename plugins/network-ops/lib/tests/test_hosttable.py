@@ -31,7 +31,7 @@ DIST = {"name": "dist", "platform": "cisco_ios", "outputs": [
 ACC = {"name": "acc", "platform": "cisco_ios", "outputs": [
     out("show mac address-table", MAC_HEAD
         + "  10    0050.56b3.a2c7    DYNAMIC     Gi1/0/7\n"
-        + "  10    aabb.cc80.7700    DYNAMIC     Et0/1\n"
+        + "  20    aabb.cc80.7700    DYNAMIC     Et0/1\n"  # an SVI MAC, seen in another VLAN
         + "  20    dead.beef.0001    DYNAMIC     Gi1/0/9\n"
         + "  30    cafe.0000.0001    DYNAMIC     Et0/1\n"),
     out("show interfaces trunk", TRUNK),
@@ -116,3 +116,31 @@ def test_csv_round_trip_and_change_list(tmp_path):
     assert hosttable.compare(fewer, rows)["new"] == ["- dead.beef.0001"]
     assert hosttable.compare([], rows[:1])["new"] == ["10.10.0.1 0000.0c9f.f00a vrf default"]
     assert hosttable.compare(None, rows) is None
+
+
+def test_a_fortigate_interface_address_seen_in_a_cisco_arp_table_is_that_firewall():
+    core = {"name": "core", "platform": "cisco_ios", "outputs": [out("show ip arp", ARP_HEAD
+            + "Internet  10.0.0.13             12   000c.29de.812b  ARPA   Ethernet0/1\n")]}
+    fw = {"name": "fw", "platform": "fortinet", "outputs": [out("get system interface",
+          "== [ port3 ]\nname: port3   mode: static    ip: 10.0.0.13 255.255.255.252   status: up\n"
+          "== [ port1 ]\nname: port1   mode: static    ip: 192.168.1.242 255.255.255.0   status: up\n")]}
+    rows = {r["ip"]: r for r in hosttable.build([core, fw])}
+    r = rows["10.0.0.13"]
+    assert (r["mac"], r["kind"], r["device"], r["port"]) == ("000c.29de.812b", "network-device", "fw", "port3")
+    assert r["sources"] == "arp:core; if-self:fw"
+    assert (rows["192.168.1.242"]["mac"], rows["192.168.1.242"]["sources"]) == ("", "if-self:fw")
+
+
+def test_an_svi_address_takes_its_vlan_from_the_interface_not_from_mac_sightings():
+    r = rows_by_key()[("10.10.0.2", "aabb.cc80.7700")]
+    assert r["vlan"] == "10"
+
+
+def test_a_cdp_neighbor_in_the_run_is_named_as_the_inventory_names_it():
+    sw = {"name": "acc", "platform": "cisco_ios", "outputs": [
+        out("show cdp neighbors detail", "Device ID: dist.lab\nInterface: Ethernet0/1,  Port ID (outgoing port): Ethernet1/0\n"
+            "Peer Source MAC: aabb.cc00.7701\n"),
+        out("show mac address-table", MAC_HEAD + "  10    aabb.cc00.7701    DYNAMIC     Et0/1\n")]}
+    [r] = hosttable.build([sw, {"name": "dist", "platform": "cisco_ios", "outputs": []}])
+    assert (r["mac"], r["kind"], r["device"], r["port"], r["note"]) == (
+        "aabb.cc00.7701", "network-device", "dist", "Et1/0", "neighbor from CDP/LLDP")

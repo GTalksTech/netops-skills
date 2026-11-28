@@ -41,6 +41,7 @@ SOURCES = {
     },
     "fortinet": {
         "arp": (tables.fortios_arp, lambda c: c == "get system arp"),
+        "ifaddr": (tables.fortios_interfaces, lambda c: c == "get system interface"),
     },
 }
 
@@ -80,8 +81,11 @@ def build(devices):
             for _, rows in p.get(table, []):
                 for n in rows:
                     ups.add(n["local_port"])
+                    # a neighbor that is in this run goes by its inventory name (CDP adds the domain)
+                    nname = n["name"] or ""
+                    nname = nname if nname in parsed or nname.split(".")[0] not in parsed else nname.split(".")[0]
                     for m in n["macs"]:
-                        neighbors.setdefault(m, (n["name"], n["remote_port"]))
+                        neighbors.setdefault(m, (nname, n["remote_port"]))
         uplinks[name] = ups
         for _, rows in p.get("arp", []):
             for a in rows:
@@ -99,7 +103,7 @@ def build(devices):
         return hosts.setdefault((vrf, ip, mac), {"ip": ip, "mac": mac, "vrf": vrf, "sources": [],
                                                  "arp_on": [], "self": None, "vlans": set(), "edges": []})
 
-    for name, p in parsed.items():
+    for name, p in parsed.items():  # ARP from every device first: the other tables attach to it
         for vrf, rows in p.get("arp", []):
             for a in rows:
                 r = row(vrf, a["ip"], a["mac"])
@@ -109,6 +113,13 @@ def build(devices):
                 else:
                     r["sources"].append(f"arp:{name}")
                     r["arp_on"].append(f"{name} {a['interface']}")
+    for name, p in parsed.items():
+        for vrf, rows in p.get("ifaddr", []):  # addresses a device lists but does not ARP for itself
+            for i in rows:
+                match = [k for k in hosts if k[1] == i["ip"] and k[0] == vrf]
+                for r in [hosts[k] for k in match] or [row(vrf, i["ip"], "")]:
+                    r["self"] = (name, i["name"])
+                    r["sources"].append(f"if-self:{name}")
         for _, rows in p.get("snoop", []):
             for s in rows:
                 match = [k for k in hosts if k[1] == s["ip"] and k[2] == s["mac"]]
@@ -129,9 +140,13 @@ def build(devices):
     out = []
     for (vrf, ip, mac), r in hosts.items():
         seen = sightings.get(mac, [])
+        svi = re.match(r"^Vl(\d+)$", (r["self"] or ("", ""))[1] or "")
         for dev, port, vlan, edge in seen:
             r["sources"].append(f"mac:{dev}:{port}")
-            r["vlans"].add(vlan)
+            if not svi:  # a device's own MAC is shared by its VLAN interfaces: the interface says which
+                r["vlans"].add(vlan)
+        if svi:
+            r["vlans"].add(svi.group(1))
         edges = sorted({(d, p) for d, p, _, e in seen if e})
         notes, device, port = [], "", ""
         if VIRTUAL_MAC.match(mac or ""):

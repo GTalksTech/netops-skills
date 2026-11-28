@@ -41,7 +41,14 @@ python <skill folder>/scripts/diagram.py run [--network NAME | --repo PATH] [--l
 
 - `--links`: a CSV of links, repeatable. Columns `device, port, port, device` (header row
   optional); with a header, the columns `description`, `vlan`, `speed` and `site` are read too.
+  Common header names (hostname, local interface, remote hostname, remote port, neighbor, a-end,
+  z-end) are matched; the report's `spreadsheets` shows the mapping used. A sheet whose four link
+  columns can't be mapped exits 2 with `"error": "bad_spreadsheet"` and writes nothing.
   With no snapshot repo set up, a spreadsheet alone is enough (`--out` then picks the folder).
+- Any other sheet (other columns, `.xlsx`, a pasted table, or a `bad_spreadsheet` error): write
+  a new CSV with the header `device_a,port_a,port_b,device_b` (plus `description`, `vlan`,
+  `speed`, `site` when the sheet has them), show the user which of their columns went where,
+  then pass the new file to `--links`. Never edit the user's original file.
 - `--no-subnet`: neighbor and spreadsheet links only. Shows what CDP/LLDP alone miss.
 - PDF and `.drawio.svg` copies are made when draw.io Desktop is installed; otherwise the report
   says so. The `.drawio` file needs nothing installed: app.diagrams.net, File > Open from > Device.
@@ -52,7 +59,7 @@ python <skill folder>/scripts/diagram.py run [--network NAME | --repo PATH] [--l
   own: after an interactive run, ask "Open it in draw.io?" and run the same command plus `--open`
   only if the user says yes. A run without `--open` never opens anything.
 
-The script prints a JSON report (also `<out>/report.json`): `links_by_kind`, `subnet_links`,
+The script prints a JSON report (also `<out>/report.json`): `links_by_kind`, `spreadsheets`, `subnet_links`,
 `port_channels`, `roles`, `roles_to_confirm`, `roles_missing`, `unlinked_devices`,
 `unknown_neighbors`, `coverage_gaps`, `files`, `exports`, `opened` (`how`: `desktop`, `browser`
 or null, and `why`), `git`. `files.preview` is the Physical (L1) preview SVG.

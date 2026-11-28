@@ -4,6 +4,7 @@ import sys
 import textwrap
 from pathlib import Path
 
+import pytest
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -157,3 +158,107 @@ def test_csv_row_without_ports_joins_existing_link(tmp_path):
     f.write_text("fw-01,,,edge-rtr-01\n", encoding="utf-8")
     topology.read_csv(t, f)
     assert link(t, "fw-01", "edge-rtr-01")["sources"] == {topology.SUBNET, topology.SPREADSHEET}
+
+
+def read_sheet(tmp_path, text):
+    f = tmp_path / "links.csv"
+    f.write_text(text, encoding="utf-8")
+    t = topology.new()
+    n = topology.read_csv(t, f)
+    return t, n
+
+
+def ends(t):
+    return sorted((l["a"], l["a_intf"], l["b_intf"], l["b"]) for l in t["links"])
+
+
+# The sheet that drew header words as devices before 0.3.4: its columns are all known now.
+FIELD_SHEET = ("Notes, Remote Hostname, Local Interface, Site, Local Device, Remote Port\n"
+               "uplink,hq-dist-sw-01,Et0/2,hq,hq-core-sw-01,Et0/1\n"
+               "ap,branch1-ap-01,Et0/3,branch1,branch1-sw-01,eth0\n")
+
+
+def test_csv_field_sheet_maps_by_name(tmp_path):
+    t, n = read_sheet(tmp_path, FIELD_SHEET)
+    assert n == 2 and sorted(t["devices"]) == ["branch1-ap-01", "branch1-sw-01", "hq-core-sw-01", "hq-dist-sw-01"]
+    assert ("hq-core-sw-01", "Ethernet0/2", "Ethernet0/1", "hq-dist-sw-01") in ends(t)
+    assert t["devices"]["hq-core-sw-01"]["site"] == "hq"
+    sheet = t["spreadsheets"][0]
+    assert sheet["columns"]["b"] == "Remote Hostname" and sheet["columns"]["description"] == "Notes"
+
+
+@pytest.mark.parametrize("header", [
+    "Hostname,Interface,Neighbor Interface,Neighbor",
+    "A-End,A-End Port,Z-End Port,Z-End",
+    "Local Device,Local Interface,Remote Interface,Remote Hostname",
+    "device,port,port,device",
+    "Source,Source Port,Destination Port,Destination",
+    "Switch,Port,Port,Switch",
+])
+def test_csv_header_synonyms(tmp_path, header):
+    t, n = read_sheet(tmp_path, f"{header}\nsw-a,Gi1/0/1,Gi1/0/2,sw-b\n")
+    assert n == 1 and ends(t) == [("sw-a", "GigabitEthernet1/0/1", "GigabitEthernet1/0/2", "sw-b")]
+
+
+def test_csv_header_case_and_spaces(tmp_path):
+    t, _ = read_sheet(tmp_path, "  DEVICE_A , Port-A ,port   b,  Device B  \nsw-a,Gi1/0/1,Gi1/0/2,sw-b\n")
+    assert ends(t) == [("sw-a", "GigabitEthernet1/0/1", "GigabitEthernet1/0/2", "sw-b")]
+
+
+def test_csv_header_columns_in_any_order(tmp_path):
+    t, _ = read_sheet(tmp_path, "Remote Port,Speed,Remote Device,Local Port,Local Device\n"
+                                "Gi1/0/2,1G,sw-b,Gi1/0/1,sw-a\n")
+    assert ends(t) == [("sw-a", "GigabitEthernet1/0/1", "GigabitEthernet1/0/2", "sw-b")]
+    assert t["links"][0]["note"] == "1G"
+
+
+@pytest.mark.parametrize("text, missing", [
+    # nothing known, and the first row is not a link row (no digit): never drawn as devices
+    ("Cable,From Box,From Jack,To Box,To Jack,Owner\nC1,sw-a,Gi1/0/1,sw-b,Gi1/0/2,net\n",
+     ["device A", "port A", "port B", "device B"]),
+    # some columns known, required ones not
+    ("Switch A,Uplink,Downlink,Access Point\nsw-a,Gi1/0/1,eth0,ap-01\n",
+     ["port A", "port B", "device B"]),
+    ("Notes,Remote Hostname,Uplink,Site,Box,Remote Port\nx,sw-b,Gi1/0/1,hq,sw-a,Gi1/0/2\n",
+     ["device A", "port A"]),
+    ("device_a,device_b\nsw-a,sw-b\n", ["port A", "port B"]),
+])
+def test_csv_unknown_headers_are_rejected(tmp_path, text, missing):
+    with pytest.raises(topology.CsvLayoutError) as e:
+        read_sheet(tmp_path, text)
+    assert e.value.missing == missing
+    assert e.value.headers == [c.strip() for c in text.splitlines()[0].split(",")]
+    assert "device,port,port,device" in str(e.value) and "Nothing was drawn" in str(e.value)
+
+
+def test_csv_rejection_adds_nothing(tmp_path):
+    t = topo_of(tmp_path)
+    before = (sorted(t["devices"]), len(t["links"]))
+    f = tmp_path / "bad.csv"
+    f.write_text("Notes,Remote Hostname,Uplink\nx,sw-b,Gi1/0/1\n", encoding="utf-8")
+    with pytest.raises(topology.CsvLayoutError):
+        topology.read_csv(t, f)
+    assert (sorted(t["devices"]), len(t["links"])) == before
+
+
+def test_csv_headerless_wider_than_four_is_rejected(tmp_path):
+    with pytest.raises(topology.CsvLayoutError, match="more than four"):
+        read_sheet(tmp_path, "sw-a,Gi1/0/1,Gi1/0/2,sw-b\nsw-c,Gi1/0/1,Gi1/0/2,sw-d,uplink\n")
+
+
+def test_csv_headerless_positional_rows(tmp_path):
+    t, n = read_sheet(tmp_path, "sw-a,Gi1/0/1,Gi1/0/2,sw-b\nsw-b,Gi1/0/3,eth0,ap-01\nsw-a,,,fw-01\n")
+    assert n == 3 and t["spreadsheets"][0]["header"] is False
+    assert sorted(t["devices"]) == ["ap-01", "fw-01", "sw-a", "sw-b"]
+
+
+def test_csv_two_columns_for_one_end_is_rejected(tmp_path):
+    with pytest.raises(topology.CsvLayoutError, match="two columns are device A"):
+        read_sheet(tmp_path, "Device A,Local Device,Port A,Port B,Device B\nx,sw-a,Gi1,Gi2,sw-b\n")
+
+
+def test_csv_binary_file_is_rejected(tmp_path):
+    f = tmp_path / "links.xlsx"
+    f.write_bytes(b"PK\x03\x04\x14\x00\x06\x00\x08\x00\x00\x00!\x00\xff\xfe\x80\x81")
+    with pytest.raises(topology.CsvLayoutError, match="not a text CSV"):
+        topology.read_csv(topology.new(), f)

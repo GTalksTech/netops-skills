@@ -283,3 +283,42 @@ def test_no_open_flag_opens_nothing(repo, launchers, monkeypatch, capsys):
     assert rep["opened"] == {"how": None, "why": diagram.NOT_ASKED}
     md = (repo / "diagrams" / "report.md").read_text(encoding="utf-8")
     assert "Opened in" not in md and "Not opened" not in md
+
+
+# ---------- spreadsheet layouts ----------
+def test_unknown_sheet_fails_and_writes_nothing(tmp_path):
+    """The field bug: a sheet with columns the reader doesn't know exited 0 and drew header words
+    as devices. Now it exits 2, says which columns are missing and the layout it takes, and writes
+    nothing."""
+    f = tmp_path / "my-cabling.csv"
+    f.write_text("Notes,Remote Name,Uplink,Site,Box,Far Port\nx,sw-b,Gi1/0/1,hq,sw-a,Gi1/0/2\n", encoding="utf-8")
+    out = tmp_path / "out"
+    r = subprocess.run([sys.executable, str(SCRIPTS / "diagram.py"), "run", "--repo", str(tmp_path / "none"),
+                        "--links", str(f), "--out", str(out), "--no-export", "--no-commit"],
+                       capture_output=True, text=True)
+    assert r.returncode == 2 and r.stdout == ""
+    assert not out.exists()
+    err = json.loads(r.stderr.strip().splitlines()[-1])
+    assert err["error"] == "bad_spreadsheet" and err["missing_columns"] == ["device A", "port A", "port B"]
+    assert err["headers_found"] == ["Notes", "Remote Name", "Uplink", "Site", "Box", "Far Port"]
+    assert "device,port,port,device" in r.stderr and "Headers found:" in r.stderr
+
+
+def test_missing_sheet_is_a_clear_error(tmp_path):
+    r = subprocess.run([sys.executable, str(SCRIPTS / "diagram.py"), "run", "--repo", str(tmp_path / "none"),
+                        "--links", str(tmp_path / "nope.csv"), "--out", str(tmp_path / "out"), "--no-export"],
+                       capture_output=True, text=True)
+    assert r.returncode == 2 and "links spreadsheet not found" in r.stderr and not (tmp_path / "out").exists()
+
+
+def test_field_sheet_draws_only_real_devices(tmp_path):
+    f = tmp_path / "my-cabling.csv"
+    f.write_text("Notes, Remote Hostname, Local Interface, Site, Local Device, Remote Port\n"
+                 "uplink,hq-dist-sw-01,Et0/2,hq,hq-core-sw-01,Et0/1\n"
+                 "ap,branch1-ap-01,Et0/3,branch1,branch1-sw-01,eth0\n", encoding="utf-8")
+    rep = run("run", "--repo", str(tmp_path / "none"), "--links", str(f), "--out", str(tmp_path / "out"),
+              "--no-export", "--no-commit")
+    assert rep["devices"] == 4 and rep["spreadsheet_rows"] == 2
+    assert rep["spreadsheets"][0]["columns"] == {"a": "Local Device", "a_intf": "Local Interface",
+                                                 "b": "Remote Hostname", "b_intf": "Remote Port",
+                                                 "description": "Notes", "site": "Site"}

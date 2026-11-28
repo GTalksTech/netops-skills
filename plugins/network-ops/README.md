@@ -5,7 +5,7 @@ you get every skill, including the ones that ship with future videos.
 
 | Skill | What it does |
 |---|---|
-| network-snapshot | Read-only snapshot of every device, saved to git, with what changed since last time |
+| network-snapshot | Read-only snapshot of every device, saved to git, with what changed since last time, plus ARP, MAC and DHCP tables and a host table of where each address sits |
 | network-push | Puts an approved change on the network: shows every switch command in the approval prompt, pushes one device at a time (descriptions can batch) with a separate change account, stops on errors, logs what it sent |
 | network-health-check | Is the network healthy right now: whole network, one site or one device. Read-only; findings worst first with evidence and fix, then what checked out healthy |
 | network-vuln-scan | Read-only vulnerability scan from your snapshots: CVEs on the versions you run, whether the affected feature faces the internet, and what to patch first (preview) |
@@ -20,6 +20,38 @@ It logs in over SSH with a read-only account, runs a fixed list of show commands
 throws away the lines that change on their own (clocks, timers, counters), and commits the result.
 Run it twice in a row on a quiet network and the second run shows no changes. So when something
 shows up, it really changed.
+
+Each run collects three things:
+
+- **Committed output**, in git: config plus stable structure. On Cisco that now includes every
+  VRF's routes and routing protocols (not just the global table), BGP in every address family,
+  full `show ip interface`, OSPF interface detail, spanning tree per VLAN, LACP and UDLD partners
+  and more. On FortiGate, every interface, VRRP, managed FortiSwitches and FortiAPs.
+- **Device state**, kept out of git: ARP per VRF, MAC tables, DHCP bindings, BGP and OSPF detail,
+  NAT, multicast. This run and the previous one sit in `.snapshot/state/`. `--no-state` skips it;
+  `--full` adds the heavy ones (full OSPF database, crypto SAs).
+- **A host table**, `.snapshot/hosts.csv`: ARP, MAC tables, CDP/LLDP and DHCP joined into one row
+  per address, with the switch port where it was learned and the tables that showed it. A host seen
+  only on uplinks is marked as such; nothing is guessed. Each run lists the hosts new and gone
+  since the last one.
+
+Commands for features a device's config doesn't use are skipped, so routers don't run switch
+commands. On the lab (eleven IOL devices and a FortiGate-VM, eight in parallel) a full run takes
+about 50 seconds. Real hardware with large tables is slower.
+
+What it still can't see: devices you don't give it, hosts that were quiet long enough to age out
+of ARP and MAC tables, what sits behind an unmanaged switch, cabling and anything physical, and on
+FortiGate anything behind `diagnose` or `execute` (LLDP, the device list, DHCP leases, SD-WAN
+state), plus FortiGates with VDOMs on. There is no size limit yet for very large route or MAC
+tables. The full list is in `skills/network-snapshot/references/coverage.md`.
+
+Which commands to run, and how to read ARP, MAC and neighbor tables, drew on what SuzieQ, Cisco
+Genie, NAPALM, ntc-templates and IP Fabric publish about their own collection. No code or
+templates were copied; the research is in [docs/snapshot-state-research.md](../../docs/snapshot-state-research.md).
+
+**Upgrading from 0.2:** the first run after the upgrade shows `show ip route`, `show vrf` and
+`show ip bgp summary` replaced by their all-VRF forms, new files added, and timers written as `--`.
+That's the upgrade, not your network. The run after it is quiet again.
 
 Video: https://youtu.be/njerxFIa974 (How to Use Claude Code as a Network Engineer). Built and tested on the
 G Talks Tech lab v2 (Cisco IOS-XE campus, branch and ISP routers, plus a FortiGate).
@@ -171,7 +203,9 @@ platform up, and "it just worked" counts.
 
 **Add a vendor** by adding one file to `skills/network-snapshot/platforms/`, named after its
 Netmiko device type. No Python changes. Every command in a profile has to start with `show`,
-`get` or `display`, or the script refuses to load it.
+`get` or `display`, or the script refuses to load it. The keys (committed, state and health
+commands, per-VRF commands, `when:` conditions, masks) are in
+`skills/network-snapshot/references/profiles.md`.
 
 ## Read-only accounts, by vendor
 
@@ -252,6 +286,20 @@ config system admin
     next
 end
 ```
+
+The console must print output without paging. Most FortiGates already do; if yours pages (the
+skill refuses it and says so), set it once from an admin session:
+
+```
+config system console
+    set output standard
+end
+```
+
+The skill never makes this change itself. The SSH library it uses (Netmiko) would quietly do it
+on login and put it back on logout; the skill turns that off and refuses instead, because a
+read-only tool should not write config. FortiGates with VDOMs on are refused for the same reason
+(reading the setting needs `config global`); VDOM support isn't built yet.
 
 **Untested vendors**, built-in read-only roles:
 - Cisco NX-OS: role `network-operator`.
@@ -344,7 +392,12 @@ Linux):
 
 ## Safety
 
-- Snapshot: show commands only. The script checks every profile command before it runs anything.
+- Snapshot: show commands only. The script checks every profile command before it runs anything,
+  and checks again every command it builds from device output (a VRF name must be plain letters,
+  digits and `_.:-` before it goes into a command). It never sends `diagnose`, `execute`, `config`
+  or a pipe that writes a file, and it refuses a FortiGate it can't read without changing config.
+- The host table and device state stay in the snapshot repo's `.snapshot/` folder, which is not
+  committed. They list every address on your network, so keep them as private as the configs.
 - Push: one device per run, with a separate change account (`push.py --set-credential admin`), only on
   tested profiles (`cisco_ios` today). It refuses destructive commands and a trunk `allowed vlan <list>`
   without `add`, and saves config only when you ask (after your post-check).

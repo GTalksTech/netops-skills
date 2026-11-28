@@ -38,6 +38,35 @@ A skill that only reads from devices and can never change their config.
 A skill that changes device config. Today only network-push.
 _Avoid_: Push skill (as a category)
 
+### Snapshots
+
+**Snapshot**:
+One run that reads every targeted device and records what it shows, committed to the snapshot repo as one change.
+_Avoid_: Backup, capture
+
+**Committed output**:
+The config and stable show output a snapshot keeps in git, cleaned of clocks, timers and counters so a quiet network shows no change.
+_Avoid_: Config backup (it holds more than config)
+
+**Device state**:
+Tables that change on their own (ARP, MAC table, DHCP bindings, protocol detail), collected on every snapshot and kept for this run and the one before, never committed.
+_Avoid_: Health (health is how well the device is running, collected only on request)
+
+**Health output**:
+Raw counters and measurements (CPU, errors, logs) collected only when a health check asks, kept for this run and the one before.
+
+**Host table**:
+One row per end host a snapshot saw, joining ARP, MAC table, neighbor and DHCP data, each row naming the sources that showed it.
+_Avoid_: Inventory, discovery, CMDB
+
+**Edge port**:
+The switch port where a host's MAC address is learned that is not a link to another network device.
+_Avoid_: Access port (a config mode, not a finding)
+
+**No data**:
+A command the device accepted that had nothing to show (no IPv6 in that VRF, BGP not running).
+_Avoid_: Error, unsupported
+
 ### Contributing
 
 **Test report**:

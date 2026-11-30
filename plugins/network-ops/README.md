@@ -77,6 +77,9 @@ to the server, so the diagram stays on your machine). A diagram too big for a li
 use File > Open from > Device, or install draw.io Desktop. Nothing opens without `--open`; the
 skill asks first, and scheduled runs never use it.
 
+Every run also writes `network-diagram-preview.svg`, the Physical page as one picture, and the
+skill shows it right in the chat, so you see the result before opening anything.
+
 Devices are placed by their **role** (`provider`, `edge`, `firewall`, `core`, `distribution`,
 `access`): an optional `role:` in `inventory.yaml`, else guessed from the name and listed for you
 to confirm. The same role tag is shared by every network-ops skill (docs/adr/0002).

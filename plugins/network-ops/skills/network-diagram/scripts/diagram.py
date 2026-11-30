@@ -3,7 +3,8 @@
 # Script:       diagram.py
 # Purpose:      Draw an editable network diagram from show output network-snapshot already
 #               saved, and/or a spreadsheet of links. One draw.io file with a page per layer
-#               (Physical L1, Subnets L3, VLANs L2), a Markdown report with a Mermaid preview,
+#               (Physical L1, Subnets L3, VLANs L2), an SVG preview of the Physical page (shown
+#               inline in chat after every run), a Markdown report with a Mermaid preview,
 #               a JSON report, an editable links CSV, and PDF / SVG copies when draw.io Desktop
 #               is installed. Written into <repo>/diagrams and committed with the snapshots.
 #               With --open, the finished .drawio is shown: draw.io Desktop, else the browser.
@@ -50,8 +51,10 @@ import topology
 from topology import short_intf
 
 import drawio
+import preview
 
 BASENAME = "network-diagram"
+PREVIEW = f"{BASENAME}-preview.svg"     # the Physical (L1) page as one SVG, for chat and GitHub
 
 
 def load_inventory(repo):
@@ -101,13 +104,18 @@ def mermaid(topo):
         lines.append(f'  subgraph s{i}["{site}"]')
         lines += [f'    {ids[n]}["{n}"]' for n in sorted(names)]
         lines.append("  end")
-    for l in sorted(topo["links"], key=lambda l: (l["a"], l["a_intf"])):
+    styles = []
+    for i, l in enumerate(sorted(topo["links"], key=lambda l: (l["a"], l["a_intf"]))):
         label = f"{short_intf(l['a_intf'])} - {short_intf(l['b_intf'])}".strip(" -")
         if l["kind"] in (topology.SUBNET, topology.TUNNEL):
-            label += f" ({l['kind']})"
+            label += f" ({l['kind']} {l['note']})" if l["note"] else f" ({l['kind']})"
         lines.append(f"  {ids[l['a']]} {arrow[l['kind']]}|\"{label}\"| {ids[l['b']]}" if label
                      else f"  {ids[l['a']]} {arrow[l['kind']]} {ids[l['b']]}")
-    return "\n".join(lines)
+        styles.append(f"  linkStyle {i} stroke:{preview.LINE[l['kind']][0]}")     # the .drawio's colours
+    firewalls = [ids[n] for n, d in sorted(topo["devices"].items()) if d["role"] == "firewall"]
+    if firewalls:
+        lines += ["  classDef firewall fill:#FDEDEC,stroke:#C0392B", f"  class {','.join(firewalls)} firewall"]
+    return "\n".join(lines + styles)
 
 
 def summary(topo, rows, files, exported, pages):
@@ -185,7 +193,9 @@ def write_report(path, topo, rep):
         out += ["## Coverage gaps", ""] + [f"- {g['device']}: {g['gap']} ({g['fix']})" for g in rep["coverage_gaps"]] + [""]
     if not rep["exports"].get("done"):
         out += ["## PDF and SVG copies", "", rep["exports"].get("why", ""), ""]
-    out += ["## Preview (physical links)", "", "```mermaid", mermaid(topo), "```", ""]
+    out += ["## Preview (physical links)", "", f"![Physical (L1) preview]({PREVIEW})", "",
+            "The same links as a Mermaid graph, for viewers that don't show SVG:", "",
+            "```mermaid", mermaid(topo), "```", ""]
     path.write_text("\n".join(out), encoding="utf-8")
 
 
@@ -315,8 +325,10 @@ def run(args):
     out = Path(args.out).expanduser() if args.out else repo / "diagrams"
     out.mkdir(parents=True, exist_ok=True)
     files = {"drawio": str(out / f"{BASENAME}.drawio"), "report": str(out / "report.md"),
-             "json": str(out / "report.json"), "links_csv": str(out / "links.csv")}
+             "json": str(out / "report.json"), "links_csv": str(out / "links.csv"),
+             "preview": str(out / PREVIEW)}
     pages = drawio.write(Path(files["drawio"]), topo, args.title)
+    preview.write(Path(files["preview"]), topo, args.title)
     exported = {"done": False, "why": "exports skipped (--no-export)"} if args.no_export else export(Path(files["drawio"]), out)
     write_links_csv(Path(files["links_csv"]), topo)
     rep = {**(snapshotrepo.report_fields(loc) if loc else {"repo": None, "network": None}),

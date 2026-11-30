@@ -50,7 +50,7 @@ def pages(path):
 def test_run_writes_every_file_and_three_pages(repo):
     rep = run("run", "--repo", str(repo), "--no-export", "--no-commit", "--title", "Test")
     out = repo / "diagrams"
-    for name in ("network-diagram.drawio", "report.md", "report.json", "links.csv"):
+    for name in ("network-diagram.drawio", "network-diagram-preview.svg", "report.md", "report.json", "links.csv"):
         assert (out / name).exists(), name
     assert list(pages(out / "network-diagram.drawio")) == ["Physical (L1)", "Subnets (L3)", "VLANs (L2)"]
     assert rep["links_by_kind"] == {"neighbor": 3, "subnet": 2, "tunnel": 1}
@@ -91,6 +91,57 @@ def test_report_lists_gaps_roles_and_mermaid(repo):
     assert "core-sw-01: **core**" not in md         # set in the inventory: nothing to confirm
 
 
+SVG = "{http://www.w3.org/2000/svg}"
+
+
+def preview_svg(repo):
+    rep = run("run", "--repo", str(repo), "--no-export", "--no-commit")
+    return rep, ET.parse(rep["files"]["preview"]).getroot()
+
+
+def test_preview_draws_every_device_and_link(repo):
+    rep, root = preview_svg(repo)
+    names = {t.text for g in root.iter(f"{SVG}g") for t in g.findall(f"{SVG}text")}
+    assert names == {"edge-rtr-01", "fw-01", "core-sw-01", "dist-sw-01", "acc-sw-01", "mystery-ap",
+                     "br1-rtr-01", "lonely-sw-01"}
+    links = [g for g in root.iter(f"{SVG}g") if g.find(f"{SVG}line") is not None]
+    assert len(links) == rep["links"] == 6
+    assert rep["files"]["preview"].endswith("network-diagram-preview.svg")
+
+
+def test_preview_line_styles_labels_and_legend_match_the_drawio(repo):
+    _rep, root = preview_svg(repo)
+    lines = {g.find(f"{SVG}title").text: g.find(f"{SVG}line") for g in root.iter(f"{SVG}g")
+             if g.find(f"{SVG}line") is not None}
+    tunnel = next(l for t, l in lines.items() if "(tunnel)" in t)
+    assert tunnel.get("stroke") == "#8E44AD" and tunnel.get("stroke-dasharray")
+    subnet = [l for t, l in lines.items() if "(subnet)" in t]
+    assert len(subnet) == 2 and all(l.get("stroke") == "#C0392B" and l.get("stroke-dasharray") for l in subnet)
+    assert all(not l.get("stroke-dasharray") for t, l in lines.items() if "(neighbor)" in t)
+    po = next(l for t, l in lines.items() if "Po1" in t)
+    assert po.get("stroke-width") == "4"
+    texts = [t.text for t in root.iter(f"{SVG}text")]
+    for want in ("198.51.100.8/30", "10.0.0.12/30", "tunnel Tu0 10.0.1.0/30", "Neighbor link (CDP / LLDP)",
+                 "Subnet link (shared /30 or /31, no CDP/LLDP)", "Tunnel (shared tunnel subnet)"):
+        assert want in texts, want
+    assert "From your spreadsheet" not in texts        # the legend lists only the kinds drawn
+    fw = next(g for g in root.iter(f"{SVG}g") if (g.find(f"{SVG}text") is not None
+                                                   and g.find(f"{SVG}text").text == "fw-01"))
+    assert fw.find(f"{SVG}rect").get("fill") == "#FDEDEC"
+
+
+def test_report_points_at_the_preview(repo):
+    run("run", "--repo", str(repo), "--no-export", "--no-commit")
+    md = (repo / "diagrams" / "report.md").read_text(encoding="utf-8")
+    assert "![Physical (L1) preview](network-diagram-preview.svg)" in md
+    assert "linkStyle" in md and "class " in md       # Mermaid keeps the .drawio colours and the firewall tint
+
+
+def test_skill_shows_the_preview_every_run():
+    text = (HERE.parent / "SKILL.md").read_text(encoding="utf-8")
+    assert "Show the Physical (L1) preview, every run" in text and "files.preview" in text
+
+
 def test_spreadsheet_only(tmp_path):
     f = tmp_path / "links.csv"
     f.write_text("device_a,port_a,port_b,device_b\nsw-a,Gi1/0/1,Gi1/0/1,sw-b\n", encoding="utf-8")
@@ -113,8 +164,8 @@ def test_commits_into_the_snapshot_repo(repo):
     assert run("run", "--repo", str(repo), "--no-export")["git"] == "committed"
     files = subprocess.run(["git", "-C", str(repo), "show", "--name-only", "--format=", "HEAD"],
                            capture_output=True, text=True).stdout.split()
-    assert sorted(files) == ["diagrams/links.csv", "diagrams/network-diagram.drawio",
-                             "diagrams/report.json", "diagrams/report.md"]
+    assert sorted(files) == ["diagrams/links.csv", "diagrams/network-diagram-preview.svg",
+                             "diagrams/network-diagram.drawio", "diagrams/report.json", "diagrams/report.md"]
 
 
 def test_snapshot_saves_every_command_the_diagram_reads():

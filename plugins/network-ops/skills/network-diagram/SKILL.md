@@ -7,11 +7,12 @@ description: Draw an editable draw.io network diagram from the show output netwo
 
 You run a bundled script, then explain its report. The script never touches a device: it reads
 the snapshot repo network-snapshot keeps (the one the user chose on first use), and any
-spreadsheet of links the user gives. It writes one draw.io file with three pages, a Markdown and a JSON report,
-and a links CSV into `<repo>/diagrams`, and commits them there.
+spreadsheet of links the user gives. It writes one draw.io file with three pages, an SVG preview of the Physical
+page, a Markdown and a JSON report, and a links CSV into `<repo>/diagrams`, and commits them there.
 
 Files in this skill's folder:
 - `scripts/diagram.py`: the engine (`run`, `tag`).
+- `scripts/preview.py`: draws the Physical (L1) page as one SVG for the chat.
 - `scripts/drawio.py`: draws the pages. Parsers and link finding live in the plugin's shared
   library (`lib/topology`, `lib/devicetags`), shared with the other network-ops skills.
 
@@ -54,7 +55,7 @@ python <skill folder>/scripts/diagram.py run [--network NAME | --repo PATH] [--l
 The script prints a JSON report (also `<out>/report.json`): `links_by_kind`, `subnet_links`,
 `port_channels`, `roles`, `roles_to_confirm`, `roles_missing`, `unlinked_devices`,
 `unknown_neighbors`, `coverage_gaps`, `files`, `exports`, `opened` (`how`: `desktop`, `browser`
-or null, and `why`), `git`.
+or null, and `why`), `git`. `files.preview` is the Physical (L1) preview SVG.
 
 ## What the pages show
 
@@ -72,6 +73,10 @@ green. Firewalls and tunnels usually show up only as subnet links: say so, it's 
 
 ## Report to the user, in this order
 
+0. **Show the Physical (L1) preview, every run.** Read `files.preview` and pass the SVG text,
+   unchanged, to the client's inline visual tool (for example Claude desktop's visual or widget
+   tool). Without one, show the `mermaid` block from `report.md`, or give the SVG's path. Say in
+   one line: "The Physical (L1) page; the .drawio file has all three pages." Never redraw it yourself.
 1. One line: devices, links by kind, the pages written, and where the file is.
 2. **Links neighbor discovery can't see** (`subnet_links`): which devices only appear through
    shared addresses, and that turning on LLDP where the device supports it would confirm them.

@@ -8,7 +8,7 @@ you get every skill, including the ones that ship with future videos.
 | network-snapshot | Read-only snapshot of every device, saved to git, with what changed since last time, plus ARP, MAC and DHCP tables and a host table of where each address sits |
 | network-push | Puts an approved change on the network: shows every switch command in the approval prompt, pushes one device at a time (descriptions can batch) with a separate change account, stops on errors, logs what it sent |
 | network-health-check | Is the network healthy right now: whole network, one site or one device. Read-only; findings worst first with evidence and fix, then what checked out healthy |
-| network-diagram | Editable draw.io diagram from your snapshots and/or a spreadsheet of links: physical, subnet and VLAN pages, including the firewalls and tunnels CDP/LLDP can't see. Read-only; kept in git next to the snapshots |
+| network-diagram | Editable draw.io diagram from your snapshots and/or a spreadsheet of links: physical, subnet and VLAN pages, including the firewalls and tunnels CDP/LLDP can't see, spanning-tree roots and blocked ports, and OSPF/EIGRP/BGP adjacencies. Read-only; kept in git next to the snapshots |
 
 ## network-snapshot
 
@@ -85,6 +85,24 @@ skill asks first, and scheduled runs never use it.
 
 Every run also writes `network-diagram-preview.svg`, the Physical page as one picture, and the
 skill shows it right in the chat, so you see the result before opening anything.
+
+The **VLANs page** marks each VLAN's spanning-tree root bridge (an orange switch, "root: VLANs 10,
+30" under its name) and every blocked port: an orange ALT/BKP tag on the link end that blocks, and
+"BLK Et0/2 10,30" under the switch. Per-VLAN roots (PVST+, rapid-PVST+) and MST instances are both
+read; hover a link for each port's role and state per VLAN. The **Subnets page** puts each OSPF,
+EIGRP and BGP adjacency on the subnet it forms over ("OSPF area 0", "eBGP 65010-64500"), outlined
+in the protocol's colour, or red with its state when it isn't up (OSPF not FULL/2WAY, BGP not
+Established). BGP between loopbacks gets its own dotted line. Hover a link on the Physical page and
+you see the routing over it too, not only the /30. Route tables and static routes are never drawn
+(each device's hover gives its static-route count). This is network state, as the devices reported
+it when the snapshot ran.
+
+Where it's read: spanning tree on Cisco IOS/IOS-XE; OSPF on Cisco IOS/IOS-XE and FortiGate; BGP on
+Cisco IOS/IOS-XE and FortiGate; EIGRP on Cisco IOS/IOS-XE. Lab-tested on the lab v2 network (IOL
+rapid-PVST+, OSPF area 0, eBGP to the ISP, FortiGate-VM OSPF); EIGRP and FortiGate BGP peers are
+written from the vendors' documented output and untested. A switch with VLANs but no spanning
+tree it can read, or a router whose config runs a protocol with no neighbor output saved, is listed
+as a coverage gap and labelled "STP: not read": never guessed from its neighbors.
 
 Devices are placed by their **role** (`provider`, `edge`, `firewall`, `core`, `distribution`,
 `access`): an optional `role:` in `inventory.yaml`, else guessed from the name and listed for you

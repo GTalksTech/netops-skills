@@ -22,6 +22,7 @@ from pathlib import Path
 import devicetags
 import snapshotfiles
 
+from . import control  # noqa: F401  (topology.control: STP and routing for the pages)
 from . import parsers as p
 from .parsers import norm_intf, short_host, short_intf  # noqa: F401  (public names)
 
@@ -38,6 +39,11 @@ CMD = {
     "trunks": "show interfaces trunk",
     "vlans": "show vlan brief",
     "etherchannel": "show etherchannel summary",
+    "stp": "show spanning-tree",
+    "ospf": ("show ip ospf neighbor", "get router info ospf neighbor"),
+    "ospf_areas": ("show ip ospf interface brief", "get router info ospf interface"),
+    "bgp": ("show bgp all summary", "get router info bgp summary"),
+    "eigrp": "show ip eigrp neighbors",
 }
 
 
@@ -60,7 +66,9 @@ def _device(name, site="", platform="", entry=None):
     return {"name": name, "site": site, "platform": platform, "role": role, "role_source": role_source,
             "in_inventory": entry is not None and bool(entry.get("_inventory")),
             "neighbors": [], "lldp": None, "ips": {}, "descriptions": {}, "trunks": {}, "vlans": {},
-            "portchannels": {}, "seen_files": [], "notes": []}
+            "portchannels": {}, "seen_files": [], "notes": [],
+            "stp": None, "ospf": None, "ospf_areas": {}, "bgp": None, "eigrp": None,
+            "static_routes": 0, "routing_config": set()}
 
 
 def read_snapshot(repo, inventory=None, site=None):
@@ -115,22 +123,54 @@ def _read_device(dev, folder, topo):
                                for k, v in p.fortios_descriptions(forti).items()}
         if not dev["role"]:
             dev["role"], dev["role_source"] = "firewall", "FortiOS config (a FortiGate is a firewall)"
+        dev["routing_config"] = {proto for proto, pat in (("ospf", r"^\s*config router ospf\s*$"),
+                                                          ("bgp", r"^\s*set as [1-9]"))
+                                 if re.search(pat, forti, re.M)}
     else:
         cfg = _read(folder, CMD["config"])
         if cfg:
             dev["ips"] = p.cisco_ips(cfg)
+            dev["routing_config"] = set(re.findall(r"^router (ospf|bgp|eigrp)\b", cfg, re.M))
+            dev["static_routes"] = p.static_routes(cfg, SKIP_VRFS)
     for key, fn in (("descriptions", p.descriptions), ("trunks", p.trunks), ("vlans", p.vlans),
                     ("portchannels", p.etherchannels)):
         text = _read(folder, CMD[key if key != "portchannels" else "etherchannel"])
         if text is not None:
             dev[key] = fn(text)
             dev["seen_files"].append(key)
+    _read_control_plane(dev, folder, topo)      # after the VLANs: a switch with VLANs needs STP output
     if "cdp" not in dev["seen_files"] and "lldp" not in dev["seen_files"]:
         topo["gaps"].append({"device": dev["name"], "gap": "no CDP or LLDP output saved",
                              "fix": "its links can only come from shared subnets or your spreadsheet"})
     elif dev["lldp"] is False and not any(n["source"] == "cdp" for n in dev["neighbors"]):
         topo["gaps"].append({"device": dev["name"], "gap": "LLDP is off and no CDP neighbors",
                              "fix": "turn on LLDP (lldp run) so neighbors can be read"})
+
+
+def _read_control_plane(dev, folder, topo):
+    """Spanning tree and routing neighbors, as the device reported them (network state). Output
+    that is missing where the config says the protocol runs is a coverage gap, never a guess."""
+    text = _read(folder, CMD["stp"])
+    if text is not None:
+        dev["stp"] = p.spanning_tree(text)
+        if not dev["stp"]["instances"] and not dev["stp"]["none"] and text.strip() and not re.search(r"^\(no output\)", text):
+            topo["gaps"].append({"device": dev["name"], "gap": "spanning-tree output saved but not read "
+                                 "(a platform or format not parsed yet)",
+                                 "fix": "root bridge and blocked ports are unknown here; add its parser to lib/topology"})
+    elif dev["vlans"]:
+        topo["gaps"].append({"device": dev["name"], "gap": "no spanning-tree output saved",
+                             "fix": "root bridge and blocked ports are unknown on this switch; "
+                                    "network-snapshot saves show spanning-tree on Cisco IOS/IOS-XE"})
+    for key, fn in (("ospf", p.ospf_neighbors), ("ospf_areas", p.ospf_areas), ("bgp", p.bgp_summary),
+                    ("eigrp", p.eigrp_neighbors)):
+        text = _read(folder, CMD[key])
+        if text is not None:
+            dev[key] = fn(text)
+    for proto, key in (("ospf", "ospf"), ("bgp", "bgp"), ("eigrp", "eigrp")):
+        if proto in dev["routing_config"] and dev[key] is None:
+            topo["gaps"].append({"device": dev["name"], "gap": f"{proto.upper()} is configured but no "
+                                 f"{proto.upper()} neighbor output was saved",
+                                 "fix": "its sessions are not drawn; run network-snapshot again"})
 
 
 # ---------- links ----------

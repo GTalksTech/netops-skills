@@ -4,16 +4,16 @@
 #               in a chat (an inline visual) or on GitHub, without opening draw.io. Same layout
 #               as the .drawio Physical page (sites side by side, device roles top to bottom),
 #               same line colours and dash styles, a legend of the link kinds drawn, and each
-#               link labelled with its subnet. Hover a link or device for its interfaces.
+#               link labelled with its subnet. Hover a link for its interfaces and the routing
+#               adjacencies over it (OSPF, EIGRP, BGP), a device for its role.
 # Author:       G Talks Tech
 # GitHub:       github.com/GTalksTech/netops-skills (plugins/network-ops)
 # ============================================================
-import ipaddress
 import xml.etree.ElementTree as ET
 
 import pluginlib  # noqa: F401
 import topology
-from topology import short_intf
+from topology import control, short_intf
 
 import drawio
 
@@ -29,12 +29,8 @@ def _shared_subnet(topo, l):
     """The subnet both ends of a link have an address in ("" when none): a neighbor link's label."""
     if l["note"] and l["kind"] in (topology.SUBNET, topology.TUNNEL):
         return l["note"]
-    ends = []
-    for side in ("a", "b"):
-        addrs = (topo["devices"].get(l[side], {}).get("ips") or {}).get(l[f"{side}_intf"]) or []
-        ends.append({ipi.network for ipi, _vrf in addrs if isinstance(ipi, ipaddress.IPv4Interface)})
-    common = ends[0] & ends[1]
-    return str(min(common)) if common else ""
+    net = control.link_subnet(topo, l)
+    return str(net) if net else ""
 
 
 def _label(topo, l):
@@ -49,6 +45,7 @@ def _label(topo, l):
 def svg(topo, title="Network"):
     """The Physical (L1) preview as SVG text."""
     pos, boxes = drawio.layout(topo)
+    routing = control.routing(topo)
     center = {n: (x + drawio.W / 2, y + drawio.H / 2) for n, (x, y) in pos.items()}
     right = max([x + w for _s, x, _y, w, _h in boxes] + [cx + BOX_W / 2 for cx, _ in center.values()] + [420])
     bottom = max([y + h for _s, _x, y, _w, h in boxes] + [cy + BOX_H / 2 for _, cy in center.values()] + [100])
@@ -76,8 +73,9 @@ def svg(topo, title="Network"):
         (x1, y1), (x2, y2) = center[l["a"]], center[l["b"]]
         color, dash = LINE[l["kind"]]
         g = ET.SubElement(root, "g")
-        ET.SubElement(g, "title").text = (f"{l['a']} {short_intf(l['a_intf'])} - {l['b']} {short_intf(l['b_intf'])}"
-                                          f" ({l['kind']})")
+        ET.SubElement(g, "title").text = "\n".join(
+            [f"{l['a']} {short_intf(l['a_intf'])} - {l['b']} {short_intf(l['b_intf'])} ({l['kind']})"]
+            + drawio.routing_lines(topo, routing, l))
         attrs = {"stroke": color, "stroke-width": "4" if l["members"] else "2"}
         if dash:
             attrs["stroke-dasharray"] = dash

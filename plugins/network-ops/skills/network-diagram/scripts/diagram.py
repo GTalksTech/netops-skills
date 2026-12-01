@@ -22,6 +22,8 @@
 #               The snapshot repo comes from the shared resolver (lib/snapshotrepo), as in
 #               network-snapshot: "Snapshot repo: ..." on stderr, exit 3 with
 #               {"error": "no_snapshot_repo"} when none is set up (unless --links and --out).
+#               A --links file that is missing, or whose columns can't be mapped, exits 2 with
+#               the reason on stderr (last line {"error": "bad_spreadsheet"}) and writes nothing.
 #               Nothing is opened without --open: the agent offers it after an interactive run,
 #               and scheduled runs never pass it.
 # ============================================================
@@ -55,6 +57,7 @@ import preview
 
 BASENAME = "network-diagram"
 PREVIEW = f"{BASENAME}-preview.svg"     # the Physical (L1) page as one SVG, for chat and GitHub
+BAD_SPREADSHEET = 2     # exit code: a --links file is missing or its columns can't be mapped
 
 
 def load_inventory(repo):
@@ -86,6 +89,10 @@ def build(args, loc):
         sys.exit(f"diagram.py: no snapshot repo at {repo} and no --links: run network-snapshot first, "
                  "or give a spreadsheet of links")
     topology.build_links(topo, subnets=not args.no_subnet)
+    for p in args.links:
+        if not Path(p).expanduser().is_file():
+            print(f"diagram.py: links spreadsheet not found: {p}", file=sys.stderr)
+            sys.exit(BAD_SPREADSHEET)
     rows = sum(topology.read_csv(topo, Path(p).expanduser()) for p in args.links)
     for l in topo["links"]:
         l["kind"] = topology.link_kind(l)
@@ -126,6 +133,7 @@ def summary(topo, rows, files, exported, pages):
         "links": len(topo["links"]),
         "links_by_kind": dict(Counter(l["kind"] for l in topo["links"])),
         "spreadsheet_rows": rows,
+        "spreadsheets": topo.get("spreadsheets", []),
         "pages": pages,
         "subnet_links": [f"{l['a']} {short_intf(l['a_intf'])} - {l['b']} {short_intf(l['b_intf'])} ({l['note']}, {l['kind']})"
                          for l in topo["links"] if l["kind"] in (topology.SUBNET, topology.TUNNEL)],
@@ -379,6 +387,10 @@ def main():
         return run(args) if args.action == "run" else tag(args, ap)
     except snapshotrepo.RepoError as e:
         snapshotrepo.fail(e)
+    except topology.CsvLayoutError as e:   # raised while reading, before anything is written
+        print(f"diagram.py: {e}", file=sys.stderr)
+        print(json.dumps(e.as_dict()), file=sys.stderr)
+        return BAD_SPREADSHEET
 
 
 if __name__ == "__main__":

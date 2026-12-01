@@ -221,29 +221,140 @@ def link_kind(link):
     return NEIGHBOR
 
 
-CSV_COLS = {"a": ("device_a", "device a", "a", "from", "source", "local device", "device"),
-            "a_intf": ("port_a", "port a", "interface_a", "local port", "local interface", "a port"),
-            "b": ("device_b", "device b", "b", "to", "target", "remote device", "neighbor"),
-            "b_intf": ("port_b", "port b", "interface_b", "remote port", "remote interface", "b port"),
-            "description": ("description", "note", "notes", "label"),
-            "vlan": ("vlan", "vlans"), "speed": ("speed",), "site": ("site",)}
+# Header names a links spreadsheet may use, after normalising (lower case, "_ - . /" to spaces,
+# "#" dropped, spaces collapsed). Side-specific names first; the generic ones ("device",
+# "port") fill device A then device B, port A then port B, left to right.
+CSV_COLS = {
+    "a": ("device a", "a device", "a", "a end", "a end device", "a side", "a side device", "from",
+          "from device", "source", "source device", "local device", "local host", "local hostname",
+          "local switch", "local name", "near end", "device 1", "hostname a", "host a", "switch a"),
+    "a_intf": ("port a", "a port", "interface a", "a interface", "a end port", "a end interface",
+               "a side port", "a side interface", "from port", "from interface", "source port",
+               "source interface", "local port", "local interface", "local intf", "intf a",
+               "port 1", "interface 1"),
+    "b": ("device b", "b device", "b", "z", "z end", "z end device", "b end", "b side", "b side device",
+          "to", "to device", "target", "destination", "destination device", "remote device",
+          "remote host", "remote hostname", "remote switch", "remote name", "neighbor", "neighbour",
+          "neighbor device", "neighbour device", "neighbor hostname", "neighbour hostname", "peer",
+          "peer device", "far end", "device 2", "hostname b", "host b", "switch b"),
+    "b_intf": ("port b", "b port", "interface b", "b interface", "z end port", "z end interface",
+               "b end port", "b side port", "b side interface", "to port", "to interface",
+               "destination port", "destination interface", "target port", "target interface",
+               "remote port", "remote interface", "remote intf", "neighbor port", "neighbour port",
+               "neighbor interface", "neighbour interface", "peer port", "peer interface", "intf b",
+               "port 2", "interface 2"),
+    "description": ("description", "desc", "note", "notes", "label", "comment", "comments", "purpose"),
+    "vlan": ("vlan", "vlans", "vlan id", "vlan ids", "access vlan", "allowed vlans"),
+    "speed": ("speed", "bandwidth", "link speed"),
+    "site": ("site", "site name", "location"),
+}
+CSV_GENERIC = {"device": ("device", "device name", "hostname", "host name", "host", "switch", "router",
+                          "node", "name", "system name", "sysname"),
+               "port": ("port", "port name", "interface", "interface name", "intf", "int", "ifname")}
+CSV_REQUIRED = {"a": "device A", "a_intf": "port A", "b_intf": "port B", "b": "device B"}
+CSV_LAYOUT = ("a header row naming device A, port A, port B and device B (for example "
+              "device_a,port_a,port_b,device_b; hostname, local interface, remote hostname, "
+              "remote port and neighbor work too), plus optional description, vlan, speed and site; "
+              "or no header row and exactly four columns in this order: device,port,port,device")
+
+
+class CsvLayoutError(ValueError):
+    """A links spreadsheet whose columns can't be mapped safely. Nothing is drawn from it."""
+
+    def __init__(self, path, reason, headers, missing):
+        self.path, self.reason, self.headers, self.missing = str(path), reason, list(headers), list(missing)
+        found = ", ".join(f'"{h}"' for h in self.headers) or "none"
+        hint = (" The file looks separated by ';' or tabs: save it as comma-separated (CSV)."
+                if any(";" in h or "\t" in h for h in self.headers) else "")
+        super().__init__(
+            f"can't read the links spreadsheet {self.path}: {reason}.{hint}\n"
+            f"  Headers found: {found}\n"
+            f"  No column found for: {', '.join(self.missing) or 'none missing'}\n"
+            f"  Accepted layout: {CSV_LAYOUT}.\n"
+            f"  Nothing was drawn or written. Map the sheet to that layout in a new CSV and run again.")
+
+    def as_dict(self):
+        return {"error": "bad_spreadsheet", "file": self.path, "reason": self.reason,
+                "headers_found": self.headers, "missing_columns": self.missing, "accepted_layout": CSV_LAYOUT}
+
+
+def _norm_header(text):
+    text = re.sub(r"[_\-./]+", " ", str(text).lower().replace("#", " "))
+    return " ".join(text.split())
+
+
+_HEADER_NAME = {n: k for k, names in CSV_COLS.items() for n in names}
+_GENERIC_NAME = {n: k for k, names in CSV_GENERIC.items() for n in names}
+
+
+def _looks_like_link(row):
+    """A headerless first row must look like data: both devices filled, nothing past column four,
+    and a digit somewhere (Gi1/0/1, eth0, sw-01). Header words almost never have one."""
+    cells = [c.strip() for c in row]
+    return bool(len(cells) >= 4 and cells[0] and cells[3] and not any(cells[4:])
+                and any(ch.isdigit() for ch in "".join(cells[:4])))
+
+
+def csv_columns(rows, path="links.csv"):
+    """Map a spreadsheet's columns: ({key: column index or None}, has_header, ignored headers).
+    Raises CsvLayoutError rather than guess: a guess could draw header words as devices."""
+    first = [c.strip() for c in rows[0]]
+    names = [_norm_header(c) for c in first]
+    if not any(n in _HEADER_NAME or n in _GENERIC_NAME for n in names):
+        if not _looks_like_link(first):
+            raise CsvLayoutError(path, "the first row is not a header this skill knows, and it is not a "
+                                 "device,port,port,device link row", [c for c in first if c],
+                                 list(CSV_REQUIRED.values()))
+        wide = next((i + 1 for i, r in enumerate(rows) if any(c.strip() for c in r[4:])), None)
+        if wide:
+            raise CsvLayoutError(path, f"there is no header row and row {wide} has more than four "
+                                 "columns, so its columns can't be told apart", [], list(CSV_REQUIRED.values()))
+        col = {k: None for k in CSV_COLS}
+        col.update({"a": 0, "a_intf": 1, "b_intf": 2, "b": 3})
+        return col, False, []
+    col, generic, ignored = {k: None for k in CSV_COLS}, {"device": [], "port": []}, []
+    for i, n in enumerate(names):
+        k = _HEADER_NAME.get(n)
+        if k and col[k] is None:
+            col[k] = i
+        elif k in CSV_REQUIRED:
+            raise CsvLayoutError(path, f'two columns are {CSV_REQUIRED[k]} ("{first[col[k]]}" and "{first[i]}")',
+                                 [c for c in first if c], [])
+        elif n in _GENERIC_NAME:
+            generic[_GENERIC_NAME[n]].append(i)
+        elif first[i]:
+            ignored.append(first[i])
+    for kind, keys in (("device", ("a", "b")), ("port", ("a_intf", "b_intf"))):
+        for k in keys:
+            if col[k] is None and generic[kind]:
+                col[k] = generic[kind].pop(0)
+        ignored += [first[i] for i in generic[kind]]
+    missing = [label for k, label in CSV_REQUIRED.items() if col[k] is None]
+    if missing:
+        raise CsvLayoutError(path, "the header row is missing required columns", [c for c in first if c], missing)
+    return col, True, ignored
 
 
 def read_csv(topo, path):
     """Spreadsheet links: device, port, port, device (header row optional), plus any of the
-    columns description, vlan, speed and site, found by header name. Returns rows read."""
-    with open(path, newline="", encoding="utf-8-sig") as f:
-        rows = [r for r in csv.reader(f) if any(c.strip() for c in r)]
+    columns description, vlan, speed and site, found by header name. Returns rows read.
+    Raises CsvLayoutError, before adding anything, when the columns can't be mapped. The mapping
+    used is kept in topo["spreadsheets"] so the report can show it."""
+    try:
+        with open(path, newline="", encoding="utf-8-sig") as f:
+            rows = [r for r in csv.reader(f) if any(c.strip() for c in r)]
+    except (UnicodeDecodeError, csv.Error) as e:
+        raise CsvLayoutError(path, f"it is not a text CSV file (an .xlsx saved as is? {type(e).__name__})",
+                             [], list(CSV_REQUIRED.values())) from None
     if not rows:
         return 0
-    header = [h.strip().lower() for h in rows[0]]
-    col = {k: next((header.index(n) for n in names if n in header), None) for k, names in CSV_COLS.items()}
-    if col["a"] is None or col["b"] is None:     # no header: device, port, port, device
-        col = {k: None for k in CSV_COLS}
-        col.update({"a": 0, "a_intf": 1, "b_intf": 2, "b": 3})
-        data = rows
-    else:
-        data = rows[1:]
+    col, has_header, ignored = csv_columns(rows, path)
+    data = rows[1:] if has_header else rows
+    topo.setdefault("spreadsheets", []).append({
+        "file": str(path), "header": has_header,
+        "columns": {k: (rows[0][i].strip() if has_header else f"column {i + 1}")
+                    for k, i in col.items() if i is not None},
+        "ignored": ignored})
     index = {tuple(sorted([(l["a"], l["a_intf"]), (l["b"], l["b_intf"])])): l for l in topo["links"]}
     count = 0
     for r in data:

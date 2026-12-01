@@ -71,6 +71,12 @@ python skills/network-diagram/scripts/diagram.py run --links links.csv --out ./d
 python skills/network-diagram/scripts/diagram.py run --open   # then show it
 ```
 
+The spreadsheet needs a column for each end's device and port. Common header names work
+(`hostname`, `local interface`, `remote hostname`, `remote port`, `neighbor`, `a-end`, `z-end`);
+with no header row it must be exactly `device,port,port,device`. A sheet it can't map stops with
+the headers it found and the layout it takes, and nothing is drawn. Ask Claude to convert any
+other sheet: it writes a new CSV in that layout and shows you the column mapping first.
+
 `--open` shows the finished diagram: in draw.io Desktop if it's installed, else in your browser at
 app.diagrams.net, with the diagram packed into the link after `#` (browsers never send that part
 to the server, so the diagram stays on your machine). A diagram too big for a link isn't opened:

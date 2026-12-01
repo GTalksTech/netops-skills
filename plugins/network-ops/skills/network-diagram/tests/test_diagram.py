@@ -322,3 +322,104 @@ def test_field_sheet_draws_only_real_devices(tmp_path):
     assert rep["spreadsheets"][0]["columns"] == {"a": "Local Device", "a_intf": "Local Interface",
                                                  "b": "Remote Hostname", "b_intf": "Remote Port",
                                                  "description": "Notes", "site": "Site"}
+
+
+# ---------- spanning tree (L2) and routing (L3) ----------
+STP_DIST = """VLAN0010
+  Spanning tree enabled protocol rstp
+  Root ID    Priority    4106
+             Address     aabb.cc00.7700
+             This bridge is the root
+  Bridge ID  Priority    4106   (priority 4096 sys-id-ext 10)
+             Address     aabb.cc00.7700
+
+Interface           Role Sts Cost      Prio.Nbr Type
+------------------- ---- --- --------- -------- --------------------------------
+Et1/0               Desg FWD 100       128.5    P2p
+"""
+STP_ACC = """VLAN0010
+  Spanning tree enabled protocol rstp
+  Root ID    Priority    4106
+             Address     aabb.cc00.7700
+             Cost        100
+             Port        2 (Ethernet0/1)
+  Bridge ID  Priority    32778  (priority 32768 sys-id-ext 10)
+             Address     aabb.cc00.0100
+
+Interface           Role Sts Cost      Prio.Nbr Type
+------------------- ---- --- --------- -------- --------------------------------
+Et0/1               Altn BLK 100       128.2    P2p
+"""
+
+
+def _with_control_plane(repo):
+    """The fixture plus saved STP, OSPF and BGP output, as network-snapshot names the files."""
+    def put(site, dev, cmd, text):
+        (repo / site / dev / snapshotfiles.slug(cmd)).write_text(text, encoding="utf-8")
+    put("hq", "dist-sw-01", "show spanning-tree", STP_DIST)
+    put("hq", "acc-sw-01", "show spanning-tree", STP_ACC)
+    put("hq", "edge-rtr-01", "show ip ospf neighbor",
+        "Neighbor ID     Pri   State           Dead Time   Address         Interface\n"
+        "10.255.0.9        0   FULL/  -        -- 10.0.1.2        Tunnel0\n")
+    put("hq", "edge-rtr-01", "show ip ospf interface brief",
+        "Interface    PID   Area            IP Address/Mask    Cost  State Nbrs F/C\n"
+        "Tu0          1     0               10.0.1.1/30        1000  P2P   1/1\n")
+    put("br1", "br1-rtr-01", "show ip ospf neighbor",
+        "Neighbor ID     Pri   State           Dead Time   Address         Interface\n"
+        "10.255.0.1        0   INIT/  -        -- 10.0.1.1        Tunnel0\n")
+    put("hq", "edge-rtr-01", "show bgp all summary",
+        "For address family: IPv4 Unicast\nBGP router identifier 10.255.0.1, local AS number 65010\n"
+        "Neighbor        V           AS MsgRcvd MsgSent   TblVer  InQ OutQ Up/Down  State/PfxRcd\n"
+        "198.51.100.10   4        64500  (counters) -- 3\n")
+    return repo
+
+
+def test_l2_marks_root_bridge_and_blocked_port(repo, tmp_path):
+    _with_control_plane(repo)
+    rep = run("run", "--repo", str(repo), "--out", str(tmp_path / "o"), "--no-export", "--no-commit")
+    l2 = ET.tostring(pages(tmp_path / "o" / "network-diagram.drawio")["VLANs (L2)"], encoding="unicode")
+    assert "root: VLAN 10" in l2 and "BLK Et0/1 10" in l2     # root under dist-sw-01, the block under acc-sw-01
+    assert ">ALT<" in l2 or 'value="ALT"' in l2               # the tag on the blocking end of the link
+    assert "Altn" not in l2 and "VLAN 10 alternate BLK" in l2  # hover: role and state per VLAN
+    assert rep["spanning_tree"]["roots"] == {"VLAN 10": "dist-sw-01"}
+    assert rep["spanning_tree"]["blocked_ports"] == ["acc-sw-01 Et0/1: VLAN 10"]
+
+
+def test_l3_puts_adjacencies_on_their_subnet_and_flags_one_not_up(repo, tmp_path):
+    _with_control_plane(repo)
+    rep = run("run", "--repo", str(repo), "--out", str(tmp_path / "o"), "--no-export", "--no-commit")
+    pg = pages(tmp_path / "o" / "network-diagram.drawio")
+    l3 = ET.tostring(pg["Subnets (L3)"], encoding="unicode")
+    assert "OSPF area 0 (INIT)" in l3                          # one end is stuck in INIT: shown, in red
+    assert "eBGP 65010-64500" in l3                            # edge-rtr-01 to fw-01's /30
+    assert "Static routes are not drawn" in l3
+    l1 = ET.tostring(pg["Physical (L1)"], encoding="unicode")
+    assert "eBGP 65010-64500 on 198.51.100.8/30" in l1        # hover the edge-to-firewall link: BGP, not only the /30
+    labels = {a["label"]: a["up"] for a in rep["routing"]["adjacencies"]}
+    assert labels == {"OSPF area 0 (INIT)": False, "eBGP 65010-64500": True}
+    svg = (tmp_path / "o" / "network-diagram-preview.svg").read_text(encoding="utf-8")
+    assert "eBGP 65010-64500 on 198.51.100.8/30" in svg       # the preview's hover says the same
+    md = (tmp_path / "o" / "report.md").read_text(encoding="utf-8")
+    assert "## Routing (Subnets page)" in md and "(NOT UP)" in md and "## Spanning tree (VLANs page)" in md
+    assert "· eBGP 65010-64500" in md                          # Mermaid has no hover: in the label
+
+
+def test_switch_without_stp_output_is_a_gap_and_says_not_read(repo, tmp_path):
+    rep = run("run", "--repo", str(repo), "--out", str(tmp_path / "o"), "--no-export", "--no-commit")
+    assert {"device": "dist-sw-01", "gap": "no spanning-tree output saved",
+            "fix": "root bridge and blocked ports are unknown on this switch; network-snapshot saves show "
+                   "spanning-tree on Cisco IOS/IOS-XE"} in rep["coverage_gaps"]
+    l2 = ET.tostring(pages(tmp_path / "o" / "network-diagram.drawio")["VLANs (L2)"], encoding="unicode")
+    assert "STP: not read" in l2 and rep["spanning_tree"]["not_read"] == ["acc-sw-01", "dist-sw-01"]
+
+
+def test_snapshot_saves_every_control_plane_command_the_diagram_reads():
+    """STP and routing: every command lib/topology reads is in the Cisco IOS profile, and the
+    FortiOS routing commands are in the FortiGate profile (same file names both sides)."""
+    for platform, keys in (("cisco_ios.yaml", ("stp", "ospf", "ospf_areas", "bgp", "eigrp")),
+                           ("fortinet.yaml", ("ospf", "ospf_areas", "bgp"))):
+        profile = yaml.safe_load((SNAPSHOT_PLATFORMS / platform).read_text(encoding="utf-8"))
+        saved = {snapshotfiles.slug(c["cmd"]) for c in profile["commands"]}
+        for key in keys:
+            cmds = topology.CMD[key] if isinstance(topology.CMD[key], tuple) else (topology.CMD[key],)
+            assert any(snapshotfiles.slug(c) in saved for c in cmds), f"{platform} no longer saves {key}"

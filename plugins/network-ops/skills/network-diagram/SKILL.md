@@ -1,6 +1,6 @@
 ---
 name: network-diagram
-description: Draw an editable draw.io network diagram from the show output network-snapshot already saved (CDP, LLDP, interface addresses, VLANs, trunks, port-channels) and/or a spreadsheet of links. One file with a page per layer (physical L1, subnets L3, VLANs L2), finds firewalls and tunnels that neighbor discovery can't see, and keeps the diagram in git next to the snapshots. Read-only. Use when the user asks for a network diagram, topology map, L1/L2/L3 drawing, "draw my network", or a diagram from a spreadsheet of links.
+description: Draw an editable draw.io network diagram from the show output network-snapshot already saved (CDP, LLDP, interface addresses, VLANs, trunks, port-channels) and/or a spreadsheet of links. One file with a page per layer (physical L1, subnets L3 with OSPF/EIGRP/BGP adjacencies, VLANs L2 with spanning-tree roots and blocked ports), finds firewalls and tunnels that neighbor discovery can't see, and keeps the diagram in git next to the snapshots. Read-only. Use when the user asks for a network diagram, topology map, L1/L2/L3 drawing, "draw my network", or a diagram from a spreadsheet of links.
 ---
 
 # Network diagram
@@ -61,7 +61,8 @@ python <skill folder>/scripts/diagram.py run [--network NAME | --repo PATH] [--l
 
 The script prints a JSON report (also `<out>/report.json`): `links_by_kind`, `spreadsheets`, `subnet_links`,
 `port_channels`, `roles`, `roles_to_confirm`, `roles_missing`, `unlinked_devices`,
-`unknown_neighbors`, `coverage_gaps`, `files`, `exports`, `opened` (`how`: `desktop`, `browser`
+`unknown_neighbors`, `spanning_tree` (`roots`, `blocked_ports`, `not_read`), `routing`
+(`adjacencies`, `not_up`, `unplaced`), `coverage_gaps`, `files`, `exports`, `opened` (`how`: `desktop`, `browser`
 or null, and `why`), `git`. `files.preview` is the Physical (L1) preview SVG.
 
 ## What the pages show
@@ -70,8 +71,14 @@ or null, and `why`), `git`. `files.preview` is the Physical (L1) preview SVG.
   firewall, core, distribution, access). Interface names at each end; a port-channel is one thick
   link with its member count. Hover a link for both interface descriptions.
 - **Subnets (L3)**: each subnet as a node, with the interface and host address that joins it.
+  Each OSPF, EIGRP or BGP adjacency is a line on the subnet it forms over ("OSPF area 0",
+  "eBGP 65010-64500"); red with its state when not up. BGP between loopbacks is a dotted line
+  between the two routers. The Physical page's link hover shows the same routing. Route tables
+  and static routes are never drawn.
 - **VLANs (L2)**: trunks labelled with their allowed VLANs, each switch's VLANs under its name.
-  Only drawn when the snapshot has VLAN output (Cisco IOS/IOS-XE today).
+  Each VLAN's spanning-tree root is an orange switch ("root: VLANs 10, 30"); a blocked port gets an
+  ALT/BKP tag on its link end and "BLK <interface> <VLANs>" under its switch. Only drawn when the
+  snapshot has VLAN output (Cisco IOS/IOS-XE today).
 
 Link kinds (CONTEXT.md): a **neighbor link** is one a device reported by CDP or LLDP (solid
 blue). A **subnet link** is two interfaces sharing a /30 or /31 that no neighbor protocol saw
@@ -87,15 +94,21 @@ green. Firewalls and tunnels usually show up only as subnet links: say so, it's 
 1. One line: devices, links by kind, the pages written, and where the file is.
 2. **Links neighbor discovery can't see** (`subnet_links`): which devices only appear through
    shared addresses, and that turning on LLDP where the device supports it would confirm them.
-3. **Coverage gaps**: devices with no CDP/LLDP output, LLDP off, or no snapshot, with the fix.
-4. **Unknown neighbors** (in CDP/LLDP, not in the inventory) and **unlinked devices** (in the
+3. **Control plane**: one line each. Spanning tree: the root per VLAN (`spanning_tree.roots`) and
+   any blocked ports, which on a redundant design are expected, not a fault. Routing: every
+   adjacency in `routing.not_up` first, with its state; then the count of adjacencies up. Say it
+   is network state at snapshot time, never the design intent.
+4. **Coverage gaps**: devices with no CDP/LLDP output, LLDP off, or no snapshot, with the fix. A
+   switch in `spanning_tree.not_read` or a protocol configured with no neighbor output is a gap:
+   never fill it in from the neighbors.
+5. **Unknown neighbors** (in CDP/LLDP, not in the inventory) and **unlinked devices** (in the
    inventory, no link found): both are drawn, never dropped.
-5. **Device roles to confirm**: each guessed role with the reason, and the tag command to accept
+6. **Device roles to confirm**: each guessed role with the reason, and the tag command to accept
    it. Ask before running any of them with `--write`:
    `python <skill folder>/scripts/diagram.py tag --device NAME --role ROLE [--network NAME | --repo PATH] [--write]`
    Roles are shared with every network-ops skill: a device is described once (docs/adr/0002).
-6. Exports and git: whether the PDF/SVG copies were made, and whether the run was committed.
-7. Opening it: without `--open`, ask "Open it in draw.io?" (interactive runs only). With it,
+7. Exports and git: whether the PDF/SVG copies were made, and whether the run was committed.
+8. Opening it: without `--open`, ask "Open it in draw.io?" (interactive runs only). With it,
    say how it opened (`opened.how`); for `browser`, that the diagram stays in their browser and
    edits there aren't saved to the file. If `how` is null, give `opened.why`.
 
@@ -118,6 +131,9 @@ machine every day. Leave it out of the scheduled line.
 ## Platforms
 
 Neighbor links read Cisco CDP and LLDP (IOS, IOS-XE, NX-OS) and Arista-style LLDP. Addresses come
-from Cisco configs and FortiOS. VLANs, trunks and port-channels: Cisco IOS/IOS-XE. Other
+from Cisco configs and FortiOS. VLANs, trunks, port-channels and spanning tree: Cisco IOS/IOS-XE.
+OSPF and BGP: Cisco IOS/IOS-XE and FortiOS; EIGRP: Cisco IOS/IOS-XE. Lab-tested: spanning tree,
+OSPF and eBGP on Cisco IOS (IOL), OSPF on FortiGate-VM. EIGRP and FortiOS BGP peers are read from
+the vendors' documented output but untested. Other
 platforms' devices are still drawn, with their missing pieces listed as coverage gaps. To add
 one, add its parser to `lib/topology/parsers.py` and a test with real (redacted) output.

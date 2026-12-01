@@ -3,7 +3,8 @@
 # Script:       diagram.py
 # Purpose:      Draw an editable network diagram from show output network-snapshot already
 #               saved, and/or a spreadsheet of links. One draw.io file with a page per layer
-#               (Physical L1, Subnets L3, VLANs L2), an SVG preview of the Physical page (shown
+#               (Physical L1, Subnets L3 with OSPF/EIGRP/BGP adjacencies, VLANs L2 with each VLAN's
+#               spanning-tree root and blocked ports), an SVG preview of the Physical page (shown
 #               inline in chat after every run), a Markdown report with a Mermaid preview,
 #               a JSON report, an editable links CSV, and PDF / SVG copies when draw.io Desktop
 #               is installed. Written into <repo>/diagrams and committed with the snapshots.
@@ -50,7 +51,7 @@ import pluginlib  # noqa: F401
 import devicetags
 import snapshotrepo
 import topology
-from topology import short_intf
+from topology import control, short_intf
 
 import drawio
 import preview
@@ -100,7 +101,8 @@ def build(args, loc):
 
 
 # ---------- report ----------
-def mermaid(topo):
+def mermaid(topo, routing=None):
+    routing = routing or control.routing(topo)
     ids = {n: f"n{i}" for i, n in enumerate(sorted(topo["devices"]))}
     arrow = {topology.NEIGHBOR: "---", topology.SPREADSHEET: "---", topology.SUBNET: "-.-", topology.TUNNEL: "-.-"}
     lines = ["graph TD"]
@@ -116,6 +118,10 @@ def mermaid(topo):
         label = f"{short_intf(l['a_intf'])} - {short_intf(l['b_intf'])}".strip(" -")
         if l["kind"] in (topology.SUBNET, topology.TUNNEL):
             label += f" ({l['kind']} {l['note']})" if l["note"] else f" ({l['kind']})"
+        net = control.link_subnet(topo, l)      # no hover in Mermaid: the routing goes in the label
+        adjs = [a["short"] for a in routing["subnets"].get(net, [])] if net else []
+        if adjs:
+            label += " · " + ", ".join(adjs)
         lines.append(f"  {ids[l['a']]} {arrow[l['kind']]}|\"{label}\"| {ids[l['b']]}" if label
                      else f"  {ids[l['a']]} {arrow[l['kind']]} {ids[l['b']]}")
         styles.append(f"  linkStyle {i} stroke:{preview.LINE[l['kind']][0]}")     # the .drawio's colours
@@ -123,6 +129,30 @@ def mermaid(topo):
     if firewalls:
         lines += ["  classDef firewall fill:#FDEDEC,stroke:#C0392B", f"  class {','.join(firewalls)} firewall"]
     return "\n".join(lines + styles)
+
+
+def stp_report(topo, stp):
+    """report.json spanning_tree: roots per VLAN or instance, blocked ports, switches not read."""
+    devs = topo["devices"]
+    return {
+        "mode": stp["mode"],
+        "roots": {control.instances_text([i]): (r["device"] or f"outside the snapshot ({r['mac']})")
+                  for i, r in sorted(stp["roots"].items(), key=lambda kv: control.inst_key(kv[0]))},
+        "blocked_ports": [f"{d} {short_intf(i)}: {control.instances_text(v)}"
+                          for (d, i), v in sorted(stp["blocked"].items())],
+        "not_read": sorted(n for n, d in devs.items() if d["vlans"] and n not in stp["mode"]),
+    }
+
+
+def routing_report(routing):
+    """report.json routing: every adjacency (subnet, protocol, state, both ends), the ones not up,
+    and BGP peers that could not be placed."""
+    adj = [{"subnet": str(net), "protocol": a["proto"], "label": a["short"], "up": a["ok"], "ends": a["ends"]}
+           for net, v in routing["subnets"].items() for a in v]
+    adj += [{"subnet": None, "protocol": s["proto"], "label": s["short"], "up": s["ok"], "ends": s["ends"],
+             "between": [s["a"], s["b"]]} for s in routing["sessions"]]
+    return {"adjacencies": adj, "not_up": [a for a in adj if not a["up"]], "unplaced": routing["unplaced"],
+            "static_routes": "not drawn; each device's hover on the pages gives its count"}
 
 
 def summary(topo, rows, files, exported, pages):
@@ -146,6 +176,8 @@ def summary(topo, rows, files, exported, pages):
         "roles_missing": sorted(n for n, d in devs.items() if not d["role"]),
         "unlinked_devices": topology.unlinked(topo),
         "unknown_neighbors": sorted(topo["unknown_neighbors"]),
+        "spanning_tree": stp_report(topo, control.spanning_tree(topo)),
+        "routing": routing_report(control.routing(topo)),
         "coverage_gaps": topo["gaps"],
         "files": files,
         "exports": exported,
@@ -180,6 +212,26 @@ def write_report(path, topo, rep):
         out += [f"- {s}" for s in rep["subnet_links"]] + [""]
     if rep["port_channels"]:
         out += ["## Port-channels", ""] + [f"- {s}" for s in rep["port_channels"]] + [""]
+    st = rep["spanning_tree"]
+    if st["roots"] or st["not_read"]:
+        out += ["## Spanning tree (VLANs page)", "",
+                "As the switches reported it when the snapshot ran (network state, not design intent).", ""]
+        out += [f"- Root for {inst}: **{dev}**" for inst, dev in st["roots"].items()]
+        out += [f"- Blocked: {b}" for b in st["blocked_ports"]] or ["- No blocked ports reported."]
+        if st["not_read"]:
+            out.append("- Not read (root and blocked ports unknown): " + ", ".join(st["not_read"]))
+        out.append("")
+    rt = rep["routing"]
+    if rt["adjacencies"] or rt["unplaced"]:
+        out += ["## Routing (Subnets page)", "",
+                "Adjacencies as the routers reported them at snapshot time, on the subnet they form over. "
+                "Static routes are not drawn.", ""]
+        for a in rt["adjacencies"]:
+            where = a["subnet"] or "between " + " and ".join(a.get("between", []))
+            out.append(f"- {where}: **{a['label']}**" + ("" if a["up"] else " (NOT UP)"))
+            out += [f"  - {e}" for e in a["ends"]]
+        out += [f"- Not placed: {u}" for u in rt["unplaced"]]
+        out.append("")
     if rep["roles_to_confirm"] or rep["roles_missing"]:
         out += ["## Device roles to confirm", "",
                 "The layout uses each device's role (provider, edge, firewall, core, distribution, access). "

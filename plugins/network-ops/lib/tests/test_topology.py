@@ -262,3 +262,196 @@ def test_csv_binary_file_is_rejected(tmp_path):
     f.write_bytes(b"PK\x03\x04\x14\x00\x06\x00\x08\x00\x00\x00!\x00\xff\xfe\x80\x81")
     with pytest.raises(topology.CsvLayoutError, match="not a text CSV"):
         topology.read_csv(topology.new(), f)
+
+
+# ---------- spanning tree and routing (lab-tested output: Cisco IOL rapid-PVST, OSPF, eBGP; FortiOS 7) ----------
+STP_ROOT = """VLAN0010
+  Spanning tree enabled protocol rstp
+  Root ID    Priority    4106
+             Address     aabb.cc00.7700
+             This bridge is the root
+             Hello Time   2 sec  Max Age 20 sec  Forward Delay 15 sec
+
+  Bridge ID  Priority    4106   (priority 4096 sys-id-ext 10)
+             Address     aabb.cc00.7700
+             Aging Time  300 sec
+
+Interface           Role Sts Cost      Prio.Nbr Type
+------------------- ---- --- --------- -------- --------------------------------
+Et1/0               Desg FWD 100       128.5    P2p
+"""
+STP_ACCESS = """VLAN0010
+  Spanning tree enabled protocol rstp
+  Root ID    Priority    4106
+             Address     aabb.cc00.7700
+             Cost        100
+             Port        2 (Ethernet0/1)
+             Hello Time   2 sec  Max Age 20 sec  Forward Delay 15 sec
+
+  Bridge ID  Priority    32778  (priority 32768 sys-id-ext 10)
+             Address     aabb.cc00.0100
+             Aging Time  300 sec
+
+Interface           Role Sts Cost      Prio.Nbr Type
+------------------- ---- --- --------- -------- --------------------------------
+Et0/1               Root FWD 100       128.2    P2p
+Et0/2               Altn BLK 100       128.3    P2p
+Et0/3               Desg FWD 100       128.4    P2p Edge
+
+
+VLAN0020
+  Spanning tree enabled protocol rstp
+  Root ID    Priority    4116
+             Address     aabb.cc00.9900
+             Cost        100
+             Port        3 (Ethernet0/2)
+             Hello Time   2 sec  Max Age 20 sec  Forward Delay 15 sec
+
+  Bridge ID  Priority    32788  (priority 32768 sys-id-ext 20)
+             Address     aabb.cc00.0100
+             Aging Time  300 sec
+
+Interface           Role Sts Cost      Prio.Nbr Type
+------------------- ---- --- --------- -------- --------------------------------
+Et0/1               Altn BLK 100       128.2    P2p
+Et0/2               Root FWD 100       128.3    P2p
+"""
+
+
+def test_spanning_tree_reads_root_ports_and_blocking():
+    s = p.spanning_tree(STP_ACCESS)
+    assert s["mode"] == "rstp" and set(s["instances"]) == {"VLAN0010", "VLAN0020"}
+    v10 = s["instances"]["VLAN0010"]
+    assert not v10["root_self"] and v10["root"] == (4106, "aabb.cc00.7700")
+    assert v10["bridge"] == (32778, "aabb.cc00.0100") and v10["root_port"] == "Ethernet0/1"
+    assert v10["ports"]["Ethernet0/2"] == {"role": "alternate", "state": "BLK", "cost": 100}
+    assert p.spanning_tree(STP_ROOT)["instances"]["VLAN0010"]["root_self"]
+
+
+def test_spanning_tree_no_instance_is_read_not_missing():
+    s = p.spanning_tree("No spanning tree instance exists.\n")
+    assert s["none"] and not s["instances"]
+
+
+def test_ospf_neighbors_cisco_and_fortios():
+    cisco = """Neighbor ID     Pri   State           Dead Time   Address         Interface
+10.255.0.10       0   FULL/  -        -- 198.51.100.10   Ethernet0/1
+10.255.0.9        1   2WAY/DROTHER    00:00:31    10.0.1.2        Tunnel0
+"""
+    forti = """OSPF process 0, VRF default(0):
+Neighbor ID     Pri   State           Dead Time   Address         Interface
+10.255.0.2        1   Full/ -         --:--:--    10.0.0.14       port3
+"""
+    assert p.ospf_neighbors(cisco) == [
+        {"rid": "10.255.0.10", "state": "FULL", "address": "198.51.100.10", "intf": "Ethernet0/1"},
+        {"rid": "10.255.0.9", "state": "2WAY", "address": "10.0.1.2", "intf": "Tunnel0"}]
+    assert p.ospf_neighbors(forti) == [{"rid": "10.255.0.2", "state": "FULL", "address": "10.0.0.14", "intf": "port3"}]
+
+
+def test_ospf_areas_cisco_brief_and_fortios():
+    brief = """Interface    PID   Area            IP Address/Mask    Cost  State Nbrs F/C
+Lo0          1     0               10.255.0.1/32      1     LOOP  0/0
+Et0/1        1     0.0.0.10        198.51.100.9/30    10    P2P   1/1
+"""
+    forti = """port2 is up, line protocol is up
+  Internet Address 198.51.100.10/30, Area 0.0.0.0, MTU 1500
+"""
+    assert p.ospf_areas(brief) == {"Loopback0": "0", "Ethernet0/1": "10"}
+    assert p.ospf_areas(forti) == {"port2": "0"}
+
+
+def test_bgp_summary_states_and_wrapped_ipv6():
+    text = """For address family: IPv4 Unicast
+BGP router identifier 10.255.0.1, local AS number 65010
+Neighbor        V           AS MsgRcvd MsgSent   TblVer  InQ OutQ Up/Down  State/PfxRcd
+198.51.100.1    4        64500      12      13        5    0    0 00:10:11        3
+198.51.100.5    4        64501       0       0        1    0    0 never    Idle (Admin)
+10.255.0.2      4        65010       0       0        1    0    0 never    Active
+
+For address family: IPv6 Unicast
+BGP router identifier 10.255.0.1, local AS number 65010
+Neighbor        V           AS MsgRcvd MsgSent   TblVer  InQ OutQ Up/Down  State/PfxRcd
+2001:DB8::1
+                4        64500       5       5        1    0    0 00:01:00        2
+"""
+    b = p.bgp_summary(text)
+    assert b["asn"] == "65010" and b["rid"] == "10.255.0.1"
+    assert [(x["address"], x["state"], x["prefixes"]) for x in b["peers"]] == [
+        ("198.51.100.1", "Established", 3), ("198.51.100.5", "Idle (Admin)", None),
+        ("10.255.0.2", "Active", None), ("2001:DB8::1", "Established", 2)]
+    assert p.bgp_summary("% BGP not active\n")["peers"] == []
+    committed = "198.51.100.1    4        64500  (counters) -- 3\n"     # network-snapshot's cleaned form
+    assert p.bgp_summary(committed)["peers"][0]["prefixes"] == 3
+
+
+def test_eigrp_neighbors_and_static_routes():
+    eigrp = """EIGRP-IPv4 Neighbors for AS(100)
+H   Address                 Interface              Hold Uptime   SRTT   RTO  Q  Seq
+                                                   (sec)         (ms)       Cnt Num
+0   10.0.0.2                Et0/0                    13 00:01:02    1   100  0  3
+"""
+    assert p.eigrp_neighbors(eigrp) == [{"asn": "100", "address": "10.0.0.2", "intf": "Ethernet0/0"}]
+    cfg = "ip route 0.0.0.0 0.0.0.0 198.51.100.5\nip route vrf MGMT 0.0.0.0 0.0.0.0 192.168.1.1\n"
+    assert p.static_routes(cfg, ("MGMT",)) == 1
+
+
+def _routed(t, name, ips, **kw):
+    import ipaddress
+    d = topology._device(name, "hq", "cisco_ios", {"name": name, "_inventory": True})
+    d["ips"] = {i: [(ipaddress.ip_interface(a), "")] for i, a in ips.items()}
+    d.update(kw)
+    t["devices"][name] = d
+    return d
+
+
+def test_routing_merges_both_ends_and_names_outside_peers():
+    import ipaddress
+    t = topology.new()
+    _routed(t, "edge", {"Ethernet0/1": "198.51.100.9/30", "Ethernet0/0": "203.0.113.2/30",
+                        "Loopback0": "10.255.0.1/32"},
+            ospf=[{"rid": "10.255.0.10", "state": "FULL", "address": "198.51.100.10", "intf": "Ethernet0/1"}],
+            ospf_areas={"Ethernet0/1": "0"},
+            bgp={"asn": "65010", "rid": "10.255.0.1", "peers": [
+                {"address": "203.0.113.1", "asn": "64500", "state": "Established", "prefixes": 3, "af": "IPv4 Unicast"},
+                {"address": "10.255.0.2", "asn": "65010", "state": "Active", "prefixes": None, "af": "IPv4 Unicast"}]})
+    _routed(t, "fw", {"port2": "198.51.100.10/30"},
+            ospf=[{"rid": "10.255.0.1", "state": "FULL", "address": "198.51.100.9", "intf": "port2"}],
+            ospf_areas={"port2": "0"})
+    _routed(t, "core", {"Loopback0": "10.255.0.2/32"},
+            bgp={"asn": "65010", "rid": "10.255.0.2", "peers": [
+                {"address": "10.255.0.1", "asn": "65010", "state": "Active", "prefixes": None, "af": "IPv4 Unicast"}]})
+    r = topology.control.routing(t)
+    ospf = r["subnets"][ipaddress.ip_network("198.51.100.8/30")]
+    assert len(ospf) == 1 and ospf[0]["short"] == "OSPF area 0" and ospf[0]["ok"] and len(ospf[0]["ends"]) == 2
+    isp = r["subnets"][ipaddress.ip_network("203.0.113.0/30")][0]
+    assert isp["short"] == "eBGP 65010-64500"
+    assert "203.0.113.1 AS 64500: Established, 3 prefixes received" in isp["ends"][0]
+    ibgp = r["sessions"][0]
+    assert (ibgp["a"], ibgp["b"]) == ("core", "edge") and ibgp["short"] == "iBGP AS 65010 (Active)"
+    assert not ibgp["ok"]
+
+
+def test_spanning_tree_model_root_by_mac_and_blocked_ports():
+    t = topology.new()
+    for name, text in (("dist", STP_ROOT), ("acc", STP_ACCESS)):
+        d = topology._device(name, "hq", "cisco_ios", {"name": name, "_inventory": True})
+        d["stp"], d["vlans"] = p.spanning_tree(text), {10: {"name": "USERS", "status": "active", "ports": []}}
+        t["devices"][name] = d
+    s = topology.control.spanning_tree(t)
+    assert s["root_of"] == {"dist": ["VLAN0010"]}
+    assert s["roots"]["VLAN0020"]["device"] is None and s["outside"] == ["VLAN0020"]     # root not in the snapshot
+    assert s["blocked"] == {("acc", "Ethernet0/2"): ["VLAN0010"], ("acc", "Ethernet0/1"): ["VLAN0020"]}
+    assert topology.control.instances_text(["VLAN0010", "VLAN0020"]) == "VLANs 10, 20"
+    assert topology.control.instances_text(["VLAN0010", "VLAN0020"], ["VLAN0010", "VLAN0020"]) == "all VLANs"
+
+
+def test_missing_stp_and_routing_output_are_coverage_gaps(tmp_path):
+    repo = topo_fixture.build(tmp_path)
+    cfg = repo / "hq" / "edge-rtr-01" / "show-running-config-view-full.txt"
+    cfg.write_text(cfg.read_text(encoding="utf-8") + "router ospf 1\n network 0.0.0.0 255.255.255.255 area 0\n",
+                   encoding="utf-8")
+    t = topology.read_snapshot(repo, yaml.safe_load((repo / "inventory.yaml").read_text(encoding="utf-8")))
+    gaps = {(g["device"], g["gap"]) for g in t["gaps"]}
+    assert ("dist-sw-01", "no spanning-tree output saved") in gaps          # a switch with VLANs
+    assert ("edge-rtr-01", "OSPF is configured but no OSPF neighbor output was saved") in gaps
+    assert not any(d == "br1-rtr-01" and "spanning" in g for d, g in gaps)   # a router: no VLANs, no STP gap

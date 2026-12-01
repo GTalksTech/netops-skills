@@ -234,3 +234,140 @@ def etherchannels(text):
             continue
         out[last]["members"] += [norm_intf(p) for p in re.findall(r"(\S+?)\(\w+\)", rest)]
     return out
+
+
+# ---------- spanning tree (Cisco IOS / IOS-XE: PVST+, rapid-PVST, MST) ----------
+STP_ROLES = {"Root": "root", "Desg": "designated", "Altn": "alternate", "Back": "backup",
+             "Mstr": "master", "Bound": "boundary", "Shr": "shared", "Disb": "disabled", "None": "none"}
+
+
+def _bridge_id(block, label):
+    """('Root ID' | 'Bridge ID') -> (priority, mac) from one instance's header block."""
+    m = re.search(label + r"\s+Priority\s+(\d+).*?\n\s+Address\s+([0-9a-f.]+)", block, re.S)
+    return (int(m.group(1)), m.group(2)) if m else (None, None)
+
+
+def spanning_tree(text):
+    """show spanning-tree: {"mode", "instances": {"VLAN0010" | "MST0": {root_self, root, bridge,
+    root_port, ports: {intf: {role, state, cost}}}}}. role is the long name (alternate, root...),
+    state FWD / BLK / LRN / LIS / BKN. An instance with no ports listed is kept (no ports up).
+    "none" is True when the switch says no instance exists (every port routed or down)."""
+    out = {"mode": "", "instances": {}, "none": bool(re.search(r"No spanning tree instance", text, re.I))}
+    m = re.search(r"Spanning tree enabled protocol (\S+)", text)
+    out["mode"] = m.group(1) if m else ""
+    for block in re.split(r"(?=^(?:VLAN\d+|MST\d+)\s*$)", text, flags=re.M):
+        head = re.match(r"^(VLAN\d+|MST\d+)\s*$", block, re.M)
+        if not head:
+            continue
+        rp = re.search(r"^\s+Port\s+\d+\s+\((\S+)\)", block, re.M)
+        inst = {"root_self": bool(re.search(r"This bridge is the root", block)),
+                "root": _bridge_id(block, "Root ID"), "bridge": _bridge_id(block, "Bridge ID"),
+                "root_port": norm_intf(rp.group(1)) if rp else None, "ports": {}}
+        for line in block.splitlines():
+            pm = re.match(r"^(\S+)\s+(" + "|".join(STP_ROLES) + r")\s+(\w+)\*?\s+(\d+)\s+[\d.]+\s", line)
+            if pm:
+                inst["ports"][norm_intf(pm.group(1))] = {"role": STP_ROLES[pm.group(2)], "state": pm.group(3),
+                                                         "cost": int(pm.group(4))}
+        out["instances"][head.group(1)] = inst
+    return out
+
+
+def stp_vlan(instance):
+    """'VLAN0010' -> '10', 'MST0' -> 'MST0': how an instance is named on the page."""
+    m = re.match(r"VLAN0*(\d+)$", instance)
+    return m.group(1) if m else instance
+
+
+# ---------- routing protocol neighbors ----------
+def _area(text):
+    """OSPF area as written in IOS brief output: '0', '0.0.0.0' -> '0', '0.0.0.10' -> '10'."""
+    if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", text):
+        return str(int(ipaddress.IPv4Address(text)))
+    return text
+
+
+def ospf_neighbors(text):
+    """show ip ospf neighbor (IOS, IOS-XE) and FortiOS get router info ospf neighbor:
+    [{rid, state, address, intf}]; state is the adjacency (FULL, 2WAY, INIT...), upper case."""
+    out = []
+    for line in text.splitlines():
+        m = re.match(r"^(\d+\.\d+\.\d+\.\d+)\s+\d+\s+([\w-]+)(?:/\s*\S+)?\s+\S+\s+(\d+\.\d+\.\d+\.\d+)\s+(\S+)\s*$", line)
+        if m:
+            out.append({"rid": m.group(1), "state": m.group(2).upper(), "address": m.group(3),
+                        "intf": norm_intf(m.group(4))})
+    return out
+
+
+def ospf_areas(text):
+    """Each interface's OSPF area: IOS `show ip ospf interface brief` (Interface PID Area ...) and
+    FortiOS `get router info ospf interface` ("portN is up" ... "Area 0.0.0.0"). {intf: area}."""
+    out, intf = {}, None
+    for line in text.splitlines():
+        m = re.match(r"^(\S+)\s+\d+\s+(\d+(?:\.\d+\.\d+\.\d+)?)\s+\d+\.\d+\.\d+\.\d+/\d+\s", line)
+        if m:
+            out[norm_intf(m.group(1))] = _area(m.group(2))
+            continue
+        m = re.match(r"^(\S+) is (?:up|down|administratively down)", line)
+        if m:
+            intf = norm_intf(m.group(1))
+        m = re.search(r"Area (\d+(?:\.\d+\.\d+\.\d+)?)", line)
+        if m and intf:
+            out.setdefault(intf, _area(m.group(1)))
+    return out
+
+
+def bgp_summary(text):
+    """show bgp all summary (IOS, IOS-XE) and FortiOS get router info bgp summary:
+    {"asn", "rid", "peers": [{address, asn, state, prefixes, af}]}. A peer is Established when the
+    last column is a prefix count; otherwise that column is its state (Idle, Active, Idle (Admin)).
+    An IPv6 neighbor whose address wraps onto its own line is joined with the next line."""
+    out = {"asn": None, "rid": None, "peers": []}
+    af, carry = "", ""
+    for line in text.splitlines():
+        m = re.match(r"^For address family:\s*(.+?)\s*$", line)
+        if m:
+            af = m.group(1)
+            continue
+        m = re.search(r"BGP router identifier (\S+), local AS number (\S+)", line)
+        if m:
+            out["rid"], out["asn"] = m.group(1).rstrip(","), m.group(2)
+            continue
+        if carry:
+            line, carry = carry + " " + line.strip(), ""
+        if re.fullmatch(r"[0-9a-fA-F:.]+", line.strip()) and ":" in line:
+            carry = line.strip()
+            continue
+        m = re.match(r"^([0-9a-fA-F:.]+)\s+4\s+(\d+(?:\.\d+)?)\s+(.*?)\s*$", line)
+        if not m or not re.search(r"\d", m.group(1)):
+            continue
+        last = re.search(r"(\d+|Idle \([^)]*\)|\w+)\s*$", m.group(3)).group(1)
+        established = last.isdigit()
+        out["peers"].append({"address": m.group(1), "asn": m.group(2), "af": af,
+                             "state": "Established" if established else last,
+                             "prefixes": int(last) if established else None})
+    return out
+
+
+def eigrp_neighbors(text):
+    """show ip eigrp neighbors (IOS, IOS-XE): [{asn, address, intf}]; the AS from each
+    "... Neighbors for AS(N)" header, VRF and named-mode headers included."""
+    out, asn = [], None
+    for line in text.splitlines():
+        m = re.search(r"Neighbors for AS\s*\((\d+)\)", line)
+        if m:
+            asn = m.group(1)
+            continue
+        m = re.match(r"^\s*\d+\s+(\d+\.\d+\.\d+\.\d+)\s+(\S+)\s+\d+", line)
+        if m:
+            out.append({"asn": asn, "address": m.group(1), "intf": norm_intf(m.group(2))})
+    return out
+
+
+def static_routes(config, skip_vrfs=()):
+    """Count of `ip route` lines in a Cisco config, management VRFs left out."""
+    n = 0
+    for line in config.splitlines():
+        m = re.match(r"^ip route (?:vrf (\S+) )?\d", line)
+        if m and (m.group(1) or "") not in skip_vrfs:
+            n += 1
+    return n

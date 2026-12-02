@@ -91,6 +91,7 @@ green. Firewalls and tunnels usually show up only as subnet links: say so, it's 
    unchanged, to the client's inline visual tool (for example Claude desktop's visual or widget
    tool). Without one, show the `mermaid` block from `report.md`, or give the SVG's path. Say in
    one line: "The Physical (L1) page; the .drawio file has all three pages." Never redraw it yourself.
+   Verified in Claude desktop on 2026-12-01: the preview draws inline in the chat.
 1. One line: devices, links by kind, the pages written, and where the file is.
 2. **Links neighbor discovery can't see** (`subnet_links`): which devices only appear through
    shared addresses, and that turning on LLDP where the device supports it would confirm them.

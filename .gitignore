@@ -1,3 +1,6 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# Playwright MCP console logs and snapshots (local tool output)
+.playwright-mcp/

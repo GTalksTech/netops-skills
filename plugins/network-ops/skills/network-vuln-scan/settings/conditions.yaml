@@ -54,6 +54,20 @@ cisco_ios:
       check: ['show running-config | include service-routing xmcp']
     meraki:
       check: ['show running-config | include meraki']
+    scp_server:
+      check: ['show running-config | include ip scp server enable']
+      workaround: 'Turn the SCP server off with no ip scp server enable (Cisco mitigation).'
+    tls_features:
+      check: ['show running-config | include eap profile|radius-server local|access-session|policy-map type control subscriber|telemetry',
+              'show running-config | section radius server']
+    secure_boot_hw:
+      check: ['show version | include cisco .* processor', 'show inventory']
+    start_maintenance:
+      # Never tell the user to type 'start maintenance' to test: on a release that has it, it shuts
+      # the interfaces down (Cisco's own check runs the command).
+      check: ['show running-config | include privilege exec level 15 start maintenance',
+              'Cisco Software Checker for this release (do not type start maintenance to test: it shuts interfaces down)']
+      workaround: 'Limit the command to privilege 15: privilege exec level 15 start maintenance (global config).'
   advisories:
     # read 2026-11-26 (CVE.org record and advisory), research/sources.md cisco-sa-feature-conditions
     cisco-sa-iosxe-webui-privesc-j22SaA4z:
@@ -116,6 +130,43 @@ cisco_ios:
       cves: [CVE-2026-20115]
       features: [meraki]
       condition: 'The device is managed from the Meraki dashboard (service meraki).'
+    # read 2026-12-05 (advisory pages), research/sources.md cisco-sa-feature-conditions; these left
+    # every lab v2 IOS-XE device unconfirmed before (issue #50)
+    cisco-sa-hardening-iosxe-V8NMuMZJ:
+      url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-hardening-iosxe-V8NMuMZJ
+      cves: [CVE-2026-20267, CVE-2026-20268, CVE-2026-20269, CVE-2026-20270, CVE-2026-20271, CVE-2026-20272, CVE-2026-20273]
+      features: []    # autonomous or controller mode, regardless of configuration
+      condition: 'None: Cisco says IOS XE in autonomous or controller mode is affected regardless of device configuration.'
+    cisco-sa-iosxe-arg-inject-EyDDbh4e:
+      url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iosxe-arg-inject-EyDDbh4e
+      cves: [CVE-2025-20338]
+      features: []    # the attacker needs level-15 credentials
+      condition: 'None: affected regardless of device configuration. The attacker needs level-15 CLI credentials.'
+    cisco-sa-20190925-awr:
+      url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-20190925-awr
+      cves: [CVE-2019-12660]
+      features: []    # an authenticated local user with specific CLI commands
+      condition: 'None: no configuration condition. The attacker is an authenticated local user.'
+    cisco-sa-scp-dos-duAdXtCg:
+      url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-scp-dos-duAdXtCg
+      cves: [CVE-2026-20083]
+      features: [scp_server]
+      condition: 'The SCP server is enabled (ip scp server enable). The attacker is an authenticated low-privilege SSH user.'
+    cisco-sa-iosxe-tls-dos-TVgLDEZL:
+      url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iosxe-tls-dos-TVgLDEZL
+      cves: [CVE-2026-20004]
+      features: [tls_features]
+      condition: 'Local EAP, RadSec, Session Aware Networking or telemetry is configured (none is on by default). HTTPS to the web UI is not affected. The attacker is adjacent.'
+    cisco-sa-secboot-UqFD8AvC:
+      url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-secboot-UqFD8AvC
+      cves: [CVE-2025-20313, CVE-2025-20314]
+      features: [secure_boot_hw]
+      condition: 'The device is listed hardware (ISR 1000/4000, 8100, 8400, Catalyst 8200/8300/8500L, ASR 1000, Catalyst 9200, ESS9300, IE3100, IE3500, IE9300, IR1100, IR8100, IR8300, VG410). Virtual images are not listed. The attacker needs level 15 or physical access.'
+    cisco-sa-iosxe-mntc-dos-LZweQcyq:
+      url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iosxe-mntc-dos-LZweQcyq
+      cves: [CVE-2026-20110]
+      features: [start_maintenance]
+      condition: 'The release has the start maintenance command and a low-privilege user can run it (it shuts interfaces down). Cisco: limit it to privilege 15. Do not type the command to test.'
 
 fortinet:
   # FortiOS CLI; show is what network-snapshot saves (show.txt). Full depth (issue #34): each

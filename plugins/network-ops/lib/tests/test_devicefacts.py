@@ -342,3 +342,47 @@ def test_fortios_ssl_vpn_section_missing_is_unknown_not_off():
                      '  set role wan\n next\nend\n')["features"]
     assert f["sslvpn"]["state"] == "unknown" and f["sslvpn"]["internet"] is None
     assert "config vpn ssl settings" in f["sslvpn"]["detail"]
+
+
+# --- issue #50: IOS-XE conditions for the CVEs lab v2 left unconfirmed ---
+
+def _st(cfg, dev=None, name=None):
+    return ios.read(IOS_EDGE + cfg, dev or {})["features"][name]["state"]
+
+
+def test_scp_server_on_only_with_cisco_line():
+    assert _st("", name="scp_server") == "off"
+    assert _st("ip scp server enable\n", name="scp_server") == "on"
+
+
+@pytest.mark.parametrize("line", [
+    "eap profile EAP-LOCAL\n method peap\n",
+    "radius-server local\n nas 10.0.0.1 key 0 x\n",
+    "radius server RADSEC\n address ipv4 10.0.0.5\n tls trustpoint client TP\n",
+    "radius server DRS\n address ipv4 10.0.0.6\n dtls port 2083\n",
+    "access-session attempt timer 10\n",
+    "policy-map type control subscriber DOT1X\n",
+    "telemetry ietf subscription 101\n encoding encode-kvgpb\n"])
+def test_tls_features_any_line_counts_as_on(line):
+    assert _st(line, name="tls_features") == "on"
+
+
+def test_tls_features_off_without_any_and_radius_without_tls_is_off():
+    assert _st("radius server PLAIN\n address ipv4 10.0.0.5 auth-port 1812\n", name="tls_features") == "off"
+
+
+@pytest.mark.parametrize("dev,state", [
+    ({"_model": "C9200L-24P-4G", "_model_evidence": "show-version.txt: cisco C9200L-24P-4G (ARM64) processor"}, "on"),
+    ({"_model": "ISR4331/K9", "_model_evidence": "show-version.txt: cisco ISR4331/K9 (1RU) processor"}, "on"),
+    ({"_model": "C9300-48P", "_model_evidence": "show-version.txt: cisco C9300-48P (X86) processor"}, "off"),
+    ({"_model": "C8000V", "_model_evidence": "show-version.txt: cisco C8000V (VXE) processor"}, "off"),
+    ({"_version_evidence": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software "
+                           "(X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a"}, "off"),
+    ({}, "unknown")])
+def test_secure_boot_listed_hardware_only(dev, state):
+    assert _st("", dev, "secure_boot_hw") == state
+
+
+def test_start_maintenance_open_unless_cisco_workaround():
+    assert _st("", name="start_maintenance") == "unknown"
+    assert _st("privilege exec level 15 start maintenance\n", name="start_maintenance") == "off"

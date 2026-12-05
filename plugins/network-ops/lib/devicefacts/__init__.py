@@ -71,7 +71,9 @@ def read_device(dev, repo, platforms):
     cfg = folder / pcfg["config"]["file"]
     reader = READERS.get(pcfg["config"]["parser"])
     facts = None
-    dev = {**dev, "_is_switch": bool(re.match(SWITCH_MODELS, out["model"] or "")), "_folder": folder}
+    dev = {**dev, "_is_switch": bool(re.match(SWITCH_MODELS, out["model"] or "")), "_folder": folder,
+           "_model": out["model"], "_model_evidence": out["model_evidence"],
+           "_version_evidence": out["version_evidence"]}
     if reader and cfg.exists():
         text = cfg.read_text(encoding="utf-8", errors="replace")
         try:

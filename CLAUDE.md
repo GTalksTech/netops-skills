@@ -7,6 +7,11 @@ setup files or expected work seem missing, check `git branch --show-current` and
 feature branches before suggesting setup or a merge. (Learned 2026-11-26: a session started in a
 stale worktree based on main and asked to re-run setup.)
 
+## Tests
+
+Tests that use dated fixtures pin the clock; never let a time window read the real date. (Learned
+2026-12-05: three FortiGate log tests failed once their 2026-11-27 samples aged out of a 7-day window.)
+
 ## GitHub account
 
 All GitHub work in this repo (push, gh issues/PRs/comments, commit author) uses the GTalksTech

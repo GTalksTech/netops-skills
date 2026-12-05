@@ -201,6 +201,14 @@ def test_only_entries_on_affected_cves_are_kept():
 
 
 # ---------- the scan ----------
+def pin_clock(monkeypatch):
+    """The sample logs are from 2026-11-27: pin the first read's clock to the recording day, or they
+    fall out of the FIRST_DAYS window as the real date moves on (these tests failed from 2026-12-04)."""
+    collect = fgt_logs.collect
+    monkeypatch.setattr(fgt_logs, "collect", lambda *a, **kw: collect(
+        *a, **{"now": dt.datetime(2026, 11, 28, tzinfo=dt.timezone.utc), **kw}))
+
+
 @pytest.fixture
 def net(tmp_path, monkeypatch):
     """The sample network; fw-01 declares its REST API. The FortiGate is FakeFGT, the key comes
@@ -221,6 +229,7 @@ def net(tmp_path, monkeypatch):
     monkeypatch.setattr(vulnscan, "snapshot_step", lambda *a: ({"decision": "fresh", "max_age_hours": 24,
                                                                 "is_stale": False}, None))
     monkeypatch.setattr(vulnscan.freshness, "age_text", lambda fr: "fresh")
+    pin_clock(monkeypatch)
     return type("Net", (), {"repo": repo, "out": out, "fake": fake})
 
 
@@ -335,6 +344,7 @@ def test_lab_fortigate_only_affected_cves_count(tmp_path, monkeypatch):
     import test_fortios_calls as lab
     monkeypatch.setenv("NETOPS_SECRET_FORTIGATE_API_FW_01", KEY)
     monkeypatch.setattr(fmc_api, "urllib_transport", FakeFGT("built/log-disk-ips-lab.json"))
+    pin_clock(monkeypatch)
     before = lab.calls(lab.scan(tmp_path / "before"))
     assert before["CVE-2026-126256"][1]["priority"] != "P1"
 

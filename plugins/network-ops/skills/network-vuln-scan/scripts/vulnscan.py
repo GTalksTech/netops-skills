@@ -78,7 +78,11 @@ FEATURE_LABELS = {"http_server": "the web UI (ip http server)", "smart_install":
                   "beep": "BEEP (netconf beep listener)", "xmcp": "XMCP (service-routing xmcp)",
                   "meraki": "Meraki dashboard management", "ospf": "OSPF", "ibgp": "iBGP neighbors",
                   "gcp_os_login": "GCP OS Login", "nxapi": "NX-API", "cdp": "CDP", "lldp": "LLDP",
-                  "bgp_confed": "BGP confederations", "ers_api": "the ISE ERS API", "ssh": "SSH"}
+                  "bgp_confed": "BGP confederations", "ers_api": "the ISE ERS API", "ssh": "SSH",
+                  "scp_server": "the SCP server (ip scp server enable)",
+                  "tls_features": "Local EAP, RadSec, Session Aware Networking or telemetry",
+                  "secure_boot_hw": "a hardware platform Cisco lists for the Secure Boot bypass",
+                  "start_maintenance": "the start maintenance command for low-privilege users"}
 
 
 def load_platforms():

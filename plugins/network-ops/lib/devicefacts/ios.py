@@ -17,7 +17,15 @@ from .net import is_public, looks_internet, mask_to_prefix
 from .parsers import ios_blocks
 
 FEATURES = ("http_server", "snmp", "dhcp_snooping", "iox", "ike", "sdwan", "ssl_vpn", "webauth", "nbar_capwap",
-            "beep", "xmcp", "meraki", "smart_install")
+            "beep", "xmcp", "meraki", "smart_install", "scp_server", "tls_features", "secure_boot_hw",
+            "start_maintenance")
+# Hardware Cisco lists in cisco-sa-secboot-UqFD8AvC (CVE-2025-20313/20314), read 2026-12-05: ISR 1000
+# and 1100 TSG, ISR 4000, 8100, 8400, C8375-E-G2, Catalyst 8200/8300/8500L, ASR 1000, Catalyst 9200,
+# ESS9300, IE3100, IR1100, IR8100, IR8300, IE9300, IE3500, VG410. Virtual images are not listed.
+SECURE_BOOT_MODELS = (r"(?i)^(C11\d\d|ISR11\d\d|C1100TG|ISR4\d{3}|C81\d\d|C84\d\d|C82\d\d|C83\d\d|C8500L|"
+                      r"ASR-?1\d{3}|C92\d\d|ESS-?93\d\d|IE-?31\d\d|IR-?11\d\d|IR-?81\d\d|IR-?83\d\d|IE-?93\d\d|"
+                      r"IE-?35\d\d|VG410)")
+VIRTUAL_IMAGE = re.compile(r"X86_64BI_LINUX|\bC8000V\b|\bCSR1000V\b|Virtual XE", re.I)
 SPARSE = 5      # a config with fewer top-level lines than this is not trusted
 
 
@@ -262,6 +270,19 @@ def read(text, dev):
     _line(facts, "xmcp", top, lambda h: h.startswith("service-routing xmcp listen"), internet,
           "service-routing xmcp listen")
     _line(facts, "meraki", top, lambda h: re.match(r"(service )?meraki\b", h), internet, "service meraki")
+    # cisco-sa-scp-dos-duAdXtCg: Cisco's own check is 'show running-config | include ip scp server enable'
+    _line(facts, "scp_server", top, lambda h: h == "ip scp server enable", False, "ip scp server enable")
+    _tls_features(facts, blocks)
+    _secure_boot_hw(facts, dev)
+    # cisco-sa-iosxe-mntc-dos-LZweQcyq: Cisco's workaround keeps the command at privilege 15. Whether a
+    # release has the command is not in the config, so without the workaround the call stays open.
+    mntc = [h for h in top if re.match(r"privilege exec level 15 start maintenance$", h)]
+    if mntc:
+        feature(facts, "start_maintenance", False, False, None, mntc,
+                "start maintenance is limited to privilege 15 (Cisco's workaround)")
+    else:
+        unknown(facts, "start_maintenance", "the config cannot show whether this release has the start "
+                                            "maintenance command, and Cisco's workaround line is not set")
     if "vstack" in top:
         feature(facts, "smart_install", True, internet, None, ["vstack"], "vstack is configured")
     elif "no vstack" in top:
@@ -273,6 +294,38 @@ def read(text, dev):
     else:
         unknown(facts, "smart_install", "not in the config, and the model is not a known Catalyst switch")
     return facts
+
+
+def _tls_features(facts, blocks):
+    """cisco-sa-iosxe-tls-dos-TVgLDEZL (CVE-2026-20004): affected when Local EAP, RadSec, Session Aware
+    Networking or telemetry sets up TLS sessions. Cisco names the features, not the lines, so any line
+    of any of them counts as on (the safe side); off only when none is in the config."""
+    hits = []
+    for h, ch in blocks:
+        if (h.startswith("eap profile ") or h == "radius-server local"
+                or h.startswith("policy-map type control subscriber") or h.startswith("access-session ")
+                or h.startswith("telemetry ")):
+            hits.append(h)
+        elif h.startswith("radius server ") and any(re.match(r"d?tls\b", c) for c in ch):
+            hits.append(f"{h}: " + next(c for c in ch if re.match(r"d?tls\b", c)))
+    feature(facts, "tls_features", bool(hits), False, hits[0] if hits else None, hits,
+            "a feature that sets up TLS sessions is configured" if hits else
+            "no eap profile, radius-server local, RadSec (tls under radius server), access-session, "
+            "control subscriber policy or telemetry line")
+
+
+def _secure_boot_hw(facts, dev):
+    """cisco-sa-secboot-UqFD8AvC: affected only on the hardware Cisco lists (SECURE_BOOT_MODELS)."""
+    model, model_line, ver_line = dev.get("_model"), dev.get("_model_evidence"), dev.get("_version_evidence") or ""
+    if model and re.match(SECURE_BOOT_MODELS, model):
+        feature(facts, "secure_boot_hw", True, False, None, [model_line], f"{model} is a listed platform")
+    elif model and not VIRTUAL_IMAGE.search(model):
+        feature(facts, "secure_boot_hw", False, False, None, [model_line], f"{model} is not a listed platform")
+    elif VIRTUAL_IMAGE.search(f"{model or ''} {ver_line}"):
+        feature(facts, "secure_boot_hw", False, False, None, [model_line or ver_line],
+                "a virtual image (IOL, CSR1000v or Catalyst 8000V): no hardware Secure Boot, not listed")
+    else:
+        unknown(facts, "secure_boot_hw", "the model is not in the saved show version")
 
 
 def _line(facts, name, top, match, internet, label, where=False):

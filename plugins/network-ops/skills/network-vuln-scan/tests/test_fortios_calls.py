@@ -97,29 +97,33 @@ def _rec(cid, title):
 
 
 def test_lab_not_affected_calls_show_the_config_lines_that_rule_them_out(tmp_path):
-    """On the lab config, a feature that is off is proven by the lines that rule it out: every
-    allowaccess line (none has fgfm) and the SSL VPN section (no source-interface). The admin web UI
-    is on (https on port1, the mgmt port), not on the internet-facing port2."""
+    """On the lab config, a feature that is off is shown by the lines that rule it out: every
+    allowaccess line (none has fgfm) and the SSL VPN section (no source-interface). These CVEs are
+    matched by keywords in their text, not a mapped vendor condition, so an off feature leaves the
+    call unconfirmed with those lines as the lead (review 2026-12-05). The admin web UI is on (https
+    on port1, the mgmt port), not on the internet-facing port2."""
     rep = scan(tmp_path, [_rec("CVE-2026-99901", "Heap overflow in fgfmd"),
                           _rec("CVE-2026-99902", "Out-of-bounds write in sslvpnd"),
                           _rec("CVE-2026-99903", "Authentication bypass in the administrative interface")])
     got = calls(rep)
     sec, x = got["CVE-2026-99901"]
-    assert sec == "not_affected" and x["status"] == "not affected"
-    assert x["proof"]["condition"] == ("FortiManager access (fgfm) is off: no interface allows fgfm "
-                                       "(allowaccess on port1, port2, port3, fortilink)")
+    assert sec == "unconfirmed" and x["status"] == "unconfirmed"
+    assert x["proof"]["condition"] == ("the CVE text names FortiManager access (fgfm), which is off (no interface "
+                                       "allows fgfm (allowaccess on port1, port2, port3, fortilink)), but the "
+                                       "vendor's condition is not mapped yet: check the advisory's vulnerable "
+                                       "products section")
     assert x["proof"]["lines"] == ["port1: set allowaccess ping https ssh", "port2: set allowaccess ping",
                                    "port3: set allowaccess ping", "fortilink: set allowaccess ping fabric"]
     sec, x = got["CVE-2026-99902"]
-    assert sec == "not_affected"
-    assert x["proof"]["condition"] == "SSL VPN is off: no source-interface under 'config vpn ssl settings'"
+    assert sec == "unconfirmed"
+    assert "SSL VPN, which is off (no source-interface under 'config vpn ssl settings')" in x["proof"]["condition"]
     assert x["proof"]["lines"] == ["config vpn ssl settings", "set banned-cipher SHA1 SHA256 SHA384",
                                    "set servercert ''", "set port 443"]
     sec, x = got["CVE-2026-99903"]
     assert sec == "findings" and x["proof"]["lines"] == ["port1: set allowaccess ping https ssh"]
     assert not x["inputs"]["publicly_exposed"]
     assert x["why"]["publicly_exposed"] == "the admin web interface is on, but not on an internet-facing interface"
-    # the appendix lists the ruled-out CVEs with their lines
+    # keyword-only calls stay out of the not-affected appendix: they are in the unconfirmed section
     md = vulnscan.report.markdown(rep, vulnscan.load_checks())
     appendix = md.split("## Appendix: not affected", 1)[1]
-    assert "CVE-2026-99901" in appendix and "`fortilink: set allowaccess ping fabric`" in appendix
+    assert "CVE-2026-99901" not in appendix and "CVE-2026-99901" in md

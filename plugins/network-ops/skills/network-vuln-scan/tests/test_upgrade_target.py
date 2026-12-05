@@ -190,3 +190,18 @@ def test_the_report_shows_the_plan(rep):
     assert "(to 23.2R2: fixes all its CVEs)" in acts["upgrade:juniper_junos:21.4R3-S4.9"]["action"]
     assert "upgrade:dell_os10:10.5.5.4" not in acts
     assert "past end of security support" in acts["upgrade:juniper_junos:21.4R3-S4.9"]["reasons"][0].lower()
+
+
+# --- independent review 2026-12-05 ---
+
+def test_placeholder_only_version_data_is_unknown_not_unaffected():
+    import versions
+    blk = [{"product": "Cisco IOS XE Software", "versions": [{"version": "n/a"}]}]
+    assert versions.affected_by("17.9.1", blk, "IOS XE") == ("unknown", None)
+    blk = [{"product": "Cisco IOS XE Software", "versions": [{"version": "0", "lessThan": "unspecified"}]}]
+    assert versions.affected_by("17.9.1", blk, "IOS XE") == ("unknown", None)
+
+
+def test_iosxe_3x_rebuild_with_dotted_letters_matches_cisco_form():
+    import versions
+    assert versions.same("03.16.04b.S", "3.16.4bS") and versions.same("03.08.05.E", "3.8.5E")

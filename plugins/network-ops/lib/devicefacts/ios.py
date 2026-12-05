@@ -18,7 +18,7 @@ from .parsers import ios_blocks
 
 FEATURES = ("http_server", "snmp", "dhcp_snooping", "iox", "ike", "sdwan", "ssl_vpn", "webauth", "nbar_capwap",
             "beep", "xmcp", "meraki", "smart_install", "scp_server", "tls_features", "secure_boot_hw",
-            "start_maintenance")
+            "start_maintenance", "lobby_admin", "webui_piv")
 # Hardware Cisco lists in cisco-sa-secboot-UqFD8AvC (CVE-2025-20313/20314), read 2026-12-05: ISR 1000
 # and 1100 TSG, ISR 4000, 8100, 8400, C8375-E-G2, Catalyst 8200/8300/8500L, ASR 1000, Catalyst 9200,
 # ESS9300, IE3100, IR1100, IR8100, IR8300, IE9300, IE3500, VG410. Virtual images are not listed.
@@ -232,6 +232,14 @@ def read(text, dev):
         for f in FEATURES:
             unknown(facts, f, "config is nearly empty")
         return facts
+    if not re.search(r"^end\s*$", text, re.M):
+        # A config cut short (a dropped session, a prompt-like line) would turn every absent line
+        # into 'off': without IOS's closing 'end' no feature is read as off (review 2026-12-05).
+        facts["notes"].append("config has no closing 'end' line, so it may be cut short: feature conditions "
+                              "not read. Take the snapshot again.")
+        for f in FEATURES:
+            unknown(facts, f, "the saved config has no closing 'end' line (may be cut short)")
+        return facts
 
     # --- features named in CVE conditions ---
     http, acl = http_lines(top)
@@ -249,7 +257,7 @@ def read(text, dev):
             if snmp_lines else "no 'snmp-server' line")
     _line(facts, "dhcp_snooping", top, lambda h: h == "ip dhcp snooping", False, "ip dhcp snooping")   # an access-layer feature
     _line(facts, "iox", top, lambda h: h == "iox", internet, "iox")
-    _line(facts, "ike", top, lambda h: re.match(r"crypto (isakmp|ikev2) ", h), internet, "crypto isakmp / crypto ikev2")
+    _ike(facts, blocks, internet)
     _line(facts, "sdwan", top, lambda h: h == "sdwan" or h.startswith("sdwan "), internet, "sdwan")
     ssl_policies = [(h, ch) for h, ch in blocks if h.startswith("crypto ssl policy ")]
     ssl_vpn = [h for h, ch in ssl_policies if "shutdown" not in ch]
@@ -273,6 +281,15 @@ def read(text, dev):
     # cisco-sa-scp-dos-duAdXtCg: Cisco's own check is 'show running-config | include ip scp server enable'
     _line(facts, "scp_server", top, lambda h: h == "ip scp server enable", False, "ip scp server enable")
     _tls_features(facts, blocks)
+    # cisco-sa-iosxe-lobby-privesc-KwxBqJy: Cisco's check is 'show running-config | include lobby-admin'
+    _line(facts, "lobby_admin", top, lambda h: h.startswith("username ") and "type lobby-admin" in h, False,
+          "username ... type lobby-admin")
+    # cisco-sa-xe-webui-dos-PtAODAWW: the HTTP server AND PIV-based authentication
+    piv = [h for h in top if h.startswith("ip http secure-piv-based-auth")]
+    feature(facts, "webui_piv", bool(http and piv), internet and not http_acl, None, piv + http if piv else http,
+            "PIV-based authentication with the HTTP server on" if http and piv else
+            "PIV-based authentication configured, but the HTTP server is off" if piv else
+            "no 'ip http secure-piv-based-auth' line")
     _secure_boot_hw(facts, dev)
     # cisco-sa-iosxe-mntc-dos-LZweQcyq: Cisco's workaround keeps the command at privilege 15. Whether a
     # release has the command is not in the config, so without the workaround the call stays open.
@@ -296,6 +313,23 @@ def read(text, dev):
     return facts
 
 
+IKE_TOP = re.compile(r"crypto (isakmp|ikev2|keyring|gdoi|ipsec profile|ipsec client ezvpn)\b|"
+                     r"crypto map \S+ \d+ (ipsec-isakmp|gdoi)\b")
+
+
+def _ike(facts, blocks, internet):
+    """IKE is on with any IKE or IPsec-with-IKE line: default ISAKMP policies need no 'crypto
+    isakmp' line, so a keyring, crypto map, IPsec profile, tunnel protection, GETVPN or EzVPN
+    counts too (review 2026-12-05)."""
+    hits = [h for h, _ in blocks if IKE_TOP.match(h)]
+    hits += [f"{h}: {c}" for h, ch in blocks if h.startswith("interface ")
+             for c in ch if c.startswith("tunnel protection ipsec") or c.startswith("crypto map ")
+             or c.startswith("crypto ipsec client ezvpn")]
+    feature(facts, "ike", bool(hits), internet, None, hits,
+            "IKE / IPsec is configured" if hits else
+            "no crypto isakmp, ikev2, keyring, map, ipsec profile, gdoi, ezvpn or tunnel protection line")
+
+
 def _tls_features(facts, blocks):
     """cisco-sa-iosxe-tls-dos-TVgLDEZL (CVE-2026-20004): affected when Local EAP, RadSec, Session Aware
     Networking or telemetry sets up TLS sessions. Cisco names the features, not the lines, so any line
@@ -304,14 +338,18 @@ def _tls_features(facts, blocks):
     for h, ch in blocks:
         if (h.startswith("eap profile ") or h == "radius-server local"
                 or h.startswith("policy-map type control subscriber") or h.startswith("access-session ")
-                or h.startswith("telemetry ")):
+                or h.startswith("telemetry ") or h.startswith("gnxi")):
             hits.append(h)
+        elif h.startswith("interface ") and any(c.startswith("access-session ") or c.startswith("service-policy type control")
+                                                for c in ch):
+            hits.append(f"{h}: " + next(c for c in ch if c.startswith("access-session ")
+                                        or c.startswith("service-policy type control")))
         elif h.startswith("radius server ") and any(re.match(r"d?tls\b", c) for c in ch):
             hits.append(f"{h}: " + next(c for c in ch if re.match(r"d?tls\b", c)))
     feature(facts, "tls_features", bool(hits), False, hits[0] if hits else None, hits,
             "a feature that sets up TLS sessions is configured" if hits else
             "no eap profile, radius-server local, RadSec (tls under radius server), access-session, "
-            "control subscriber policy or telemetry line")
+            "control subscriber policy, telemetry or gnxi line")
 
 
 def _secure_boot_hw(facts, dev):

@@ -541,3 +541,30 @@ switch. 401 tests, 87 checks.
 
 Not graded: ICMPv6 filtering per RFC 4890 (needs full ACL semantics), the STIG routing-header
 ACL rule (CISC-RT-000393), RA Guard roles, IPv6 SVIs hosted on another device.
+
+## Independent review: wrong not-affected paths (2026-12-05)
+
+A reviewer given the code only (not the builder's conclusions) looked for every way a vulnerable
+device could be called not affected. Fixed:
+
+- Version data of placeholders only ('n/a', 'unspecified') read as unaffected and dropped the CVE:
+  now unknown, so NVD CPE data is tried (versions.affected_by).
+- IOS-XE 3.x rebuilds printed '03.16.04b.S' never matched Cisco's '3.16.4bS' (versions.tokens).
+- FortiOS IPv6 admin access (config ipv6 / set ip6-allowaccess) was ignored for admin_web and fgfm.
+- FortiOS VDOM sections were merged, so one VDOM hid another's iBGP or SSL VPN: read per VDOM.
+  OSPFv3 (router ospf6) counts as OSPF.
+- IOS IKE was off without a 'crypto isakmp' line: keyrings, crypto maps, IPsec profiles, tunnel
+  protection, GETVPN and EzVPN count now.
+- An IOS config without its closing 'end' (cut short) is no longer read: every feature unknown.
+- TLS features (CVE-2026-20004) also count gnxi and interface access-session lines.
+- A feature matched only by keywords in the CVE text no longer gives not affected at full depth:
+  unconfirmed with the lines as a lead. The FortiOS CWE-288 phrase left the admin_web keywords.
+  The seven lab CVEs this touched were mapped from Cisco's advisories (sources.md).
+
+Not changed, by decision: when the vendor's own data (Cisco/HPE CSAF, Palo Alto JSON) says a
+release is not affected and CVE.org's copy says affected, the vendor wins. CVE.org's copy often
+cannot express hotfix and rebuild releases (PAN-OS 10.2.7-h8); the disagreement stays listed in
+the not-affected appendix.
+
+Lab v2 after the fixes: 24 affected, 2 unconfirmed (CVE-2026-20110, CVE-2026-126255), 19 not
+affected, every call checked by hand. Tests: 985 pass.

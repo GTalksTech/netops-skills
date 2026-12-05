@@ -35,6 +35,7 @@ def tokens(v):
     v = TRAIN_PREFIX.sub("", v)                  # platform prefix: FL.10.10.1000, WC.16.10.0012, KB/WC.16.11.0012
     v = re.sub(r"^(pan-os|fortios|junos|eos)\s+", "", v)
     out = []
+    v = re.sub(r"(?<=[a-z])\.(?=[a-z])", "", v)    # IOS-XE 3.x: '03.16.04b.S' is Cisco's '3.16.4bS'
     for t in re.findall(r"\d+|[a-z]+", v):
         out.append(int(t) if t.isdigit() else t)
     return tuple(out)
@@ -159,8 +160,11 @@ def affected_by(version, affected_blocks, product_regex):
     for blk in affected_blocks:
         if not rx.search(blk.get("product", "")):
             continue
-        seen_product = blk.get("product")
         listed = blk.get("x_affectedList")
+        if not (listed or blk.get("x_per_release") or blk.get("defaultStatus")
+                or any(_informative(e) for e in blk.get("versions", []))):
+            continue    # only placeholders ('n/a', 'unspecified'): says nothing about this version
+        seen_product = blk.get("product")
         if listed and any(same(version, x) for x in listed):
             return "affected", seen_product
         if blk.get("x_per_release"):
@@ -184,6 +188,16 @@ def affected_by(version, affected_blocks, product_regex):
     if seen_product:
         return "unaffected", seen_product
     return "unknown", None
+
+
+_PLACEHOLDER = ("", "0", "*", "n/a", "na", "unspecified", "unknown", "-")
+
+
+def _informative(entry):
+    """True when a versions[] entry names a real release or bound. A block of placeholders only
+    ('n/a', 'unspecified') must leave the product unknown, never unaffected (review 2026-12-05)."""
+    return any(str(entry.get(k, "")).strip().lower() not in _PLACEHOLDER
+               for k in ("version", "lessThan", "lessThanOrEqual")) or bool(entry.get("changes"))
 
 
 def eom_presumed(version, blk):

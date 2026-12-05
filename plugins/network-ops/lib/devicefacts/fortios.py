@@ -29,6 +29,13 @@ def section(tree, name):
     return out
 
 
+def sections(tree, name):
+    """The section in each scope that has it, kept apart: VDOMs are separate routers, so a
+    feature is on when any one VDOM has it (review 2026-12-05: merging let one VDOM's 'set as'
+    or 'set status disable' hide another's)."""
+    return [s[name] for s in _scopes(tree) if name in s]
+
+
 def has_section(tree, name):
     """Whether the saved output has this config section at all."""
     return any(name in scope for scope in _scopes(tree))
@@ -41,18 +48,24 @@ def _hidden(facts, name, sect, what):
 
 
 def _access(itf):
-    return f"{itf['name']}: set allowaccess {' '.join(itf['allowaccess']) or '(none)'}"
+    v6 = itf.get("allowaccess6") or []
+    return f"{itf['name']}: set allowaccess {' '.join(itf['allowaccess4']) or '(none)'}" +         (f"; config ipv6: set ip6-allowaccess {' '.join(v6)}" if v6 else "")
 
 
 def _routing(facts, tree):
     """OSPF (ospfd) and iBGP neighbors (bgpd). 'show' prints a router section only when the account
     can see it: no section is unknown, never off."""
-    if not has_section(tree, "router ospf"):
+    if not (has_section(tree, "router ospf") or has_section(tree, "router ospf6")):
         _hidden(facts, "ospf", "router ospf", "routing")
     else:
-        ospf = section(tree, "router ospf")
-        parts = [k for k in ("area", "network", "ospf-interface") if ospf.get(k)]
-        prefixes = [_set("prefix", n["prefix"]) for n in (ospf.get("network") or {}).values() if n.get("prefix")]
+        # OSPFv3 runs in the same daemon family: 'config router ospf6' counts too (review 2026-12-05)
+        found = [s for n in ("router ospf", "router ospf6") for s in sections(tree, n)]
+        on = [s for s in found if any(s.get(k) for k in ("area", "network", "ospf-interface", "ospf6-interface"))]
+        ospf = (on or found)[0]
+        parts = sorted({k for s in (on or found) for k in ("area", "network", "ospf-interface", "ospf6-interface")
+                        if s.get(k)})
+        prefixes = [_set("prefix", n["prefix"]) for n in (ospf.get("network") or {}).values()
+                    if isinstance(n, dict) and n.get("prefix")]
         feature(facts, "ospf", bool(parts), False, None,
                 ["config router ospf"] + ([_set("router-id", ospf["router-id"])] if ospf.get("router-id") else [])
                 + prefixes,
@@ -61,11 +74,17 @@ def _routing(facts, tree):
     if not has_section(tree, "router bgp"):
         _hidden(facts, "ibgp", "router bgp", "routing")
     else:
-        bgp = section(tree, "router bgp")
+        internal, peers, bgp = [], [], {}
+        for s in sections(tree, "router bgp"):      # each VDOM has its own local AS
+            las = (s.get("as") or [""])[0]
+            ps = [(name, cfg) for k in ("neighbor", "neighbor-group") for name, cfg in (s.get(k) or {}).items()
+                  if isinstance(cfg, dict)]
+            ib = [(n, c) for n, c in ps if las not in ("", "0") and (c.get("remote-as") or [""])[0] == las]
+            peers += ps
+            internal += ib
+            if ib or not bgp:
+                bgp = s
         local = (bgp.get("as") or [""])[0]
-        peers = [(name, cfg) for k in ("neighbor", "neighbor-group") for name, cfg in (bgp.get(k) or {}).items()
-                 if isinstance(cfg, dict)]
-        internal = [(n, c) for n, c in peers if local not in ("", "0") and (c.get("remote-as") or [""])[0] == local]
         head = ["config router bgp"] + ([_set("as", bgp["as"])] if bgp.get("as") else [])
         shown = [ln for n, c in (internal or peers)
                  for ln in (f'edit "{n}"', _set("remote-as", c.get("remote-as") or []))]
@@ -97,7 +116,11 @@ def read(text, dev=None):
                "name" if looks_internet(name) or looks_internet(alias) else None)
         itf = {"name": name, "ips": [addr] if addr else [], "public": public,
                "role": (cfg.get("role") or [None])[0], "alias": (cfg.get("alias") or [None])[0],
-               "allowaccess": cfg.get("allowaccess", [])}
+               "allowaccess4": cfg.get("allowaccess", []),
+               # IPv6 admin access is its own line under 'config ipv6' (review 2026-12-05)
+               "allowaccess6": (cfg.get("ipv6") or {}).get("ip6-allowaccess", []) if isinstance(cfg.get("ipv6"), dict) else [],
+               "allowaccess": cfg.get("allowaccess", []) + ((cfg.get("ipv6") or {}).get("ip6-allowaccess", [])
+                                                           if isinstance(cfg.get("ipv6"), dict) else [])}
         facts["interfaces"].append(itf)
         if why and cfg.get("status") != ["down"]:
             internet_if.add(name)
@@ -133,9 +156,11 @@ def read(text, dev=None):
     if not has_section(tree, "vpn ssl settings"):
         _hidden(facts, "sslvpn", "vpn ssl settings", "VPN settings")
     else:
-        ssl = section(tree, "vpn ssl settings")
+        found = sections(tree, "vpn ssl settings")      # per VDOM: on when any VDOM listens
+        on = [s for s in found if s.get("source-interface") and s.get("status") != ["disable"]]
+        ssl = (on or found)[0]
         src = ssl.get("source-interface", [])
-        ssl_on = bool(src) and ssl.get("status") != ["disable"]
+        ssl_on = bool(on)
         decisive = ("status", "source-interface") if ssl_on or src else tuple(ssl)
         feature(facts, "sslvpn", ssl_on, ssl_on and any(i in internet_if for i in src), ",".join(src),
                 ["config vpn ssl settings"] + [_set(k, ssl[k]) for k in decisive

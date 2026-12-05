@@ -100,7 +100,7 @@ fortinet:
     sslvpn: 'ssl.?vpn|sslvpnd'
     fgfm: 'fgfm'
     ospf: '\bospf'
-    admin_web: 'administrative interface|management interface|admin(istrative)? (gui|ui|web)|node\.?js websocket|https? (admin|management)|authentication bypass using an alternate path'
+    admin_web: 'administrative interface|management interface|admin(istrative)? (gui|ui|web)|node\.?js websocket|https? (admin|management)'
   psirt: https://www.fortiguard.com/psirt
   advisory_source: fortinet_csaf
   advisory_ref: 'fortiguard(\.fortinet)?\.com/psirt/FG-IR-'

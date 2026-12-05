@@ -82,7 +82,9 @@ FEATURE_LABELS = {"http_server": "the web UI (ip http server)", "smart_install":
                   "scp_server": "the SCP server (ip scp server enable)",
                   "tls_features": "Local EAP, RadSec, Session Aware Networking or telemetry",
                   "secure_boot_hw": "a hardware platform Cisco lists for the Secure Boot bypass",
-                  "start_maintenance": "the start maintenance command for low-privilege users"}
+                  "start_maintenance": "the start maintenance command for low-privilege users",
+                  "lobby_admin": "Lobby Ambassador users (type lobby-admin)",
+                  "webui_piv": "the web UI with PIV-based authentication"}
 
 
 def load_platforms():

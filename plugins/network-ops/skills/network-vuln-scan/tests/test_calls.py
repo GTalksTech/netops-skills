@@ -161,7 +161,9 @@ def test_lab_iosxe_calls_checked_by_hand(tmp_path):
     for f in rep["not_affected"]:
         for x in f["devices"]:
             assert x["proof"]["condition"] == "SD-WAN mode is off: no 'sdwan' line in the config"
-            assert x["proof"]["basis"].startswith("feature named in the CVE text")   # not in conditions.yaml
+            # mapped from Cisco's advisory (conditions.yaml, cisco-sa-snmp-bypass-HHUVujdn): a keyword
+            # match alone no longer rules a CVE out (review 2026-12-05)
+            assert x["proof"]["basis"] == "vendor advisory condition (conditions.yaml)"
     for f in rep["findings"]:
         assert all(x["proof"]["basis"].startswith("vendor advisory condition") for x in f["devices"])
 

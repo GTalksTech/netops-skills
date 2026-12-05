@@ -62,6 +62,10 @@ cisco_ios:
               'show running-config | section radius server']
     secure_boot_hw:
       check: ['show version | include cisco .* processor', 'show inventory']
+    lobby_admin:
+      check: ['show running-config | include lobby-admin']
+    webui_piv:
+      check: ['show running-config | include ip http server|secure|active', 'show running-config | include http secure-piv-based-auth']
     start_maintenance:
       # Never tell the user to type 'start maintenance' to test: on a release that has it, it shuts
       # the interfaces down (Cisco's own check runs the command).
@@ -162,6 +166,45 @@ cisco_ios:
       cves: [CVE-2025-20313, CVE-2025-20314]
       features: [secure_boot_hw]
       condition: 'The device is listed hardware (ISR 1000/4000, 8100, 8400, Catalyst 8200/8300/8500L, ASR 1000, Catalyst 9200, ESS9300, IE3100, IE3500, IE9300, IR1100, IR8100, IR8300, VG410). Virtual images are not listed. The attacker needs level 15 or physical access.'
+    # read 2026-12-05 (Cisco CSAF, recorded in tests/fixtures/vendor-advisories/cisco/HHUVujdn.json):
+    # was decided by the sdwan keyword alone until keyword matches stopped giving not affected
+    cisco-sa-snmp-bypass-HHUVujdn:
+      url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-snmp-bypass-HHUVujdn
+      cves: [CVE-2025-20221]
+      features: [sdwan]
+      condition: 'The device runs in Controller (SD-WAN) mode, or a standalone IOS XE SD-WAN image. Autonomous mode is not affected.'
+    # read 2026-12-05 (advisory pages): decided by keywords alone before keyword matches stopped
+    # giving not affected (independent review 2026-12-05)
+    cisco-sa-asa-ftd-ios-dos-kPEpQGGK:
+      url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-asa-ftd-ios-dos-kPEpQGGK
+      cves: [CVE-2026-20012]
+      features: [ike]   # Cisco: IKEv2 in use; any IKE or IPsec line counts as on (the safe side)
+      condition: 'IKEv2 is enabled and used (UDP 500/4500 listening and an IKEv2 profile on a crypto map in use). The scan counts any IKE or IPsec configuration as on.'
+    cisco-sa-iox-crlf-NvgKTKJZ:
+      url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iox-crlf-NvgKTKJZ
+      cves: [CVE-2026-20113]
+      features: [iox]
+      condition: 'IOx application hosting is configured (a line with only iox).'
+    cisco-sa-iox-xss-LpGkzwtJ:
+      url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iox-xss-LpGkzwtJ
+      cves: [CVE-2026-20112]
+      features: [iox]
+      condition: 'IOx application hosting is configured (a line with only iox). The attacker needs administrative credentials.'
+    cisco-sa-iosxe-lobby-privesc-KwxBqJy:
+      url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iosxe-lobby-privesc-KwxBqJy
+      cves: [CVE-2026-20114]
+      features: [lobby_admin]
+      condition: 'At least one Lobby Ambassador user is configured (type lobby-admin).'
+    cisco-sa-webui-dos-qdc7qx3:
+      url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-webui-dos-qdc7qx3
+      cves: [CVE-2026-20308]
+      features: [http_server]
+      condition: 'The web UI is on: ip http server or ip http secure-server.'
+    cisco-sa-xe-webui-dos-PtAODAWW:
+      url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-xe-webui-dos-PtAODAWW
+      cves: [CVE-2026-20311]
+      features: [webui_piv]
+      condition: 'The web UI is on (ip http server or ip http secure-server) and PIV-based authentication is enabled (ip http secure-piv-based-auth).'
     cisco-sa-iosxe-mntc-dos-LZweQcyq:
       url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iosxe-mntc-dos-LZweQcyq
       cves: [CVE-2026-20110]

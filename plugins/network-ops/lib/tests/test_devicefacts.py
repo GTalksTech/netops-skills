@@ -20,6 +20,7 @@ interface GigabitEthernet0/1
 ip http server
 snmp-server community s3cr3t RO
 no vstack
+end
 """
 
 
@@ -386,3 +387,68 @@ def test_secure_boot_listed_hardware_only(dev, state):
 def test_start_maintenance_open_unless_cisco_workaround():
     assert _st("", name="start_maintenance") == "unknown"
     assert _st("privilege exec level 15 start maintenance\n", name="start_maintenance") == "off"
+
+
+# --- independent review 2026-12-05: inputs that used to read as off on a vulnerable device ---
+
+@pytest.mark.parametrize("cfg", [
+    "crypto keyring K\n pre-shared-key address 198.51.100.1 key x\ncrypto map M 10 ipsec-isakmp\n set peer 198.51.100.1\n",
+    "crypto ipsec profile P\n set transform-set T\n",
+    "crypto gdoi group G\n identity number 1\n",
+    "crypto ipsec client ezvpn E\n connect auto\n"])
+def test_ike_on_without_a_crypto_isakmp_line(cfg):
+    assert _st(cfg, name="ike") == "on"
+
+
+def test_ike_on_from_interface_tunnel_protection():
+    cfg = IOS_EDGE.replace("interface GigabitEthernet0/1\n", "interface Tunnel0\n tunnel protection ipsec profile P\n"
+                                                             "interface GigabitEthernet0/1\n")
+    assert ios.read(cfg, {})["features"]["ike"]["state"] == "on"
+
+
+def test_config_without_end_is_never_off():
+    cut = IOS_EDGE.replace("end\n", "")
+    f = ios.read(cut, {})["features"]
+    assert {x["state"] for x in f.values()} == {"unknown"}
+
+
+@pytest.mark.parametrize("cfg", ["gnxi\ngnxi secure-server\n",
+                                 "interface GigabitEthernet0/2\n access-session port-control auto\n"])
+def test_tls_features_gnxi_and_interface_access_session(cfg):
+    assert _st(cfg, name="tls_features") == "on"
+
+
+FGT_V6 = ('config system interface\n edit "wan1"\n  set ip 203.0.113.10 255.255.255.248\n  set role wan\n'
+          '  set allowaccess ping\n  config ipv6\n   set ip6-address 2001:db8::1/64\n'
+          '   set ip6-allowaccess https fgfm\n  end\n next\nend\n')
+
+
+def test_fortios_ipv6_admin_access_counts():
+    f = fortios.read(FGT_V6)["features"]
+    assert f["admin_web"]["state"] == "on" and f["fgfm"]["state"] == "on" and f["admin_web"]["internet"]
+    assert "set ip6-allowaccess https fgfm" in f["admin_web"]["evidence"][0]
+
+
+def test_fortios_vdoms_are_read_apart():
+    cfg = FGT_V6 + ('config vdom\nedit root\nconfig router bgp\n set as 65000\n config neighbor\n'
+                    '  edit "10.0.0.2"\n   set remote-as 65000\n  next\n end\nend\n'
+                    'config vpn ssl settings\n set source-interface "wan1"\nend\nnext\n'
+                    'edit dmz\nconfig router bgp\n set as 65001\nend\n'
+                    'config vpn ssl settings\n set status disable\nend\nnext\nend\n')
+    f = fortios.read(cfg)["features"]
+    assert f["ibgp"]["state"] == "on" and f["sslvpn"]["state"] == "on"
+
+
+def test_fortios_ospf6_counts_as_ospf():
+    f = fortios.read(FGT_V6 + 'config router ospf6\n set router-id 10.255.0.2\n config area\n  edit 0.0.0.0\n'
+                              '  next\n end\nend\n')["features"]
+    assert f["ospf"]["state"] == "on"
+
+
+def test_lobby_admin_and_webui_piv():
+    assert _st("", name="lobby_admin") == "off"
+    assert _st("username lobby1 privilege 0 type lobby-admin secret 9 x\n", name="lobby_admin") == "on"
+    assert _st("", name="webui_piv") == "off"      # IOS_EDGE has ip http server, but no PIV line
+    assert _st("ip http secure-piv-based-auth\n", name="webui_piv") == "on"
+    no_http = IOS_EDGE.replace("ip http server\n", "") + "ip http secure-piv-based-auth\n"
+    assert ios.read(no_http, {})["features"]["webui_piv"]["state"] == "off"

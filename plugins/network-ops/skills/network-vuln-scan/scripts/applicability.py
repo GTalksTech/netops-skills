@@ -92,6 +92,12 @@ def call(rec, dev, pcfg, conds, labels, matched_by="version data"):
 
     if on:
         status, cond, proof_lines = AFFECTED, f"{lab(on)} is on: {details(on)}", lines(on)
+    elif named and not unknown and entry is None and full:
+        # the feature came from keywords in the CVE text, not the vendor's condition: an off
+        # feature is a lead, never a proven not affected (review 2026-12-05)
+        status, proof_lines = UNCONFIRMED, lines(known)
+        cond = (f"the CVE text names {lab(known)}, which is off ({details(known)}), but the vendor's condition "
+                "is not mapped yet: check the advisory's vulnerable products section")
     elif named and not unknown:
         status, cond, proof_lines = NOT_AFFECTED, f"{lab(known)} is off: {details(known)}", lines(known)
     elif named:

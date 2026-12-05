@@ -19,11 +19,11 @@ C = {"prompt": "#d97757", "cmd": "#e6edf3", "ok": "#3fb950", "dim": "#8b949e",
 # (kind, spans or text, pause_after_seconds)
 #   type = typed at the prompt; tool = a "●" tool line; out = a "⎿" result line; more = continuation
 SCRIPT = [
+    # /plugin lines: exact Claude Code text (v2.1.332, screenshots 2026-12-05)
     ("type", "/plugin marketplace add GTalksTech/netops-skills", 0.4),
-    ("out",  [("ok", "✓ "), ("text", "Added marketplace "), ("skill", "netops-skills")], 0.8),
+    ("out",  [("dim", "Added marketplace: netops-skills")], 0.8),
     ("type", "/plugin install network-ops@netops-skills", 0.4),
-    # Exact Claude Code text (v2.1.332, screenshot 2026-12-05)
-    ("out",  [("ok", "✓ "), ("text", "Installed network-ops. Plugin is now active.")], 1.2),
+        ("out",  [("ok", "✓ "), ("text", "Installed network-ops. Plugin is now active.")], 1.2),
     # Output below is from a real lab run: lab v2 reviews/2026-10-31-0917-health.md
     ("type", "is the network ok at hq?", 0.6),
     ("tool", [("text", "Skill("), ("skill", "network-health-check"), ("text", ")"),

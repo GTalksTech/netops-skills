@@ -23,7 +23,7 @@ clipPath rect{width:860px!important}[id^=k]{opacity:0!important}}</style>
 <g id="k0"><rect class="cur" x="46.0" y="79" width="9.0" height="18" fill="#e6edf3"/></g>
 <style>@keyframes o1{0%,11.03%{opacity:0}11.33%,97%{opacity:1}100%{opacity:0}}
 #o1{opacity:0;animation:o1 24.0s linear infinite}</style>
-<text id="o1" x="28" y="116"><tspan fill="#8b949e">  ⎿  </tspan><tspan fill="#3fb950">✓ </tspan><tspan fill="#c9d1d9">Added marketplace </tspan><tspan fill="#79c0ff">netops-skills</tspan></text>
+<text id="o1" x="28" y="116"><tspan fill="#8b949e">  ⎿  </tspan><tspan fill="#8b949e">Added marketplace: netops-skills</tspan></text>
 <style>@keyframes t2{0%,14.36%{width:0}20.93%,97%{width:417px}100%{width:0}}
 #c2 rect{animation:t2 24.0s steps(41,end) infinite}</style>
 <clipPath id="c2"><rect x="0" y="134" height="24" width="0"/></clipPath>

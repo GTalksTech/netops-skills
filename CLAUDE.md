@@ -7,6 +7,14 @@ setup files or expected work seem missing, check `git branch --show-current` and
 feature branches before suggesting setup or a merge. (Learned 2026-11-26: a session started in a
 stale worktree based on main and asked to re-run setup.)
 
+## Skills are not CVE databases
+
+A skill ships where to fetch vulnerability data, how to read each vendor's format and how to match
+it to the user's gear. It never ships per-CVE data (conditions, versions, IoCs) for the scan to
+use; that is fetched at run time. Recorded vendor responses live only in tests. No step may
+need a person to read advisories: the scripts and the model running the skill do that work.
+(Garrett, 2026-12-05: conditions.yaml had grown to 41 hand-mapped advisories.)
+
 ## Tests
 
 Tests that use dated fixtures pin the clock; never let a time window read the real date. (Learned

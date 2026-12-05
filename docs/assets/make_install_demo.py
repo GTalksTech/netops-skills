@@ -22,8 +22,8 @@ SCRIPT = [
     ("type", "/plugin marketplace add GTalksTech/netops-skills", 0.4),
     ("out",  [("ok", "✓ "), ("text", "Added marketplace "), ("skill", "netops-skills")], 0.8),
     ("type", "/plugin install network-ops@netops-skills", 0.4),
-    ("out",  [("ok", "✓ "), ("text", "Installed "), ("skill", "network-ops"),
-              ("dim", " · snapshot · health-check · diagram")], 1.2),
+    # Exact Claude Code text (v2.1.332, screenshot 2026-12-05)
+    ("out",  [("ok", "✓ "), ("text", "Installed network-ops. Plugin is now active.")], 1.2),
     # Output below is from a real lab run: lab v2 reviews/2026-10-31-0917-health.md
     ("type", "is the network ok at hq?", 0.6),
     ("tool", [("text", "Skill("), ("skill", "network-health-check"), ("text", ")"),
@@ -64,7 +64,7 @@ def build():
 @keyframes k{i}{{0%,{a:.2f}%{{opacity:0;transform:translateX(0)}}{a + 0.01:.2f}%{{opacity:1;transform:translateX(0)}}
 {b:.2f}%{{transform:translateX({n * CW:.1f}px)}}{nxt:.2f}%{{opacity:1;transform:translateX({n * CW:.1f}px)}}{nxt + 0.01:.2f}%,100%{{opacity:0;transform:translateX({n * CW:.1f}px)}}}}
 #k{i}{{opacity:0;animation:k{i} {LOOP}s steps({max(n, 1)},end) infinite}}</style>
-<text id="p{i}" x="{PAD}" y="{y}" fill="{C['prompt']}">&gt;</text>
+<text id="p{i}" x="{PAD}" y="{y}" fill="{C['prompt']}">❯</text>
 <text x="{PAD}" y="{y}"{clip}><tspan fill="{C['cmd']}">  {escape(body)}</tspan></text>
 <g id="k{i}"><rect class="cur" x="{x0:.1f}" y="{y - FS + 2}" width="{CW:.1f}" height="{FS + 3}" fill="{C['cmd']}"/></g>""")
             t += dur

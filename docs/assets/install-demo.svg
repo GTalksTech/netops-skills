@@ -18,7 +18,7 @@ clipPath rect{width:860px!important}[id^=k]{opacity:0!important}}</style>
 @keyframes k0{0%,1.67%{opacity:0;transform:translateX(0)}1.68%{opacity:1;transform:translateX(0)}
 9.36%{transform:translateX(432.0px)}11.03%{opacity:1;transform:translateX(432.0px)}11.04%,100%{opacity:0;transform:translateX(432.0px)}}
 #k0{opacity:0;animation:k0 24.0s steps(48,end) infinite}</style>
-<text id="p0" x="28" y="92" fill="#d97757">&gt;</text>
+<text id="p0" x="28" y="92" fill="#d97757">❯</text>
 <text x="28" y="92" clip-path="url(#c0)"><tspan fill="#e6edf3">  /plugin marketplace add GTalksTech/netops-skills</tspan></text>
 <g id="k0"><rect class="cur" x="46.0" y="79" width="9.0" height="18" fill="#e6edf3"/></g>
 <style>@keyframes o1{0%,11.03%{opacity:0}11.33%,97%{opacity:1}100%{opacity:0}}
@@ -32,12 +32,12 @@ clipPath rect{width:860px!important}[id^=k]{opacity:0!important}}</style>
 @keyframes k2{0%,14.36%{opacity:0;transform:translateX(0)}14.37%{opacity:1;transform:translateX(0)}
 20.93%{transform:translateX(369.0px)}22.60%{opacity:1;transform:translateX(369.0px)}22.61%,100%{opacity:0;transform:translateX(369.0px)}}
 #k2{opacity:0;animation:k2 24.0s steps(41,end) infinite}</style>
-<text id="p2" x="28" y="152" fill="#d97757">&gt;</text>
+<text id="p2" x="28" y="152" fill="#d97757">❯</text>
 <text x="28" y="152" clip-path="url(#c2)"><tspan fill="#e6edf3">  /plugin install network-ops@netops-skills</tspan></text>
 <g id="k2"><rect class="cur" x="46.0" y="139" width="9.0" height="18" fill="#e6edf3"/></g>
 <style>@keyframes o3{0%,22.60%{opacity:0}22.90%,97%{opacity:1}100%{opacity:0}}
 #o3{opacity:0;animation:o3 24.0s linear infinite}</style>
-<text id="o3" x="28" y="176"><tspan fill="#8b949e">  ⎿  </tspan><tspan fill="#3fb950">✓ </tspan><tspan fill="#c9d1d9">Installed </tspan><tspan fill="#79c0ff">network-ops</tspan><tspan fill="#8b949e"> · snapshot · health-check · diagram</tspan></text>
+<text id="o3" x="28" y="176"><tspan fill="#8b949e">  ⎿  </tspan><tspan fill="#3fb950">✓ </tspan><tspan fill="#c9d1d9">Installed network-ops. Plugin is now active.</tspan></text>
 <style>@keyframes t4{0%,27.60%{width:0}31.44%,97%{width:264px}100%{width:0}}
 #c4 rect{animation:t4 24.0s steps(24,end) infinite}</style>
 <clipPath id="c4"><rect x="0" y="194" height="24" width="0"/></clipPath>
@@ -46,7 +46,7 @@ clipPath rect{width:860px!important}[id^=k]{opacity:0!important}}</style>
 @keyframes k4{0%,27.60%{opacity:0;transform:translateX(0)}27.61%{opacity:1;transform:translateX(0)}
 31.44%{transform:translateX(216.0px)}33.94%{opacity:1;transform:translateX(216.0px)}33.95%,100%{opacity:0;transform:translateX(216.0px)}}
 #k4{opacity:0;animation:k4 24.0s steps(24,end) infinite}</style>
-<text id="p4" x="28" y="212" fill="#d97757">&gt;</text>
+<text id="p4" x="28" y="212" fill="#d97757">❯</text>
 <text x="28" y="212" clip-path="url(#c4)"><tspan fill="#e6edf3">  is the network ok at hq?</tspan></text>
 <g id="k4"><rect class="cur" x="46.0" y="199" width="9.0" height="18" fill="#e6edf3"/></g>
 <style>@keyframes o5{0%,33.94%{opacity:0}34.24%,97%{opacity:1}100%{opacity:0}}
@@ -66,7 +66,7 @@ clipPath rect{width:860px!important}[id^=k]{opacity:0!important}}</style>
 @keyframes k9{0%,43.53%{opacity:0;transform:translateX(0)}43.54%{opacity:1;transform:translateX(0)}
 43.53%{transform:translateX(0.0px)}97.00%{opacity:1;transform:translateX(0.0px)}97.01%,100%{opacity:0;transform:translateX(0.0px)}}
 #k9{opacity:0;animation:k9 24.0s steps(1,end) infinite}</style>
-<text id="p9" x="28" y="344" fill="#d97757">&gt;</text>
+<text id="p9" x="28" y="344" fill="#d97757">❯</text>
 <text x="28" y="344"><tspan fill="#e6edf3">  </tspan></text>
 <g id="k9"><rect class="cur" x="46.0" y="331" width="9.0" height="18" fill="#e6edf3"/></g>
 </svg>

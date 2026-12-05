@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="366" viewBox="0 0 860 366" role="img" aria-labelledby="ttl">
+<title id="ttl">Installing netops-skills in Claude Code, then asking "is the network ok at hq?"</title>
+<style>text{font:15px ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace;white-space:pre}
+@keyframes blink{50%{fill-opacity:0}}.cur{animation:blink 1s steps(1) infinite}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}[id^=o],[id^=p]{opacity:1!important}
+clipPath rect{width:860px!important}[id^=k]{opacity:0!important}}</style>
+<rect width="860" height="366" rx="10" fill="#0d1117" stroke="#30363d"/>
+<path d="M0 10a10 10 0 0 1 10-10h840a10 10 0 0 1 10 10v24h-860z" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f57"/><circle cx="40" cy="17" r="6" fill="#febc2e"/><circle cx="60" cy="17" r="6" fill="#28c840"/>
+<text x="430.0" y="22" text-anchor="middle" fill="#8b949e" style="font-size:13px">claude — ~/netops-lab</text>
+<text x="28" y="60"><tspan fill="#d97757">✻ </tspan><tspan fill="#c9d1d9">Claude Code</tspan><tspan fill="#8b949e">  ·  network-ops from G Talks Tech</tspan></text>
+
+<style>@keyframes t0{0%,1.67%{width:0}9.36%,97%{width:480px}100%{width:0}}
+#c0 rect{animation:t0 24.0s steps(48,end) infinite}</style>
+<clipPath id="c0"><rect x="0" y="74" height="24" width="0"/></clipPath>
+<style>@keyframes p0{0%,1.67%{opacity:0}1.68%,97%{opacity:1}100%{opacity:0}}
+#p0{opacity:0;animation:p0 24.0s linear infinite}
+@keyframes k0{0%,1.67%{opacity:0;transform:translateX(0)}1.68%{opacity:1;transform:translateX(0)}
+9.36%{transform:translateX(432.0px)}11.03%{opacity:1;transform:translateX(432.0px)}11.04%,100%{opacity:0;transform:translateX(432.0px)}}
+#k0{opacity:0;animation:k0 24.0s steps(48,end) infinite}</style>
+<text id="p0" x="28" y="92" fill="#d97757">&gt;</text>
+<text x="28" y="92" clip-path="url(#c0)"><tspan fill="#e6edf3">  /plugin marketplace add GTalksTech/netops-skills</tspan></text>
+<g id="k0"><rect class="cur" x="46.0" y="79" width="9.0" height="18" fill="#e6edf3"/></g>
+<style>@keyframes o1{0%,11.03%{opacity:0}11.33%,97%{opacity:1}100%{opacity:0}}
+#o1{opacity:0;animation:o1 24.0s linear infinite}</style>
+<text id="o1" x="28" y="116"><tspan fill="#8b949e">  ⎿  </tspan><tspan fill="#3fb950">✓ </tspan><tspan fill="#c9d1d9">Added marketplace </tspan><tspan fill="#79c0ff">netops-skills</tspan></text>
+<style>@keyframes t2{0%,14.36%{width:0}20.93%,97%{width:417px}100%{width:0}}
+#c2 rect{animation:t2 24.0s steps(41,end) infinite}</style>
+<clipPath id="c2"><rect x="0" y="134" height="24" width="0"/></clipPath>
+<style>@keyframes p2{0%,14.36%{opacity:0}14.37%,97%{opacity:1}100%{opacity:0}}
+#p2{opacity:0;animation:p2 24.0s linear infinite}
+@keyframes k2{0%,14.36%{opacity:0;transform:translateX(0)}14.37%{opacity:1;transform:translateX(0)}
+20.93%{transform:translateX(369.0px)}22.60%{opacity:1;transform:translateX(369.0px)}22.61%,100%{opacity:0;transform:translateX(369.0px)}}
+#k2{opacity:0;animation:k2 24.0s steps(41,end) infinite}</style>
+<text id="p2" x="28" y="152" fill="#d97757">&gt;</text>
+<text x="28" y="152" clip-path="url(#c2)"><tspan fill="#e6edf3">  /plugin install network-ops@netops-skills</tspan></text>
+<g id="k2"><rect class="cur" x="46.0" y="139" width="9.0" height="18" fill="#e6edf3"/></g>
+<style>@keyframes o3{0%,22.60%{opacity:0}22.90%,97%{opacity:1}100%{opacity:0}}
+#o3{opacity:0;animation:o3 24.0s linear infinite}</style>
+<text id="o3" x="28" y="176"><tspan fill="#8b949e">  ⎿  </tspan><tspan fill="#3fb950">✓ </tspan><tspan fill="#c9d1d9">Installed </tspan><tspan fill="#79c0ff">network-ops</tspan><tspan fill="#8b949e"> · snapshot · health-check · diagram</tspan></text>
+<style>@keyframes t4{0%,27.60%{width:0}31.44%,97%{width:264px}100%{width:0}}
+#c4 rect{animation:t4 24.0s steps(24,end) infinite}</style>
+<clipPath id="c4"><rect x="0" y="194" height="24" width="0"/></clipPath>
+<style>@keyframes p4{0%,27.60%{opacity:0}27.61%,97%{opacity:1}100%{opacity:0}}
+#p4{opacity:0;animation:p4 24.0s linear infinite}
+@keyframes k4{0%,27.60%{opacity:0;transform:translateX(0)}27.61%{opacity:1;transform:translateX(0)}
+31.44%{transform:translateX(216.0px)}33.94%{opacity:1;transform:translateX(216.0px)}33.95%,100%{opacity:0;transform:translateX(216.0px)}}
+#k4{opacity:0;animation:k4 24.0s steps(24,end) infinite}</style>
+<text id="p4" x="28" y="212" fill="#d97757">&gt;</text>
+<text x="28" y="212" clip-path="url(#c4)"><tspan fill="#e6edf3">  is the network ok at hq?</tspan></text>
+<g id="k4"><rect class="cur" x="46.0" y="199" width="9.0" height="18" fill="#e6edf3"/></g>
+<style>@keyframes o5{0%,33.94%{opacity:0}34.24%,97%{opacity:1}100%{opacity:0}}
+#o5{opacity:0;animation:o5 24.0s linear infinite}</style>
+<text id="o5" x="28" y="236"><tspan fill="#3fb950">● </tspan><tspan fill="#c9d1d9">Skill(</tspan><tspan fill="#79c0ff">network-health-check</tspan><tspan fill="#c9d1d9">)</tspan><tspan fill="#8b949e">  read-only · site hq · 9 devices</tspan></text>
+<style>@keyframes o6{0%,38.11%{opacity:0}38.41%,97%{opacity:1}100%{opacity:0}}
+#o6{opacity:0;animation:o6 24.0s linear infinite}</style>
+<text id="o6" x="28" y="260"><tspan fill="#8b949e">  ⎿  </tspan><tspan fill="#3fb950">✓ </tspan><tspan fill="#8b949e">reachable 9/9 · OSPF all FULL · HSRP on STP root · NTP 8/8</tspan></text>
+<style>@keyframes o7{0%,40.61%{opacity:0}40.91%,97%{opacity:1}100%{opacity:0}}
+#o7{opacity:0;animation:o7 24.0s linear infinite}</style>
+<text id="o7" x="28" y="284"><tspan fill="#8b949e">     </tspan><tspan fill="#d29922">▲ High </tspan><tspan fill="#c9d1d9">hq-dist-sw-02 Et1/3: 1,272 collisions, full-duplex trunk</tspan></text>
+<style>@keyframes o8{0%,42.28%{opacity:0}42.58%,97%{opacity:1}100%{opacity:0}}
+#o8{opacity:0;animation:o8 24.0s linear infinite}</style>
+<text id="o8" x="28" y="308"><tspan fill="#8b949e">     </tspan><tspan fill="#8b949e">report → reviews/2026-10-31-0917-health.md</tspan></text>
+<style>@keyframes p9{0%,43.53%{opacity:0}43.54%,97%{opacity:1}100%{opacity:0}}
+#p9{opacity:0;animation:p9 24.0s linear infinite}
+@keyframes k9{0%,43.53%{opacity:0;transform:translateX(0)}43.54%{opacity:1;transform:translateX(0)}
+43.53%{transform:translateX(0.0px)}97.00%{opacity:1;transform:translateX(0.0px)}97.01%,100%{opacity:0;transform:translateX(0.0px)}}
+#k9{opacity:0;animation:k9 24.0s steps(1,end) infinite}</style>
+<text id="p9" x="28" y="344" fill="#d97757">&gt;</text>
+<text x="28" y="344"><tspan fill="#e6edf3">  </tspan></text>
+<g id="k9"><rect class="cur" x="46.0" y="331" width="9.0" height="18" fill="#e6edf3"/></g>
+</svg>

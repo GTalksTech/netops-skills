@@ -2,6 +2,8 @@
 
 AI skills for network engineers. Install once with Claude Code, then run real workflows against your network.
 
+<img src="docs/assets/install-demo.svg" width="100%" alt="Claude Code terminal: the two install commands, then &quot;is the network ok at hq?&quot; runs network-health-check on 9 devices and reports one High finding">
+
 Watch them in action: [How to Use Claude Code as a Network Engineer](https://youtu.be/njerxFIa974)
 
 Built and maintained by [Garrett Masters](https://gtalkstech.com) of **G Talks Tech · The AI-Augmented Engineer**.

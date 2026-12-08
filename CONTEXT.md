@@ -91,20 +91,41 @@ A check of each device's configuration against published secure-configuration gu
 a ranked list of config changes.
 _Avoid_: Misconfiguration scan, compliance check, security check
 
+**Advisory source**:
+A place a vulnerability scan fetches from on every run: a vendor's advisory feed, API or page, or a
+common source such as CVE.org or CISA KEV. The skill holds the list of sources, never their contents.
+_Avoid_: CVE database, feed (alone)
+
+**Condition**:
+The feature or configuration a vendor says must be present for a CVE to apply to a device on an
+affected release. Some advisories name none: every device on the release is affected.
+_Avoid_: Trigger, prerequisite, vulnerable configuration
+
 **Affected**:
-A CVE matches the device's version and its vulnerable condition is confirmed in the device's saved output.
+A CVE matches the device's version and either the vendor names no condition or its condition is
+confirmed in the device's saved output.
 _Avoid_: Vulnerable, hit
 
 **Unconfirmed**:
-A CVE matches the device's version, but the saved output cannot show whether its vulnerable condition holds, or the platform's condition checks are not proven yet (version match only, such as PAN-OS today). What the saved output suggests is then shown as a **lead**, never as the call.
-_Avoid_: Possible, maybe affected
+A CVE matches the device's version but no call is proven yet. It always carries one reason and what
+closes it: not judged yet, the saved output lacks what the condition needs, the advisory source could
+not be fetched, the proof could not be verified, or it looks not affected on a platform that is not
+lab-tested.
+_Avoid_: Possible, maybe affected, needs review (as a call of its own)
+
+**Lead**:
+What the reasoning on an unconfirmed call suggests (looks affected, looks not affected), shown beside
+the call and never counted as the call.
+_Avoid_: Likely, probable, tentative call
 
 **Not affected**:
 A CVE was considered and ruled out, either because the version is outside the affected range or because its condition is off.
 _Avoid_: False positive, clean
 
 **Proof**:
-The evidence shown with every affected, unconfirmed or not-affected call: the version or config lines that decided it, plus links to the CVE and the vendor advisory.
+The evidence shown with every affected or not-affected call: the vendor's own sentence and the version
+or config lines that decided it, each quoted word for word from a source the reader can open, plus
+links to the CVE and the vendor advisory.
 _Avoid_: Reason, justification
 
 **Severity**:

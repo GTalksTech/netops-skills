@@ -124,7 +124,7 @@ def run(net, monkeypatch, capsys, *argv):
     assert vulnscan.main() == 0
     printed = json.loads(capsys.readouterr().out)
     rep = json.loads(Path(printed["report_json"]).read_text(encoding="utf-8"))
-    return printed, rep, Path(printed["report_md"]).read_text(encoding="utf-8"), \
+    return printed, rep, vulnscan.report.markdown(rep, vulnscan.load_checks()), \
         Path(printed["report_html"]).read_text(encoding="utf-8")
 
 

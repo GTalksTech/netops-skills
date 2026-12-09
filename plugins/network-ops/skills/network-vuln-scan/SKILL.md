@@ -35,7 +35,8 @@ security fixes.
   `no`; scan folder: `keep`, or `another folder` with the folder they name in place of the
   placeholder; missing output: `yes` or `no`). Never answer it for them, and never add
   `--refresh-snapshot`, `--unattended`, `--scan-folder`, `--run-missing` or `--skip-missing` on
-  your own.
+  your own. An answer the user wrote in their prompt (a headless run,
+  `references/where-it-runs.md`) is their answer.
 - Don't send device names, addresses, configs or versions to any outside service. The fetch
   step only asks public sources about products and CVE IDs.
 - The report names real weaknesses on the user's network. Keep it local. Don't paste configs
@@ -173,16 +174,19 @@ One command does the whole scan, in this order:
    takes several minutes (NVD allows 5 requests per 30 seconds without a key). If the user has an
    NVD API key, they can set `NVD_API_KEY` in their own shell. Never ask them for the key.
    With Cisco devices, a free Cisco PSIRT key makes Cisco matching exact and adds Cisco's own
-   severity rating and first fixed releases; without it, the run's `setup_tips` (printed first)
-   say what it adds and how to store it. Pass the tip on as written; never ask for the key or
-   handle it yourself: the user stores it (references/cisco-ios-xe.md).
+   severity rating and first fixed releases. Each optional key that would help (PSIRT, NVD) is
+   listed at the end of the report (Ways to improve this scan) and printed once, at the end of the
+   summary of the first run it applies to (`setup_tips`). Pass a printed tip on as written; never
+   ask for a key or handle it yourself: the user stores it (references/cisco-ios-xe.md).
    `fetch` alone (`vulnscan.py fetch [--repo DIR]`) refreshes the cache without scanning.
 3. **The scan** itself, which never touches a device. It prints a short JSON summary and writes
    the full report to `reports/` in the scan folder: `<date>.json` (the source of truth, also
-   `last-report.json`), `<date>.md` and `<date>.html` (one self-contained file that opens offline
-   in any browser), all three in the same order: setup tips and coverage gaps, what changed,
-   summary, upgrade plan, findings P1 to P4, accepted risk, unconfirmed, untagged devices, what the
-   scan could not see, and the not-affected appendix. It also reads network-snapshot's own report of its last run
+   `last-report.json`), `<date>.html` (one self-contained file that opens offline in any browser)
+   and `<date>.xlsx`, a workbook to attach to a ticket (`<date>.csv` without `openpyxl`; the
+   summary's `workbook` line says how to get the workbook). The HTML and JSON run in one order:
+   coverage gaps, what changed, summary, upgrade plan, findings P1 to P4, accepted risk,
+   unconfirmed, untagged devices, what the scan could not see, the not-affected appendix, and the
+   ways to improve the scan. It also reads network-snapshot's own report of its last run
    (`<repo>/.snapshot/last-report.json`) for devices it could not reach and commands they
    rejected. Each report also says what changed since the last run (`changes`).
 
@@ -205,7 +209,14 @@ One command does the whole scan, in this order:
    for each CVE's fix-option trade-offs and, once the upgrade targets stand, each move's
    upgrade-path page (`fix_options` in `to-judge.json`, same reference file).
 
-Python 3.9+ with `pyyaml`. No other packages (`--refresh-snapshot` uses network-snapshot's).
+Answer follow-up questions from the printed summary and one finding at a time:
+`vulnscan.py finding --id CVE-ID [--device NAME] [--repo DIR]` prints that CVE's calls from the
+scan folder's last report.
+Never load the whole report JSON into the conversation (references/reading-results.md).
+
+Python 3.9+ with `pyyaml` (`--refresh-snapshot` uses network-snapshot's packages). Optional:
+`openpyxl` for the Excel workbook; without it the run writes a CSV. Install it only if the user
+agrees.
 
 ## Unattended runs
 
@@ -214,7 +225,8 @@ machine. It asks nothing and never waits for input: a stale snapshot is refreshe
 network-snapshot (with no terminal attached), a failed refresh or advisory fetch is noted and the
 scan goes on with the saved data. It refreshes the advisories, matches versions, sets priorities
 and reuses the saved calls; a new match (or one whose advisory or evidence changed) is unconfirmed,
-not judged yet, at its worst-case priority until the skill runs in a harness, which judges it.
+not judged yet, at its worst-case priority until the skill runs in a harness, which judges it
+(headless on a server too: `references/where-it-runs.md`).
 The report opens with what changed since the last run, new matches not judged yet included. It
 never writes a tag or a profile change, never runs a missing-output command (they stay listed with
 their calls), and never asks where the scan folder is: with none chosen
@@ -234,6 +246,13 @@ Passwords must be readable with no one logged in: an environment variable
 keychain may be locked for a scheduled job. A device whose password can't be found shows up as a
 coverage gap, never as a prompt. To read a scheduled run's results, open
 `reports/last-report.json` in the scan folder and start with `changes`.
+
+## Where it runs, signing in, optional keys
+
+When the user asks where the skill runs (CLI, desktop app, VS Code, cloud), how to sign in, how
+to make the judging fully automatic on a server (`claude -p` with an API key), or what the Cisco
+PSIRT and NVD keys add and how to get them, read `references/where-it-runs.md` and give them the
+part that fits.
 
 ## Share a report or file a wrong call
 

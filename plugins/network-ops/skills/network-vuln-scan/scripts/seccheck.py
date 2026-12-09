@@ -250,7 +250,7 @@ def main():
     if args.action == "check-settings":
         return check_settings(platforms, checks)
     rep = build(args)
-    out, stamp = vulnscan.write_reports(rep, checks, args.out)
+    out, stamp, _ = vulnscan.write_reports(rep, checks, args.out)
     print(json.dumps({"report_json": str(out / f"{stamp}.json"), "counts": rep["counts"],
                       "findings": len(rep["findings"]), "notes": rep["notes"]}, indent=1, default=str))
 

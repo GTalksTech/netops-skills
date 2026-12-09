@@ -348,13 +348,14 @@ the 8.0.0 reference gives enable as default.
 lifecycle.py and settings/lifecycle.yaml: per release train, end of maintenance, end of
 vulnerability support and end of support, each read on the vendor page on 2026-11-13 (Cisco
 IOS XE 17.9-17.18, PAN-OS 10.1-12.1, Junos 21.4-26.2, FortiOS 7.4 and 7.6 from a Fortinet staff
-post citing CSB-260330-1, tier 2). LIFECYCLE-EOS (past end of security fixes) and LIFECYCLE-SOON
+post citing CSB-260330-1, tier 2). Superseded by issue #62: the table and its dates left the
+skill; the scan looks the date up at run time (scripts/support.py). LIFECYCLE-EOS (past end of security fixes) and LIFECYCLE-SOON
 (within 12 months). House rule 10 in SCORING.md: CISA BOD 26-02 treats end-of-support edge
 devices as a standing risk, so an internet-facing device past end of security fixes scores as
 exposed, automatable, total impact (3 days); internal devices 60 days.
 
-Lab v2: all 11 devices run 17.16.1a, whose security support ended 2026-01-13 (Cisco notice
-re-read by the lead: migrate to 17.17.1 or later). hq-edge-rtr-01, branch1-rtr-01 and
+Lab v2: all 11 devices run 17.16.1a, past its security support (Cisco notice re-read by the
+lead: migrate to a later release). hq-edge-rtr-01, branch1-rtr-01 and
 isp-rtr-01 now lead the report at 3 days. fw-01 on 8.0.1 is n/a: Fortinet's lifecycle grid did
 not load, so no 8.0 dates yet.
 

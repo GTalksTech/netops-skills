@@ -320,6 +320,8 @@ def scan(tmp_path, monkeypatch, key):
     if key:
         with_key(monkeypatch)
     fetch(tmp_path, monkeypatch, FakeNet())
+    # endoflife.date's recorded answers (issue #62): 17.9 is past its end of security support
+    shutil.copytree(FX / "advisories" / "endoflife", tmp_path / "out" / "advisories" / "endoflife")
     # These tests are about the sources (rating, first fixed, disagreements), not the calls. No model
     # has judged this network, and an unjudged match is unconfirmed (issue #58), so the scan runs
     # with IOS XE set to the table path (calls: table in settings/platforms.yaml) until issue #61.

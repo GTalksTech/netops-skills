@@ -1,0 +1,38 @@
+[
+ {
+  "platform": "Juniper Junos",
+  "train": "21.4",
+  "end": "2024-12-20",
+  "label": "end of engineering",
+  "source_url": "https://support.juniper.net/support/eol/software/junos/",
+  "quote": "Made-up test record: 21.4, End of Engineering 2024-12-20",
+  "read": "2026-11-20"
+ },
+ {
+  "platform": "Juniper Junos",
+  "train": "22.1",
+  "end": "2024-06-21",
+  "label": "end of engineering",
+  "source_url": "https://support.juniper.net/support/eol/software/junos/",
+  "quote": "Made-up test record: 22.1, End of Engineering 2024-06-21",
+  "read": "2026-11-20"
+ },
+ {
+  "platform": "Juniper Junos",
+  "train": "23.2",
+  "end": "2028-06-23",
+  "label": "end of engineering",
+  "source_url": "https://support.juniper.net/support/eol/software/junos/",
+  "quote": "Made-up test record: 23.2, End of Engineering 2028-06-23",
+  "read": "2026-11-20"
+ },
+ {
+  "platform": "Cisco ASA",
+  "train": "9.18",
+  "end": null,
+  "label": null,
+  "source_url": "https://www.cisco.com/c/en/us/products/eos-eol-listing.html",
+  "quote": null,
+  "read": "2026-11-20"
+ }
+]

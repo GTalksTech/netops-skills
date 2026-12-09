@@ -184,8 +184,8 @@ without one, check `now` (`not affected`: the condition is off now).
 `cves`, `kev`, `by_priority`, `worst`, and one upgrade target:
 
 - `upgrade_to`: the one release that fixes every affected CVE that has a fixed release, never
-  older than the running release. A train still getting security fixes is chosen over one not in
-  `settings/lifecycle.yaml`, and that over one past its end; `upgrade_to_past_support: true` means
+  older than the running release. A train still getting security fixes is chosen over one with no
+  known date, and that over one past its end; `upgrade_to_past_support: true` means
   only past trains fix them all. `clears` is how many CVEs it fixes; `upgrade_options` is the
   earliest release on each train that would also fix them all. Null when the data names no fixed
   release, or no single release fixes them all.
@@ -194,9 +194,12 @@ without one, check `now` (`not affected`: the condition is off now).
   `advisory` link. Give the workaround, and say the fixed release has to be looked up at
   `check_fixed_release` (for Cisco without the PSIRT key, the Software Checker).
 - `end_of_security_support`: set when the running release's train no longer receives security
-  fixes (vendor date from `settings/lifecycle.yaml`, with `source`). Say its `line` as written:
-  no patch will come, so the device moves to a supported release or is replaced. The top-level
-  `end_of_security_support` lists every such device, with or without an affected CVE.
+  fixes. The date is looked up at run time: `via` says from where (endoflife.date, or the
+  vendor's page read by the model), `looked_up` when, `source` the page. Say its `line` as
+  written, with the lookup date it carries: no patch will come, so the device moves to a
+  supported release or is replaced. The top-level `end_of_security_support` lists every such
+  device, with or without an affected CVE. A device with no date from either source is a
+  coverage gap (`end of security support not known`), never a guess.
 
 Lead each upgrade with `upgrade_to` and what it clears; name the warning in the same line.
 End-of-support planning as a whole is the later network-lifecycle-check skill, not this scan.

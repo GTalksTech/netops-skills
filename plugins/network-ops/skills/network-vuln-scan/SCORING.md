@@ -346,9 +346,10 @@ disagree with it. They are in the code as named constants or caps.
     cap: a "next upgrade" deadline would contradict the directive. The security end date is the
     vendor's end of vulnerability support (Cisco), end of engineering (Juniper, Fortinet: no
     more releases means no more fixes) or end of Extended Support+ (Palo Alto). LIFECYCLE-SOON
-    (end within 12 months, the BOD 26-02 planning window) is always the lowest band. Dates live
-    in `settings/lifecycle.yaml`, each with its vendor page; a train not in the table reports
-    n/a, and a table older than 180 days adds a report note. Only software trains are checked: when
+    (end within 12 months, the BOD 26-02 planning window) is always the lowest band. These
+    parked checks no longer run: the skill stores no dates (issue #62). The scan's one-line
+    warning looks its date up at run time (scripts/support.py: endoflife.date, then the vendor's
+    page read by the model, else a coverage gap). Only software trains are checked: when
     the vendor stops supporting a hardware model needs per-model tables and cannot be read from the
     software version.
 

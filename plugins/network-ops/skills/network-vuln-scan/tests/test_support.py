@@ -1,0 +1,257 @@
+# Tests for end of security support looked up at run time (support.py, issue #62): endoflife.date
+# with a per-platform note of which date ends security fixes, then the model reading the vendor's
+# end-of-life page, then a coverage gap. Recorded endoflife.date answers (read 2026-12-09) are in
+# fixtures/advisories/endoflife; the clock is pinned, and no test reads the network.
+import datetime as dt
+import json
+import os
+import re
+import shutil
+import sys
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).resolve().parent
+SKILL = HERE.parent
+sys.path.insert(0, str(SKILL / "scripts"))
+import advisories  # noqa: E402
+import coverage  # noqa: E402
+import support  # noqa: E402
+import vulnscan  # noqa: E402
+
+FX = HERE / "fixtures"
+EOL = FX / "advisories" / "endoflife"
+TODAY = dt.date(2026, 11, 26)
+PLATFORMS = vulnscan.load_platforms()
+JUNOS_PAGE = "https://support.juniper.net/support/eol/software/junos/"
+
+
+def recorded(product):
+    return json.loads((EOL / f"{product}.json").read_text(encoding="utf-8"))
+
+
+def out_dir(tmp_path, dates=None):
+    """A scan folder with the recorded endoflife.date answers and, when given, the model's reads."""
+    shutil.copytree(EOL, tmp_path / "advisories" / "endoflife")
+    if dates is not None:
+        (tmp_path / "calls").mkdir()
+        (tmp_path / "calls" / support.DATES_FILE).write_text(json.dumps(dates), encoding="utf-8")
+    return tmp_path
+
+
+def pc(platform, os_=None):
+    return advisories.for_device(PLATFORMS[platform], {"os": os_} if os_ else {})
+
+
+def find(look, platform, version, os_=None):
+    c = pc(platform, os_)
+    return look.find(c, version, advisories.platform_label(c))
+
+
+# ---------- the skill holds no dates ----------
+def test_no_release_dates_ship_in_the_skill():
+    assert not (SKILL / "settings" / "lifecycle.yaml").exists()
+    assert not (SKILL / "scripts" / "lifecycle.py").exists()
+    text = (SKILL / "settings" / "platforms.yaml").read_text(encoding="utf-8")
+    assert not re.search(r"\b20\d\d-\d\d-\d\d\b", text)
+
+
+@pytest.mark.parametrize("platform,product,field,label", [
+    ("cisco_ios", "cisco-ios-xe", "eol", "Security Support"),
+    ("fortinet", "fortios", "eoas", "End of Engineering Support"),
+    ("paloalto_panos", "panos", "eol", "End-of-life Date")])
+def test_each_note_names_the_date_that_ends_security_fixes(platform, product, field, label):
+    """The per-platform note matches what endoflife.date says that date is (its own labels)."""
+    cfg = support.setting(PLATFORMS[platform])
+    assert (cfg["endoflife"], cfg["date"]) == (product, field)
+    assert recorded(product)["response"]["result"]["labels"][field] == label
+    assert cfg["vendor_page"].startswith("https://")
+
+
+@pytest.mark.parametrize("version,expect", [
+    ("17.09.04a", "17.9"), ("17.15.01", "17.15"), ("v7.4.2", "7.4"), ("7.4.2,build2571", "7.4"),
+    ("10.2.7-h3", "10.2"), ("21.4R3-S5.4", "21.4"), ("9.18(3)56", "9.18"), ("15.1X49-D110", None), ("", None)])
+def test_train(version, expect):
+    assert support.train(version) == expect
+
+
+# ---------- endoflife.date ----------
+def test_endoflife_dates_with_the_lookup_day(tmp_path):
+    look = support.Lookup(out_dir(tmp_path), TODAY)
+    s, why = find(look, "cisco_ios", "17.09.04a")
+    assert why is None
+    assert (s["name"], s["train"], s["end"], s["past"]) == ("Cisco IOS XE", "17.9", "2026-09-30", True)
+    assert (s["via"], s["looked_up"], s["source"]) == ("endoflife.date", "2026-12-09",
+                                                       "https://endoflife.date/cisco-ios-xe")
+    assert find(support.Lookup(tmp_path, dt.date(2026, 9, 30)), "cisco_ios", "17.9.4")[0]["past"] is False
+    assert find(look, "cisco_ios", "17.15.01")[0]["past"] is False
+    # a current release endoflife.date gives no date yet: supported, no end
+    s, _ = find(look, "cisco_ios", "26.1.1")
+    assert (s["end"], s["past"]) == (None, False)
+
+
+def test_fortios_uses_end_of_engineering_support(tmp_path):
+    look = support.Lookup(out_dir(tmp_path), TODAY)
+    s, _ = find(look, "fortinet", "v7.2.8")
+    assert (s["end"], s["past"], s["label"]) == ("2025-03-31", True, "end of engineering support")
+    assert find(look, "fortinet", "v7.4.2")[0]["end"] == "2027-05-11"       # not its end of support, 2028-11-11
+    assert find(look, "fortinet", "8.0.1")[0]["past"] is False
+
+
+def test_panos_warning_carries_the_extended_support_caveat(tmp_path):
+    look = support.Lookup(out_dir(tmp_path), TODAY)
+    s, _ = find(look, "paloalto_panos", "10.2.7-h3")
+    w = support.warning({"name": "pa", "version": "10.2.7-h3"}, s)
+    assert w["line"] == ("Palo Alto PAN-OS 10.2 no longer receives security fixes (end of support 2025-08-27; "
+                         "endoflife.date, looked up 2026-12-09): no patch will come for 10.2.7-h3; move to a "
+                         "supported release, or replace the device if it cannot run one (Palo Alto's Extended "
+                         "Support+ can carry security fixes past this date for some releases; see its "
+                         "End-of-Life Summary)")
+    assert support.warning({"name": "pa", "version": "12.1.2"}, find(look, "paloalto_panos", "12.1.2")[0]) is None
+
+
+def test_a_train_endoflife_date_does_not_list_goes_to_the_vendor_page(tmp_path):
+    look = support.Lookup(out_dir(tmp_path), TODAY)
+    c = pc("cisco_ios")
+    assert look.device({"name": "old-rtr", "version": "16.9.8"}, c, "Cisco IOS XE") is None
+    (ask,) = look.document()["to_read"]
+    assert (ask["platform"], ask["train"], ask["devices"]) == ("Cisco IOS XE", "16.9", ["old-rtr"])
+    assert ask["vendor_page"] == support.setting(c)["vendor_page"]
+    assert "endoflife.date lists no release 16.9 for cisco-ios-xe" in ask["why"]
+
+
+def test_fetch_saves_each_answer_with_the_day_and_keeps_it_on_failure(tmp_path):
+    asked, adv = [], tmp_path / "advisories"
+
+    def get(url):
+        asked.append(url)
+        return recorded(url.rsplit("/", 1)[1])["response"]
+    errs = support.fetch(PLATFORMS, ["cisco_ios", "fortinet", "cisco_asa"], adv, log=lambda m: None,
+                         get=get, today=TODAY)
+    assert errs == {"cisco-ios-xe": None, "fortios": None}           # ASA: endoflife.date has no product
+    assert asked == ["https://endoflife.date/api/v1/products/cisco-ios-xe",
+                     "https://endoflife.date/api/v1/products/fortios"]
+    saved = support.load(adv)["fortios"]
+    assert (saved["looked_up"], saved["response"]["result"]["name"]) == ("2026-11-26", "fortios")
+
+    def down(url):
+        raise RuntimeError(f"{url}: URLError: offline (after 2 tries)")
+    errs = support.fetch(PLATFORMS, ["fortinet"], adv, log=lambda m: None, get=down,
+                         today=TODAY + dt.timedelta(days=3))
+    assert "offline" in errs["fortios"]
+    saved = support.load(adv)["fortios"]
+    assert saved["looked_up"] == "2026-11-26" and saved["response"] and saved["error_on"] == "2026-11-29"
+    # the last answer still gives the date, with the day it was read
+    s, _ = find(support.Lookup(tmp_path, TODAY), "fortinet", "7.4.2")
+    assert (s["end"], s["looked_up"]) == ("2027-05-11", "2026-11-26")
+
+
+def test_a_failed_first_read_is_a_reason_not_a_date(tmp_path):
+    adv = tmp_path / "advisories"
+    support.fetch(PLATFORMS, ["fortinet"], adv, log=lambda m: None, get=lambda url: None, today=TODAY)
+    s, why = find(support.Lookup(tmp_path, TODAY), "fortinet", "7.4.2")
+    assert s is None and "endoflife.date could not be read (endoflife.date has no such product)" in why
+
+
+# ---------- the model's read of the vendor page ----------
+ASA_READ = {"platform": "Cisco ASA", "train": "9.18", "end": "2025-09-30", "label": "end of vulnerability support",
+            "source_url": "https://www.cisco.com/c/en/us/products/eos-eol-listing.html",
+            "quote": "Made-up test record: 9.18 End of Vulnerability/Security Support 2025-09-30",
+            "read": "2026-11-20"}
+
+
+def test_no_endoflife_product_hands_the_vendor_page_to_the_model(tmp_path):
+    look = support.Lookup(out_dir(tmp_path), TODAY)
+    c = pc("cisco_asa")
+    for n in ("asa-01", "asa-02"):
+        assert look.device({"name": n, "version": "9.18(3)56"}, c, "Cisco ASA") is None
+    doc = look.document()
+    assert doc["dates_file"] == str(tmp_path / "calls" / "support-dates.json") and "--judged" in doc["how"]
+    (ask,) = doc["to_read"]
+    assert ask["devices"] == ["asa-01", "asa-02"] and ask["vendor_page"] == ASA_READ["source_url"]
+    assert [u["device"] for u in look.unknown] == ["asa-01", "asa-02"]
+
+
+def test_the_models_date_gives_the_warning(tmp_path):
+    look = support.Lookup(out_dir(tmp_path, [ASA_READ]), TODAY)
+    s = look.device({"name": "asa-01", "version": "9.18(3)56"}, pc("cisco_asa"), "Cisco ASA")
+    w = support.warning({"name": "asa-01", "version": "9.18(3)56"}, s)
+    assert w["line"].startswith("Cisco ASA 9.18 no longer receives security fixes (end of vulnerability support "
+                                "2025-09-30; the vendor's page, read by the model, looked up 2026-11-20)")
+    assert w["source"] == ASA_READ["source_url"] and look.document() is None and look.unknown == []
+
+
+def test_a_page_with_no_date_is_a_gap_and_not_asked_again(tmp_path):
+    look = support.Lookup(out_dir(tmp_path, [{**ASA_READ, "end": None, "quote": None}]), TODAY)
+    assert look.device({"name": "asa-01", "version": "9.18(3)56"}, pc("cisco_asa"), "Cisco ASA") is None
+    assert look.document() is None
+    (u,) = look.unknown
+    assert "names no date for 9.18, read by the model on 2026-11-20" in u["why"]
+
+
+@pytest.mark.parametrize("bad,problem", [
+    ({"end": "30 Sep 2025"}, "end must be YYYY-MM-DD"),
+    ({"quote": ""}, "quote must hold the page's words"),
+    ({"source_url": "http://x"}, "source_url must be the https page"),
+    ({"read": "2026-12-01"}, "read must be the day you read the page"),        # after the pinned today
+    ({"train": None}, "it needs platform and train")])
+def test_an_unusable_read_is_reported_and_asked_again(tmp_path, bad, problem):
+    look = support.Lookup(out_dir(tmp_path, [{**ASA_READ, **bad}]), TODAY)
+    assert any(problem in p for p in look.problems)
+    look.device({"name": "asa-01", "version": "9.18(3)56"}, pc("cisco_asa"), "Cisco ASA")
+    assert look.document()["to_read"][0]["train"] == "9.18"
+
+
+def test_an_old_read_is_asked_again(tmp_path):
+    old = (TODAY - dt.timedelta(days=support.MODEL_MAX_AGE_DAYS + 1)).isoformat()
+    look = support.Lookup(out_dir(tmp_path, [{**ASA_READ, "read": old}]), TODAY)
+    assert look.device({"name": "asa-01", "version": "9.18(3)56"}, pc("cisco_asa"), "Cisco ASA") is None
+    assert look.document()["to_read"][0]["platform"] == "Cisco ASA"
+
+
+def test_classic_ios_is_not_read_from_the_ios_xe_product(tmp_path):
+    look = support.Lookup(out_dir(tmp_path), TODAY)
+    c = pc("cisco_ios", "IOS")
+    assert look.device({"name": "old-sw", "version": "15.2(7)E9"}, c, advisories.platform_label(c)) is None
+    assert look.document()["to_read"][0]["platform"] == "Cisco IOS"
+
+
+# ---------- neither: a coverage gap, never a guess ----------
+def test_no_source_is_a_coverage_gap(tmp_path):
+    look = support.Lookup(out_dir(tmp_path), TODAY)
+    c = pc("dell_os10")
+    assert look.device({"name": "dell-sw-01", "version": "10.5.5.4"}, c, advisories.platform_label(c)) is None
+    assert look.document() is None
+    (g,) = coverage.with_support_gaps([], look.unknown)
+    assert (g["key"], g["kind"], g["devices"]) == ("support:dell-sw-01", "support", ["dell-sw-01"])
+    assert "no end-of-life page is set for Dell SmartFabric OS10" in g["what"]
+    assert "settings/platforms.yaml" in g["fix"]
+    assert coverage.KIND_LABEL["support"] == "end of security support not known"
+
+
+def test_the_scan_reports_gaps_and_asks_for_the_pages(tmp_path, monkeypatch):
+    """The sample network: endoflife.date answers for IOS XE, FortiOS and PAN-OS; the other
+    platforms with a vendor page wait for the model; the rest are coverage gaps."""
+    monkeypatch.setattr(vulnscan, "_today", lambda: TODAY)
+    shutil.copytree(FX / "advisories", tmp_path / "advisories")
+    args = type("A", (), {"repo": str(FX / "snapshots"), "out": str(tmp_path), "site": None, "device": None,
+                          "events": None, "bucket_minutes": 60, "no_cves": False})()
+    rep = json.loads(json.dumps(vulnscan.build(args), default=str))
+    asked = {(a["platform"], a["train"]) for a in args.to_judge["end_of_support"]["to_read"]}
+    assert ("Juniper Junos", "21.4") in asked and ("Cisco ASA", "9.18") in asked
+    assert rep["model_calls"]["end_of_support_to_read"] == len(asked)
+    gaps = {g["devices"][0] for g in rep["coverage"]["gaps"] if g["kind"] == "support"}
+    assert {"srx-01", "asa-01", "dell-sw-01"} <= gaps
+    assert not gaps & {"hq-core-sw-01", "fw-01", "pa-fw-01"}          # dated by endoflife.date
+    assert {w["device"] for w in rep["end_of_security_support"]} >= {"hq-core-sw-01", "pa-fw-01"}
+    assert all("looked up 2026-12-09" in w["line"] for w in rep["end_of_security_support"])
+
+
+def test_the_refresh_reads_endoflife_date_only_through_the_patched_getter(tmp_path):
+    """conftest.py keeps endoflife.date off the network: a refresh keeps the recorded answers."""
+    shutil.copytree(EOL, tmp_path / "endoflife")
+    errs = support.fetch(PLATFORMS, ["cisco_ios"], tmp_path, log=lambda m: None, today=TODAY)
+    assert "no network in tests" in errs["cisco-ios-xe"]
+    assert support.load(tmp_path)["cisco-ios-xe"]["looked_up"] == "2026-12-09"
+    assert os.listdir(tmp_path / "endoflife") == sorted(os.listdir(EOL))

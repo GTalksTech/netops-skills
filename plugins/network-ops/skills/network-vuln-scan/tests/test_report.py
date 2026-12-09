@@ -111,18 +111,19 @@ def test_markdown_sections_in_order(md):
     assert pos == sorted(pos)
 
 
-def test_markdown_groups_findings_by_check(md, rep):
+def test_markdown_groups_findings_by_check(md, rep, checks):
     body = md.split("## Findings by deadline", 1)[1].split("\n## ", 1)[0]
     for band in re.split(r"\n### ", body)[1:]:
         heads = re.findall(r"^\*\*([A-Z0-9-]+)\*\*:", band, re.M)
         assert len(heads) == len(set(heads))
-    multi = {}
-    for f in rep["findings"]:
-        if f["type"] == "config" and f["deadline"] != "upgrade":
-            multi.setdefault((f["id"], f["deadline"]), []).append(f["device"])
-    cid, devs = next(((k[0], v) for k, v in multi.items() if len(v) > 1), (None, None))
-    assert cid, "the fixture should fail one check on two devices in one band"
-    assert f"Devices: {len(devs)} devices:" in body
+    # One check failed on two devices in one band is one block. The fixture's only such check was
+    # the parked LIFECYCLE-EOS, which no longer runs (issue #62): a second device's copy of a
+    # config finding stands in for it.
+    f = next(f for f in rep["findings"] if f["type"] == "config" and f["deadline"] != "upgrade")
+    other = next(d["name"] for d in rep["devices"] if d["name"] != f["device"])
+    two = {**rep, "findings": rep["findings"] + [{**f, "device": other}]}
+    body = report.markdown(two, checks).split("## Findings by deadline", 1)[1].split("\n## ", 1)[0]
+    assert "Devices: 2 devices:" in body
 
 
 def test_collapse_device_ranges():

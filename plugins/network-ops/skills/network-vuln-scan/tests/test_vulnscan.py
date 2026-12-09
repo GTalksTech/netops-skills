@@ -118,13 +118,11 @@ def test_parked_check_modules_are_never_called(tmp_path, monkeypatch):
     import ios_l2
     import ios_mgmt
     import ios_routing
-    import lifecycle
 
     def parked(*a, **k):
         raise AssertionError("the vulnerability scan called a parked config check")
     for mod, fn in ((ios_cp, "check"), (ios_crypto, "check"), (ios_edge, "check"), (ios_l2, "check"),
-                    (ios_mgmt, "check"), (ios_routing, "check"), (fgt_hardening, "analyze"),
-                    (lifecycle, "apply"), (lifecycle, "evaluate")):
+                    (ios_mgmt, "check"), (ios_routing, "check"), (fgt_hardening, "analyze")):
         monkeypatch.setattr(mod, fn, parked)
     rep = scan(tmp_path, EVENTS)
     assert calls(rep["findings"]) == calls(before_calls("with_events"), off=False)

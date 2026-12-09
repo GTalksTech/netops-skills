@@ -37,6 +37,10 @@ def net(tmp_path, monkeypatch):
     shutil.copytree(FX / "snapshots", repo)
     out = tmp_path / "out"
     shutil.copytree(FX / "advisories", out / "advisories")
+    # the model's recorded reads of the end-of-life pages this network asks about (issue #62), so a
+    # run has nothing to hand to the model
+    (out / "calls").mkdir()
+    shutil.copy(FX / "model-calls" / "support-dates-sample.json", out / "calls" / "support-dates.json")
     calls = {"fetch": 0, "snapshot": []}
 
     def offline(*a, **k):
@@ -110,6 +114,25 @@ def test_a_fresh_snapshot_is_scanned_without_a_question(net, monkeypatch, capsys
     code, out = run(net, monkeypatch, capsys)
     assert not code and "status" not in out and out["snapshot"]["decision"] == "fresh"
     assert report(net)["snapshot_freshness"]["is_stale"] is False
+
+
+def test_an_unread_end_of_life_page_waits_for_the_model(net, monkeypatch, capsys):
+    """Issue #62: with no read of Juniper's or Cisco's end-of-life page yet, an interactive run hands
+    them to the model in the same judge pass; --judged with nothing read leaves coverage gaps."""
+    (net.out / "calls" / "support-dates.json").unlink()
+    snapshot_taken(net, ago(hours=1))
+    _, out = run(net, monkeypatch, capsys)
+    mc = out["model_calls"]
+    assert out["status"] == "judge" and mc["end_of_support_to_read"] == 2 and "vendor_page" in mc["end_of_support_how"]
+    doc = json.loads((net.out / "calls" / "to-judge.json").read_text(encoding="utf-8"))
+    assert {a["platform"] for a in doc["end_of_support"]["to_read"]} == {"Cisco ASA", "Juniper Junos"}
+    _, out = run(net, monkeypatch, capsys, "--judged")
+    assert "status" not in out
+    gaps = {g["devices"][0] for g in report(net)["coverage"]["gaps"] if g["kind"] == "support"}
+    assert {"asa-01", "srx-01"} <= gaps
+    # an unattended run never waits: the same pages are coverage gaps at once
+    _, out = run(net, monkeypatch, capsys, "--unattended")
+    assert "status" not in out
 
 
 def test_the_limit_is_set_per_network_in_the_inventory(net, monkeypatch, capsys):

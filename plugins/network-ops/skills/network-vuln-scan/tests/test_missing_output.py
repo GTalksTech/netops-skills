@@ -23,6 +23,7 @@ from modelcalls_lab import SDWAN, SNMP
 
 import missingoutput  # noqa: E402  (on the path through modelcalls_lab)
 import vulnscan  # noqa: E402
+import workbook  # noqa: E402
 
 SNAPSHOT_SCRIPTS = Path(vulnscan.SNAPSHOT_SCRIPT).parent
 SNMP_USER = "User name: monitor\nEngine ID: 800000090300AABBCC000100\nstorage-type: nonvolatile active\n" \
@@ -117,6 +118,10 @@ def settle(repo, out, monkeypatch, capsys, *argv, decide=None):
     raise AssertionError("the run kept waiting")
 
 
+def html(out):
+    return max((out / "reports").glob("*.html")).read_text(encoding="utf-8")
+
+
 def report(out):
     return lab.load(out / "reports" / "last-report.json")
 
@@ -166,6 +171,9 @@ def test_yes_runs_exactly_the_listed_command_saves_it_with_the_snapshot_and_judg
     assert "show snmp user" in body and SNMP in body and "rtr-02" not in body and "192.0.2" not in body
     assert "show snmp user" not in (vulnscan.coverage.PROFILES / "cisco_ios.yaml").read_text(encoding="utf-8")
     assert any("saved the output with the snapshot" in n for n in report(out)["notes"])
+    page = html(out)
+    assert "<h2>Missing output</h2>" in page and "rtr-02: saved &#x27;show snmp user&#x27;" in page
+    assert "--add-command &quot;show snmp user&quot; --write" in page and "gh issue create" in page
     # a later interactive run has nothing to ask: the output is there
     again = run(repo, out, monkeypatch, capsys)
     assert "status" not in again and FakeConn.sent == ["show snmp user"] * 2
@@ -182,6 +190,9 @@ def test_no_runs_nothing_and_the_call_stays_unconfirmed_with_the_command_listed(
     sec, x = lab.entry(rep, SNMP, "rtr-02")
     assert sec == "unconfirmed" and x["reason"]["code"] == "output missing"
     assert x["reason"]["commands"] == ["show snmp user"]
+    row = next(r for r in workbook.cve_rows(rep, "unconfirmed") if (r["CVE or finding"], r["Device"]) == (SNMP, "rtr-02"))
+    assert "Missing output (declined): asked: 'show snmp user'" in row["What closes it"]
+    assert "The user said no: nothing ran" in html(out)
     assert "not run (the user said no): rtr-01: 'show snmp user'; rtr-02: 'show snmp user'; those calls stay unconfirmed" in rep["notes"]
     assert not (repo / "lab" / "rtr-02" / "show-snmp-user.txt").exists()
     # the no closed the question: a later yes runs nothing it did not show again

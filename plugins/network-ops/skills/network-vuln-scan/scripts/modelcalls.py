@@ -441,9 +441,9 @@ class Session:
         self._files = {}
 
     def _calls(self, key, evidence_id):
-        """The calls to try for one match, in order: those made on this evidence (the model's,
-        calls.json, then the saved one); with none, the model's or the saved call made on other
-        evidence (it is then stale). [] when there is no call."""
+        """The calls for one match, the one that counts first: those made on this evidence (the
+        model's newest, calls.json, then the saved one); with none, the model's or the saved call
+        made on other evidence (it is then stale). [] when there is no call."""
         mine, kept = self.saved.get(key), self.kept.get(key)
         same = [c for c in (mine, kept) if c and c.get("evidence_id") == evidence_id]
         return same or [c for c in (mine or kept,) if c]
@@ -509,25 +509,21 @@ class Session:
         req, folder = self.request(hit, dev, pcfg)
         self.advisories[adv["id"]] = adv
         key = (rec["id"].upper(), dev["name"])
-        saved, state, problems = None, WAITING, []
-        for saved in self._calls(key, req["evidence_id"]):
-            if saved.get("evidence_id") != req["evidence_id"]:
-                state, problems = STALE, ["the advisory or the saved output changed since this call was made "
-                                          "(its evidence_id is not this entry's): judge it again"]
-                break
-            found, parts = check(saved, req, adv, folder, self._files)
-            if not found:
-                state, problems = ACCEPTED, []
-                break
-            if state != REJECTED:       # the model's newest call's problems are the ones reported
-                state, problems, first = REJECTED, found, saved
-        if state == REJECTED:
-            saved = first
-        if state != WAITING:
-            # saved while it passes the check on this evidence; else no longer reused
+        saved = next(iter(self._calls(key, req["evidence_id"])), None)
+        if saved is None:
+            state, problems = WAITING, []
+        elif saved.get("evidence_id") != req["evidence_id"]:
+            state, problems = STALE, ["the advisory or the saved output changed since this call was made "
+                                      "(its evidence_id is not this entry's): judge it again"]
+        else:
+            problems, parts = check(saved, req, adv, folder, self._files)
+            state = REJECTED if problems else ACCEPTED
+        if state == ACCEPTED:
+            self._remember(key, saved, adv)
+        elif state == STALE or saved is self.kept.get(key):
+            # no longer reused. A rejected new call of the model's is reported and asked to be
+            # corrected, but never removes a saved call that still rests on this evidence.
             self.keep[key] = None
-            if state == ACCEPTED:
-                self._remember(key, saved, adv)
         if state == ACCEPTED and saved["status"] == NOT_AFFECTED and not advisories.lab_tested(pcfg):
             # Not lab-tested (issue #60): the call passed the check, but a wrong not affected hides
             # a real vulnerability. Held as unconfirmed at its worst-case priority, with its proof.

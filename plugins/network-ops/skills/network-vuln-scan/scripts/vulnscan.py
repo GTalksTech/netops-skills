@@ -916,8 +916,8 @@ def main():
     ap.add_argument("--repo", default="~/network-snapshots", help="network-snapshot repo")
     ap.add_argument("--out", help="the scan folder for this run only (advisory cache, saved calls, reports, "
                                   "history); default: the one chosen on the first run (scanfolder.py)")
-    ap.add_argument("--scan-folder", help="run, fetch: the user's answer to the first-run question: keep this network's "
-                                          "scan data in this folder from now on (saved in the inventory)")
+    ap.add_argument("--scan-folder", help="run, fetch: the user's answer to the first-run question: keep this "
+                                          "network's scan data in this folder from now on (saved in the inventory)")
     ap.add_argument("--site")
     ap.add_argument("--device")
     ap.add_argument("--events", nargs="*", help="exported IPS / threat event files")

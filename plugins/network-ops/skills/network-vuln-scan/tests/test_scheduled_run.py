@@ -124,8 +124,14 @@ def test_a_bad_new_call_never_removes_a_saved_call_on_the_same_evidence(tmp_path
            if (c["cve"], c["device"]) == (WEBUI, "rtr-02") else c for c in lab.recorded_calls()]
     lab.write_calls(out, bad)
     got = run(repo, monkeypatch, capsys, "--unattended", out=out)
-    assert got["model_calls"]["accepted"] == 10 and got["model_calls"]["rejected"] == 0
-    assert lab.entry(report(out), WEBUI, "rtr-02")[0] == "not_affected" and (WEBUI, "rtr-02") in saved(out)
+    # the model's newest call counts, so its failed check is reported (and asked to be corrected)
+    assert got["model_calls"]["accepted"] == 9 and got["model_calls"]["rejected"] == 1
+    assert lab.entry(report(out), WEBUI, "rtr-02")[1]["reason"]["code"] == "proof not verified"
+    # but the saved call stays, and stands again once the bad call is gone
+    assert (WEBUI, "rtr-02") in saved(out)
+    (out / "calls" / "calls.json").unlink()
+    got = run(repo, monkeypatch, capsys, "--unattended", out=out)
+    assert got["model_calls"]["accepted"] == 10 and lab.entry(report(out), WEBUI, "rtr-02")[0] == "not_affected"
 
 
 def test_a_saved_calls_file_that_cannot_be_read_is_said_and_never_overwritten(tmp_path, monkeypatch, capsys):

@@ -1,0 +1,287 @@
+# network-vuln-scan rolling second-model check (issue #68, ADR 0002).
+# Weekly, and before a release, the newest advisories for the lab's software are judged twice from the
+# same evidence: by the skill's model (the skill run in Claude Code, as the answer-key eval runs it) and
+# by a second model from another company through OpenRouter. Every disagreement goes into one issue.
+#   preflight  no checkout: says clearly when the OPENROUTER_API_KEY secret is missing.
+#   prepare    no model, no secret, internet: fetches the newest advisories (NVD, CVE.org, the vendors)
+#              and builds the workspace (the plugin, the lab v2 snapshot, a cache of only the newest
+#              advisories that version-match a lab device).
+#   run        the skill's model, as in vuln-scan-eval.yml: a dedicated user whose firewall reaches only
+#              the Claude API, so prompt text in a fetched advisory cannot send anything elsewhere.
+#   second     the second model: it never waits for or downloads the skill's model's output; its input is
+#              built from a fresh scan of the workspace (advisory text and saved output only), and it has
+#              no tools. Runs alongside 'run'.
+#   report     no model: compares the two, opens or comments on ONE issue (needs-triage). The issue is
+#              found by its exact title: keep the title when editing the issue.
+# Script: plugins/network-ops/skills/network-vuln-scan/tests/eval/second_opinion.py (offline tests beside it).
+# Setup (maintainer only):
+#   - repository secret OPENROUTER_API_KEY (Settings > Secrets and variables > Actions), an OpenRouter key
+#     with credits;
+#   - the environment "vuln-scan-eval" with the secret ANTHROPIC_API_KEY (already set up for the
+#     answer-key eval);
+#   - optional repository variables: VULN_SCAN_SECOND_MODEL (OpenRouter model id, default amazon/ergo-1.0,
+#     "Amazon Ergo"; never an anthropic/ model), VULN_SCAN_EVAL_MODEL and CLAUDE_CODE_VERSION (shared with
+#     the answer-key eval), VULN_SCAN_SECOND_PER_PLATFORM (newest advisories per lab platform, default 10).
+# Before a release: Actions > Vuln scan second-model check > Run workflow, or call this workflow from the
+# release workflow (uses: ./.github/workflows/vuln-scan-second-opinion.yml, secrets: inherit).
+# OpenRouter API docs (Chat Completions, structured outputs) and model list read 2026-12-09.
+# Built against the GitHub Actions docs as read 2026-11-27 (secure-use, environments, artifacts,
+# reusing workflows).
+name: Vuln scan second-model check
+
+on:
+  schedule:
+    - cron: "41 5 * * 1"      # 05:41 UTC every Monday (off the busy top of the hour)
+  workflow_dispatch:
+    inputs:
+      per_platform:
+        description: Newest advisories per lab platform
+        required: false
+        default: ""
+  workflow_call:
+    inputs:
+      per_platform:
+        type: string
+        required: false
+        default: ""
+
+permissions: {}
+
+concurrency:
+  group: vuln-scan-second-opinion
+  cancel-in-progress: false
+
+env:
+  EVAL: plugins/network-ops/skills/network-vuln-scan/tests/eval
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: The OpenRouter key is set
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          if [ -z "$OPENROUTER_API_KEY" ]; then
+            msg="The repository secret OPENROUTER_API_KEY is not set, so the second model cannot be asked and nothing ran. A maintainer adds it under Settings > Secrets and variables > Actions > New repository secret (an OpenRouter API key with credits, openrouter.ai/settings/keys)."
+            echo "::error title=OPENROUTER_API_KEY missing::$msg"
+            echo "## Second-model check did not run" >> "$GITHUB_STEP_SUMMARY"
+            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+  prepare:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      to_judge: ${{ steps.pick.outputs.to_judge }}
+    env:
+      PER_PLATFORM: ${{ inputs.per_platform || vars.VULN_SCAN_SECOND_PER_PLATFORM || '10' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install PyYAML
+        run: python -m pip install "pyyaml==6.0.2"
+      - name: Fetch the newest advisories and build the workspace
+        id: pick
+        run: |
+          python "$EVAL/second_opinion.py" prepare "$RUNNER_TEMP/ws" --summary "$RUNNER_TEMP/summary.json" \
+            --per-platform "$PER_PLATFORM"
+          n=$(python -c "import json,sys; print(json.load(open(sys.argv[1]))['to_judge'])" "$RUNNER_TEMP/summary.json")
+          echo "to_judge=$n" >> "$GITHUB_OUTPUT"
+          { echo "## Newest advisories for the lab"; echo '```json'; cat "$RUNNER_TEMP/summary.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$n" = "0" ]; then
+            echo "::notice::No new advisory version-matches a lab device: nothing to judge this week"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.pick.outputs.to_judge != '0'
+        with:
+          name: rolling-workspace
+          path: ${{ runner.temp }}/ws
+          include-hidden-files: true
+          retention-days: 7
+
+  run:
+    needs: prepare
+    if: needs.prepare.outputs.to_judge != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: vuln-scan-eval
+    permissions: {}
+    env:
+      MODEL: ${{ vars.VULN_SCAN_EVAL_MODEL || 'opus' }}
+      CLAUDE_CODE_VERSION: ${{ vars.CLAUDE_CODE_VERSION || '2.1.340' }}
+      WS: /opt/eval-ws
+    steps:
+      - name: The API key is set
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::Add the secret ANTHROPIC_API_KEY to the environment vuln-scan-eval (maintainer only)"
+            exit 1
+          fi
+      # no checkout: the model gets the workspace only
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rolling-workspace
+          path: ${{ runner.temp }}/ws
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Install PyYAML and Claude Code (before the network is closed)
+        run: |
+          python -m pip install "pyyaml==6.0.2"
+          npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
+      # the same user and firewall as vuln-scan-eval.yml (Anthropic's published API ranges, read 2026-12-09)
+      - name: A user for the model, its workspace, and a firewall that lets it reach only the Claude API
+        run: |
+          sudo useradd --create-home --shell /bin/bash evalrun
+          sudo cp -r "$RUNNER_TEMP/ws" "$WS"
+          sudo chown -R evalrun:evalrun "$WS"
+          api=$(getent ahostsv4 api.anthropic.com | awk 'NR==1{print $1}')
+          echo "$api api.anthropic.com" | sudo tee -a /etc/hosts
+          u="-m owner --uid-owner evalrun"
+          sudo iptables -A OUTPUT $u -p udp --dport 53 -j REJECT
+          sudo iptables -A OUTPUT $u -p tcp --dport 53 -j REJECT
+          sudo iptables -A OUTPUT $u -o lo -j ACCEPT
+          for net in 160.79.104.0/23 153.61.224.0/22; do
+            sudo iptables -A OUTPUT $u -d "$net" -p tcp --dport 443 -j ACCEPT
+          done
+          sudo iptables -A OUTPUT $u -j REJECT
+          sudo ip6tables -A OUTPUT $u -p udp --dport 53 -j REJECT
+          sudo ip6tables -A OUTPUT $u -p tcp --dport 53 -j REJECT
+          sudo ip6tables -A OUTPUT $u -o lo -j ACCEPT
+          sudo ip6tables -A OUTPUT $u -d 2607:6bc0::/48 -p tcp --dport 443 -j ACCEPT
+          sudo ip6tables -A OUTPUT $u -j REJECT
+      - name: The model's user has no internet, only the Claude API
+        run: |
+          if sudo -u evalrun env "PATH=$PATH" python -c "import urllib.request; urllib.request.urlopen('https://www.cve.org', timeout=10)"; then
+            echo "::error::the model's user reached the internet"; exit 1
+          fi
+          sudo -u evalrun env "PATH=$PATH" python -c "import socket; socket.create_connection(('api.anthropic.com', 443), timeout=10)"
+      - name: Run the skill on the lab snapshot
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          cd "$WS"
+          sudo -u evalrun --preserve-env=ANTHROPIC_API_KEY env "PATH=$PATH" HOME=/home/evalrun \
+            DISABLE_TELEMETRY=1 DISABLE_ERROR_REPORTING=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
+            claude -p "$(cat PROMPT.txt)" --plugin-dir plugin --model "$MODEL" \
+              --output-format stream-json --verbose --permission-mode dontAsk \
+              --setting-sources local --strict-mcp-config --no-session-persistence \
+              --append-system-prompt "The shell runs only commands that start with python or python3. Call a script by its path in one command: no cd, no variable assignments, no && chains." \
+              --allowedTools Read Glob Grep Write Edit Skill "Bash(python *)" "Bash(python3 *)" \
+            > "$RUNNER_TEMP/trace.jsonl" || echo "::warning::claude exited with an error: the comparison shows what was written"
+          mkdir -p "$RUNNER_TEMP/out"
+          cp "$RUNNER_TEMP/trace.jsonl" "$RUNNER_TEMP/out/"
+          sudo cp -r "$WS/sec/reports" "$WS/sec/calls" "$RUNNER_TEMP/out/" 2>/dev/null || true
+          sudo chown -R "$(id -u)" "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: rolling-run
+          path: ${{ runner.temp }}/out
+          retention-days: 14
+
+  second:
+    needs: prepare
+    if: needs.prepare.outputs.to_judge != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      SECOND_MODEL: ${{ vars.VULN_SCAN_SECOND_MODEL || 'amazon/ergo-1.0' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install PyYAML
+        run: python -m pip install "pyyaml==6.0.2"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rolling-workspace
+          path: ${{ runner.temp }}/ws
+      - name: Ask the second model, from the evidence only
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: python "$EVAL/second_opinion.py" ask --ws "$RUNNER_TEMP/ws" --out "$RUNNER_TEMP/second/second.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rolling-second
+          path: ${{ runner.temp }}/second
+          retention-days: 14
+
+  report:
+    needs: [prepare, run, second]
+    if: always() && needs.prepare.outputs.to_judge != '0' && needs.run.result == 'success' && needs.second.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    env:
+      FIRST_MODEL: ${{ vars.VULN_SCAN_EVAL_MODEL || 'opus' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install PyYAML
+        run: python -m pip install "pyyaml==6.0.2"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rolling-run
+          path: ${{ runner.temp }}/run
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rolling-second
+          path: ${{ runner.temp }}/second
+      - name: Compare the two models' calls (no model)
+        id: compare
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set +e
+          python "$EVAL/second_opinion.py" compare --second "$RUNNER_TEMP/second/second.json" \
+            --calls "$RUNNER_TEMP/run/calls/calls.json" --report "$RUNNER_TEMP/run/reports/last-report.json" \
+            --json "$RUNNER_TEMP/result.json" --markdown "$RUNNER_TEMP/body.md" \
+            --run-url "$RUN_URL" --first-model "$FIRST_MODEL"
+          code=$?
+          cat "$RUNNER_TEMP/body.md" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null
+          exit $code
+      - name: Open or comment on the one tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE_TITLE: "Vuln scan second-model check: the two models disagree"
+          ISSUE_LABEL: needs-triage
+        run: |
+          gh issue list --state open --limit 500 --json number,title > "$RUNNER_TEMP/open-issues.json"
+          plan=$(python "$EVAL/second_opinion.py" plan --result "$RUNNER_TEMP/result.json" --issues "$RUNNER_TEMP/open-issues.json")
+          read -r action number <<< "$plan"
+          echo "Tracking issue: $plan"
+          case "$action" in
+            create)  gh issue create --title "$ISSUE_TITLE" --label "$ISSUE_LABEL" --body-file "$RUNNER_TEMP/body.md" ;;
+            comment) gh issue comment "$number" --body-file "$RUNNER_TEMP/body.md" ;;
+            none)    ;;
+            *)       echo "unexpected plan: $plan" >&2; exit 1 ;;
+          esac

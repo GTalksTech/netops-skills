@@ -338,7 +338,8 @@ CVE matching covers Cisco IOS-XE, ASA, NX-OS, FortiOS, PAN-OS, Junos, Arista EOS
 OS10, Extreme EXOS and ArubaOS-Switch. For Huawei and Nokia it reports the version and links the
 vendor PSIRT, because their CVE records can't be matched automatically. Whether a CVE's feature
 is on is read from the config for IOS-XE (lab-tested), FortiOS (lab-tested), ASA, PAN-OS and
-Junos (untested). Reports land in `~/network-security/reports/`. They describe your weak spots,
+Junos (untested). Reports land in the scan folder next to the snapshot repo, outside git
+(`~/network-security/reports/` by default; the first run asks). They describe your weak spots,
 so keep them private.
 
 Configuration hardening and end-of-support checks used to be part of this skill (as

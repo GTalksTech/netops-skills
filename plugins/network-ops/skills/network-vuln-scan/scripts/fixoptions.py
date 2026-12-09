@@ -14,6 +14,9 @@
 # Files:        <out>/calls/trade-offs.json     written by the model: one entry per CVE
 #               <out>/calls/upgrade-paths.json  written by the model: one entry per platform,
 #                                               running release and target
+#               <out>/calls/saved-trade-offs.json, saved-upgrade-paths.json  written by the script:
+#                                               the entries that passed the check, reused by later
+#                                               runs (a scheduled one too) like the calls (issue #65)
 # Author:       G Talks Tech
 # Notes:        Read-only. Same pattern as support.py (#62) for the vendor page the script cannot
 #               parse: the model reads it and records the page, its words and the day it read
@@ -24,12 +27,14 @@
 import datetime as dt
 import hashlib
 import json
+import os
 from pathlib import Path
 
 import modelcalls
 
 TRADE_OFFS_FILE = "trade-offs.json"
 PATHS_FILE = "upgrade-paths.json"
+SAVED_TRADE_OFFS, SAVED_PATHS = "saved-trade-offs.json", "saved-upgrade-paths.json"   # written by the script
 MODEL_MAX_AGE_DAYS = 180
 KINDS = ("workaround", "mitigation")
 PATHS = ("direct", "step", "hotfix", "not stated")
@@ -79,6 +84,26 @@ def _load_list(path, key, what):
     if not isinstance(items, list):
         return [], [f"the model's {what} file {path} is not a list: none of it was used"]
     return items, []
+
+
+def _save_list(path, key, items, what):
+    """Write a file of saved entries (written by the script, never by the model)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".writing")
+    tmp.write_text(json.dumps({"version": 1, "about": f"written by the scan: the model's {what} that passed the "
+                               "check, reused by later runs while what they rest on is unchanged. Do not edit.",
+                               key: items}, indent=1), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _by_cve(items, path, problems):
+    out = {}
+    for e in items:
+        if isinstance(e, dict) and isinstance(e.get("cve"), str):
+            out[e["cve"].upper()] = e
+        else:
+            problems.append(f"an entry in the trade-offs file {path} names no cve: skipped")
+    return out
 
 
 # ---------- trade-offs (one entry per CVE) ----------
@@ -151,13 +176,28 @@ class TradeOffs:
         """out_dir: the scan's --out (None: nothing saved, every trade-off waits)."""
         self.path = Path(out_dir).expanduser() / modelcalls.FOLDER / TRADE_OFFS_FILE if out_dir else None
         items, self.problems = _load_list(self.path, "trade_offs", "trade-offs") if self.path else ([], [])
-        self.saved = {}
-        for e in items:
-            if isinstance(e, dict) and isinstance(e.get("cve"), str):
-                self.saved[e["cve"].upper()] = e
-            else:
-                self.problems.append(f"an entry in the model's trade-offs file {self.path} names no cve: skipped")
+        self.saved = _by_cve(items, self.path, self.problems)
+        # the entries earlier runs accepted (issue #65), and this run's changes to them
+        self.kept_path = self.path.with_name(SAVED_TRADE_OFFS) if self.path else None
+        kept, kept_problems = _load_list(self.kept_path, "trade_offs", "saved trade-offs") if self.path else ([], [])
+        self.kept = _by_cve(kept, self.kept_path, kept_problems)
+        self.kept_unreadable, self.keep = bool(kept_problems), {}
+        self.problems += kept_problems
         self.asks, self.advisories, self.accepted, self._done = {}, {}, 0, {}
+
+    def save(self):
+        """Write saved-trade-offs.json: the accepted entries, over the earlier ones; stale ones and
+        a saved entry that fails the check are removed. Never over a saved file that could not be read."""
+        if not self.keep or self.kept_unreadable:
+            return None
+        kept = {**self.kept}
+        for cve, e in self.keep.items():
+            if e is None:
+                kept.pop(cve, None)
+            else:
+                kept[cve] = e
+        _save_list(self.kept_path, "trade_offs", [kept[c] for c in sorted(kept)], "trade-offs")
+        return self.kept_path
 
     def judge(self, cve, rec):
         """(state, problems, parts, adv) for one CVE, decided once per run."""
@@ -168,7 +208,9 @@ class TradeOffs:
             got = (NO_TEXT, [], None, None)
         else:
             tid = text_id(adv)
-            e = self.saved.get(cve.upper())
+            mine, kept = self.saved.get(cve.upper()), self.kept.get(cve.upper())
+            # the model's newest entry on this advisory text, else the saved one, else either (stale)
+            e = next((x for x in (mine, kept) if x and x.get("text_id") == tid), mine or kept)
             if e is None:
                 state, problems, parts = WAITING, [], None
             elif e.get("text_id") != tid:
@@ -177,6 +219,10 @@ class TradeOffs:
             else:
                 problems, parts = check_trade_off(e, adv)
                 state = REJECTED if problems else ACCEPTED
+            if state == ACCEPTED:
+                self.keep[cve.upper()] = e
+            elif state == STALE or (e is not None and e is kept):
+                self.keep[cve.upper()] = None
             if state == ACCEPTED:
                 self.accepted += 1
             elif self.path:
@@ -306,8 +352,23 @@ class UpgradePaths:
     def __init__(self, out_dir, today):
         self.today = today
         self.path = Path(out_dir).expanduser() / modelcalls.FOLDER / PATHS_FILE if out_dir else None
-        items, self.problems = _load_list(self.path, "paths", "upgrade-paths") if self.path else ([], [])
+        self.problems = []
         self.saved = {}
+        if self.path:
+            # the reads earlier runs saved (issue #65), with the model's file over them
+            kept_path = self.path.with_name(SAVED_PATHS)
+            kept_items, kept_problems = _load_list(kept_path, "paths", "saved upgrade-paths")
+            items, self.problems = _load_list(self.path, "paths", "upgrade-paths")
+            kept = self._valid(kept_items, today)
+            self.saved = {**kept, **self._valid(items, today)}
+            self.problems = kept_problems + self.problems
+            if not kept_problems and self.saved != kept:
+                _save_list(kept_path, "paths", list(self.saved.values()), "upgrade-path reads")
+        self.asks = {}
+
+    def _valid(self, items, today):
+        """{(platform, from, to): entry} of the usable reads, each one not usable said in problems."""
+        out = {}
         for e in items:
             bad = path_problems(e, today)
             if bad:
@@ -316,8 +377,8 @@ class UpgradePaths:
                 continue
             if (today - _date(e["read"])).days > MODEL_MAX_AGE_DAYS:
                 continue
-            self.saved[(str(e["platform"]), str(e["from"]).strip(), str(e["to"]).strip())] = e
-        self.asks = {}
+            out[(str(e["platform"]), str(e["from"]).strip(), str(e["to"]).strip())] = e
+        return out
 
     def note(self, pcfg, label, device, version, target):
         """The upgrade-path note for one device's move to its target, or None with no target."""

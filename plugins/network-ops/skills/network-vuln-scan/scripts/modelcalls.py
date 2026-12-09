@@ -9,6 +9,8 @@
 # Files:        <out>/calls/to-judge.json   written by 'run': the advisories and the evidence of
 #                                           every match that waits for a call
 #               <out>/calls/calls.json      written by the model: its calls (references/judging-calls.md)
+#               <out>/calls/saved-calls.json  written by the script: the calls that passed the check,
+#                                           reused by later runs while their evidence is unchanged
 # Author:       G Talks Tech
 # Notes:        Reads nothing per CVE from the skill's settings: the condition, the check commands
 #               and the workaround all come from the advisory fetched for this run. Every version
@@ -52,6 +54,10 @@ CACHED_BEFORE_TEXT = "the advisory cache was written before the scan kept the ve
                      "so the fetch reads it again"
 FOLDER = "calls"
 TO_JUDGE, CALLS = "to-judge.json", "calls.json"
+# <out>/calls/saved-calls.json, written by the script (issue #65): every call that passed the check,
+# with the advisory revision and the evidence_id it rests on. A later run, a scheduled one too, reuses
+# it while both are unchanged, even when the model's calls file no longer holds it.
+SAVED = "saved-calls.json"
 WAITING, STALE, REJECTED, ACCEPTED, HELD = "waiting", "stale", "rejected", "accepted", "held"
 UNFETCHED, LEAD_ONLY = "source not fetched", "lead only"    # the script could not fetch the advisory text
 # Why a call is unconfirmed: one reason per call (reason.code), each with what closes it.
@@ -129,7 +135,7 @@ def paths(out_dir):
     return d / TO_JUDGE, d / CALLS
 
 
-def load_calls(path):
+def load_calls(path, what="the model's calls file"):
     """({(cve, device): call}, problems) from the calls file: a JSON list of calls, or {"calls":
     [...]}. The last call for a CVE and device wins. A file that is not there is no calls."""
     try:
@@ -137,18 +143,17 @@ def load_calls(path):
     except FileNotFoundError:
         return {}, []
     except (OSError, ValueError) as e:
-        return {}, [f"the model's calls file {path} could not be read ({type(e).__name__}: {e}): no call in it "
-                    "was used"]
+        return {}, [f"{what} {path} could not be read ({type(e).__name__}: {e}): no call in it was used"]
     items = raw.get("calls") if isinstance(raw, dict) else raw
     if not isinstance(items, list):
-        return {}, [f"the model's calls file {path} is not a list of calls: no call in it was used"]
+        return {}, [f"{what} {path} is not a list of calls: no call in it was used"]
     out, bad = {}, 0
     for c in items:
         if isinstance(c, dict) and isinstance(c.get("cve"), str) and isinstance(c.get("device"), str):
             out[(c["cve"].upper(), c["device"])] = c
         else:
             bad += 1
-    return out, ([f"{bad} entr{'y' if bad == 1 else 'ies'} in the model's calls file {path} name no cve and device: "
+    return out, ([f"{bad} entr{'y' if bad == 1 else 'ies'} in {what} {path} name no cve and device: "
                   "skipped"] if bad else [])
 
 
@@ -426,8 +431,48 @@ class Session:
         self.repo = Path(repo)
         self.to_judge_path, self.calls_path = paths(out_dir)
         self.saved, self.problems = load_calls(self.calls_path)
+        # the calls earlier runs accepted (saved-calls.json), and this run's changes to them
+        self.saved_path = self.calls_path.with_name(SAVED)
+        self.kept, kept_problems = load_calls(self.saved_path, "the saved calls file")
+        self.problems += kept_problems
+        self.kept_unreadable = bool(kept_problems)      # then never overwritten: it may hold calls
+        self.keep = {}
         self.advisories, self.requests, self.accepted, self.leads, self.held = {}, [], 0, 0, 0
         self._files = {}
+
+    def _calls(self, key, evidence_id):
+        """The calls for one match, the one that counts first: those made on this evidence (the
+        model's newest, calls.json, then the saved one); with none, the model's or the saved call
+        made on other evidence (it is then stale). [] when there is no call."""
+        mine, kept = self.saved.get(key), self.kept.get(key)
+        same = [c for c in (mine, kept) if c and c.get("evidence_id") == evidence_id]
+        return same or [c for c in (mine or kept,) if c]
+
+    def _remember(self, key, call, adv):
+        """Save a call that passed the check, with the advisory revision it rests on."""
+        self.keep[key] = {**call, "advisory": {k: adv.get(k) for k in ("id", "revision")}}
+
+    def save(self):
+        """Write saved-calls.json: the calls saved before, with this run's accepted calls added and
+        the ones made on evidence that has since changed, or that failed the check, removed. A call
+        for a device or CVE this run did not scan stays. Returns the path, or None when unchanged."""
+        if not self.keep or self.kept_unreadable:
+            return None
+        calls = {**self.kept}
+        for key, call in self.keep.items():
+            if call is None:
+                calls.pop(key, None)
+            else:
+                calls[key] = call
+        self.saved_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.saved_path.with_name(SAVED + ".writing")
+        tmp.write_text(json.dumps({"version": 1, "about": "written by the scan: every call that passed the quote "
+                                   "check, reused while its evidence_id (the advisory revision and text, the "
+                                   "version line, the check output) is unchanged. Do not edit.",
+                                   "calls": sorted(calls.values(), key=lambda c: (c["cve"], c["device"]))},
+                                  indent=1), encoding="utf-8")
+        os.replace(tmp, self.saved_path)
+        return self.saved_path
 
     def request(self, hit, dev, pcfg, url=None):
         """The evidence for one match: the advisory's check commands run on the device's saved
@@ -463,7 +508,8 @@ class Session:
         adv = rec["advisory"]
         req, folder = self.request(hit, dev, pcfg)
         self.advisories[adv["id"]] = adv
-        saved = self.saved.get((rec["id"].upper(), dev["name"]))
+        key = (rec["id"].upper(), dev["name"])
+        saved = next(iter(self._calls(key, req["evidence_id"])), None)
         if saved is None:
             state, problems = WAITING, []
         elif saved.get("evidence_id") != req["evidence_id"]:
@@ -472,6 +518,12 @@ class Session:
         else:
             problems, parts = check(saved, req, adv, folder, self._files)
             state = REJECTED if problems else ACCEPTED
+        if state == ACCEPTED:
+            self._remember(key, saved, adv)
+        elif state == STALE or saved is self.kept.get(key):
+            # no longer reused. A rejected new call of the model's is reported and asked to be
+            # corrected, but never removes a saved call that still rests on this evidence.
+            self.keep[key] = None
         if state == ACCEPTED and saved["status"] == NOT_AFFECTED and not advisories.lab_tested(pcfg):
             # Not lab-tested (issue #60): the call passed the check, but a wrong not affected hides
             # a real vulnerability. Held as unconfirmed at its worst-case priority, with its proof.
@@ -546,7 +598,7 @@ class Session:
                 "rejected_calls": [{k: r.get(k) for k in ("cve", "device", "status", "problems")}
                                    for r in self.requests if r["state"] == REJECTED],
                 "to_judge_file": str(self.to_judge_path), "calls_file": str(self.calls_path),
-                "problems": self.problems}
+                "saved_calls_file": str(self.saved_path), "problems": self.problems}
 
     def document(self):
         """to-judge.json: the advisories (each once) and one entry per match waiting for a call."""

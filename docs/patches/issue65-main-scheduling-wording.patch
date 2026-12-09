@@ -1,0 +1,52 @@
+Issue #65: scheduling wording for network-snapshot, network-diagram and network-health-check.
+Those sections exist on main (made against 75c230c), not on the vuln-scan build branch.
+Apply after main is merged: git apply docs/patches/issue65-main-scheduling-wording.patch
+Then delete this file.
+
+--- a/plugins/network-ops/skills/network-snapshot/SKILL.md
++++ b/plugins/network-ops/skills/network-snapshot/SKILL.md
+@@ -100,8 +100,9 @@
+ ## Unattended runs
+ 
+ A scheduled run never prompts, so it always names its snapshot repo: `--network NAME` (as saved
+-with `--set-repo`) or `--repo PATH`. Then a changed default can't move it. The user adds it to
+-their own scheduler; show them the line, never install it:
++with `--set-repo`) or `--repo PATH`. Then a changed default can't move it. When the user asks how
++to schedule it, show them the exact line for their system, with the skill folder and their network
++filled in. Create the scheduled task only if they then ask you to; never on your own:
+ 
+ - Linux or macOS cron, every day at 06:00:
+   `0 6 * * * python3 <skill folder>/scripts/snapshot.py --network NAME`
+--- a/plugins/network-ops/skills/network-diagram/SKILL.md
++++ b/plugins/network-ops/skills/network-diagram/SKILL.md
+@@ -117,8 +117,9 @@
+ 
+ Run it right after the scheduled network-snapshot, so the diagram in git is always as current as
+ the last snapshot. A scheduled run never prompts, so it names the same network (or folder) as the
+-snapshot job: `--network NAME` or `--repo PATH`, never the default, which can change. The user
+-adds it to their own scheduler; show them the line, never install it:
++snapshot job: `--network NAME` or `--repo PATH`, never the default, which can change. When the
++user asks how to schedule it, show them the exact line for their system, with the skill folder and
++their network filled in. Create the scheduled task only if they then ask you to; never on your own:
+ 
+ - Linux or macOS cron, every day at 06:15:
+   `15 6 * * * python3 <skill folder>/scripts/diagram.py run --network NAME`
+--- a/plugins/network-ops/skills/network-health-check/SKILL.md
++++ b/plugins/network-ops/skills/network-health-check/SKILL.md
+@@ -34,7 +34,15 @@
+ `repo` in the report; name it in the report header. If it exits with
+ `"error": "no_snapshot_repo"`, follow network-snapshot's first-time setup (ask where to keep
+ it, `--set-repo PATH`), then run again. A scheduled health check never prompts: it passes
+-`--network NAME` or `--repo PATH` explicitly, so a changed default can't move it.
++`--network NAME` or `--repo PATH` explicitly, so a changed default can't move it. When the user
++asks how to schedule it, show them the exact line for their system, with the snapshot skill folder
++and their network filled in. Create the scheduled task only if they then ask you to; never on your
++own:
++
++- Linux or macOS cron, every day at 06:30:
++  `30 6 * * * python3 <network-snapshot skill>/scripts/snapshot.py --health --network NAME`
++- Windows Task Scheduler: `schtasks /Create /SC DAILY /ST 06:30 /TN network-health-check /TR
++  "py <network-snapshot skill>\scripts\snapshot.py --health --network NAME"`
+ 
+ No target means every device. Use the same Python that runs snapshots. The run also takes a
+ normal snapshot and commits it; that is expected. The JSON report (also in

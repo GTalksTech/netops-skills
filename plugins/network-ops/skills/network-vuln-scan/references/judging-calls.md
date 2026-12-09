@@ -92,7 +92,8 @@ Read the advisory's workaround and condition text, then add one entry per CVE to
   there is none: `quote` is that sentence from the workaround text, and the report says patching
   is the only fix. `kind: mitigation` when the vendor calls it a mitigation, not a workaround
   (it lowers the risk without removing the flaw).
-- Each `quote` is whole sentences from the advisory's condition or workaround text, like
+- A workaround's `quote` comes from the workaround text; the fixed release's from either text.
+  Each `quote` is whole sentences from the advisory's condition or workaround text, like
   `vendor_quote` in a call: the script checks it word for word. One line per `trade_off`, from
   the advisory only, never from memory.
 
@@ -105,8 +106,8 @@ a step upgrade (releases in between) or a hotfix first. Add one entry to `paths_
 (`<out>/calls/upgrade-paths.json`, a JSON list; keep the entries already in it):
 
 ```json
-{"platform": "Fortinet FortiOS", "from": "7.2.4", "to": "7.4.5", "path": "step",
- "via": ["7.2.8", "7.4.3"], "note": "One line: what the page says is needed.",
+{"platform": "Example OS", "from": "98.1.1", "to": "99.2.2", "path": "step",
+ "via": ["98.1.9", "99.1.1"], "note": "One line: what the page says is needed.",
  "source_url": "https://www.example.com/the-page-you-read",
  "quote": "The page's words the path rests on, copied", "read": "2099-01-01"}
 ```

@@ -35,7 +35,6 @@ KINDS = ("workaround", "mitigation")
 PATHS = ("direct", "step", "hotfix", "not stated")
 WAITING, STALE, REJECTED, ACCEPTED = modelcalls.WAITING, modelcalls.STALE, modelcalls.REJECTED, modelcalls.ACCEPTED
 NO_TEXT = "source not fetched"
-NO_WORKAROUND = "see the workarounds section of the advisory"
 TRADE_OFFS_HOW = ("For each entry of to_write: read its advisory's workaround and condition text (advisories, by the "
                   "entry's advisory id) and add one entry to trade_offs_file, as references/judging-calls.md says "
                   "(Fix options): whether the workaround text gives a workaround, and one line on the security "
@@ -133,7 +132,7 @@ def check_trade_off(entry, adv):
         if kind not in KINDS:
             problems.append(f"workaround.kind must be one of: {', '.join(KINDS)}")
         line, bad = _line(w, "workaround")
-        quote, bad2 = _cited(w, adv)
+        quote, bad2 = _cited(w, adv, "workaround")     # a workaround rests on the vendor's workaround text
         problems += bad + [f"workaround: {p}" for p in bad2]
         parts["workaround"] = {"exists": True, "kind": kind, "trade_off": line, "quote": quote}
     else:

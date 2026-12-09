@@ -125,6 +125,8 @@ def test_waiting_until_the_model_writes_it(tmp_path):
     ({"workaround": {"exists": True, "trade_off": "one\ntwo", "quote": FGT_WORK}}, "must be one line"),
     ({"workaround": {"exists": True, "kind": "patch", "trade_off": "x", "quote": FGT_WORK}}, "workaround.kind"),
     ({"workaround": None}, "workaround must say exists"),
+    ({"workaround": {"exists": True, "trade_off": "x", "quote": record("CVE-2024-21762")["advisory"]["condition"]
+                     ["text"].split("\n")[0]}}, "workaround: the quote is not in the advisory's workaround text"),
     ({"fixed_release": {"trade_off": "x", "quote": "made up sentence that is nowhere."}}, "fixed_release: the quote"),
     ({"fixed_release": None}, "fixed_release must be")])
 def test_an_unchecked_trade_off_is_rejected_and_asked_again(tmp_path, change, problem):

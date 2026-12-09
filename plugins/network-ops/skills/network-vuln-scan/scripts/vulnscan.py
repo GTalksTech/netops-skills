@@ -1146,7 +1146,8 @@ def scan(args):
                                                                          "end_of_support_to_read")},
                                                    **({"rejected_calls": mc["rejected_calls"],
                                                        "how": modelcalls.HOW_AGAIN} if judged and mc["rejected"] else
-                                                      {} if judged else {"how": modelcalls.HOW}),
+                                                      {} if judged or not mc["to_judge"] else
+                                                      {"how": modelcalls.HOW}),
                                                    **({"end_of_support_how": support.HOW}
                                                       if mc["end_of_support_to_read"] else {}),
                                                    **({"trade_offs_to_write": mc["trade_offs_to_write"],

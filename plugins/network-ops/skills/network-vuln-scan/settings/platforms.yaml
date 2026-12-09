@@ -55,6 +55,11 @@
 #                model reads when endoflife.date gives no date for a train; caveat: added to the
 #                warning. With neither a date nor a page, the device is a coverage gap. A by_os
 #                end_of_support replaces the platform's whole block (classic IOS is not IOS XE).
+#   upgrade_path: vendor_page: the vendor's upgrade-path page (scripts/fixoptions.py, issue #63).
+#                The model reads it at run time for each device's move to its upgrade target and
+#                notes a step upgrade or hotfix with its source. Without a page, or when the page
+#                does not say, the report says to check the vendor's upgrade guide. The skill
+#                stores no upgrade table and gives no upgrade procedure.
 
 cisco_ios:
   cpe: ['cisco:ios_xe', 'cisco:ios']
@@ -92,13 +97,16 @@ cisco_ios:
     date: eol           # endoflife.date labels it "Security Support": Cisco's end of vulnerability/security support
     label: end of vulnerability/security support
     vendor_page: https://www.cisco.com/c/en/us/products/collateral/ios-nx-os-software/ios-xe-16/bulletin-c25-741178.html
+  # each release's notes carry its upgrade notes (ROMMON, bundle or install mode)
+  upgrade_path: {vendor_page: 'https://www.cisco.com/c/en/us/support/ios-nx-os-software/ios-xe-17/products-release-notes-list.html'}
   label: Cisco IOS XE
   profile_status: lab-tested    # IOS XE 17.16, G Talks Tech lab v2 (CML); model calls from issue #57
   by_os:
     # Classic IOS shares this profile (and its config reader) but is not lab-tested: a
     # not-affected call on it is held (issue #60). The OS comes from show version.
     IOS: {checks: untested, profile_status: untested, label: Cisco IOS,
-          end_of_support: {vendor_page: 'https://www.cisco.com/c/en/us/products/eos-eol-listing.html'}}
+          end_of_support: {vendor_page: 'https://www.cisco.com/c/en/us/products/eos-eol-listing.html'},
+          upgrade_path: {}}
   checks: tested
 
 cisco_asa:
@@ -125,6 +133,7 @@ cisco_asa:
   advisory_source: cisco_csaf
   openvuln_os: asa
   end_of_support: {vendor_page: 'https://www.cisco.com/c/en/us/products/eos-eol-listing.html'}
+  upgrade_path: {vendor_page: 'https://www.cisco.com/c/en/us/td/docs/security/asa/upgrade/asa-upgrade.html'}
   checks: untested
 
 fortinet:
@@ -149,6 +158,7 @@ fortinet:
     date: eoas          # endoflife.date labels it "End of Engineering Support": no more releases, so no more fixes
     label: end of engineering support
     vendor_page: https://support.fortinet.com/welcome/#/lifecycle
+  upgrade_path: {vendor_page: 'https://docs.fortinet.com/upgrade-tool'}    # Fortinet's Upgrade Path Tool
   # the model judges each match from the FortiGuard advisory page's text, with FortiOS show and
   # grep checks run on the saved show.txt (issue #59)
   label: Fortinet FortiOS
@@ -179,6 +189,8 @@ paloalto_panos:
     label: end of support
     vendor_page: https://www.paloaltonetworks.com/services/support/end-of-life-announcements/end-of-life-summary
     caveat: Palo Alto's Extended Support+ can carry security fixes past this date for some releases; see its End-of-Life Summary
+  # the PAN-OS Upgrade Guide links "Determine the Upgrade Path" for each target release
+  upgrade_path: {vendor_page: 'https://docs.paloaltonetworks.com/pan-os/11-1/pan-os-upgrade'}
   checks: untested
 
 juniper_junos:

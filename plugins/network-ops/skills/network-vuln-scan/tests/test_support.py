@@ -193,6 +193,26 @@ def test_the_models_date_gives_the_warning(tmp_path):
     assert w["source"] == ASA_READ["source_url"] and look.document() is None and look.unknown == []
 
 
+def test_the_models_read_is_saved_and_reused_after_its_file_is_gone(tmp_path):
+    """Issue #65: the model's reads are saved by the script like its CVE calls, so a later run (a
+    scheduled one with no model too) reuses them until they are too old."""
+    support.Lookup(out_dir(tmp_path, [ASA_READ]), TODAY)
+    (tmp_path / "calls" / support.DATES_FILE).unlink()
+    look = support.Lookup(tmp_path, TODAY)
+    s = look.device({"name": "asa-01", "version": "9.18(3)56"}, pc("cisco_asa"), "Cisco ASA")
+    assert s["end"] == "2025-09-30" and look.document() is None
+    later = dt.date.fromisoformat(ASA_READ["read"]) + dt.timedelta(days=support.MODEL_MAX_AGE_DAYS + 1)
+    old = support.Lookup(tmp_path, later)
+    assert old.device({"name": "asa-01", "version": "9.18(3)56"}, pc("cisco_asa"), "Cisco ASA") is None
+    # a saved file that cannot be read is never overwritten
+    saved = tmp_path / "calls" / support.SAVED_DATES_FILE
+    saved.write_text("{not json", encoding="utf-8")
+    (tmp_path / "calls" / support.DATES_FILE).write_text(json.dumps([ASA_READ]), encoding="utf-8")
+    look = support.Lookup(tmp_path, TODAY)
+    assert any("saved end-of-support dates file" in p for p in look.problems)
+    assert saved.read_text(encoding="utf-8") == "{not json"
+
+
 def test_a_page_with_no_date_is_a_gap_and_not_asked_again(tmp_path):
     look = support.Lookup(out_dir(tmp_path, [{**ASA_READ, "end": None, "quote": None}]), TODAY)
     assert look.device({"name": "asa-01", "version": "9.18(3)56"}, pc("cisco_asa"), "Cisco ASA") is None

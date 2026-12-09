@@ -916,7 +916,7 @@ def main():
     ap.add_argument("--repo", default="~/network-snapshots", help="network-snapshot repo")
     ap.add_argument("--out", help="the scan folder for this run only (advisory cache, saved calls, reports, "
                                   "history); default: the one chosen on the first run (scanfolder.py)")
-    ap.add_argument("--scan-folder", help="run: the user's answer to the first-run question: keep this network's "
+    ap.add_argument("--scan-folder", help="run, fetch: the user's answer to the first-run question: keep this network's "
                                           "scan data in this folder from now on (saved in the inventory)")
     ap.add_argument("--site")
     ap.add_argument("--device")
@@ -943,9 +943,12 @@ def main():
                          "and the advisory data are not refreshed again")
     args = ap.parse_args()
     args.no_cves = False
+    if args.scan_folder and (args.out or args.unattended or args.action not in ("fetch", "run")):
+        ap.error("--scan-folder is the user's answer to the first-run question: only on an interactive run or "
+                 "fetch, and never with --out")
     if args.action in ("fetch", "run"):
         try:
-            ask = scanfolder.settle(args, args.action == "run" and not (args.unattended or args.judged))
+            ask = scanfolder.settle(args, not (args.unattended or args.judged))
         except scanfolder.FolderError as e:
             ap.exit(2, f"vulnscan.py {args.action}: {e}\n")
         if ask:

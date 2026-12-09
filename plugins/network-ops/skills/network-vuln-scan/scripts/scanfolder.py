@@ -166,18 +166,17 @@ def settle(args, interactive):
         folder, how = Path(args.out).expanduser(), "--out"
     elif answer:
         folder, how = Path(answer).expanduser().absolute(), "chosen by the user"
-        check(folder, repo)
-        written, note = save(inv_path, folder)
-        if not written:
-            notes.append(f"the scan folder choice was not saved: {note}")
     elif configured(inventory) is not None:
         folder, how = configured(inventory), "inventory (vuln_scan: scan_folder)"
     else:
         folder, how = default(repo), "default, next to the snapshot repo"
-        if interactive and not has_data(folder):
-            check(folder, repo)
-            return question(folder, repo)
-    notes += check(folder, repo)
+    notes += check(folder, repo)        # refuses a folder inside the snapshot repo
+    if how.startswith("default") and interactive and not has_data(folder):
+        return question(folder, repo)
+    if answer:
+        written, note = save(inv_path, folder)
+        if not written:
+            notes.append(f"the scan folder choice was not saved: {note}")
     args.out = str(folder)
     args.scan_folder_info = {"path": str(folder.absolute()), "chosen_by": how, "notes": notes}
     return None

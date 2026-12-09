@@ -34,7 +34,8 @@ Every call that passes the check is saved by the script (`calls/saved-calls.json
 with the advisory revision and the `evidence_id` it rests on. Later runs, scheduled ones with no
 model too, reuse it until the advisory's revision or text, the version line or the check output
 changes; then the match waits for you again (`state: stale`). Calls the script saved need no
-copy in your calls file.
+copy in your calls file. Your end-of-support reads (below) are saved the same way
+(`calls/saved-support-dates.json`) and reused until they are 180 days old.
 
 ## An advisory the script could not fetch
 

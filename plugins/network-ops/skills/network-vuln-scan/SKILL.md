@@ -30,9 +30,10 @@ security fixes.
   also holds the REST API reads: FMC for FTD versions (FMC and FTD, below) and a FortiGate's IPS
   log (FortiGate IPS log, below). `run` reads what it saved and contacts nothing.
 - When `run` prints `"status": "question"`, ask the user its `question` word for word, then run
-  the same command again with the flag of their answer (`answers.yes` or `answers.no`). Never
-  answer it for them, and never add `--refresh-snapshot`, `--unattended` or `--scan-folder` on your
-  own.
+  the same command again with the flag of their answer, from `answers` (snapshot age: `yes` or
+  `no`; scan folder: `keep`, or `another folder` with the folder they name in place of the
+  placeholder). Never answer it for them, and never add `--refresh-snapshot`, `--unattended` or
+  `--scan-folder` on your own.
 - Don't send device names, addresses, configs or versions to any outside service. The fetch
   step only asks public sources about products and CVE IDs.
 - The report names real weaknesses on the user's network. Keep it local. Don't paste configs

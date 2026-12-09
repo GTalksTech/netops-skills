@@ -10,10 +10,12 @@
 # Author:       G Talks Tech
 # Notes:        Read-only. Only the endoflife.date product name is sent, never a device name or
 #               address. The model's reads live in <out>/calls/support-dates.json, next to its CVE
-#               calls; one older than MODEL_MAX_AGE_DAYS is asked again.
+#               calls; the valid ones are also saved by the script (saved-support-dates.json) and
+#               reused by later runs (issue #65); one older than MODEL_MAX_AGE_DAYS is asked again.
 # ============================================================
 import datetime as dt
 import json
+import os
 import re
 from pathlib import Path
 
@@ -23,6 +25,7 @@ ENDOFLIFE_API = "https://endoflife.date/api/v1/products/{product}"
 ENDOFLIFE_PAGE = "https://endoflife.date/{product}"
 FOLDER = "endoflife"                    # <out>/advisories/endoflife/<product>.json
 DATES_FILE = "support-dates.json"       # <out>/calls/, written by the model
+SAVED_DATES_FILE = "saved-support-dates.json"   # <out>/calls/, written by the script: the model's valid reads
 MODEL_MAX_AGE_DAYS = 180
 ENDOFLIFE_STALE_DAYS = 30               # an endoflife.date answer older than this gets a report note
 # Which endoflife.date release date (settings: end_of_support.date) and its "is it past" flag
@@ -170,20 +173,22 @@ def entry_problems(e, today):
     return bad
 
 
-def load_model_dates(out_dir, today):
-    """({(platform label, train): entry}, problems) from the model's dates file. An entry read more
-    than MODEL_MAX_AGE_DAYS ago is left out, so the model reads the page again."""
-    path = dates_path(out_dir)
+def saved_dates_path(out_dir):
+    return Path(out_dir).expanduser() / "calls" / SAVED_DATES_FILE
+
+
+def _read_dates(path, what, today):
+    """({(platform label, train): entry}, problems, readable) from one dates file. An entry read
+    more than MODEL_MAX_AGE_DAYS ago is left out, so the model reads the page again."""
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        return {}, []
+        return {}, [], True
     except (OSError, ValueError) as e:
-        return {}, [f"the model's end-of-support dates file {path} could not be read ({type(e).__name__}): "
-                    "none of it was used"]
+        return {}, [f"{what} {path} could not be read ({type(e).__name__}): none of it was used"], False
     items = raw.get("dates") if isinstance(raw, dict) else raw
     if not isinstance(items, list):
-        return {}, [f"the model's end-of-support dates file {path} is not a list: none of it was used"]
+        return {}, [f"{what} {path} is not a list: none of it was used"], False
     out, problems = {}, []
     for e in items:
         bad = entry_problems(e, today)
@@ -194,7 +199,28 @@ def load_model_dates(out_dir, today):
         if (today - _date(e["read"])).days > MODEL_MAX_AGE_DAYS:
             continue
         out[(str(e["platform"]), str(e["train"]))] = e
-    return out, problems
+    return out, problems, True
+
+
+def load_model_dates(out_dir, today):
+    """({(platform label, train): entry}, problems): the model's reads of vendor pages, from the
+    dates the script saved (saved-support-dates.json) with the model's dates file over them. The
+    valid ones are saved again (issue #65), so a later run, a scheduled one too, reuses them even
+    when the model's file no longer holds them, until they are MODEL_MAX_AGE_DAYS old."""
+    kept, kept_problems, readable = _read_dates(saved_dates_path(out_dir), "the saved end-of-support dates file",
+                                                today)
+    mine, problems, _ = _read_dates(dates_path(out_dir), "the model's end-of-support dates file", today)
+    out = {**kept, **mine}
+    if readable and out != kept:        # never overwrite a saved file that could not be read
+        path = saved_dates_path(out_dir)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".writing")
+        tmp.write_text(json.dumps({"version": 1, "about": "written by the scan: the model's reads of vendor "
+                                   "support-dates pages that passed the check, reused until they are "
+                                   f"{MODEL_MAX_AGE_DAYS} days old. Do not edit.",
+                                   "dates": [out[k] for k in sorted(out)]}, indent=1), encoding="utf-8")
+        os.replace(tmp, path)
+    return out, kept_problems + problems
 
 
 # ---------- the lookup ----------

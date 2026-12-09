@@ -435,15 +435,18 @@ class Session:
         self.saved_path = self.calls_path.with_name(SAVED)
         self.kept, kept_problems = load_calls(self.saved_path, "the saved calls file")
         self.problems += kept_problems
+        self.kept_unreadable = bool(kept_problems)      # then never overwritten: it may hold calls
         self.keep = {}
         self.advisories, self.requests, self.accepted, self.leads, self.held = {}, [], 0, 0, 0
         self._files = {}
 
-    def _call(self, key, evidence_id):
-        """The call for one match: the model's (calls.json), else a saved one, whichever was made
-        on this evidence; with neither, the model's or the saved call made on other evidence."""
+    def _calls(self, key, evidence_id):
+        """The calls to try for one match, in order: those made on this evidence (the model's,
+        calls.json, then the saved one); with none, the model's or the saved call made on other
+        evidence (it is then stale). [] when there is no call."""
         mine, kept = self.saved.get(key), self.kept.get(key)
-        return next((c for c in (mine, kept) if c and c.get("evidence_id") == evidence_id), mine or kept)
+        same = [c for c in (mine, kept) if c and c.get("evidence_id") == evidence_id]
+        return same or [c for c in (mine or kept,) if c]
 
     def _remember(self, key, call, adv):
         """Save a call that passed the check, with the advisory revision it rests on."""
@@ -453,7 +456,7 @@ class Session:
         """Write saved-calls.json: the calls saved before, with this run's accepted calls added and
         the ones made on evidence that has since changed, or that failed the check, removed. A call
         for a device or CVE this run did not scan stays. Returns the path, or None when unchanged."""
-        if not self.keep:
+        if not self.keep or self.kept_unreadable:
             return None
         calls = {**self.kept}
         for key, call in self.keep.items():
@@ -506,15 +509,20 @@ class Session:
         req, folder = self.request(hit, dev, pcfg)
         self.advisories[adv["id"]] = adv
         key = (rec["id"].upper(), dev["name"])
-        saved = self._call(key, req["evidence_id"])
-        if saved is None:
-            state, problems = WAITING, []
-        elif saved.get("evidence_id") != req["evidence_id"]:
-            state, problems = STALE, ["the advisory or the saved output changed since this call was made "
-                                      "(its evidence_id is not this entry's): judge it again"]
-        else:
-            problems, parts = check(saved, req, adv, folder, self._files)
-            state = REJECTED if problems else ACCEPTED
+        saved, state, problems = None, WAITING, []
+        for saved in self._calls(key, req["evidence_id"]):
+            if saved.get("evidence_id") != req["evidence_id"]:
+                state, problems = STALE, ["the advisory or the saved output changed since this call was made "
+                                          "(its evidence_id is not this entry's): judge it again"]
+                break
+            found, parts = check(saved, req, adv, folder, self._files)
+            if not found:
+                state, problems = ACCEPTED, []
+                break
+            if state != REJECTED:       # the model's newest call's problems are the ones reported
+                state, problems, first = REJECTED, found, saved
+        if state == REJECTED:
+            saved = first
         if state != WAITING:
             # saved while it passes the check on this evidence; else no longer reused
             self.keep[key] = None

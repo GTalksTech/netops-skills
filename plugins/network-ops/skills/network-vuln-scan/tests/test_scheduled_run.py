@@ -116,6 +116,28 @@ def test_a_saved_call_is_not_reused_once_the_evidence_changes(tmp_path, monkeypa
     assert lab.entry(rep, SNMP, "rtr-02")[1]["model_call"] == {"state": "accepted"}       # its evidence is unchanged
 
 
+def test_a_bad_new_call_never_removes_a_saved_call_on_the_same_evidence(tmp_path, monkeypatch, capsys):
+    repo, out = lab.network(tmp_path)
+    lab.write_calls(out, lab.recorded_calls())
+    run(repo, monkeypatch, capsys, "--unattended", out=out)
+    bad = [{**c, "vendor_quote": "The web UI feature is disabled on this device."}
+           if (c["cve"], c["device"]) == (WEBUI, "rtr-02") else c for c in lab.recorded_calls()]
+    lab.write_calls(out, bad)
+    got = run(repo, monkeypatch, capsys, "--unattended", out=out)
+    assert got["model_calls"]["accepted"] == 10 and got["model_calls"]["rejected"] == 0
+    assert lab.entry(report(out), WEBUI, "rtr-02")[0] == "not_affected" and (WEBUI, "rtr-02") in saved(out)
+
+
+def test_a_saved_calls_file_that_cannot_be_read_is_said_and_never_overwritten(tmp_path, monkeypatch, capsys):
+    repo, out = lab.network(tmp_path)
+    lab.write_calls(out, lab.recorded_calls())
+    (out / "calls" / "saved-calls.json").write_text("{not json", encoding="utf-8")
+    got = run(repo, monkeypatch, capsys, "--unattended", out=out)
+    assert got["model_calls"]["accepted"] == 10
+    assert any("saved calls file" in n and "could not be read" in n for n in got["notes"])
+    assert (out / "calls" / "saved-calls.json").read_text(encoding="utf-8") == "{not json"
+
+
 def test_a_script_only_run_then_a_harness_run_then_the_script_reuses_its_calls(tmp_path, monkeypatch, capsys):
     repo, out = lab.network(tmp_path)
     # 1. the scheduled script, no model anywhere: a full report, every match unconfirmed, not judged yet
@@ -126,6 +148,9 @@ def test_a_script_only_run_then_a_harness_run_then_the_script_reuses_its_calls(t
     sec, x = lab.entry(rep, WEBUI, "rtr-01")
     assert sec == "unconfirmed" and x["reason"]["code"] == "not judged" and x["priority"] == "P1"
     assert "AI harness" in x["reason"]["closes"]
+    # even the first run leads with what waits for the model
+    assert first["changes"]["lines"][0] == "First run: nothing to compare with yet."
+    assert first["changes"]["lines"][1].startswith("New matches not judged yet (10)")
     for ext in ("md", "html"):
         assert any((out / "reports").glob(f"*.{ext}"))
     # 2. the skill in a harness: it waits for the model, the model judges, --judged checks
@@ -158,7 +183,7 @@ def test_the_first_run_says_where_the_scan_data_goes_and_lets_the_user_choose(tm
     assert ask["answers"]["keep"] == f'--scan-folder "{where}"'
     assert not where.exists() and not (out / "reports").exists()        # nothing scanned, nothing written
     # the user chose another folder (here: the one holding the advisory cache)
-    got = run(repo, monkeypatch, capsys, "--scan-folder", str(out), "--unattended")
+    got = run(repo, monkeypatch, capsys, "--scan-folder", str(out))
     assert got["scan_folder"] == str(out) and (out / "reports" / "last-report.json").exists()
     inv = yaml.safe_load((repo / "inventory.yaml").read_text(encoding="utf-8"))
     assert inv["vuln_scan"]["scan_folder"] == str(out)
@@ -186,6 +211,20 @@ def test_a_scan_folder_inside_the_snapshot_repo_is_refused(tmp_path, monkeypatch
         vulnscan.main()
     assert e.value.code == 2 and "inside the snapshot repo" in capsys.readouterr().err
     assert "vuln_scan" not in (repo / "inventory.yaml").read_text(encoding="utf-8")
+
+
+def test_fetch_asks_too_and_the_answer_is_never_mixed_with_out(tmp_path, monkeypatch, capsys):
+    repo, out = lab.network(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["vulnscan.py", "fetch", "--repo", str(repo)])
+    assert vulnscan.main() == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "question"
+    assert not (tmp_path / "repo-security").exists()
+    for extra in (["--out", str(out)], ["--unattended"]):
+        monkeypatch.setattr(sys, "argv", ["vulnscan.py", "run", "--repo", str(repo), "--scan-folder", str(out),
+                                          *extra])
+        with pytest.raises(SystemExit) as e:
+            vulnscan.main()
+        assert e.value.code == 2 and "first-run question" in capsys.readouterr().err
 
 
 def test_the_choice_is_saved_in_the_inventory_keeping_its_comments(tmp_path):

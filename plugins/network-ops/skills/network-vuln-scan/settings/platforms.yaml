@@ -18,7 +18,8 @@
 #   advisory_source: the vendor's own machine-readable advisories, read before CVE.org (which
 #                stays the fallback): paloalto_json (security.paloaltonetworks.com/json),
 #                fortinet_csaf (FortiGuard PSIRT CSAF, found through the RSS feed or the advisory
-#                page), hpe_aruba_csaf (csaf.arubanetworking.hpe.com, found through index.txt) or
+#                page; the page also gives the condition and workaround text, which the CSAF
+#                does not carry), hpe_aruba_csaf (csaf.arubanetworking.hpe.com, found through index.txt) or
 #                sonicwall_psirt (psirtapi.global.sonicwall.com advisory list and detail JSON) or
 #                cisco_csaf (each Cisco advisory's CSAF from sec.cloudapps.cisco.com: the releases
 #                it lists, or for IOS XR and ISE, whose CSAF names the product only, Cisco's text
@@ -37,7 +38,8 @@
 #                conditions.yaml the report says to check against the vendor advisory.
 #   calls:       model = the run-time path (ADR 0002, scripts/modelcalls.py): for a match whose
 #                vendor advisory text was fetched, the script runs the advisory's check commands
-#                on the saved output and the model running the skill makes the call, accepted
+#                on the saved output (in the CLI of the platform's config parser: FortiOS show
+#                and grep for fortios, else IOS) and the model running the skill makes the call, accepted
 #                only when every quote checks out word for word. A match with no accepted call
 #                is unconfirmed, with its reason and what closes it (issue #58); a match whose
 #                advisory text could not be fetched is handed to the model's web fetch, for a lead
@@ -113,6 +115,9 @@ fortinet:
   advisory_source: fortinet_csaf
   advisory_ref: 'fortiguard(\.fortinet)?\.com/psirt/FG-IR-'
   depth: full         # proven on the lab FortiGate (FortiOS 8.0.1), issue #34
+  # the model judges each match from the FortiGuard advisory page's text, with FortiOS show and
+  # grep checks run on the saved show.txt (issue #59)
+  calls: model
   checks: tested
 
 paloalto_panos:

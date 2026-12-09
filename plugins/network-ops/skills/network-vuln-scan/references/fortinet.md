@@ -14,8 +14,35 @@ Profile status for this scan: **lab-tested** on FortiOS 8.0 (G Talks Tech lab v2
   are found through NVD (`fortinet:fortios`). Each call says which source listed the version
   (`matched_by`, for example `Fortinet PSIRT CSAF FG-IR-24-015`). The CSAF also gives Fortinet's
   severity word (kept as `vendor_severity`), the workaround text and the exploitation note.
+- Advisory text: the CSAF carries no condition text, so the scan also reads the advisory page
+  (`https://fortiguard.fortinet.com/psirt/FG-IR-YY-NNN`, once per advisory): the summary and
+  notes as the condition, the workaround whole, each with its source. A page it cannot read
+  leaves the versions in place and hands the advisory to your web fetch (lead only).
 
-## Calls: full depth
+## Calls: yours, from the advisory page
+
+FortiOS is at `calls: model` in `settings/platforms.yaml` (issue #59). For a match whose advisory
+page was read, the script runs FortiOS check commands on the saved output and you make the call
+(SKILL.md, Run, step 4). Until you do, the match is unconfirmed (`not judged`).
+
+- Check commands come from the advisory: a `show` or `get` command Fortinet gives, kept as
+  written, or one the script builds from a config example (`built: true`): each top-level
+  `config <path>` block becomes `show <path> | grep -f <setting>` per setting it sets, or
+  `show <path>` when it sets none. An advisory with no config in it has no check command.
+- `show` and `show <path>` are answered from `show.txt` (the block at the top level, under
+  `config global` or in each VDOM), with `| grep` and its `-i`, `-v`, `-f`, `-A`, `-B`, `-C`.
+  Any other `show` or `get` command only from its own saved file. `diagnose` and `execute` are
+  never run. `show full-configuration` is never answered from `show.txt`.
+- A path `show.txt` has no block for, or not in every VDOM, gives no evidence (unset, or hidden
+  from the snapshot account). The coverage gap proposes adding `show <path>` to the snapshot
+  profile.
+- `show` prints only what is set: a check that prints nothing never supports `not affected`, and
+  a grep on a section lists as `unset` the entries where the setting is at its default.
+
+A match whose record was cached before the page was read keeps the call below until the next
+fetch reads it again (an online run does that first).
+
+## Calls: full depth (records without the advisory text)
 
 FortiOS is at `depth: full` in `settings/platforms.yaml` (issue #34, proven on the lab FortiGate).
 Every version match gets a call from the vendor's condition (`settings/conditions.yaml`, mapped

@@ -439,7 +439,11 @@ def _reason_gap(out, n, p, cid, x, saved, config_cmd):
     elif why["code"] == "output missing":
         for cmd in dict.fromkeys(base(c) for c in why.get("commands") or []):
             key = f"condition:{n}:{slug(cmd)}"
-            propose = bool(saved) and not covered(cmd, saved, config_cmd)
+            by = covered(cmd, saved, config_cmd)
+            # A section the saved whole config lacks (FortiOS 'show router ospf' under 'show'):
+            # nothing is set there or the account cannot see it. Its own saved output settles it.
+            section = bool(by) and by == config_cmd and cmd.lower().startswith(by.lower() + " ")
+            propose = bool(saved) and (not by or section)
             out.add(key, "condition", [n], f"the snapshot of {n} has no saved output of '{cmd}', which the vendor "
                     "advisory uses to check the condition",
                     (f"add '{cmd}' to the network-snapshot profile {p} (proposed below: nothing changes until you "

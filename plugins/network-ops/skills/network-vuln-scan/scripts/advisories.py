@@ -7,7 +7,8 @@
 # Sources:      CVE.org records (vendor affected versions, CISA Vulnrichment), NVD API 2.0
 #               (finding CVE IDs per product), CISA KEV, FIRST EPSS. Vendor sources first where a
 #               platform names one (advisory_source in settings/platforms.yaml): Palo Alto's
-#               advisory JSON, Fortinet PSIRT CSAF, HPE Aruba Networking CSAF, SonicWall's
+#               advisory JSON, Fortinet PSIRT CSAF (with the FortiGuard advisory page for the
+#               condition and workaround text), HPE Aruba Networking CSAF, SonicWall's
 #               PSIRT JSON and Cisco CSAF. For Cisco with the user's free PSIRT key, Cisco's
 #               openVuln API comes first (issue #23). CVE.org is the fallback for all of them.
 # Author:       G Talks Tech
@@ -29,6 +30,7 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
+from html.parser import HTMLParser
 from pathlib import Path
 
 import versions
@@ -222,11 +224,13 @@ def _csaf_products(tree):
     return out
 
 
-def from_fortinet_csaf(csaf, cid, product_rx):
+def from_fortinet_csaf(csaf, cid, product_rx, page=None):
     """Fortinet PSIRT CSAF 2.0 for one advisory (one vulnerability entry per CVE and product).
     Only known_affected product IDs count: Fortinet also lists whole trains ('7.2 all versions')
     under known_not_affected. Any expression that cannot be read exactly means None, so the CVE
-    falls back to CVE.org rather than matching on a guess."""
+    falls back to CVE.org rather than matching on a guess. page: the advisory page's HTML, where
+    Fortinet's condition and workaround text is read for the run-time path ("advisory",
+    fortinet_advisory); the CSAF carries the versions only."""
     vulns = [v for v in csaf.get("vulnerabilities", []) if v.get("cve") == cid]
     rx = re.compile(product_rx, re.I)
     prods = _csaf_products(csaf.get("product_tree", {}))
@@ -263,6 +267,7 @@ def from_fortinet_csaf(csaf, cid, product_rx):
             "severity": {"rating": rating.capitalize(), "source": f"Fortinet PSIRT {aid}"} if rating else None,
             "workarounds": " ".join(work), "title": csaf.get("document", {}).get("title"),
             "exploited": exploited_text(*texts),
+            "advisory": fortinet_advisory(page, aid, csaf) if page else None,
             "refs": refs or [FORTINET_ADVISORY + aid]}
 
 
@@ -281,6 +286,191 @@ def fortinet_csaf_url_from_page(html):
     """The CSAF download link on a FortiGuard advisory page (older advisories are not in the RSS)."""
     m = FORTINET_CSAF.search(html)
     return m.group(0) if m else None
+
+
+# ---------- the FortiGuard advisory page: Fortinet's condition and workaround text (ADR 0002) ----------
+# Fortinet's CSAF carries the versions; what the advisory says in words (the summary, which names
+# the daemon or feature the flaw is in, and the workaround) is read from the advisory page, whose
+# main column (class detail-main) is a row of detail-item blocks: Summary, the version table,
+# notes, Acknowledgement, Timeline.
+FORTINET_LEFT_OUT = re.compile(r"acknowledge?ments?|timeline|virtual patch", re.I)
+FORTINET_WORKAROUND = re.compile(r"[\s*#]*(?:workarounds?|mitigations?)\b", re.I)
+FORTINET_MAX_COMMANDS = 8
+FGT_CONFIG = re.compile(r"\s*config\s+([a-z][\w-]*(?:\s+[a-z0-9][\w-]*){0,4})\s*$")
+FGT_SET = re.compile(r"\s*(?:un)?set\s+([a-z][\w-]*)\b")
+FGT_IN_BLOCK = re.compile(r"\s*(?:config|edit|set|unset|append|unselect|select|delete|next|end)\b")
+# a command Fortinet gives as such: at a prompt ("# show system admin"), or alone on its line
+# when it opens with a FortiOS config tree ("get system status"; "get in touch" is prose)
+FGT_COMMAND = re.compile(r"\s*([\w.()-]*\s*[#$]\s+)?((?:show|get)(?:\s+[\w.|\"'^$*\[\]()-]+){1,9})\s*$")
+FGT_TREES = {"system", "router", "vpn", "firewall", "user", "log", "hardware", "full-configuration", "webfilter",
+             "ips", "antivirus", "application", "switch-controller", "wireless-controller", "web-proxy",
+             "certificate", "authentication", "endpoint-control", "dlp", "report", "waf", "voip", "ztna"}
+FGT_WRAPPERS = ("vdom", "global")       # 'config vdom / edit root' around an example is not its section
+
+
+class _FortiPage(HTMLParser):
+    """The text of a FortiGuard advisory page's main column, in page order: ("block",) where a
+    detail-item block starts, ("heading", text) and ("line", text). A <br> ends a line; a <pre>
+    keeps its lines as written (config examples); tables and small print are left out."""
+    BREAK = {"p", "pre", "li", "ul", "ol", "div", "blockquote", "section", "h1", "h2", "h3", "h4", "h5", "h6"}
+    LEFT_OUT = {"table", "small", "script", "style"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.items, self.depth, self.left_out, self.pre, self.kind, self.buf = [], 0, 0, 0, "line", []
+
+    def _flush(self):
+        text, self.buf = "".join(self.buf), []
+        if self.pre:
+            lines = [ln.rstrip() for ln in text.replace("\0", "\n").split("\n")]
+        else:
+            lines = [" ".join(part.split()) for part in text.split("\0")]
+        self.items += [(self.kind, ln) for ln in lines if ln.strip()]
+
+    def handle_starttag(self, tag, attrs):
+        classes = (dict(attrs).get("class") or "").split()
+        if not self.depth:
+            self.depth = int(tag == "div" and "detail-main" in classes)
+            return
+        if tag in self.LEFT_OUT:
+            self.left_out += 1
+        if self.left_out:
+            return
+        if tag == "br":
+            self.buf.append("\0")
+        elif tag in self.BREAK:
+            self._flush()
+            self.depth += tag == "div"
+            self.pre += tag == "pre"
+            self.kind = "heading" if tag[0] == "h" else "line"
+            if "detail-item" in classes:
+                self.items.append(("block",))
+
+    def handle_endtag(self, tag):
+        if not self.depth:
+            return
+        if tag in self.LEFT_OUT:
+            self.left_out = max(0, self.left_out - 1)
+        elif tag in self.BREAK and not self.left_out:
+            self._flush()
+            self.depth -= tag == "div"
+            self.pre = max(0, self.pre - (tag == "pre"))
+            self.kind = "line"
+
+    def handle_data(self, data):
+        if self.depth and not self.left_out:
+            self.buf.append(data)
+
+
+def fortinet_page_sections(page):
+    """A FortiGuard advisory page's text as [(title or None, lines, is the workaround)]. A section
+    starts at each block and each heading; the workaround starts at a heading or a paragraph that
+    opens with the word (Fortinet writes "Workaround : disable SSL VPN" inside the summary too)
+    and runs to the end of its block, so a note under it stays with it."""
+    parser = _FortiPage()
+    parser.feed(page or "")
+    parser.close()
+    out = []
+    for item in parser.items:
+        kind, text = item[0], item[-1]
+        in_workaround = bool(out) and out[-1][2]
+        if kind == "block":
+            out.append([None, [], False])
+        elif FORTINET_WORKAROUND.match(text) and not in_workaround:
+            out.append([text if kind == "heading" else None, [] if kind == "heading" else [text], True])
+        elif kind == "heading" and not in_workaround:
+            out.append([text, [], False])
+        else:
+            if not out:
+                out.append([None, [], False])
+            out[-1][1].append(text)
+    return [(title, lines, work) for title, lines, work in out if lines]
+
+
+def fortinet_check_commands(text):
+    """The FortiOS commands that check a device for what a FortiGuard advisory's text names, in
+    its order, each once: [(command, the config block it was built from or None)]. Fortinet
+    rarely gives a check command (those it gives, at a prompt or alone on a line, are kept as
+    written). It gives the config that turns the feature off, so each top-level 'config <path>'
+    block in the text becomes 'show <path> | grep -f <setting>' for every setting the block sets,
+    or 'show <path>' when it sets none: the device's own lines for what the advisory changes."""
+    out, block, depth = [], None, 0
+
+    def close():
+        nonlocal block, depth
+        if block:
+            path, settings = block
+            out.extend((f"show {path} | grep -f {s}", f"config {path}") for s in settings)
+            if not settings:
+                out.append((f"show {path}", f"config {path}"))
+        block, depth = None, 0
+
+    for line in str(text or "").split("\n"):
+        line = line.replace("*", "")        # Fortinet marks the changed word in bold: **fgfm**
+        config = FGT_CONFIG.match(line)
+        if depth and not FGT_IN_BLOCK.match(line):
+            close()
+        if config and not depth and config.group(1) in FGT_WRAPPERS:
+            continue
+        if config:
+            if not depth:
+                close()
+                block = (" ".join(config.group(1).split()), [])
+            depth += 1
+        elif depth and line.split() == ["end"]:
+            depth -= 1
+            if not depth:
+                close()
+        elif depth == 1 and FGT_SET.match(line):
+            setting = FGT_SET.match(line).group(1)
+            if setting not in block[1]:
+                block[1].append(setting)
+        elif not depth and FGT_COMMAND.match(line) and line.rstrip()[-1:] not in ".,:;":
+            prompt, command = FGT_COMMAND.match(line).groups()
+            if prompt or command.split()[1] in FGT_TREES:
+                out.append((" ".join(command.split()), None))
+    close()
+    return list(dict.fromkeys(out))[:FORTINET_MAX_COMMANDS]
+
+
+def fortinet_advisory(page, aid, csaf=None):
+    """What the run-time path (ADR 0002) reads from one FortiGuard advisory page, each field with
+    the place it came from: the condition (the summary and every note Fortinet adds, whole), the
+    workaround (whole) and the check commands (fortinet_check_commands). None when the page is
+    not this advisory's or has no summary, so a block page or an error page is never read as one."""
+    url = FORTINET_ADVISORY + aid
+    sections = fortinet_page_sections(page) if aid.upper() in str(page or "").upper() else []
+    if not any((title or "").strip().lower() == "summary" for title, _, _ in sections):
+        return None
+    cond, work, names = [], [], []
+    for title, lines, is_workaround in sections:
+        name = (title or "").strip(" :")
+        if FORTINET_LEFT_OUT.fullmatch(name):
+            continue
+        if is_workaround:
+            work += lines
+            continue
+        cond += ([title] if name.lower() not in ("", "summary") else []) + lines
+        names.append(name or "notes")
+    names = list(dict.fromkeys(names))
+    source = f"FortiGuard advisory page {aid}"
+    fields = {"condition": {"text": _advisory_text("\n".join(cond)), "url": url,
+                            "source": f"{source}, section{'s' if len(names) > 1 else ''} {', '.join(names)}"},
+              "workaround": {"text": _advisory_text("\n".join(work)), "source": f"{source}, workaround",
+                             "url": url} if work else None}
+    commands = []
+    for key in ("condition", "workaround"):
+        for command, built_from in fortinet_check_commands((fields[key] or {}).get("text")):
+            if command not in [c["command"] for c in commands]:
+                where = fields[key]["source"]
+                commands.append({"command": command, "url": url, "built": bool(built_from),
+                                 "source": f"{where}: built by the script from its '{built_from}' example"
+                                 if built_from else where})
+    track = ((csaf or {}).get("document") or {}).get("tracking") or {}
+    updated = str(track.get("current_release_date") or "")[:10]
+    # Fortinet's CSAF version is always 0: the date of the last change is the revision
+    return {"id": aid, "url": url, "revision": updated or None, "updated": updated or None, **fields,
+            "check_commands": commands[:FORTINET_MAX_COMMANDS]}
 
 
 def _ref_id(record, rx):
@@ -314,10 +504,27 @@ class _Once:
 
 
 class _Fortinet:
-    """Finds and caches one CSAF per advisory for a fetch run: RSS first, else the advisory page."""
+    """Finds and caches one CSAF per advisory for a fetch run: RSS first, else the advisory page.
+    The advisory page itself (Fortinet's condition and workaround text) is read once per advisory;
+    page_errors keeps why a page could not be."""
 
     def __init__(self, log=print):
-        self.once, self.log = _Once(), log
+        self.once, self.log, self.page_errors, self.down = _Once(), log, {}, set()
+
+    def _page(self, aid):
+        try:
+            body = http_get(FORTINET_ADVISORY + aid)
+        except (OSError, RuntimeError) as e:
+            self.page_errors[aid] = str(e)
+            self.down.add(aid)      # the advisories whose page could not be reached (a 404 is not one)
+            return None
+        if body is None:
+            self.page_errors[aid] = f"{FORTINET_ADVISORY}{aid}: not found (404)"
+        return body.decode("utf-8", "replace") if body else None
+
+    def page(self, aid):
+        """The advisory page's HTML, or None (page_errors[aid] says why)."""
+        return self.once.get("page " + aid, lambda _: self._page(aid))
 
     def _links(self, _):
         try:
@@ -330,8 +537,10 @@ class _Fortinet:
     def _csaf(self, aid):
         url = self.once.get("rss", self._links).get(aid)
         if not url:
-            page = http_get(FORTINET_ADVISORY + aid)
-            url = fortinet_csaf_url_from_page(page.decode("utf-8", "replace")) if page else None
+            page = self.page(aid)
+            if aid in self.down:
+                raise RuntimeError(self.page_errors[aid])
+            url = fortinet_csaf_url_from_page(page) if page else None
         return http_json(url) if url else None
 
     def csaf(self, aid):
@@ -641,7 +850,8 @@ class _SonicWall:
 # own advisory pages and openVuln's csafUrl point.
 CISCO_CSAF = "https://sec.cloudapps.cisco.com/security/center/contentjson/CiscoSecurityAdvisory/{id}/csaf/{id}.json"
 CISCO_ADVISORY = "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/"
-TEXT_SOURCES = ("cisco_csaf",)    # the vendor sources whose adapter yields the advisory text (ADR 0002)
+# the vendor sources whose adapter yields the advisory text (ADR 0002)
+TEXT_SOURCES = ("cisco_csaf", "fortinet_csaf")
 CISCO_ID = re.compile(r"CiscoSecurityAdvisory/(cisco-sa-[\w-]+)")
 OPENVULN_TOKEN = "https://id.cisco.com/oauth2/default/v1/token"
 OPENVULN_API = "https://apix.cisco.com/security/advisories/v2/"
@@ -986,7 +1196,14 @@ def _vendor(source, cid, rec, pcfg, ctx):
     if source == "fortinet_csaf":
         aid = fortinet_advisory_id(rec)
         doc = ctx["fortinet"].csaf(aid) if aid else None
-        return from_fortinet_csaf(doc, cid, pcfg.get("cna_product", ".")) if doc else None
+        rx = pcfg.get("cna_product", ".")
+        if not doc or not from_fortinet_csaf(doc, cid, rx):
+            return None
+        # the page is read only for an advisory that names this platform's product
+        out = from_fortinet_csaf(doc, cid, rx, ctx["fortinet"].page(aid))
+        if aid in ctx["fortinet"].down:     # a dead link (not a 404): said, and asked again next fetch
+            out["advisory_unread"] = f"fortinet_csaf {cid}: {ctx['fortinet'].page_errors[aid]}"[:200]
+        return out
     if source == "hpe_aruba_csaf":
         aid = aruba_advisory_id(rec)
         doc = ctx["aruba"].csaf(aid) if aid else None
@@ -1139,6 +1356,7 @@ def fetch(platforms, used, out_dir, only=None, max_age_days=30, log=print, versi
             if vendor:
                 break
         own = (vendor or {}).pop("record", None)
+        unread = (vendor or {}).pop("advisory_unread", None)    # the vendor's data was read, its text was not
         rec = rec or own    # Palo Alto's JSON is a CVE record itself: enough when CVE.org has none
         if not rec:
             return
@@ -1150,14 +1368,14 @@ def fetch(platforms, used, out_dir, only=None, max_age_days=30, log=print, versi
                     sources["cve_org_fallback"] += 1
                 sources["errors"] += failed[:max(0, 5 - len(sources["errors"]))]
         out = trim(rec, nvd_cpe.get(cid), vendor)
-        if failed and not vendor:
+        if (failed and not vendor) or unread:
             out["vendor_retry"] = True      # the next fetch asks the vendor again
         asked = text_sources(cid)
         if asked and "advisory" not in out:
             # The vendor's condition text did not reach the record: the run-time path hands the
             # advisory to the model's web fetch, and its call is a lead only (issue #58).
-            out["advisory_unread"] = next((e for e in failed if e.startswith(tuple(asked))),
-                                          f"{asked[0]} gave no advisory text for {cid}")
+            out["advisory_unread"] = unread or next((e for e in failed if e.startswith(tuple(asked))),
+                                                    f"{asked[0]} gave no advisory text for {cid}")
         f.write_text(json.dumps(out), encoding="utf-8")
 
     log(f"CVE.org: {len(wanted)} records (cached ones younger than {max_age_days} days are kept) ...")

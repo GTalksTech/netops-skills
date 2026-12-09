@@ -12,7 +12,9 @@
 # Author:       G Talks Tech
 # Notes:        Reads nothing per CVE from the skill's settings: the condition, the check commands
 #               and the workaround all come from the advisory fetched for this run. Which platforms
-#               are on this path is a platform setting (calls: model in settings/platforms.yaml).
+#               are on this path is a platform setting (calls: model in settings/platforms.yaml):
+#               Cisco IOS XE (issue #57) and FortiOS (issue #59, whose text is read from the
+#               FortiGuard advisory page and whose check commands are FortiOS show and grep).
 #               A call that is missing, was made on other evidence, or fails the check is never
 #               counted and never dropped (issue #58): the match is unconfirmed at its worst-case
 #               priority, with one reason and what closes it (reason), and is listed again in
@@ -142,7 +144,9 @@ def evidence_id(adv, version_line, results):
     body = [adv.get("id"), adv.get("revision"), (adv.get("condition") or {}).get("text"),
             (adv.get("workaround") or {}).get("text"), version_line,
             [[r["command"], r["status"], r["file"], r["matched"], [[x["line"], x["text"]] for x in r["lines"]]]
-             for r in results]]
+             # FortiOS: where the setting is at its default is evidence too (kept out when absent,
+             # so an IOS call's ID is what it was)
+             + ([[x["line"] for x in r["unset"]]] if "unset" in r else []) for r in results]]
     return hashlib.sha256(json.dumps(body, sort_keys=True).encode("utf-8")).hexdigest()[:16]
 
 
@@ -203,6 +207,12 @@ def check(call, req, adv, folder, cache=None):
                             "script ran (commands); with none, the call is unconfirmed")
         problems += [f"'{r['command']}' printed more lines than the script records: it cannot show that "
                      "something is absent" for r in commands if r["truncated"]]
+        # FortiOS 'show' prints only what is set: nothing printed means the setting is at its
+        # default, which can be 'on'.
+        problems += [f"'{r['command']}' reads a FortiOS 'show', which prints only what is set, and prints "
+                     "nothing: that shows the setting is at its default, not that the feature is off. Rest the "
+                     "call on a command that printed lines, or call it unconfirmed"
+                     for r in commands if not r["lines"] and r.get("defaults_hidden")]
         quoted_at = {(x["file"], x["line"]) for x in lines}
         for r in req["evidence"]:
             if r["status"] == evidence.RAN and r["lines"] and r not in commands \
@@ -234,7 +244,9 @@ def accepted_call(call, req, adv, parts, pcfg, named=()):
     src = parts["vendor"] or {}
     cmd_src = {c["command"]: c.get("source") for c in adv.get("check_commands") or []}
     checks = [{"command": r["command"], "source": cmd_src.get(r["command"]), "file": r["file"],
-               "matched": r["matched"], "lines": r["lines"], "truncated": r["truncated"]} for r in parts["commands"]]
+               "matched": r["matched"], "lines": r["lines"], "truncated": r["truncated"],
+               **({"unset": r["unset"], "unset_count": r["unset_count"]} if "unset" in r else {})}
+              for r in parts["commands"]]
     flat = list(dict.fromkeys([x["text"] for x in parts["lines"]] + [x["text"] for r in parts["commands"]
                                                                     for x in r["lines"]]))
     cond = f'{vendor}: "{quote}"' if quote else "the model could not decide from the saved output"
@@ -254,7 +266,8 @@ def accepted_call(call, req, adv, parts, pcfg, named=()):
                          "version_match": req["version"]["matched_by"],
                          "vendor_quote": src.get("source"),
                          "evidence": "the device's saved snapshot files, each line checked by the script",
-                         "checks": "the vendor's check commands, run on the saved snapshot files by the script",
+                         "checks": "the advisory's check commands (each with its own source), run on the saved snapshot "
+                                   "files by the script",
                          "exposure": "the general features the CVE text names that are on in the saved config "
                                      "(settings/platforms.yaml keywords), else the device's own exposure"}}
     out = {"status": status, "named": list(named), "proof": proof,
@@ -346,8 +359,11 @@ class Session:
         rec = hit["record"]
         adv = rec["advisory"] if has_text(rec) else {"id": None, "url": url}
         folder = self.repo / str(dev.get("site")) / str(dev["name"])
-        config = (pcfg.get("config") or {}).get("file")
-        results = [evidence.run(c["command"], folder, config, self._files) for c in adv.get("check_commands") or []]
+        config = pcfg.get("config") or {}
+        # the check commands are written for the platform's own CLI: FortiOS show and grep, else IOS
+        syntax = evidence.FORTIOS if config.get("parser") == evidence.FORTIOS else evidence.IOS
+        results = [evidence.run(c["command"], folder, config.get("file"), self._files, syntax)
+                   for c in adv.get("check_commands") or []]
         ident = adv if adv["id"] else {"id": f"{rec['id']} {url}"}
         return {"cve": rec["id"], "device": dev["name"], "title": rec.get("title"), "advisory": adv["id"],
                 "evidence_id": evidence_id(ident, dev.get("version_evidence"), results),

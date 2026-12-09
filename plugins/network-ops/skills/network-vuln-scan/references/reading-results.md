@@ -144,7 +144,7 @@ without one, check `now` (`not affected`: the condition is off now).
   call is not used (`waiting`, `stale`, `rejected` with `problems`, `source not fetched`,
   `lead only`); the entry is then unconfirmed. Top-level `model_calls` has the counts and the
   rejected calls.
-- An unconfirmed entry on that path (Cisco IOS XE today) has `reason`: `code`, `text` (one plain
+- An unconfirmed entry on that path (Cisco IOS XE and FortiOS today) has `reason`: `code`, `text` (one plain
   sentence) and `closes` (what closes it). The four codes on this path: `not judged` (no model has judged it
   on this evidence: run the skill in a harness), `output missing` (the saved output lacks what
   the condition needs; `reason.commands` are the check commands to add to the snapshot),

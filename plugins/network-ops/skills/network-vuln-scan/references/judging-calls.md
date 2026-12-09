@@ -2,13 +2,14 @@
 
 Read this when `run` prints `"status": "judge"`. You decide whether each waiting version match
 is affected, and the script accepts your call only if every quote in it exists word for word.
-Covers Cisco IOS XE today; other platforms keep the script's own call.
+Covers Cisco IOS XE and Fortinet FortiOS; other platforms keep the script's own call.
 
 ## Steps
 
 1. Open `model_calls.to_judge_file` (`<out>/calls/to-judge.json`). `advisories` holds each
-   advisory once: `condition.text` (the vendor's whole "vulnerable products" text),
-   `check_commands` and `workaround.text`. `to_judge` has one entry per CVE and device.
+   advisory once: `condition.text` (the vendor's whole "vulnerable products" text; for Fortinet
+   the advisory page's summary and notes), `check_commands` and `workaround.text`, each with its
+   `source`. `to_judge` has one entry per CVE and device.
 2. For each entry, read the condition text of its `advisory`, then its `evidence`: every check
    command the vendor gives, run by the script on the device's saved output.
    - `status: ran` with `lines`: what the device prints, each with its `file` and `line`.
@@ -57,6 +58,32 @@ lead. Say so when you report it.
 - Unsure, or the condition has a part the evidence does not cover: `unconfirmed`. A wrong
   `not affected` hides a real vulnerability.
 - Judge only from the advisory text and the saved output. Never from memory of the CVE.
+
+## FortiOS
+
+Fortinet names the daemon or feature in the summary and how to turn it off in the workaround; it
+rarely writes "affected if". Read both fields, and the entry's `title`.
+
+- A check command with `built: true` was made by the script from a config example in the
+  advisory: `config system interface` with `set allowaccess ...` becomes
+  `show system interface | grep -f allowaccess`. It prints the device's own lines for the setting
+  the advisory changes. `grep -f` adds the `config` and `edit` line above each match: read which
+  entry a line belongs to.
+- FortiOS `show` prints only what is set. A command that prints nothing shows the setting is at
+  its default, not that the feature is off: the script rejects `not affected` on it.
+  `not affected` needs printed lines that show the feature off everywhere the advisory names
+  (for example every `allowaccess` line, none with `fgfm`).
+- `unset` lists the entries of the section (each `edit`, or the block itself) where no line
+  matched: the setting is at its default there. With `unset` not empty, call `not affected` only
+  when the default is plainly off for what the advisory names (an interface with no
+  `allowaccess` line allows nothing); when you cannot tell the default, `unconfirmed`.
+- grep matches part of a line: `status` also matches `set status down` on an interface. Read
+  each line before you count it.
+- `no saved output` with a note that the saved config has no such section (or not in every
+  VDOM): nothing is set there or the snapshot account cannot see it. No evidence either way:
+  `unconfirmed`.
+- No check command (the advisory shows no config): quote lines from `show.txt` for `affected`;
+  otherwise `unconfirmed` with a `lead`. `not affected` is not possible.
 
 ## The call
 

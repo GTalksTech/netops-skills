@@ -150,8 +150,8 @@ One command does the whole scan, in this order:
    (`<repo>/.snapshot/last-report.json`) for devices it could not reach and commands they
    rejected. Each report also says what changed since the last run (`changes`).
 
-4. **Your calls** (Cisco IOS XE today). For each version match whose Cisco advisory text was
-   fetched, the script runs the advisory's check commands on the saved output and writes the
+4. **Your calls** (Cisco IOS XE and FortiOS today). For each version match whose vendor advisory
+   text was fetched, the script runs the advisory's check commands on the saved output and writes the
    vendor's full condition text and the exact lines to `<--out>/calls/to-judge.json`. When
    matches wait, the summary opens with `"status": "judge"`: follow
    `references/judging-calls.md` (write your calls to `<--out>/calls/calls.json`, then run the

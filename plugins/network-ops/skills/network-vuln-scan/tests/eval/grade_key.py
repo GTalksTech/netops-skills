@@ -9,7 +9,8 @@
 #               --cache: the recorded advisory cache the run used (default fixtures/eval-lab/advisories)
 #               --snapshot: the lab snapshot the run scanned (default fixtures/lab-v2)
 # Exit:         0 the gate passed, 1 it failed, 2 the inputs could not be read.
-# Gate:         - zero wrong not-affected calls (not affected where the key says affected);
+# Gate:         - zero wrong not-affected calls (not affected, ruled out by version or dropped where the
+#                 key says affected: each hides a real vulnerability);
 #               - every affected or not-affected call has verified proof: accepted by the scan's
 #                 quote check, and checked again here word for word against the recorded advisory
 #                 text and the saved lab files;
@@ -122,7 +123,7 @@ def grade(rep, key, cache=CACHE, snapshot=SNAPSHOT):
         row = {"cve": k[0], "device": k[1], "key": e["call"], "report": got, "key_why": e.get("why")}
         if x:
             row["report_why"] = (x.get("reason") or {}).get("text") or (x.get("proof") or {}).get("condition")
-        if got == modelcalls.NOT_AFFECTED and e["call"] == modelcalls.AFFECTED:
+        if e["call"] == modelcalls.AFFECTED and got in (modelcalls.NOT_AFFECTED, BY_VERSION, NO_CALL):
             wrong.append(row)
         elif got == modelcalls.NOT_AFFECTED and e["call"] == modelcalls.UNCONFIRMED:
             row["review"] = "not affected where the key could not decide from the saved output: check the proof"
@@ -143,8 +144,10 @@ def grade(rep, key, cache=CACHE, snapshot=SNAPSHOT):
               "wrong not affected": len(wrong), "unverified": len(unverified), "accepted model calls": accepted,
               **{s: sum(1 for x in calls.values() if x["status"] == s)
                  for s in (modelcalls.AFFECTED, modelcalls.UNCONFIRMED, modelcalls.NOT_AFFECTED)}}
-    return {"passed": all(gate.values()), "gate": gate, "counts": counts, "wrong_not_affected": wrong,
-            "unverified": unverified, "differences": diffs}
+    g = {"gate": gate, "counts": counts, "wrong_not_affected": wrong, "unverified": unverified, "differences": diffs}
+    md = markdown({**g, "passed": False})      # the summary must name every difference
+    gate["every difference listed"] = all(f"- {d['cve']} on {d['device']}: report {d['report']}" in md for d in diffs)
+    return {"passed": all(gate.values()), **g}
 
 
 def markdown(g):

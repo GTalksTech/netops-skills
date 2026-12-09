@@ -12,7 +12,7 @@
 # Setup (maintainer only): create the environment "vuln-scan-eval" (Settings > Environments) and add
 # the secret ANTHROPIC_API_KEY to it; optionally restrict it with required reviewers. Optional
 # repository variables: VULN_SCAN_EVAL_MODEL (default opus), CLAUDE_CODE_VERSION (npm version of
-# @anthropic-ai/claude-code, default latest). Pull requests from forks skip the run (no secrets).
+# @anthropic-ai/claude-code, default 2.1.340, pinned so runs repeat). Pull requests from forks skip the run (no secrets).
 # Anthropic API addresses: platform.claude.com/docs/en/api/ip-addresses, read 2026-12-09.
 # Built against the GitHub Actions docs as read 2026-11-27 (secure-use, environments, artifacts).
 name: Vuln scan answer-key eval
@@ -65,7 +65,7 @@ jobs:
     permissions: {}
     env:
       MODEL: ${{ vars.VULN_SCAN_EVAL_MODEL || 'opus' }}
-      CLAUDE_CODE_VERSION: ${{ vars.CLAUDE_CODE_VERSION || 'latest' }}
+      CLAUDE_CODE_VERSION: ${{ vars.CLAUDE_CODE_VERSION || '2.1.340' }}
       WS: /opt/eval-ws
     steps:
       - name: The API key is set

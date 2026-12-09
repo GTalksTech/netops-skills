@@ -130,6 +130,17 @@ def test_a_wrong_not_affected_call_fails_the_gate():
     assert "Wrong not-affected calls" in grade_key.markdown(g)
 
 
+def test_an_affected_match_the_report_drops_fails_the_gate():
+    """A match the key says is affected that the report leaves out hides it as surely as a wrong
+    not affected."""
+    rep = json.loads(RECORDED.read_text(encoding="utf-8"))
+    for f in rep["findings"]:
+        f["devices"] = [x for x in f["devices"] if (f["id"], x["device"]) != ("CVE-2026-126256", "fw-01")]
+    g = grade_key.grade(rep, KEY)
+    assert not g["passed"] and [(r["cve"], r["report"]) for r in g["wrong_not_affected"]] == \
+        [("CVE-2026-126256", grade_key.NO_CALL)]
+
+
 def test_a_call_whose_quote_is_not_in_the_advisory_fails_the_gate():
     rep = json.loads(RECORDED.read_text(encoding="utf-8"))
     for f in rep["findings"]:

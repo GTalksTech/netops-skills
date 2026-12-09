@@ -91,7 +91,6 @@ def general_features(pcfg):
     commands and its off switch."""
     out = {}
     for name, spec in ((pcfg or {}).get("features") or {}).items():
-        spec = spec if isinstance(spec, dict) else {"match": spec}
         out[name] = {"match": spec.get("match") or "", "check": list(spec.get("check") or []),
                      "off": spec.get("turn_off")}
     return out

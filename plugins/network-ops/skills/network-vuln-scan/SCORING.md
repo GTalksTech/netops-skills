@@ -226,11 +226,7 @@ Run on the saved fixtures (recorded advisory cache fetched 2026-11-07). Since is
 affected or not-affected call is the model's, made from the vendor's advisory text (ADR 0002): the
 results below are pinned in `tests/test_priority.py` with the calls a model makes on this network
 (`tests/fake_model.py`, checked by hand against each saved config). Calls on the lab are graded by
-the answer-key eval (`tests/eval/`).
-
-**Lab v2** (sanitized output from the CML lab, IOS-XE 17.16.1a): CVE-2025-20352 (SNMP, in CISA
-KEV) is P2 on hq-edge-rtr-01, hq-dist-sw-01 and hq-acc-sw-01: actively exploited, but every SNMP
-community has an ACL, so not reachable from the internet.
+the answer-key eval (`tests/eval/`); the skill's own files state none of them.
 
 **Sample network** (tests/fixtures/snapshots, 12 devices). Every device call by priority; those
 marked (u) are unconfirmed (not judged in the test, or cached before the scan kept the vendor's

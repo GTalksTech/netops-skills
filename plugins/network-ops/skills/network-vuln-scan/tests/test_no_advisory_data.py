@@ -47,7 +47,7 @@ def test_platform_features_are_general_with_a_generic_check_and_off_switch():
             assert name in GENERAL, (p, name)
             # every key a string: YAML reads a bare 'off' as the boolean false
             assert set(spec) <= {"match", "check", "turn_off"} and all(isinstance(k, str) for k in spec), (p, name)
-            assert spec["match"] and spec["check"], (p, name)
+            assert spec["match"] and spec["check"] and spec["turn_off"], (p, name)
             re.compile(spec["match"])
     plats = vulnscan.load_platforms()
     assert modelcalls.general_features(plats["cisco_ios"])["http_server"]["off"].startswith("Turn the web UI off")

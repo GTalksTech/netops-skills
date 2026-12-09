@@ -69,6 +69,7 @@ cisco_ios:
     ike:
       match: '\bike(v2)?\b|internet key exchange|ipsec vpn'
       check: ['show running-config | include crypto isakmp|crypto ikev2|crypto map']
+      turn_off: 'Remove the crypto isakmp, ikev2 and crypto map configuration where IPsec VPN is not used.'
     ssl_vpn:
       match: 'web services|remote access ssl vpn|\bssl vpn\b'
       check: ['show running-config | section crypto ssl policy']
@@ -103,6 +104,7 @@ cisco_asa:
     snmp:
       match: '\bsnmp\b'
       check: ['show running-config snmp-server']
+      turn_off: 'Remove the snmp-server lines that are not needed and allow SNMP only from management hosts.'
   psirt: https://sec.cloudapps.cisco.com/security/center/softwarechecker.x
   advisory_ref: 'cisco\.com/security/center/content/CiscoSecurityAdvisory/'
   advisory_source: cisco_csaf
@@ -142,6 +144,7 @@ paloalto_panos:
     globalprotect:
       match: 'globalprotect'
       check: ['show config running | match global-protect']
+      turn_off: 'Remove the GlobalProtect portal and gateway from interfaces where they are not used.'
     mgmt_web:
       match: 'management (web )?interface|management web'
       check: ['show config running | match permitted-ip', 'show config running | match interface-management-profile']
@@ -184,6 +187,7 @@ cisco_nxos:
     snmp:
       match: '\bsnmp\b'
       check: ['show running-config snmp']
+      turn_off: 'Remove the snmp-server lines that are not needed and allow SNMP only from management hosts.'
     nxapi:
       match: '\bnx-api\b'
       check: ['show feature | include nxapi']
@@ -206,9 +210,11 @@ cisco_xr:
     snmp:
       match: '\bsnmp\b'
       check: ['show running-config snmp-server']
+      turn_off: 'Remove the snmp-server lines that are not needed and allow SNMP only from management hosts.'
     ssh:
       match: '\bssh\b'
       check: ['show running-config ssh']
+      turn_off: 'Allow SSH only from management addresses (an access list on the SSH server).'
   psirt: https://sec.cloudapps.cisco.com/security/center/publicationListing.x
   advisory_ref: 'cisco\.com/security/center/content/CiscoSecurityAdvisory/'
   advisory_source: cisco_csaf
@@ -234,9 +240,11 @@ cisco_ftd:
     mgmt_http:
       match: 'management (web )?interface|device manager|\bfdm\b'
       check: ['FMC: Devices > Platform Settings > HTTP Access', 'show running-config http']
+      turn_off: 'Allow HTTP access only from trusted management hosts (FMC Platform Settings > HTTP Access).'
     snmp:
       match: '\bsnmp\b'
       check: ['FMC: Devices > Platform Settings > SNMP', 'show running-config snmp-server']
+      turn_off: 'Allow SNMP only from management hosts (FMC Platform Settings > SNMP), or turn it off.'
   psirt: https://sec.cloudapps.cisco.com/security/center/softwarechecker.x
   advisory_ref: 'cisco\.com/security/center/content/CiscoSecurityAdvisory/'
   advisory_source: cisco_csaf

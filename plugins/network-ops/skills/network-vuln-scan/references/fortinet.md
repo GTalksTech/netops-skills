@@ -65,10 +65,7 @@ unconfirmed call whose advisory gives no check command lists its generic check (
 ## Checked on the lab
 
 The lab v2 FortiGate (FortiOS 8.0.1, CML) is part of the answer-key eval (issue #61,
-`tests/eval/`): the hand-checked calls on its four 8.0.1 CVEs grade the model's calls there. Its
-saved `show` has no `config router` section (the snapshot account most likely cannot see
-routing), so a condition on OSPF or BGP stays unconfirmed with `show router ospf` or
-`show router bgp` proposed for the snapshot profile.
+`tests/eval/`), which grades the model's calls on it.
 
 ## IPS log over the REST API (targeted CVEs)
 
@@ -156,8 +153,10 @@ certificate not checked; 401 (wrong or replaced key, or the scan machine is not 
 
 - A snapshot account with a non-super-admin profile sees only part of the config. The scan
   still reads interfaces and SSL VPN settings; check the run notes. A section it cannot see (no
-  `config router ...`, no `config vpn ssl settings`) makes that condition unknown, never off: give
-  the account read access to routing and VPN (or a super-admin read-only profile) to settle it.
+  `config vpn ssl settings`, no `config router ...`) is never taken as off: the SSL VPN feature
+  is unknown, and a check command on the hidden section gives no evidence, so the call stays
+  unconfirmed. Give the account read access to routing and VPN (or a super-admin read-only
+  profile) to settle it.
 - IPS log entries map to a CVE only through a CVE ID in the entry or a signature an advisory
   names. Fortinet's log reference has no `cve` field for log ID 16384 (7.6.2), and FortiGuard's
   signature encyclopedia (attack ID to CVE) is not read, so an attempt on a signature no advisory

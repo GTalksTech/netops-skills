@@ -2,22 +2,23 @@
 # Script:       fmc_api.py
 # Purpose:      Read the FTD devices a Cisco Secure Firewall Management Center (FMC) manages,
 #               with their software versions, from FMC's REST API, so managed FTD firewalls are
-#               matched to Cisco advisories without logging in to each (issue #30).
+#               covered without logging in to each (issue #30). network-snapshot's FMC collector
+#               (api_collectors.py) saves what it reads; network-vuln-scan reads the saved records.
 # Usage:        saved = fmc_api.collect(entry, creds)    # entry: one inventory fmc: entry
-#               fmc_api.save(saved, out_dir)            # <out>/fmc/<name>.json
 # Author:       G Talks Tech
 # Notes:        Read-only. The only POST is FMC's token request (/api/fmc_platform/v1/auth/
 #               generatetoken, HTTP basic auth); everything else is a GET, and _call refuses any
-#               other method or path. So a read-only FMC user is enough (references/cisco-ftd.md).
+#               other method or path. So a read-only FMC user is enough (references/coverage.md).
 #               The password comes from the shared credential lookup (lib/credentials) and is
 #               held for the token request only: never printed, logged or saved. The token is held
 #               in memory for the run. Errors name the API path and HTTP status, never a header
 #               or a response body. The saved records are read by lib/devicefacts/fmc.py.
+#               urllib_transport (no redirects, TLS errors without secrets) is also the FortiGate
+#               log reader's (fortigate_logs.py).
 # ============================================================
 import base64
 import datetime as dt
 import json
-import os
 import re
 import ssl
 import time
@@ -26,13 +27,15 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+import pluginlib  # noqa: F401  (puts plugins/network-ops/lib on sys.path, for credentials)
+
 TOKEN_PATH = "/api/fmc_platform/v1/auth/generatetoken"
 VERSION_PATH = "/api/fmc_platform/v1/info/serverversion"
 RECORDS_PATH = "/api/fmc_config/v1/domain/{uuid}/devices/devicerecords"
 PAGE = 100
 MAX_PAGES = 200
 TIMEOUT = 60
-UA = "netops-skills network-vuln-scan"
+UA = "netops-skills network-snapshot"
 DOMAIN_UUID = re.compile(r"^[0-9A-Fa-f-]{8,64}$")
 KEEP = {"id": "id", "name": "name", "sw_version": "sw_version", "model": "model", "modelNumber": "model_number",
         "ftdMode": "ftd_mode"}
@@ -242,25 +245,3 @@ def collect(entry, creds, transport=None, now=None, sleep=time.sleep):
             "domains": [d for d, _ in c.domains],
             "tls": "not verified" if entry.get("verify_tls") is False else "ca_file" if entry.get("ca_file")
             else "verified", "devices": sorted(devices, key=lambda d: (str(d.get("name")), str(d.get("id"))))}
-
-
-def saved_path(out_dir, name):
-    return Path(out_dir).expanduser() / "fmc" / f"{name}.json"
-
-
-def save(saved, out_dir):
-    path = saved_path(out_dir, saved["fmc"])
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".writing")
-    tmp.write_text(json.dumps(saved, indent=1), encoding="utf-8")
-    os.replace(tmp, path)
-    return path
-
-
-def load(out_dir, name):
-    """The device records saved from one FMC, or None."""
-    try:
-        data = json.loads(saved_path(out_dir, name).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return data if isinstance(data, dict) else None

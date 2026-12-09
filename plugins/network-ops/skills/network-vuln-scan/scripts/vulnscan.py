@@ -19,10 +19,11 @@
 # Dependencies: Python 3.9+, pyyaml. fetch needs HTTPS to the public sources above.
 # Author:       G Talks Tech
 # GitHub:       github.com/GTalksTech/netops-skills (plugins/network-ops)
-# Notes:        Never logs in to a network device and never changes config. The one exception is
-#               the FTD versions: 'run' reads them from each FMC in the inventory's fmc: list over
-#               FMC's REST API, GET only after the token request (fmc_api.py, issue #30), and saves
-#               them to <out>/fmc/<name>.json; --offline uses the saved ones. Configuration
+# Notes:        Never contacts a network device or its management API and never changes config.
+#               network-snapshot holds all device access (issue #67): the FTD versions its FMC
+#               collector read (<repo>/<site>/<fmc>/fmc-device-records.json) and the FortiGate IPS
+#               log its log collector kept (<repo>/.snapshot/api/...) are read from the snapshot
+#               repo like any other saved output (lib/snapshotfiles). Configuration
 #               hardening, end-of-support and IPS-age checks are parked for network-hardening-audit
 #               and network-lifecycle-check (ADR 0001, seccheck.py): this scan does not call the
 #               check modules (vendor_*.py, ios_*.py, fgt_hardening.py, lifecycle checks) or score
@@ -63,8 +64,7 @@ import advisories  # noqa: E402
 import changes  # noqa: E402
 import coverage  # noqa: E402
 import events as events_mod  # noqa: E402
-import fgt_logs  # noqa: E402
-import fmc_api  # noqa: E402
+import fgt_logs  # noqa: E402  (the FortiGate IPS log network-snapshot saved)
 import freshness  # noqa: E402
 import modelcalls  # noqa: E402  (the run-time path: evidence, the model's calls and their check)
 import pluginlib  # noqa: E402,F401  (puts the network-ops lib on the path)
@@ -75,6 +75,7 @@ import support  # noqa: E402  (end of security support, looked up at run time)
 import tags  # noqa: E402
 import versions  # noqa: E402
 import devicefacts  # noqa: E402  (after pluginlib, which puts it on the path)
+import snapshotfiles  # noqa: E402  (where network-snapshot saves what its API collectors read)
 
 SETTINGS = HERE.parent / "settings"
 SNAPSHOT_SCRIPT = HERE.parent.parent / "network-snapshot" / "scripts" / "snapshot.py"
@@ -122,21 +123,33 @@ def load_inventory(repo):
 
 
 def fmc_entries(inventory, site=None, device=None):
-    """The inventory's FMC entries (devicefacts.fmc.entries) in scope, and the problems with any
-    entry left out. A --device that names an inventory device leaves every FMC out of scope; any
-    other name may be an FTD, so the FMCs stay in."""
-    entries, problems = devicefacts.fmc.entries(inventory)
-    if device and any(isinstance(d, dict) and d.get("name") == device for d in inventory.get("devices") or []):
-        return [], problems
-    return [e for e in entries if not site or e.get("site") == site], problems
+    """The inventory's FMC entries in scope, and the problems with any entry left out: the same
+    scope network-snapshot reads them in (devicefacts.fmc.in_scope)."""
+    return devicefacts.fmc.in_scope(inventory, site, device)
 
 
-def ftd_facts(inventory, out_dir, platforms, site=None, device=None):
-    """Device facts for the FTDs each FMC in scope manages, from the device records saved at the
-    last FMC read (<out>/fmc/<name>.json), with their inventory tags (the fmc entry's ftd:)."""
+def fmc_status(repo, entry):
+    """When network-snapshot last tried and last read one FMC, and the error of the last try:
+    {fmc, attempted_at, read_at, devices, error}, or None when it never tried."""
+    return snapshotfiles.read_json(snapshotfiles.api_state_path(repo, entry["site"], entry["name"],
+                                                                snapshotfiles.FMC_STATUS))
+
+
+def fmc_records(repo, entry):
+    """One FMC's FTD device records as network-snapshot committed them, with the time it read them
+    ('collected', from its status), or None when it never read them."""
+    saved = snapshotfiles.read_json(snapshotfiles.fmc_records_path(repo, entry["site"], entry["name"]))
+    if saved is None:
+        return None
+    return {**saved, "collected": (fmc_status(repo, entry) or {}).get("read_at")}
+
+
+def ftd_facts(inventory, repo, platforms, site=None, device=None):
+    """Device facts for the FTDs each FMC in scope manages, from the device records network-snapshot
+    saved at its last FMC read, with their inventory tags (the fmc entry's ftd:)."""
     defaults, out = inventory.get("defaults") or {}, []
     for e in fmc_entries(inventory, site, device)[0]:
-        for rec in devicefacts.fmc.read(e, fmc_api.load(out_dir, e["name"]), platforms, defaults):
+        for rec in devicefacts.fmc.read(e, fmc_records(repo, e), platforms, defaults):
             if device and rec["name"] != device:
                 continue
             tags.read(devicefacts.fmc.ftd_entry(e, rec["name"], defaults), rec)
@@ -145,19 +158,20 @@ def ftd_facts(inventory, out_dir, platforms, site=None, device=None):
     return out
 
 
-def fmc_state(inventory, out_dir, site=None, status=None, device=None):
+def fmc_state(inventory, repo, site=None, device=None):
     """One line per FMC in scope for the report and the coverage gaps: {name, host, site, port,
-    username, account, verify_tls, tried, error, read_at, devices, server_version}. status: this
-    run's reads ({name: {tried, error}}, fmc_step); None or missing: not read this run."""
+    username, account, verify_tls, tried, error, read_at, devices, server_version}. tried: network-
+    snapshot has tried to read it; error: what its last try got; read_at: its last good read."""
     entries, problems = fmc_entries(inventory, site, device)
     out = []
     for e in entries:
-        saved = fmc_api.load(out_dir, e["name"]) or {}
-        st = (status or {}).get(e["name"]) or {"tried": False, "error": None}
+        saved = fmc_records(repo, e) or {}
+        st = fmc_status(repo, e) or {}
         out.append({"name": e["name"], "host": e["host"], "site": e["site"], "port": e.get("port"),
                     "username": e["username"], "account": str(e.get("credential") or e["username"]),
-                    "verify_tls": e.get("verify_tls") is not False, "tried": st["tried"], "error": st["error"],
-                    "read_at": saved.get("collected"), "devices": len(saved.get("devices") or []) if saved else None,
+                    "verify_tls": e.get("verify_tls") is not False, "tried": bool(st.get("attempted_at")),
+                    "error": st.get("error") or None, "read_at": saved.get("collected"),
+                    "devices": len(saved.get("devices") or []) if saved else None,
                     "server_version": saved.get("server_version")})
     return out, problems
 
@@ -303,86 +317,52 @@ def read_events(args, out_dir, notes):
     return read_event_files(args, out_dir, notes)[0]
 
 
-# ---------- FortiGate IPS log over the REST API (issue #36) ----------
-def fortigate_reads(args, devices, out_dir):
-    """Per FortiGate in scope: its API entry (None: no api_credential), this run's read
-    ({tried, error, read}, fgt_step) and what the last runs kept (<out>/history/fortigate-logs.json).
-    Returns ([{name, host, entry, status, prev}], problems, state)."""
-    entries, problems = fgt_logs.entries(devices)
+# ---------- FortiGate IPS log, as network-snapshot read it (issues #36, #67) ----------
+def fortigate_reads(devices, repo):
+    """Per FortiGate in scope: its API entry (None: no api_credential), the log network-snapshot
+    saved for it (None: never read) and its entries. Returns ([{name, host, entry, saved,
+    entries}], problems with the inventory's API settings)."""
+    entries, problems = devicefacts.fortigate_api.entries(devices)
     by = {e["name"]: e for e in entries}
-    state = fgt_logs.load_state(out_dir)
-    status = getattr(args, "fgt_status", None) or {}
-    out = [{"name": d["name"], "host": d.get("host"), "entry": by.get(d["name"]),
-            "status": status.get(d["name"]) or {"tried": False, "error": None, "read": None},
-            "prev": state["devices"].get(d["name"]) or {}}
-           for d in devices if d.get("device_type") == "fortinet"]
-    return out, problems, state
+    out = []
+    for d in devices:
+        if d.get("device_type") != "fortinet":
+            continue
+        saved = fgt_logs.load(repo, d) if d["name"] in by else None
+        out.append({"name": d["name"], "host": d.get("host"), "entry": by.get(d["name"]), "saved": saved,
+                    "entries": fgt_logs.entries_of(saved)})
+    return out, problems
 
 
 def fortigate_entries(fgts):
-    """Every log entry this run can use: this run's reads, then the evidence the last runs kept."""
-    return [e for f in fgts for e in ((f["status"].get("read") or {}).get("entries") or [])
-            + list(f["prev"].get("evidence") or [])]
+    """Every log entry this run can use: what network-snapshot kept of each FortiGate's IPS log."""
+    return [e for f in fgts for e in f["entries"]]
 
 
-def fortigate_evidence(fgts, state, affected, maps):
-    """The log entries that name a CVE a device here is affected by (this run's matches merged with
-    the evidence kept from earlier runs), as events; one report line per FortiGate; the state to
-    save once the run is written. Entries that match nothing are dropped."""
+def fortigate_evidence(fgts, affected, maps):
+    """The log entries that name a CVE a device here is affected by, as events, and one report line
+    per FortiGate. Entries that match nothing are dropped."""
     evs, rows = [], []
-    new_state = {"version": 1, "devices": dict(state.get("devices") or {})}
-    now_ms = fgt_logs.epoch_ms(dt.datetime.now(dt.timezone.utc))
     for f in fgts:
-        st, prev, read = f["status"], f["prev"], f["status"].get("read")
+        saved = f["saved"] or {}
+        last = saved.get("last_read") or {}
         row = {"name": f["name"], "host": f["host"], "configured": f["entry"] is not None,
                "account": (f["entry"] or {}).get("credential"), "port": (f["entry"] or {}).get("port"),
-               "tried": st["tried"], "error": st["error"], "read_at": prev.get("read_at"),
-               "source": prev.get("source"), "window_from": None, "window_to": None,
-               "rows": None, "matched": 0, "evidence": 0, "truncated": False, "partial": False}
-        if f["entry"] is None:
-            rows.append(row)
-            continue
-        kept = fgt_logs.match(read["entries"], *maps, affected) if read else []
-        evidence = fgt_logs.merge(prev.get("evidence") or [], kept, read["now_ms"] if read else now_ms)
-        if read:
-            row.update(read_at=read["read_at"], source=read["source"], rows=read["rows"], matched=len(kept),
-                       window_from=_ms_text(read["since_ms"]), window_to=_ms_text(read["now_ms"]),
-                       truncated=read["truncated"], partial=read["partial"])
-            # a read the FortiGate had not finished searching is read again from the same start next run
-            # (merge drops the repeats); a truncated one moves on: the rows past the cap are not read
-            through = read["since_ms"] if read["partial"] else read["now_ms"]
-            new_state["devices"][f["name"]] = {"read_through_ms": through, "read_at": read["read_at"],
-                                               "source": read["source"], "evidence": evidence}
-        elif prev:
-            new_state["devices"][f["name"]] = {**prev, "evidence": evidence}
-        now_matching = [e for e in evidence if set(fgt_logs.cves_for(e, *maps)) & set(affected)]
-        row["evidence"] = len(now_matching)
-        evs += fgt_logs.as_events(now_matching)
+               "tried": bool(saved.get("attempted_at")), "error": saved.get("error") or None,
+               "read_at": saved.get("read_at"), "source": saved.get("source"),
+               "window_from": _ms_text(saved.get("window_from_ms")), "window_to": _ms_text(last.get("now_ms")),
+               "rows": len(f["entries"]) if saved else None, "matched": 0, "evidence": 0,
+               "truncated": bool(last.get("truncated")), "partial": bool(last.get("partial"))}
+        if f["entry"] is not None:
+            kept = fgt_logs.match(f["entries"], *maps, affected)
+            row["matched"] = row["evidence"] = len(kept)
+            evs += fgt_logs.as_events(kept)
         rows.append(row)
-    return evs, rows, new_state
+    return evs, rows
 
 
 def _ms_text(ms):
     return dt.datetime.fromtimestamp(ms / 1000, dt.timezone.utc).isoformat(timespec="seconds") if ms else None
-
-
-def fgt_step(args, devices, repo):
-    """Read the IPS log of each FortiGate in scope that has an api_credential, for the window since
-    the last good read (GET only, fgt_logs), unless --offline. A failed read keeps the evidence
-    already stored; its error becomes a coverage gap. Returns {name: {tried, error, read}}."""
-    entries = fgt_logs.entries(devices)[0]
-    if args.offline or not entries:
-        return {}
-    creds = credential_lookup(repo, lambda m: print(m, file=sys.stderr))
-    state = fgt_logs.load_state(args.out)
-    out = {}
-    for e in entries:
-        since = (state["devices"].get(e["name"]) or {}).get("read_through_ms")
-        try:
-            out[e["name"]] = {"tried": True, "error": None, "read": fgt_logs.collect(e, creds, since)}
-        except fgt_logs.FGTError as x:
-            out[e["name"]] = {"tried": True, "error": {"kind": x.kind, "text": str(x)[:300]}, "read": None}
-    return out
 
 
 def version_rule_outs(d, pcfg, ruled):
@@ -629,10 +609,10 @@ def build(args):
     facts = [device_facts(d, repo, platforms) for d in devices]
     notes = []
     inventory = load_inventory(repo)
-    fmc, problems = fmc_state(inventory, out_dir, args.site, getattr(args, "fmc_status", None), args.device)
+    fmc, problems = fmc_state(inventory, repo, args.site, args.device)
     notes += problems + [f"FMC {f['name']}: its certificate is not checked (verify_tls: false in the inventory)"
                          for f in fmc if not f["verify_tls"]]
-    for r in ftd_facts(inventory, out_dir, platforms, args.site, args.device):     # FTDs, from FMC
+    for r in ftd_facts(inventory, repo, platforms, args.site, args.device):     # FTDs, from FMC
         if any(r["name"] == f["name"] for f in facts):
             notes.append(f"FTD {r['name']} (FMC {r['managed_by']}) has the name of an inventory device: left out")
         else:
@@ -643,7 +623,7 @@ def build(args):
     if not args.no_cves and cache is None:
         notes.append("no advisory cache: run 'vulnscan.py fetch' first. CVE matching skipped.")
     maps = signature_maps(cache)
-    fgts, fgt_problems, fgt_state = fortigate_reads(args, devices, out_dir)     # IPS log over the API
+    fgts, fgt_problems = fortigate_reads(devices, repo)     # IPS log, as network-snapshot read it
     notes += fgt_problems + [f"FortiGate {f['name']}: the API certificate is not checked (verify_tls: false in the "
                              "inventory)" for f in fgts if f["entry"] and f["entry"].get("verify_tls") is False]
     attacked = set((ev_summary or {}).get("cve_events", {})) | \
@@ -656,7 +636,7 @@ def build(args):
     findings, unconfirmed, not_affected = split_calls(findings)
     # attempts count only against CVEs a device here is affected by
     affected = {f["id"]: f for f in findings if f["type"] == "cve"}
-    api_evs, fgt_rows, args.fgt_new_state = fortigate_evidence(fgts, fgt_state, affected, maps)
+    api_evs, fgt_rows = fortigate_evidence(fgts, affected, maps)
     if ev_summary or api_evs:
         summ = ev_summary or {"signature_spikes": [], "source_spikes": [], "not_blocked": {}}
         # spikes and not-blocked read the exported files only: the API keeps matched entries alone
@@ -733,16 +713,14 @@ def scope(devices, fmc=None):
 def coverage_report(facts, devices, unconfirmed, cache, platforms, repo, out_dir, at, no_cves=False, fmc=None,
                     fgt=None, no_support_date=()):
     """What the run could not get, each with its fix, compared with the last run (coverage.py).
-    fgt: the FortiGate log reads of this run (fortigate_evidence); a FortiGate whose API was not
-    tried (--offline) keeps its API gaps open."""
+    fgt: each FortiGate's IPS log as network-snapshot read it (fortigate_evidence)."""
     snap = coverage.load_snapshot_report(repo)
     gaps = coverage.gaps(facts, devices, unconfirmed, cache, platforms, snap,
                          repo, no_cves, fmc=fmc, fgt=fgt)
     gaps = coverage.with_support_gaps(gaps, no_support_date)     # no end-of-support date (support.py)
     snap_scope = None if snap is None else set(snap.get("devices_ok") or []) | \
         {f.get("device") for f in snap.get("failures") or []}
-    untried = {f["name"] for f in fgt or [] if f["configured"] and not f["tried"]}
-    cov = coverage.compare(gaps, coverage.load_history(out_dir), scope(facts, fmc), snap_scope, at, untried)
+    cov = coverage.compare(gaps, coverage.load_history(out_dir), scope(facts, fmc), snap_scope, at)
     cov["proposals"] = coverage.proposals(cov["gaps"])
     cov["snapshot_report"] = {k: snap.get(k) for k in ("taken", "target", "commit")} if snap else None
     cov["history"] = str(coverage.history_path(out_dir))
@@ -839,7 +817,7 @@ def refresh_advisories(args, platforms):
     """Refresh the advisory cache for the platforms in the inventory (needs the internet)."""
     repo = Path(args.repo).expanduser()
     devices = load_devices(repo)
-    ftd = ftd_facts(load_inventory(repo), args.out, platforms)       # FTDs, as last read from FMC
+    ftd = ftd_facts(load_inventory(repo), repo, platforms)       # FTDs, as network-snapshot last read them
     types = {d.get("device_type") for d in devices} | {r["platform"] for r in ftd}
     used = sorted(p for p in types & set(platforms) if platforms[p].get("cve_matching") != "manual")
     log = lambda m: print(m, file=sys.stderr)  # noqa: E731
@@ -864,24 +842,6 @@ def cisco_versions(devices, repo, platforms, ftd=()):
     for r in ftd:
         if r.get("version") and advisories.is_cisco(platforms.get(r["platform"])):
             out.setdefault(r["platform"], []).append(r["version"])
-    return out
-
-
-def fmc_step(args, repo, inventory):
-    """Read each FMC in scope (fmc_api: a token, then GETs) and save its FTD device records to
-    <out>/fmc/<name>.json, unless --offline. A failed read keeps the last saved records; its error
-    becomes a coverage gap. Returns {fmc name: {tried, error: {kind, text} or None}}."""
-    entries = fmc_entries(inventory, args.site, args.device)[0]
-    if args.offline or not entries:
-        return {}
-    creds = credential_lookup(repo, lambda m: print(m, file=sys.stderr))
-    out = {}
-    for e in entries:
-        try:
-            fmc_api.save(fmc_api.collect(e, creds), args.out)
-            out[e["name"]] = {"tried": True, "error": None}
-        except fmc_api.FMCError as x:
-            out[e["name"]] = {"tried": True, "error": {"kind": x.kind, "text": str(x)[:300]}}
     return out
 
 
@@ -1046,23 +1006,16 @@ def annotate(rep, fr, refreshed, err, offline):
         rep["notes"].append(f"advisory refresh failed ({err}): {used}")
     elif offline:
         rep["notes"].append(f"advisories not refreshed (--offline): {used}")
-    for f in rep.get("fmc") or []:
-        if offline and f.get("read_at"):
-            rep["notes"].append(f"FMC {f['name']} not read (--offline): FTD versions as read "
-                                f"{str(f['read_at'])[:16].replace('T', ' ')}")
-    for f in rep.get("fortigate_logs") or []:
-        if offline and f["configured"]:
-            rep["notes"].append(f"FortiGate {f['name']} IPS log not read (--offline): "
-                                + (f"evidence as kept up to the read of {str(f['read_at'])[:16].replace('T', ' ')}"
-                                   if f.get("read_at") else "it has never been read"))
+    rep["notes"] += api_age_notes(rep, fr.get("max_age_hours"), _now())
+    for f in rep.get("fortigate_logs") or []:     # the last read network-snapshot made of each log
         if f.get("truncated"):
-            rep["notes"].append(f"FortiGate {f['name']}: more than {fgt_logs.PAGE * fgt_logs.MAX_PAGES} IPS log rows "
-                                "since the last run: only the newest were read, the older ones in the window "
-                                "are not read again")
+            rep["notes"].append(f"FortiGate {f['name']}: more IPS log rows than network-snapshot reads in one run "
+                                "came in since its read before: only the newest were read, the older ones in that "
+                                "window are not read again")
         if f.get("partial"):
             rep["notes"].append(f"FortiGate {f['name']}: the FortiGate had not finished searching its "
-                                f"{f['source']} IPS log when it answered: some entries may be missing; the next "
-                                "run reads the same window again")
+                                f"{f['source']} IPS log when network-snapshot read it: some entries may be missing; "
+                                "its next snapshot reads the same window again")
     old = freshness.age_text(fr)
     limit = freshness.limit_text(fr["max_age_hours"])
     if fr["decision"] == "kept":
@@ -1081,6 +1034,32 @@ def annotate(rep, fr, refreshed, err, offline):
                             f"is still older than this network's limit of {limit} (see the coverage gaps): {old}")
 
 
+def _now():
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def api_age_notes(rep, limit_hours, now):
+    """One note per FMC or FortiGate IPS log whose last good read by network-snapshot is older than
+    this network's snapshot limit: the snapshot age check covers the SSH output only, and a snapshot
+    run that targeted other devices does not read them."""
+    out = []
+    if not limit_hours:
+        return out
+    for what, rows in (("FMC {} (FTD versions)", rep.get("fmc")),
+                       ("FortiGate {} IPS log", [f for f in rep.get("fortigate_logs") or [] if f.get("configured")])):
+        for f in rows or []:
+            try:
+                at = dt.datetime.fromisoformat(str(f.get("read_at")))
+            except ValueError:
+                continue
+            age = (now - (at if at.tzinfo else at.replace(tzinfo=dt.timezone.utc))).total_seconds() / 3600
+            if age > limit_hours:
+                out.append(f"{what.format(f['name'])}: last read by network-snapshot "
+                           f"{str(f['read_at'])[:16].replace('T', ' ')}, older than this network's limit of "
+                           f"{freshness.limit_text(limit_hours)}: run network-snapshot without --device to read it again")
+    return out
+
+
 def scan(args):
     """The 'run' command: the snapshot's age (ask, keep or refresh), the advisory refresh, the scan
     and what changed since the last run. Unattended: never asks, refreshes a stale snapshot itself."""
@@ -1096,8 +1075,6 @@ def scan(args):
     if ask:
         print(json.dumps(ask, indent=1))
         return 0
-    args.fmc_status = fmc_step(args, repo, inventory)    # FTD versions, before the advisories ask about them
-    args.fgt_status = fgt_step(args, devices, repo)      # FortiGate IPS log since the last run (GET only)
     refreshed, err = (first.get("advisories") or [False, None])[:2] if judged else advisory_step(args)
     checks = load_checks()
     rep = build(args)
@@ -1107,7 +1084,7 @@ def scan(args):
     rep["changes"] = changes.compare(changes.load_previous(args.out), rep)
     mc = rep["model_calls"]
     # Matches wait for the model's call: this report is the first pass. The run history (what
-    # changed, coverage gaps, the FortiGate log position) moves on only with the pass that ends
+    # changed, coverage gaps) moves on only with the pass that ends
     # the run: --judged, an unattended run, or a run with nothing to judge.
     # A --judged pass with rejected calls waits once more, for the model to correct them once.
     attempt = int(first.get("judged_passes") or 0) + 1 if judged else 0
@@ -1120,7 +1097,6 @@ def scan(args):
                                                "judged_passes": attempt})
     if not waiting:
         changes.save(args.out, rep)
-        fgt_logs.save_state(args.out, args.fgt_new_state)     # the next run reads the log from here on
     lead = {"changes": rep["changes"]} if args.unattended else {}
     if waiting:     # first, so the model sees it before the summary
         lead = {"status": "judge", "model_calls": {**{k: mc[k] for k in ("to_judge", "to_judge_file", "calls_file",
@@ -1148,13 +1124,13 @@ def scan(args):
                                         for f in rep["accepted_risk"]],
                       "untagged": [u["device"] for u in rep["untagged"]],
                       "coverage_gaps": rep["coverage"]["counts"],
-                      **({"fmc": [{"name": f["name"], "read_now": f["tried"] and not f["error"],
+                      **({"fmc": [{"name": f["name"], "last_read_ok": f["tried"] and not f["error"],
                                    "read_at": f["read_at"], "ftd_devices": f["devices"],
                                    "error": (f["error"] or {}).get("text")} for f in rep["fmc"]]}
                          if rep.get("fmc") else {}),
                       **({"fortigate_logs": [{k: f[k] for k in ("name", "source", "window_from", "window_to", "rows",
                                                                 "matched", "evidence")}
-                                             | {"read_now": f["tried"] and not f["error"],
+                                             | {"last_read_ok": f["tried"] and not f["error"],
                                                 "error": (f["error"] or {}).get("text")}
                                              for f in rep["fortigate_logs"] if f["configured"]]}
                          if any(f["configured"] for f in rep.get("fortigate_logs") or []) else {}),

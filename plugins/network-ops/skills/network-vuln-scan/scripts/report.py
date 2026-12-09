@@ -515,16 +515,18 @@ def _scope(rep):
 
 
 def fortigate_log_text(f):
-    """One FortiGate's IPS log read for the scope table: the window read this run, or why not."""
+    """One FortiGate's IPS log for the scope table: the window network-snapshot kept and what in it
+    matched, or why it has none."""
     entries = lambda n: f"{n} {'entry' if n == 1 else 'entries'}"  # noqa: E731
-    kept = f"{entries(f.get('evidence') or 0)} kept as evidence"
-    if f.get("error"):
-        return f"not read this run ({f['error'].get('text')}); {kept}"
     if not f.get("tried"):
-        return f"not read this run (--offline); {kept}"
+        return "never read: network-snapshot reads it over the REST API"
     span = f"{str(f.get('window_from'))[:16].replace('T', ' ')} to {str(f.get('window_to'))[:16].replace('T', ' ')} UTC"
-    return (f"{f.get('source')} log over the REST API, {span}: {entries(f.get('rows') or 0)} read, "
-            f"{f.get('matched')} on a CVE a device here is affected by; {kept}")
+    held = (f"{f.get('source')} log read by network-snapshot over the REST API, {span}: "
+            f"{entries(f.get('rows') or 0)} read, {f.get('matched')} on a CVE a device here is affected by"
+            if f.get("read_at") else "no entries")
+    if f.get("error"):
+        return f"network-snapshot's last read failed ({f['error'].get('text')}); {held}"
+    return held
 
 
 def _cache_age(cache):
@@ -561,9 +563,9 @@ METHOD_PRIORITY = ("Method: each affected CVE gets a priority from fixed rules: 
                    "or the vendor) and reachable from the internet, or targeted in your own logs; P2 actively "
                    "exploited inside, or internet-reachable with automatable total control; P3 any other "
                    "internet-reachable, or total control inside; P4 the rest. A 0-100 score orders findings "
-                   "inside a priority, EPSS only breaks ties. Read-only: built from snapshot files; the only "
-                   "devices contacted are FMCs and FortiGates with an API entry in the inventory, read over "
-                   "their REST APIs with GET requests (FTD versions, the IPS log since the last run).")
+                   "inside a priority, EPSS only breaks ties. Read-only: built from snapshot files, including "
+                   "the FTD versions and FortiGate IPS logs network-snapshot read over their REST APIs; the "
+                   "scan itself contacts no device.")
 
 
 def _method(rep):

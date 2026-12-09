@@ -34,3 +34,18 @@ def test_both_skills_use_the_one_slug():
         finally:
             sys.path.remove(str(script.parent))
         assert mod.slug is snapshotfiles.slug, script
+
+
+def test_api_collector_files(tmp_path):
+    """network-snapshot's API collectors write here and network-vuln-scan reads here (issue #67):
+    the FMC device records committed beside the devices, collector state outside git."""
+    assert snapshotfiles.fmc_records_path(tmp_path, "hq", "hq-fmc") == tmp_path / "hq" / "hq-fmc" / "fmc-device-records.json"
+    assert snapshotfiles.fmc_records_path(tmp_path, None, "x").parent.parent.name == "unassigned"
+    log = snapshotfiles.api_state_path(tmp_path, "hq", "fw-01", snapshotfiles.FORTIGATE_IPS_LOG)
+    assert log == tmp_path / ".snapshot" / "api" / "hq" / "fw-01" / "fortigate-ips-log.json"
+    assert snapshotfiles.read_json(log) is None
+    log.parent.mkdir(parents=True)
+    log.write_text("[1]", encoding="utf-8")
+    assert snapshotfiles.read_json(log) is None         # not a mapping
+    log.write_text('{"rows": []}', encoding="utf-8")
+    assert snapshotfiles.read_json(log) == {"rows": []}

@@ -254,8 +254,8 @@ cisco_xr:
 cisco_ftd:
   label: Cisco FTD
   # Secure Firewall Threat Defense (FTD), read from its Firewall Management Center (the
-  # inventory's fmc: entries, scripts/fmc_api.py): FMC's device records give the version, there is
-  # no snapshot and no config. Cisco's CSAF names the family 'Cisco Secure Firewall Threat
+  # inventory's fmc: entries, read by network-snapshot's FMC collector): FMC's device records give the
+  # version, there is no config. Cisco's CSAF names the family 'Cisco Secure Firewall Threat
   # Defense (FTD) Software', CVE.org 'Cisco Firepower Threat Defense Software'; NVD files FTD as
   # an application (cpe:2.3:a). ASA advisories often cover FTD too: each platform keeps its own
   # family's releases.

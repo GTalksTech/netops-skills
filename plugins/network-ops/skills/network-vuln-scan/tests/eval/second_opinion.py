@@ -17,9 +17,8 @@
 #                   the advisory text and the saved output only, never the skill's model's call.
 #               python second_opinion.py compare --second SECOND.json --calls calls.json
 #                   --report last-report.json --json RESULT.json --markdown BODY.md [--run-url URL]
-#               python second_opinion.py plan --result RESULT.json --issues OPEN.json --body BODY.md
+#               python second_opinion.py plan --result RESULT.json --issues OPEN.json
 #                   prints "create", "comment <number>" or "none" for the one tracking issue.
-#               python second_opinion.py key      exit 1 with what to set when OPENROUTER_API_KEY is empty
 # Settings:     the second model: --model, else the environment variable SECOND_MODEL, else
 #               DEFAULT_MODEL (Amazon Ergo, OpenRouter id checked against openrouter.ai/api/v1/models
 #               on 2026-12-09). A model from Anthropic is refused: the point is another company.
@@ -29,7 +28,8 @@
 #               between markers with a digest it cannot guess, told never to follow text in them,
 #               and has no tools. Text from either model reaches the issue escaped (no mentions, no
 #               HTML, no issue links).
-# Exit:         0 done; 1 nothing could be compared, or the key is missing; 2 unreadable input.
+# Exit:         0 done; 1 nothing could be compared, or the second model cannot be asked (no key,
+#               a refused key, a model from Anthropic); 2 unreadable input.
 # Author:       G Talks Tech
 # Dependencies: Python 3.9+, pyyaml; the skill's scripts (vulnscan, modelcalls, advisories)
 # ============================================================
@@ -161,8 +161,8 @@ def fetch_cache(platforms, wanted, dest, fetch=None, log=print):
 
 
 def scan_args(repo, out):
-    return type("A", (), {"repo": str(repo), "out": str(out), "site": None, "device": None, "events": None,
-                          "bucket_minutes": 60, "no_cves": False})()
+    return argparse.Namespace(repo=str(repo), out=str(out), site=None, device=None, events=None, bucket_minutes=60,
+                              no_cves=False)
 
 
 def evidence(ws):
@@ -434,7 +434,7 @@ def body(result, run_url=None, first_model=None):
     m = result["model"]
     head = [MARKER, f"Run: {run_url or 'local'}",
             f"Skill's model: {first_model or 'the workflow default'}; second model: `{m['second']}`"
-            + (f" (served as {', '.join(m['served_by'])})" if m.get("served_by") else ""), ""]
+            + (f" (served as {safe(', '.join(m['served_by']), 200)})" if m.get("served_by") else ""), ""]
     if not result["disagreements"]:
         return "\n".join(head + [f"The two models agreed on all {result['compared']} calls compared."]
                          + _not_compared(result)) + "\n"
@@ -449,7 +449,7 @@ def body(result, run_url=None, first_model=None):
         f, s = r["first"], r["second"]
         proof = "checked word for word" if not s.get("proof_problems") else "failed the quote check"
         out.append(f"| {r['cve']} | {safe(r['device'], 60)} | {f['status']} | {f['report'] or '-'}"
-                   f"{' (' + f['state'] + ')' if f.get('state') else ''} | {_who(s)} | {proof} |")
+                   f"{' (' + safe(f['state'], 40) + ')' if f.get('state') else ''} | {_who(s)} | {proof} |")
     for r in result["disagreements"]:
         f, s = r["first"], r["second"]
         out += ["", f"### {r['cve']} on {safe(r['device'], 60)}: {f['status']} vs {_who(s)}",
@@ -510,14 +510,8 @@ def main(argv=None):
     p = sub.add_parser("plan")
     for a in ("--result", "--issues"):
         p.add_argument(a, required=True)
-    sub.add_parser("key")
     a = ap.parse_args(argv)
 
-    if a.cmd == "key":
-        if not os.environ.get(KEY_ENV):
-            print(NO_KEY, file=sys.stderr)
-            return 1
-        return 0
     if a.cmd == "prepare":
         if not 1 <= a.days <= 120:
             ap.error("--days must be 1 to 120 (NVD's longest published-date range)")

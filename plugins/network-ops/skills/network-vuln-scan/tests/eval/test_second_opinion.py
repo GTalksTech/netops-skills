@@ -241,16 +241,15 @@ def test_server_errors_are_retried_then_recorded_and_a_refused_key_stops_the_run
         "calls"][0]["error"]
 
 
-def test_a_missing_key_or_a_model_from_anthropic_is_refused_with_what_to_do(capsys, monkeypatch):
+def test_a_missing_key_or_a_model_from_anthropic_is_refused_with_what_to_do(lab_ws, tmp_path, capsys, monkeypatch):
     with pytest.raises(so.Fatal, match="repository secret OPENROUTER_API_KEY is not set"):
         so.ask({"to_judge": []}, so.DEFAULT_MODEL, None)
     with pytest.raises(so.Fatal, match="another company"):
         so.ask({"to_judge": []}, "anthropic/claude-opus-4", "k")
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
-    assert so.main(["key"]) == 1
+    ws, _ = lab_ws
+    assert so.main(["ask", "--ws", str(ws), "--out", str(tmp_path / "s" / "second.json")]) == 1
     assert "Settings > Secrets and variables > Actions" in capsys.readouterr().err
-    monkeypatch.setenv("OPENROUTER_API_KEY", "x")
-    assert so.main(["key"]) == 0
 
 
 # ---------- comparing, the issue body and the one tracking issue ----------
@@ -309,7 +308,7 @@ def test_one_issue_is_opened_then_commented_on(lab_ws):
     assert "agreed on all 1 calls compared" in so.body(agree)
 
 
-WORKFLOW = HERE.parents[5] / ".github" / "workflows" / "vuln-scan-second-opinion.yml"
+WORKFLOW = next(p for p in HERE.parents if (p / ".github").is_dir()) / ".github" / "workflows" /     "vuln-scan-second-opinion.yml"
 
 
 def test_the_workflow_runs_unprompted_keeps_the_models_apart_and_names_the_missing_secret():

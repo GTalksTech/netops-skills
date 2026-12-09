@@ -4,6 +4,7 @@
 - Cisco IOS / IOS-XE
 - Fortinet FortiGate
 - Other platforms
+- REST API collectors (FMC, FortiGate IPS log)
 - What no snapshot can see
 
 ## Cisco IOS / IOS-XE (lab-tested)
@@ -52,6 +53,32 @@ CDP/LLDP and ARP tables, not its own.
 The NX-OS, Arista, Junos, AOS-CX, PAN-OS, Huawei, Extreme, Dell, ArubaOS-Switch, Nokia and ASA
 profiles collect config and stable structure only: no device state, and the host table reads
 nothing from them yet.
+
+## REST API collectors (FMC, FortiGate IPS log)
+
+Every run also reads two management APIs, read-only, when the inventory asks for them. The
+password or key comes from the same lookup as the SSH logins (`--set-credential <name>`,
+`NETOPS_SECRET_<NAME>`, or the inventory's `credentials: command:`), is never printed or saved,
+and redirects are never followed. network-vuln-scan reads what they save and contacts nothing.
+
+- **FMC (FTD versions)**, untested (written from Cisco's FMC REST API docs): each entry under
+  `fmc:` (name, host, site, username, optional credential, port, ca_file, verify_tls; format in
+  network-vuln-scan's `references/cisco-ftd.md`). One token request (`POST
+  /api/fmc_platform/v1/auth/generatetoken`), then GETs only: the device records of every domain
+  the user sees, and FMC's own version. **Committed:** `<site>/<fmc>/fmc-device-records.json`
+  (name, domain, `sw_version`, model, mode per FTD), so an FTD upgrade is a diff. **Not committed:**
+  when it was read and the last error, `.snapshot/api/<site>/<fmc>/fmc-status.json`. A read-only
+  FMC role with Devices > Device Management is enough. `--site` keeps that site's FMCs; `--device`
+  with an inventory device's name leaves them out, any other name may be an FTD, so they are read.
+- **FortiGate IPS log**, lab-tested on FortiOS 8.0.1: each `fortinet` device with
+  `api_credential` (and optionally `api_host`, `api_port`, `ca_file`, `verify_tls`,
+  `api_log_source`, `api_vdom`; setup in network-vuln-scan's `references/fortinet.md`). GETs only:
+  `/api/v2/monitor/system/status` and `/api/v2/log/<source>/ips` since the last read (first run:
+  7 days back), up to 50,000 rows a run. **Not committed:** 30 days of rows, the read cursor, when
+  it was read and the last error, `.snapshot/api/<site>/<name>/fortigate-ips-log.json`. The API
+  user needs a profile with `loggrp read` and the snapshot machine as a trusted host.
+
+A failed read keeps what the last good read saved and lists the error under `api_failures`.
 
 ## What no snapshot can see
 

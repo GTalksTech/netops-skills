@@ -1,10 +1,13 @@
-# Tests for FTD versions through FMC (issue #30): the FTD devices an FMC manages are read from its
-# REST API (a token, then GETs only), saved, turned into device facts and matched to Cisco
-# advisories like any Cisco platform that is not lab-tested; what the run could not get from FMC is a
-# coverage gap with the change that closes it.
-# Offline. FMC answers are SYNTHETIC (tests/fixtures/fmc, built from Cisco's published FMC REST API
-# schema, not recorded from a real FMC: no FMC was available). The Cisco advisory is recorded:
-# CVE-2024-20359 (cisco-sa-asaftd-persist-rce-FLsNXF4h, CSAF and CVE.org, fetched 2026-11-26).
+# Tests for FTD versions through FMC (issues #30, #67): network-snapshot's FMC collector reads the FTD
+# devices an FMC manages (a token, then GETs only) and saves them in the snapshot repo; the scan reads
+# them from there, contacts nothing, turns them into device facts and matches them to Cisco
+# advisories like any Cisco platform that is not lab-tested; what network-snapshot could not get from
+# FMC is a coverage gap with the change that closes it.
+# Offline. The snapshot data is made by network-snapshot's own collector from SYNTHETIC FMC answers
+# (network-snapshot/tests/fixtures/fmc, built from Cisco's published FMC REST API schema, not
+# recorded from a real FMC: no FMC was available); the clock is pinned. The Cisco advisory is
+# recorded: CVE-2024-20359 (cisco-sa-asaftd-persist-rce-FLsNXF4h, CSAF and CVE.org, fetched 2026-11-26).
+import datetime as dt
 import json
 import sys
 from pathlib import Path
@@ -16,70 +19,44 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "scripts"))
 import advisories  # noqa: E402
 import coverage  # noqa: E402
-import fmc_api  # noqa: E402
 import versions  # noqa: E402
 import vulnscan  # noqa: E402
 import credentials  # noqa: E402  (on the path through vulnscan's pluginlib)
 import devicefacts  # noqa: E402
+import snapshotfiles  # noqa: E402
 
-FIX = HERE / "fixtures" / "fmc"
+sys.path.append(str(HERE.parent.parent / "network-snapshot" / "tests"))   # network-snapshot's collector and fakes
+from api_fakes import FMC_ENTRY as ENTRY, FMC_SECRET as SECRET, Creds, FakeFMC  # noqa: E402  (puts its scripts on the path)
+import api_collectors  # noqa: E402
+import fmc_api  # noqa: E402
+
 REC = HERE / "fixtures" / "vendor-advisories"
 PLATFORMS = vulnscan.load_platforms()
 SETTINGS = yaml.safe_load((HERE.parent / "settings" / "platforms.yaml").read_text(encoding="utf-8"))
-GLOBAL, EAST = "e276abec-e0f2-11e3-8169-6d9ed49b625f", "5c1d4a0e-7d3b-4a43-9a64-0a1b2c3d4e5f"
-SECRET = "s3cr3t-fmc-pass"
-ENTRY = {"name": "hq-fmc", "host": "fmc.example.net", "site": "hq", "username": "svc-vulnscan",
-         "credential": "fmc-ro"}
+NOW = dt.datetime(2026, 11, 26, 10, 0, tzinfo=dt.timezone.utc)
 
 
 def load(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-class FakeFMC:
-    """Serves the synthetic FMC answers by method and path; records every request."""
-
-    def __init__(self, token_status=None, records_status=None):
-        self.token_status, self.records_status, self.requests = token_status, records_status, []
-
-    def __call__(self, method, url, headers, context):
-        self.requests.append((method, url, dict(headers)))
-        path = url.split("fmc.example.net", 1)[1]
-        if method == "POST":
-            assert path == fmc_api.TOKEN_PATH
-            if self.token_status:
-                return self.token_status, {}, b""
-            t = load(FIX / "token.json")
-            return t["status"], t["headers"], b""
-        assert method == "GET" and headers["X-auth-access-token"] == "00000000-test-token-0000-000000000000"
-        if path.startswith(fmc_api.VERSION_PATH):
-            return 200, {}, (FIX / "serverversion.json").read_bytes()
-        if self.records_status:
-            return self.records_status, {}, b""
-        if path.startswith(f"/api/fmc_config/v1/domain/{GLOBAL}/devices/devicerecords?"):
-            assert "expanded=true" in path
-            page = "2" if "offset=2" in path else "1"
-            return 200, {}, (FIX / f"devicerecords-global-{page}.json").read_bytes()
-        if path.startswith(f"/api/fmc_config/v1/domain/{EAST}/devices/devicerecords?"):
-            return 200, {}, (FIX / "devicerecords-east.json").read_bytes()
-        raise AssertionError(f"unexpected {method} {path}")
-
-
-class Creds:
-    def __init__(self, secrets):
-        self.secrets, self.asked = secrets, []
-
-    def get(self, name):
-        self.asked.append(name)
-        if name not in self.secrets:
-            raise credentials.CredentialError(f"no password found for '{name}': tried environment variable "
-                                              f"{credentials.env_name(name)} (not set)")
-        return self.secrets[name]
+def snapshot_fmc(repo, fake=None, creds=None, entry=ENTRY, when=NOW):
+    """network-snapshot's read of one FMC into the snapshot repo; returns its status."""
+    return api_collectors.read_fmc(entry, repo, creds or Creds(), when, transport=fake or FakeFMC(),
+                                   sleep=lambda s: None)
 
 
 def collect(fake=None, entry=ENTRY):
+    """FMC's answer as the collector reads it (what network-snapshot saves)."""
     fake = fake or FakeFMC()
-    return fmc_api.collect(entry, Creds({"fmc-ro": SECRET}), transport=fake, sleep=lambda s: None), fake
+    return fmc_api.collect(entry, Creds(), transport=fake, now=NOW, sleep=lambda s: None), fake
+
+
+def no_device_calls(monkeypatch):
+    """The scan contacts nothing: any API call it made would fail the test."""
+    def refuse(*a, **kw):
+        raise AssertionError("the scan called a device API")
+    monkeypatch.setattr(fmc_api, "urllib_transport", refuse)
 
 
 # ---------- settings ----------
@@ -114,66 +91,6 @@ def test_ftd_releases_come_from_the_ftd_family_of_a_shared_asa_ftd_advisory():
     assert state("9.18.3.56") == "unaffected"       # an ASA release is not an FTD release
     # and the ASA platform still reads only the ASA family of the same advisory
     assert state("9.18.3.56", "cisco_asa") == "affected" and state("7.2.5", "cisco_asa") == "unaffected"
-
-
-# ---------- the collector: read-only, recorded answers ----------
-def test_collector_reads_every_domain_and_page_and_keeps_each_device_once():
-    saved, _ = collect()
-    assert [(d["name"], d["sw_version"], d["domain"]) for d in saved["devices"]] == [
-        ("dc-ftd-01", "7.4.2", "Global"), ("east-ftd-01", "7.0.6.1", "East"), ("hq-ftd-01", "7.2.5", "Global")]
-    assert saved["domains"] == ["Global", "Global/East"]
-    assert saved["server_version"] == "7.4.2 (build 172)"
-    assert saved["devices"][2]["model"] == "Cisco Secure Firewall 3110 Threat Defense"
-    assert set(saved["devices"][0]) == {"id", "name", "domain", "sw_version", "model", "model_number", "ftd_mode"}
-
-
-def test_collector_only_posts_for_the_token_and_never_keeps_the_password():
-    saved, fake = collect()
-    methods = [(m, u.split("fmc.example.net", 1)[1].split("?", 1)[0]) for m, u, _ in fake.requests]
-    assert methods[0] == ("POST", fmc_api.TOKEN_PATH)
-    assert all(m == "GET" for m, _ in methods[1:]) and len(methods) == 5
-    assert "Authorization" in fake.requests[0][2]
-    assert all("Authorization" not in h for _, _, h in fake.requests[1:])     # basic auth only for the token
-    text = json.dumps(saved)
-    assert SECRET not in text and "test-token" not in text and "192.0.2." not in text
-
-
-def test_the_client_refuses_anything_but_get_after_the_token():
-    c = fmc_api.Client(ENTRY, SECRET, transport=FakeFMC())
-    for method, path in (("POST", "/api/fmc_config/v1/domain/x/devices/devicerecords"), ("PUT", "/x"),
-                         ("DELETE", "/x"), ("POST", "/api/fmc_platform/v1/auth/revokeaccess")):
-        with pytest.raises(fmc_api.FMCError, match="refused"):
-            c._call(method, path, {})
-    assert SECRET not in repr(c)
-
-
-def test_rate_limited_requests_are_retried():
-    answers = iter([(429, {"Retry-After": "1"}, b""), (200, {}, b'{"items": []}')])
-    waits = []
-    c = fmc_api.Client(ENTRY, SECRET, transport=lambda *a: next(answers), sleep=waits.append)
-    c.token = "t"
-    assert c.get(fmc_api.VERSION_PATH) == {"items": []} and waits == [1.0]
-
-
-@pytest.mark.parametrize("fake, kind", [(FakeFMC(token_status=401), "auth"), (FakeFMC(records_status=403), "permission"),
-                                        (FakeFMC(records_status=500), "api")])
-def test_fmc_refusals_are_named_by_kind(fake, kind):
-    with pytest.raises(fmc_api.FMCError) as e:
-        collect(fake)
-    assert e.value.kind == kind and SECRET not in str(e.value)
-
-
-def test_a_missing_password_is_a_key_error_and_nothing_is_sent():
-    fake = FakeFMC()
-    with pytest.raises(fmc_api.FMCError) as e:
-        fmc_api.collect(ENTRY, Creds({}), transport=fake)
-    assert e.value.kind == "key" and "NETOPS_SECRET_FMC_RO" in str(e.value) and not fake.requests
-
-
-def test_host_must_be_https():
-    with pytest.raises(fmc_api.FMCError):
-        fmc_api.base_url({**ENTRY, "host": "http://fmc.example.net"})
-    assert fmc_api.base_url({**ENTRY, "port": 8443}) == "https://fmc.example.net:8443"
 
 
 # ---------- inventory and device facts ----------
@@ -238,19 +155,19 @@ def args_for(repo, out, **kw):
 def scanned(tmp_path_factory):
     root = tmp_path_factory.mktemp("ftd")
     repo, out = make_repo(root), root / "out"
-    saved, _ = collect()
-    fmc_api.save(saved, out)
+    snapshot_fmc(repo)
     mp = pytest.MonkeyPatch()
     try:
+        no_device_calls(mp)
         mp.setattr(advisories, "http_get", FakeNet().get)
         mp.setattr(credentials.keyring, "get_password", lambda *a: None)
         for n in advisories.PSIRT_KEY:
             mp.delenv(credentials.env_name(n), raising=False)
         a = args_for(repo, out, cves=["CVE-2024-20359"], max_age_days=30)
         vulnscan.refresh_advisories(a, PLATFORMS)
+        rep = vulnscan.build(args_for(repo, out))
     finally:
         mp.undo()
-    rep = vulnscan.build(args_for(repo, out, fmc_status={"hq-fmc": {"tried": True, "error": None}}))
     return json.loads(json.dumps(rep, default=str)), repo, out
 
 
@@ -269,12 +186,16 @@ def test_ftds_from_fmc_are_scanned_and_matched_unconfirmed(scanned):
         # every platform is on the run-time path (issue #60): the match waits for the model's call
         assert x["reason"]["code"] == "not judged" and x["model_call"]["state"] == "waiting"
     assert "CVE-2024-20359" not in {k for k, (s, _) in calls(rep, "dc-ftd-01").items() if s != "not_affected"}
-    assert rep["fmc"][0]["name"] == "hq-fmc" and rep["fmc"][0]["devices"] == 3
+    f = rep["fmc"][0]
+    assert f["name"] == "hq-fmc" and f["devices"] == 3 and f["tried"] and f["error"] is None
+    assert f["read_at"] == "2026-11-26T10:00:00+00:00" and f["server_version"] == "7.4.2 (build 172)"
+    [hq] = [d for d in rep["devices"] if d["name"] == "hq-ftd-01"]
+    assert hq["version_evidence"] == "FMC hq-fmc device record (domain Global), read 2026-11-26 10:00: sw_version 7.2.5"
 
 
 def test_ftd_versions_are_what_openvuln_would_be_asked_about(scanned):
-    _, repo, out = scanned
-    ftd = vulnscan.ftd_facts(vulnscan.load_inventory(repo), out, PLATFORMS)
+    _, repo, _ = scanned
+    ftd = vulnscan.ftd_facts(vulnscan.load_inventory(repo), repo, PLATFORMS)
     assert sorted(vulnscan.cisco_versions([], repo, PLATFORMS, ftd)["cisco_ftd"]) == ["7.0.6.1", "7.2.5", "7.4.2"]
 
 
@@ -289,100 +210,88 @@ def test_the_reports_render_ftds_and_fmc_gaps(scanned, tmp_path):
     assert "hq-fmc" in hist["runs"][-1]["devices"]          # the FMC read counts as checked
 
 
-def test_a_device_filter_picks_one_ftd(scanned):
+def test_a_device_filter_picks_one_ftd(scanned, monkeypatch):
     _, repo, out = scanned
+    no_device_calls(monkeypatch)
     rep = vulnscan.build(args_for(repo, out, device="hq-ftd-01", no_cves=True))
     assert [d["name"] for d in rep["devices"]] == ["hq-ftd-01"]
 
 
+def test_the_scan_reads_the_fmc_records_from_the_snapshot_repo(scanned):
+    _, repo, out = scanned
+    assert snapshotfiles.fmc_records_path(repo, "hq", "hq-fmc").exists()
+    assert not (out / "fmc").exists()                      # the scan keeps no FMC copy of its own
+    assert not hasattr(vulnscan, "fmc_step") and not hasattr(vulnscan, "fmc_api")
+
+
+def test_a_device_filter_on_an_inventory_device_leaves_the_fmcs_out():
+    inv = {"devices": [{"name": "r1", "site": "hq", "device_type": "cisco_ios"}], "fmc": [ENTRY]}
+    assert vulnscan.fmc_entries(inv, device="r1")[0] == []
+    assert [e["name"] for e in vulnscan.fmc_entries(inv, device="hq-ftd-01")[0]] == ["hq-fmc"]
+
+
 # ---------- coverage gaps: each FMC problem with the change that closes it ----------
-def gaps_for(tmp_path, status, saved=True, entry=ENTRY):
+def down(kind):
+    """A transport that fails the way the network does: FMC unreachable, or its certificate refused."""
+    def transport(*a):
+        raise fmc_api.FMCError(kind, "x")
+    return transport
+
+
+def gaps_for(tmp_path, fake=None, creds=None, saved=True, entry=ENTRY):
+    """The scan's gaps after network-snapshot read the FMC well once (saved) and then failed."""
     repo, out = make_repo(tmp_path, entry), tmp_path / "out"
     if saved:
-        fmc_api.save(collect()[0], out)
-    rep = vulnscan.build(args_for(repo, out, no_cves=True, fmc_status=status))
+        snapshot_fmc(repo)
+    if fake or creds:
+        snapshot_fmc(repo, fake, creds, when=NOW + dt.timedelta(days=1))
+    rep = vulnscan.build(args_for(repo, out, no_cves=True))
     return {g["key"]: g for g in rep["coverage"]["gaps"]}, rep
 
 
-@pytest.mark.parametrize("kind, key, words", [
-    ("key", "key:fmc:hq-fmc", ["python snapshot.py --set-credential fmc-ro", "NETOPS_SECRET_FMC_RO"]),
-    ("unreachable", "unreachable:fmc:hq-fmc", ["fmc.example.net reachable over HTTPS (TCP 443)"]),
-    ("tls", "unreachable:fmc:hq-fmc", ["ca_file"]),
-    ("auth", "api_access:fmc:hq-fmc", ["REST API Preferences", "dedicated API user"]),
-    ("permission", "api_access:fmc:hq-fmc", ["Device Management", "clear every Modify permission"]),
+@pytest.mark.parametrize("fake, creds, key, words", [
+    (None, Creds({}), "key:fmc:hq-fmc", ["python snapshot.py --set-credential fmc-ro", "NETOPS_SECRET_FMC_RO"]),
+    (down("unreachable"), None, "unreachable:fmc:hq-fmc", ["fmc.example.net reachable over HTTPS (TCP 443)",
+                                                          "network-snapshot"]),
+    (down("tls"), None, "unreachable:fmc:hq-fmc", ["ca_file"]),
+    (FakeFMC(token_status=401), None, "api_access:fmc:hq-fmc", ["REST API Preferences", "dedicated API user"]),
+    (FakeFMC(records_status=403), None, "api_access:fmc:hq-fmc", ["Device Management", "clear every Modify permission"]),
 ])
-def test_missing_fmc_access_is_a_gap_with_its_fix(tmp_path, kind, key, words):
-    gaps, _ = gaps_for(tmp_path, {"hq-fmc": {"tried": True, "error": {"kind": kind, "text": "x"}}})
+def test_missing_fmc_access_is_a_gap_with_its_fix(tmp_path, monkeypatch, fake, creds, key, words):
+    no_device_calls(monkeypatch)        # the collector gets its own transport; the scan may not call any
+    gaps, rep = gaps_for(tmp_path, fake, creds)
     g = gaps[key]
     assert g["devices"] == ["hq-fmc"] and g["source"] == "fmc"
     for w in words:
         assert w in g["fix"], (w, g["fix"])
-    assert "The scan used the FTD versions read" in g["what"]
+    assert "The scan used the FTD versions read 2026-11-26 10:00" in g["what"]
+    assert len(rep["devices"]) == 3                     # the last good read is still used
 
 
 def test_an_fmc_that_lists_no_device_is_a_gap(tmp_path):
     repo, out = make_repo(tmp_path), tmp_path / "out"
-    fmc_api.save({"fmc": "hq-fmc", "host": "fmc.example.net", "collected": "2026-11-26T10:00:00+00:00",
-                  "devices": []}, out)
-    rep = vulnscan.build(args_for(repo, out, no_cves=True, fmc_status={"hq-fmc": {"tried": True, "error": None}}))
+    path = snapshotfiles.fmc_records_path(repo, "hq", "hq-fmc")
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"fmc": "hq-fmc", "devices": []}), encoding="utf-8")
+    status = snapshotfiles.api_state_path(repo, "hq", "hq-fmc", snapshotfiles.FMC_STATUS)
+    status.parent.mkdir(parents=True)
+    status.write_text(json.dumps({"fmc": "hq-fmc", "attempted_at": "2026-11-26T10:00:00+00:00",
+                                  "read_at": "2026-11-26T10:00:00+00:00", "devices": 0, "error": None}),
+                      encoding="utf-8")
+    rep = vulnscan.build(args_for(repo, out, no_cves=True))
     g = {g["key"]: g for g in rep["coverage"]["gaps"]}["api_access:fmc:hq-fmc"]
     assert "listed no managed device" in g["what"] and "Domains" in g["fix"]
 
 
-def test_an_fmc_never_read_is_a_gap_and_an_offline_run_does_not_call_old_gaps_fixed(tmp_path):
-    gaps, rep = gaps_for(tmp_path, None, saved=False)
-    assert "no_snapshot:fmc:hq-fmc" in gaps and "without --offline" in gaps["no_snapshot:fmc:hq-fmc"]["fix"]
+def test_an_fmc_never_read_is_a_gap_and_is_fixed_only_once_read(tmp_path):
+    gaps, rep = gaps_for(tmp_path, saved=False)
+    g = gaps["no_snapshot:fmc:hq-fmc"]
+    assert "run network-snapshot" in g["fix"] and not rep["fmc"][0]["tried"]
     hist = {"gaps": {"unreachable:fmc:hq-fmc": {"status": "open", "first_seen": "x",
                                              "gap": {"key": "unreachable:fmc:hq-fmc", "kind": "unreachable",
                                                      "devices": ["hq-fmc"], "source": "fmc"}}}}
     fmc = [{"name": "hq-fmc", "tried": False}]
     cov = coverage.compare([], hist, vulnscan.scope([], fmc), None, "now")
-    assert cov["fixed"] == []                   # not read this run: not fixed
+    assert cov["fixed"] == []                   # network-snapshot never tried it: not fixed
     cov = coverage.compare([], hist, vulnscan.scope([], [{"name": "hq-fmc", "tried": True}]), None, "now")
     assert [g["key"] for g in cov["fixed"]] == ["unreachable:fmc:hq-fmc"]
-
-
-def test_fmc_step_saves_on_success_and_keeps_the_last_records_on_failure(tmp_path, monkeypatch):
-    repo, out = make_repo(tmp_path), tmp_path / "out"
-    inv = vulnscan.load_inventory(repo)
-    a = args_for(repo, out)
-    monkeypatch.setenv(credentials.env_name("fmc-ro"), SECRET)
-    real = fmc_api.collect
-    monkeypatch.setattr(fmc_api, "collect", lambda e, c: real(e, c, transport=FakeFMC(), sleep=lambda s: None))
-    assert vulnscan.fmc_step(a, repo, inv) == {"hq-fmc": {"tried": True, "error": None}}
-    first = fmc_api.load(out, "hq-fmc")
-    assert len(first["devices"]) == 3
-    monkeypatch.setattr(fmc_api, "collect", lambda e, c: real(e, c, transport=FakeFMC(token_status=401)))
-    st = vulnscan.fmc_step(a, repo, inv)
-    assert st["hq-fmc"]["error"]["kind"] == "auth"
-    assert fmc_api.load(out, "hq-fmc") == first
-    assert vulnscan.fmc_step(args_for(repo, out, offline=True), repo, inv) == {}
-
-
-# ---------- review fixes ----------
-def test_a_redirect_is_never_followed_and_fails_the_token_request():
-    assert fmc_api._NoRedirect().redirect_request(None, None, 302, "Found", {}, "http://evil.example") is None
-    with pytest.raises(fmc_api.FMCError) as e:
-        collect(FakeFMC(token_status=302))
-    assert e.value.kind == "api"
-
-
-@pytest.mark.parametrize("entry", [{**ENTRY, "port": "abc"}, {**ENTRY, "host": "https://fmc.example.net:abc"},
-                                   {**ENTRY, "port": 70000}])
-def test_a_bad_host_or_port_is_an_fmc_error_not_a_crash(entry):
-    with pytest.raises(fmc_api.FMCError):
-        fmc_api.base_url(entry)
-
-
-def test_a_device_filter_on_an_inventory_device_leaves_the_fmcs_out(tmp_path):
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    inv = {"devices": [{"name": "r1", "site": "hq", "device_type": "cisco_ios"}], "fmc": [ENTRY]}
-    assert vulnscan.fmc_entries(inv, device="r1")[0] == []
-    assert [e["name"] for e in vulnscan.fmc_entries(inv, device="hq-ftd-01")[0]] == ["hq-fmc"]
-    assert vulnscan.fmc_step(args_for(repo, tmp_path / "out", device="r1"), repo, inv) == {}
-
-
-def test_the_saved_records_hold_no_fmc_address():
-    saved, _ = collect()
-    assert "host" not in saved and "fmc.example.net" not in json.dumps(saved)

@@ -26,6 +26,8 @@
 | `state` | Per device: `dir`, `files`, `rejected`, `no_data`, `vrfs`, `invalid_vrfs`, `previous` | Mention `invalid_vrfs` (VRF names refused because they contain characters a command must never carry) every time |
 | `hosts` | `file`, `rows`, `kinds` (host / network-device / virtual), `changes` (`new`, `gone`, or null on the first run) | Count, then the new and gone hosts |
 | `health` | Only with `--health` (network-health-check) | Not part of a snapshot summary |
+| `api_failures` | REST API reads that failed: `{device, collector (fmc or fortigate_log), error}` | With the failures, each with its fix: a missing stored key or password (`--set-credential`), HTTPS not reachable, a refused user, key or role (references/coverage.md, REST API collectors) |
+| `api` | Only when the inventory has an FMC under `fmc:` or a FortiGate with `api_credential`: `fmc` (per FMC: `ok`, `ftd_devices`, `read_at`, `error`), `fortigate_logs` (per FortiGate: `ok`, `source`, `new_rows` this read, `kept_rows`, `truncated`, `partial`, `error`), `problems` (inventory entries left out, and why) | One line per collector; an FTD version change shows in `changed` under the FMC's name (`fmc-device-records.json`) |
 
 The state folder holds each command's output as the device printed it, under
 `.snapshot/state/<site>/<device>/`, with the previous run in `.snapshot/state-prev/`. It is never

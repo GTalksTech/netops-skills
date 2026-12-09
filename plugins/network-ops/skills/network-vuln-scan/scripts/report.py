@@ -1159,8 +1159,12 @@ def _md_tips(rep):
     tips = rep.get("setup_tips") or []
     if not tips:
         return []
-    return ([f"## {TIPS_HEAD} ({len(tips)})\n", TIPS_INTRO + "\n"]
-            + [f"- {t['text'].rstrip('.')}. {t.get('fix', '')}".rstrip() for t in tips] + [""])
+    return [f"## {TIPS_HEAD} ({len(tips)})\n", TIPS_INTRO + "\n"] + [f"- {tip_text(t)}" for t in tips] + [""]
+
+
+def tip_text(t):
+    """One tip in words: what the key adds, then how to set it up."""
+    return f"{t['text'].rstrip('.')}. {t.get('fix', '')}".rstrip()
 
 
 def _html_tips(rep):

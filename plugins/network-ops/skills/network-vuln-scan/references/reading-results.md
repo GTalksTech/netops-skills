@@ -44,7 +44,7 @@ Every run writes, from the same data, to `<--out>/reports/` (default `~/network-
 - `<date>.json`, also `last-report.json`: the source of truth, every call with its proof.
 - `<date>.html`: one self-contained file that opens offline in any browser.
 - `<date>.xlsx`: the workbook for a ticket. Sheets: Summary (counts, top actions, ways to improve),
-  Findings (one row per CVE on each device: CVE, advisory link, device, call, why with the cited
+  Findings (one row per CVE on each device: CVE, advisory and CVE record links, device, call, why with the cited
   lines, priority rule and drivers, fix options, upgrade target, sources), Upgrade plan and
   Unconfirmed (why, what closes it, check commands); each with filters. It needs the Python
   package `openpyxl`. Without it the run writes `<date>.csv` instead (the Findings and Unconfirmed

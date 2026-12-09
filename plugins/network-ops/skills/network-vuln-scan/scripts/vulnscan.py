@@ -879,9 +879,9 @@ def credential_lookup(repo, log=print):
 
 def fetch(args, platforms):
     idx = refresh_advisories(args, platforms)
-    tips = (coverage.psirt_tip(idx) if idx.get("cisco_psirt") else []) + coverage.nvd_tip(idx)
-    tips = coverage.tips_once(args.out, tips)       # each tip reaches the chat once
-    print(json.dumps({**({"setup_tips": tips} if tips else {}), "fetched": idx["fetched"], "kev_version": idx["kev_version"],
+    # The key tips are left to the scan this refresh is for: its report ends with them, and its
+    # summary shows each once (issue #64).
+    print(json.dumps({"fetched": idx["fetched"], "kev_version": idx["kev_version"],
                       "platforms": {p: len(v) for p, v in idx["platform_cves"].items()}}, indent=1))
 
 

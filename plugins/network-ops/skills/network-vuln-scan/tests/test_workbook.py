@@ -155,7 +155,7 @@ def test_a_workbook_that_cannot_be_written_does_not_stop_the_run(net, monkeypatc
 def test_csv_cells_never_start_a_formula():
     assert workbook.csv_safe("=HYPERLINK(\"https://evil\")") == "'=HYPERLINK(\"https://evil\")"
     assert workbook.csv_safe("+1") == "'+1" and workbook.csv_safe("@SUM(A1)") == "'@SUM(A1)"
-    assert workbook.csv_safe("-2+3") == "'-2+3"
+    assert workbook.csv_safe("-2+3") == "'-2+3" and workbook.csv_safe("  =1+1") == "'  =1+1"
     assert workbook.csv_safe("Cisco IOS XE") == "Cisco IOS XE" and workbook.csv_safe(7) == 7
 
 
@@ -188,6 +188,8 @@ def test_the_workbook_has_its_sheets_filters_and_links(net, monkeypatch, capsys)
     i = next(i for i, r in enumerate(rows, 2) if r["CVE or finding"] == "CVE-2023-20198")
     cell = ws.cell(row=i, column=head.index("Advisory") + 1)
     assert cell.hyperlink is not None and cell.hyperlink.target.startswith("https://sec.cloudapps.cisco.com/")
+    rec = ws.cell(row=i, column=head.index("CVE record") + 1)
+    assert rec.hyperlink is not None and rec.hyperlink.target == "https://www.cve.org/CVERecord?id=CVE-2023-20198"
     un = wb["Unconfirmed"]
     assert un.max_row - 1 == sum(len(f["devices"]) for f in rep["unconfirmed"]) and un.auto_filter.ref
     plan = [dict(zip([c.value for c in wb["Upgrade plan"][1]], (c.value for c in r)))

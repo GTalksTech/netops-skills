@@ -14,7 +14,8 @@ SECTIONS = ("findings", "accepted_risk", "unconfirmed", "not_affected")
 
 
 def _on(entry, device):
-    """The entry with only that device's call (None when the device has none); all of it without one."""
+    """The entry with only that device's call (None when the device has none); all of it without one.
+    An event finding names its devices in its detail only, so it is returned whole."""
     if not device:
         return entry
     if entry.get("device") and entry["device"] != device:       # accepted risk: one device per entry

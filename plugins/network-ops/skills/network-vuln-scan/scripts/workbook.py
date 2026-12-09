@@ -20,16 +20,17 @@ from common import mask
 HOW = ("The Excel workbook needs the Python package openpyxl, which is not installed: this run wrote "
        "the same rows as a CSV instead. To get the workbook from the next run, install it with "
        "'python -m pip install openpyxl' (ask the user first).")
-COLUMNS = ("Priority", "Score", "CVE or finding", "Title", "Advisory", "Device", "Version", "Call",
+COLUMNS = ("Priority", "Score", "CVE or finding", "Title", "Advisory", "CVE record", "Device", "Version", "Call",
            "Why (cited lines)", "Priority rule and drivers", "Fix options", "Upgrade target", "Sources",
            "CISA KEV", "Internet-facing", "What closes it", "Check commands")
-LINKS = {"Advisory"}                      # https only; the rest is text
+LINKS = {"Advisory", "CVE record"}        # https only; the rest is text
 UPGRADE_COLUMNS = ("Device", "Version", "Model", "Worst", "Affected CVEs", "In CISA KEV", "Upgrade to",
                    "Clears", "Other trains that fix them all", "Upgrade path", "No fixed release",
                    "End of security support", "Look up fixed releases")
 CELL_MAX = 32000                          # Excel holds at most 32,767 characters in a cell
 FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
-WIDTHS = {"Priority": 9, "Score": 7, "CVE or finding": 17, "Title": 40, "Advisory": 14, "Device": 18,
+WIDTHS = {"Priority": 9, "Score": 7, "CVE or finding": 17, "Title": 40, "Advisory": 14, "CVE record": 14,
+          "Device": 18,
           "Version": 12, "Call": 12, "Why (cited lines)": 70, "Priority rule and drivers": 45,
           "Fix options": 60, "Upgrade target": 14, "Sources": 40, "CISA KEV": 9, "Internet-facing": 10,
           "What closes it": 50, "Check commands": 40}
@@ -91,7 +92,7 @@ def _sources(f, x=None):
            f"CISA KEV, added {f['kev'].get('dateAdded')}" if f.get("kev") else None,
            f"FIRST EPSS {f['epss']['epss']:.3f} ({f['epss'].get('date')})" if (f.get("epss") or {}).get("epss")
            is not None else None,
-           f"CVE record: {(f.get('links') or {}).get('cve')}" if (f.get("links") or {}).get("cve") else None]
+           ]
     if not x:
         out += [str(s) for s in f.get("sources") or []]
     return _join(out)
@@ -132,6 +133,7 @@ def cve_rows(rep, section, call=None):
             rows.append({"Priority": x.get("priority") or f.get("priority"), "Score": x.get("score", f.get("score")),
                          "CVE or finding": f["id"], "Title": f.get("title") or "",
                          "Advisory": (f.get("links") or {}).get("advisory") or "",
+                         "CVE record": (f.get("links") or {}).get("cve") or "",
                          "Device": x["device"], "Version": x.get("version") or "",
                          "Call": call or x.get("status") or "", "Why (cited lines)": why,
                          "Priority rule and drivers": _rule(x), "Fix options": _fix_options(f),
@@ -151,7 +153,7 @@ def event_rows(rep):
             continue
         rows.append({"Priority": f.get("priority"), "Score": f.get("score"),
                      "CVE or finding": f["id"] + (f" ({f['cve']})" if f.get("cve") else ""),
-                     "Title": f.get("title") or "", "Advisory": "", "Device": "", "Version": "",
+                     "Title": f.get("title") or "", "Advisory": "", "CVE record": "", "Device": "", "Version": "",
                      "Call": "event", "Why (cited lines)": mask(_join([f.get("detail")] + [
                          str(e) for e in (f.get("evidence") or [])[:report.LOG_LINES]])),
                      "Priority rule and drivers": _rule(f), "Fix options": f.get("fix") or "",
@@ -205,8 +207,7 @@ def summary_rows(rep):
     tips = rep.get("setup_tips") or []
     if tips:
         rows.append(("", ""))
-        rows += [(f"Ways to improve this scan ({t['id']})", f"{t['text'].rstrip('.')}. {t.get('fix', '')}".strip())
-                 for t in tips]
+        rows += [(f"{report.TIPS_HEAD} ({t['id']})", report.tip_text(t)) for t in tips]
     rows += [("", ""), ("Full detail", "the HTML report next to this file; every call's proof is in the JSON report")]
     return rows
 
@@ -226,9 +227,10 @@ def _text(v):
 
 
 def csv_safe(v):
-    """A CSV cell that a spreadsheet opens as text, never as a formula (OWASP CSV injection)."""
+    """A CSV cell that a spreadsheet opens as text, never as a formula (OWASP CSV injection),
+    leading spaces included: a spreadsheet may trim them before it reads the cell."""
     v = _text(v)
-    return "'" + v if isinstance(v, str) and v.startswith(FORMULA_START) else v
+    return "'" + v if isinstance(v, str) and v.lstrip(" ").startswith(FORMULA_START) else v
 
 
 def write_csv(rep, path):

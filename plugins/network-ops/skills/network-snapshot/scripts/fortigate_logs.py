@@ -29,7 +29,7 @@ import urllib.parse
 
 import fmc_api      # the shared HTTPS transport: no redirects, TLS errors without secrets
 import pluginlib  # noqa: F401  (puts plugins/network-ops/lib on sys.path)
-from devicefacts.fortigate_api import SOURCES, entries  # noqa: F401  (entries: the inventory's FortiGates)
+from devicefacts.fortigate_api import ts_ms  # noqa: F401  (a row's time; shared with network-vuln-scan)
 
 STATUS_PATH = "/api/v2/monitor/system/status"
 LOG_PATH = "/api/v2/log/{source}/ips"
@@ -184,20 +184,6 @@ def kept(row):
     if isinstance(meta.get("timestamp"), int):
         out["_metadata"] = {"timestamp": meta["timestamp"]}
     return out
-
-
-def ts_ms(row):
-    """The row's time in epoch ms: _metadata.timestamp, else eventtime (s, ms, us or ns)."""
-    meta = row.get("_metadata") if isinstance(row.get("_metadata"), dict) else {}
-    if isinstance(meta.get("timestamp"), int):
-        return meta["timestamp"]
-    try:
-        t = int(row.get("eventtime"))
-    except (TypeError, ValueError):
-        return None
-    while t > 10 ** 13:     # ns (8.0: 19 digits) or us down to ms
-        t //= 1000
-    return t * 1000 if t < 10 ** 11 else t
 
 
 def dedupe_key(row):

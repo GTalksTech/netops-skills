@@ -6,10 +6,26 @@
 #               reads what it saved and names the FortiGates whose settings keep it from being read.
 # Usage:        import devicefacts
 #               entries, problems = devicefacts.fortigate_api.entries(devices)   # inventory devices
+#               devicefacts.fortigate_api.ts_ms(row)     # one IPS log row's time, epoch ms
 # Author:       G Talks Tech
 # Notes:        Never connects to anything. See lib/README.md.
 # ============================================================
 SOURCES = ("disk", "memory", "fortianalyzer", "forticloud")
+
+
+def ts_ms(row):
+    """One FortiGate log row's time in epoch ms: _metadata.timestamp (the REST API adds it), else
+    eventtime in s, ms, us or ns (FortiOS 8.0 logs 19 digits)."""
+    meta = row.get("_metadata") if isinstance(row.get("_metadata"), dict) else {}
+    if isinstance(meta.get("timestamp"), int):
+        return meta["timestamp"]
+    try:
+        t = int(row.get("eventtime"))
+    except (TypeError, ValueError):
+        return None
+    while t > 10 ** 13:     # ns or us down to ms
+        t //= 1000
+    return t * 1000 if t < 10 ** 11 else t
 
 
 def configured(dev):

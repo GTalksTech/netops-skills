@@ -1007,6 +1007,7 @@ def annotate(rep, fr, refreshed, err, offline):
         rep["notes"].append(f"advisory refresh failed ({err}): {used}")
     elif offline:
         rep["notes"].append(f"advisories not refreshed (--offline): {used}")
+    rep["notes"] += api_age_notes(rep, fr.get("max_age_hours"), _now())
     for f in rep.get("fortigate_logs") or []:     # the last read network-snapshot made of each log
         if f.get("truncated"):
             rep["notes"].append(f"FortiGate {f['name']}: more IPS log rows than network-snapshot reads in one run "
@@ -1032,6 +1033,32 @@ def annotate(rep, fr, refreshed, err, offline):
     elif fr["decision"] == "refreshed" and fr["is_stale"]:
         rep["notes"].append(f"network-snapshot ran, but the saved output of {', '.join(fr['stale'] + fr['unknown'])} "
                             f"is still older than this network's limit of {limit} (see the coverage gaps): {old}")
+
+
+def _now():
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def api_age_notes(rep, limit_hours, now):
+    """One note per FMC or FortiGate IPS log whose last good read by network-snapshot is older than
+    this network's snapshot limit: the snapshot age check covers the SSH output only, and a snapshot
+    run that targeted other devices does not read them."""
+    out = []
+    if not limit_hours:
+        return out
+    for what, rows in (("FMC {} (FTD versions)", rep.get("fmc")),
+                       ("FortiGate {} IPS log", [f for f in rep.get("fortigate_logs") or [] if f.get("configured")])):
+        for f in rows or []:
+            try:
+                at = dt.datetime.fromisoformat(str(f.get("read_at")))
+            except ValueError:
+                continue
+            age = (now - (at if at.tzinfo else at.replace(tzinfo=dt.timezone.utc))).total_seconds() / 3600
+            if age > limit_hours:
+                out.append(f"{what.format(f['name'])}: last read by network-snapshot "
+                           f"{str(f['read_at'])[:16].replace('T', ' ')}, older than this network's limit of "
+                           f"{freshness.limit_text(limit_hours)}: run network-snapshot without --device to read it again")
+    return out
 
 
 def scan(args):

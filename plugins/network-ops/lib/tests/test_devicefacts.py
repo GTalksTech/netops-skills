@@ -360,3 +360,30 @@ def test_fortios_vdoms_are_read_apart():
                     'config vpn ssl settings\n set status disable\nend\nnext\nend\n')
     f = fortios.read(cfg)["features"]
     assert f["sslvpn"]["state"] == "on"
+
+
+# ---------- API collector targets (issue #67): shared by network-snapshot and network-vuln-scan ----------
+def test_fmc_in_scope_follows_site_and_device():
+    inv = {"devices": [{"name": "r1", "site": "hq"}],
+           "fmc": [FMC_ENTRY, {**FMC_ENTRY, "name": "dc-fmc", "site": "dc"}]}
+    names = lambda *a: [e["name"] for e in devicefacts.fmc.in_scope(inv, *a)[0]]  # noqa: E731
+    assert names() == ["hq-fmc", "dc-fmc"] and names("dc") == ["dc-fmc"]
+    assert names(None, "r1") == [] and names(None, "hq-ftd-01") == ["hq-fmc", "dc-fmc"]
+
+
+def test_fortigate_api_entries_and_problems():
+    devs = [{"name": "fw-01", "host": "192.0.2.1", "device_type": "fortinet", "api_credential": "k", "api_port": 8443},
+            {"name": "fw-02", "host": "192.0.2.2", "device_type": "fortinet"},
+            {"name": "fw-03", "host": "192.0.2.3", "device_type": "fortinet", "api_credential": "k", "api_port": True},
+            {"name": "r1", "host": "192.0.2.4", "device_type": "cisco_ios", "api_credential": "x"}]
+    entries, problems = devicefacts.fortigate_api.entries(devs)
+    assert [(e["name"], e["site"], e["port"]) for e in entries] == [("fw-01", "unassigned", 8443)]
+    assert problems == ["FortiGate fw-03: api_port must be a port number: its IPS log is not read"]
+
+
+def test_fortigate_log_time_in_every_unit():
+    ts = devicefacts.fortigate_api.ts_ms
+    for raw, ms in ((1795862813, 1795862813000), (1795862813891, 1795862813891),
+                    (1795862813891483, 1795862813891), (1795862813891483522, 1795862813891)):
+        assert ts({"eventtime": raw}) == ms
+    assert ts({"_metadata": {"timestamp": 5}, "eventtime": 1}) == 5 and ts({"eventtime": "x"}) is None

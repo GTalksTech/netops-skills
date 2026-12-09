@@ -7,6 +7,7 @@
 # its tests (recorded from the lab FortiGate, or built: see network-snapshot/tests/api_fakes.py), with
 # the clock pinned to the day after the built entries. The CVE records are the recorded advisory cache
 # (fixtures/advisories, eval-lab/advisories).
+import datetime as dt
 import json
 import shutil
 import sys
@@ -111,6 +112,7 @@ def net(tmp_path, monkeypatch):
     monkeypatch.setattr(vulnscan, "snapshot_step", lambda *a: ({"decision": "fresh", "max_age_hours": 24,
                                                                 "is_stale": False}, None))
     monkeypatch.setattr(vulnscan.freshness, "age_text", lambda fr: "fresh")
+    monkeypatch.setattr(vulnscan, "_now", lambda: FGT_NOW + dt.timedelta(hours=1))    # an hour after the read
     fake_model.judge_all(repo, out)     # the model's calls (fake_model.SAMPLE): CVE-2024-21762 affected on fw-01
     no_device_calls(monkeypatch)
     return type("Net", (), {"repo": repo, "out": out})
@@ -164,6 +166,18 @@ def test_the_p1_stays_while_network_snapshot_keeps_the_attempts(net, monkeypatch
     assert [f["priority"] for f in rep["findings"] if f["id"] == "EV-TARGETS-VULNERABLE"] == ["P1"]
     _, rep, _, _ = run(net, monkeypatch, capsys, "--offline")       # the scan's own runs change nothing
     assert [f["priority"] for f in rep["findings"] if f["id"] == "EV-TARGETS-VULNERABLE"] == ["P1"]
+
+
+def test_a_log_older_than_the_snapshot_limit_is_noted(net, monkeypatch, capsys):
+    """The snapshot age check covers the SSH output only: an IPS log network-snapshot last read long
+    ago is said so, with what reads it again."""
+    snapshot_log(net.repo)
+    _, rep, _, _ = run(net, monkeypatch, capsys)
+    assert not [n for n in rep["notes"] if "last read by network-snapshot" in n]
+    monkeypatch.setattr(vulnscan, "_now", lambda: FGT_NOW + dt.timedelta(days=3))
+    _, rep, _, _ = run(net, monkeypatch, capsys)
+    assert ("FortiGate fw-01 IPS log: last read by network-snapshot 2026-11-28 00:00, older than this network's "
+            "limit of 1 day: run network-snapshot without --device to read it again") in rep["notes"]
 
 
 def test_a_failed_read_is_a_gap_until_network_snapshot_reads_the_log(net, monkeypatch, capsys):

@@ -18,6 +18,7 @@ import datetime as dt
 import events as events_mod
 import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
 import snapshotfiles
+from devicefacts import fortigate_api
 
 
 def load(repo, device):
@@ -33,20 +34,6 @@ def entries_of(saved):
                         for r in saved.get("rows") or [] if isinstance(r, dict)) if e]
 
 
-def _ts_ms(row):
-    """The entry's time in epoch ms: _metadata.timestamp, else eventtime (s, ms, us or ns)."""
-    meta = row.get("_metadata") if isinstance(row.get("_metadata"), dict) else {}
-    if isinstance(meta.get("timestamp"), int):
-        return meta["timestamp"]
-    try:
-        t = int(row.get("eventtime"))
-    except (TypeError, ValueError):
-        return None
-    while t > 10 ** 13:     # ns (8.0: 19 digits) or us down to ms
-        t //= 1000
-    return t * 1000 if t < 10 ** 11 else t
-
-
 def normalize(row, device, source):
     """One IPS log row as an entry: {ts_ms, when, attack, attackid, src, dst, action, blocked,
     severity, cves, firewall, source}; None for a row with no attack name."""
@@ -55,7 +42,7 @@ def normalize(row, device, source):
     if not ev:
         return None
     when = " ".join(str(row[k]) for k in ("date", "time", "tz") if row.get(k) not in (None, ""))
-    return {"ts_ms": _ts_ms(row), "when": when, "attack": ev["signature"], "attackid": ev["sig_id"],
+    return {"ts_ms": fortigate_api.ts_ms(row), "when": when, "attack": ev["signature"], "attackid": ev["sig_id"],
             "src": ev["src"], "dst": ev["dst"], "action": ev["action"], "blocked": ev["blocked"],
             "severity": ev["severity"], "cves": ev["cves"], "firewall": device, "source": source}
 

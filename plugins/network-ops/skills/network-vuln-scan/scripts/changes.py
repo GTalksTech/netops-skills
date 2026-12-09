@@ -1,8 +1,9 @@
 # ============================================================
 # Script:       changes.py
 # Purpose:      What changed since the last run (issue #26): CVEs newly affecting a device, CVEs
-#               no longer affecting one, priority moves, software version changes and coverage
-#               gaps opened or closed. Unattended reports lead with it.
+#               no longer affecting one, new matches no model has judged yet (issue #65), priority
+#               moves, software version changes and coverage gaps opened or closed. Unattended
+#               reports lead with it.
 # Author:       G Talks Tech
 # Notes:        Each device is compared with the last run that scanned it, kept in
 #               <out>/history/last-calls.json next to the coverage gap history (coverage.py), so a
@@ -19,11 +20,13 @@ from pathlib import Path
 PRIORITIES = ("P1", "P2", "P3", "P4")
 BASELINE = Path("history") / "last-calls.json"
 WAITING_PASS = "waiting for "     # how model_calls.pass starts in the report of a pass that does not end the run
+NOT_JUDGED = "not judged"         # the reason code of a match no model has judged on this evidence (modelcalls)
 
 
 def _calls(rep, name):
-    """{cve: {status, priority, title}} for one device in a report. An accepted risk is still an
-    affected call: accepting it does not make it 'no longer affected'."""
+    """{cve: {status, priority, title, and reason (its code) when unconfirmed}} for one device in a
+    report. An accepted risk is still an affected call: accepting it does not make it 'no longer
+    affected'."""
     out = {}
     for key, status in (("not_affected", "not affected"), ("unconfirmed", "unconfirmed"), ("findings", "affected"),
                         ("accepted_risk", "affected")):
@@ -32,9 +35,16 @@ def _calls(rep, name):
                 continue
             for x in f.get("devices") or []:
                 if x.get("device") == name:
+                    why = x.get("reason") if isinstance(x.get("reason"), dict) else {}
                     out[f["id"]] = {"status": x.get("status") or status, "priority": x.get("priority"),
-                                    "title": f.get("title") or ""}
+                                    "title": f.get("title") or "",
+                                    **({"reason": why["code"]} if why.get("code") else {})}
     return out
+
+
+def _waiting(x):
+    """Whether a call waits for the model: unconfirmed because no model judged it on this evidence."""
+    return bool(x) and x.get("status") == "unconfirmed" and x.get("reason") == NOT_JUDGED
 
 
 def record(rep):
@@ -84,9 +94,11 @@ def _rank(entry, field="priority"):
 def compare(prev, rep):
     """{previous_run, compared, not_compared, devices_added, cves_compared, new, resolved,
     priority_changed, versions, coverage, lines}. prev: load_previous(). lines: the summary in words."""
-    if not prev:
-        return {"previous_run": None, "lines": ["First run: nothing to compare with yet."]}
     now = record(rep)
+    if not prev:
+        first = sorted(_not_judged(now, list(now)), key=_rank)
+        return {"previous_run": None, "not_judged": first,
+                "lines": ["First run: nothing to compare with yet."] + _waiting_line(first)}
     both = [n for n in now if n in prev]
     compared = [n for n in both if prev[n].get("version") and now[n]["version"]]
     no_cves = [n for n in compared if not (prev[n].get("cves_compared") and now[n]["cves_compared"])]
@@ -109,18 +121,43 @@ def compare(prev, rep):
                                  "title": old.get("title") or "",
                                  "now": after[cid]["status"] if cid in after else "not matched"})
     new.sort(key=_rank)
+    added = [n for n in now if n not in prev]
+    waiting = sorted(_not_judged(now, [n for n in compared if n not in no_cves] + added, prev), key=_rank)
     resolved.sort(key=_rank)
     moved.sort(key=lambda e: _rank(e, "to"))
     cov = (rep.get("coverage") or {}).get("counts") or {}
     res = {"previous_run": max((prev[n].get("at") or "" for n in both), default=None) or None,
            "compared": compared, "not_compared": [n for n in both if n not in compared],
-           "devices_added": [n for n in now if n not in prev], "cves_compared": not no_cves,
-           "cves_not_compared": no_cves, "new": new, "resolved": resolved, "priority_changed": moved,
+           "devices_added": added, "cves_compared": not no_cves,
+           "cves_not_compared": no_cves, "new": new, "not_judged": waiting, "resolved": resolved,
+           "priority_changed": moved,
            "versions": [{"device": n, "from": prev[n]["version"], "to": now[n]["version"]} for n in compared
                         if prev[n]["version"] != now[n]["version"]],
            "coverage": {"new": cov.get("new", 0), "fixed": cov.get("fixed", 0)}}
     res["lines"] = _lines(res)
     return res
+
+
+def _not_judged(now, names, prev=None):
+    """The matches on these devices that wait for the model now and did not in their last run: new
+    ones, or ones whose advisory or evidence changed. Each listed at its worst-case priority."""
+    out = []
+    for n in names:
+        before = ((prev or {}).get(n) or {}).get("calls") or {}
+        for cid, x in now[n]["calls"].items():
+            old = before.get(cid)
+            if _waiting(x) and not _waiting(old):
+                out.append({"id": cid, "device": n, "priority": x["priority"], "title": x["title"],
+                            "was": old["status"] if old else "not matched"})
+    return out
+
+
+def _waiting_line(entries):
+    """The line for the matches not judged yet, or []."""
+    if not entries:
+        return []
+    return [f"New matches not judged yet ({len(entries)}), unconfirmed at their worst-case priority until the "
+            "skill runs in an AI harness: " + "; ".join(_group(entries))]
 
 
 def _group(entries):
@@ -136,6 +173,7 @@ def _lines(c):
     lines = []
     if c["new"]:
         lines.append(f"Newly affected ({len(c['new'])}): " + "; ".join(_group(c["new"])))
+    lines += _waiting_line(c["not_judged"])
     if c["priority_changed"]:
         lines.append(f"Priority changed ({len(c['priority_changed'])}): " + "; ".join(
             f"{e['id']} on {e['device']} {e['from']} to {e['to']}" for e in c["priority_changed"]))

@@ -233,6 +233,22 @@ def test_one_finding_is_pulled_by_id_and_device(net, monkeypatch, capsys, no_ope
     assert [m["section"] for m in out["matches"]] == ["not_affected"]
 
 
+def test_without_out_the_files_and_the_lookup_use_the_scan_folder(net, monkeypatch, capsys, no_openpyxl):
+    """No --out: the reports, the workbook (here its CSV) and 'finding' all use the scan folder beside the
+    snapshot repo (scanfolder.py, issue #65), not a fixed path."""
+    folder = net.repo.parent / "security"                   # snapshots -> security, beside the repo
+    shutil.copytree(net.out, folder)
+    monkeypatch.setattr(sys, "argv", ["vulnscan.py", "run", "--repo", str(net.repo), "--offline", "--unattended"])
+    assert vulnscan.main() == 0
+    printed = json.loads(capsys.readouterr().out)
+    assert Path(printed["report_csv"]).parent == folder / "reports"
+    assert Path(printed["report_html"]).parent == folder / "reports"
+    monkeypatch.setattr(sys, "argv", ["vulnscan.py", "finding", "--repo", str(net.repo), "--id", "CVE-2023-20198"])
+    assert vulnscan.main() == 0
+    out = json.loads(capsys.readouterr().out)
+    assert Path(out["report"]) == folder / "reports" / "last-report.json" and out["matches"]
+
+
 def test_an_id_not_in_the_report_says_so(net, monkeypatch, capsys, no_openpyxl):
     run(net, monkeypatch, capsys)
     code, out = lookup(net, monkeypatch, capsys, "--id", "CVE-1999-0001")

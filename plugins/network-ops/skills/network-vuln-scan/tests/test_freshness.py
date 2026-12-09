@@ -129,6 +129,7 @@ def test_an_unread_end_of_life_page_waits_for_the_model(net, monkeypatch, capsys
     """Issue #62: with no read of Juniper's or Cisco's end-of-life page yet, an interactive run hands
     them to the model in the same judge pass; --judged with nothing read leaves coverage gaps."""
     (net.out / "calls" / "support-dates.json").unlink()
+    (net.out / "calls" / "saved-support-dates.json").unlink()     # and the copy the scan saved (issue #65)
     snapshot_taken(net, ago(hours=1))
     _, out = run(net, monkeypatch, capsys)
     mc = out["model_calls"]

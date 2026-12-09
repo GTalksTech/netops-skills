@@ -300,7 +300,12 @@ FGT_CONFIG = re.compile(r"\s*config\s+([a-z][\w-]*(?:\s+[a-z0-9][\w-]*){0,4})\s*
 FGT_SET = re.compile(r"\s*(?:un)?set\s+([a-z][\w-]*)\b")
 FGT_IN_BLOCK = re.compile(r"\s*(?:config|edit|set|unset|append|unselect|select|delete|next|end)\b")
 # a command Fortinet gives as such: at a prompt ("# show system admin"), or alone on its line
-FGT_COMMAND = re.compile(r"\s*(?:[\w.()-]*\s*[#$]\s+)?((?:show|get)(?:\s+[\w.|\"'^$*\[\]()-]+){1,9})\s*$")
+# when it opens with a FortiOS config tree ("get system status"; "get in touch" is prose)
+FGT_COMMAND = re.compile(r"\s*([\w.()-]*\s*[#$]\s+)?((?:show|get)(?:\s+[\w.|\"'^$*\[\]()-]+){1,9})\s*$")
+FGT_TREES = {"system", "router", "vpn", "firewall", "user", "log", "hardware", "full-configuration", "webfilter",
+             "ips", "antivirus", "application", "switch-controller", "wireless-controller", "web-proxy",
+             "certificate", "authentication", "endpoint-control", "dlp", "report", "waf", "voip", "ztna"}
+FGT_WRAPPERS = ("vdom", "global")       # 'config vdom / edit root' around an example is not its section
 
 
 class _FortiPage(HTMLParser):
@@ -405,6 +410,8 @@ def fortinet_check_commands(text):
         config = FGT_CONFIG.match(line)
         if depth and not FGT_IN_BLOCK.match(line):
             close()
+        if config and not depth and config.group(1) in FGT_WRAPPERS:
+            continue
         if config:
             if not depth:
                 close()
@@ -419,7 +426,9 @@ def fortinet_check_commands(text):
             if setting not in block[1]:
                 block[1].append(setting)
         elif not depth and FGT_COMMAND.match(line) and line.rstrip()[-1:] not in ".,:;":
-            out.append((" ".join(FGT_COMMAND.match(line).group(1).split()), None))
+            prompt, command = FGT_COMMAND.match(line).groups()
+            if prompt or command.split()[1] in FGT_TREES:
+                out.append((" ".join(command.split()), None))
     close()
     return list(dict.fromkeys(out))[:FORTINET_MAX_COMMANDS]
 
@@ -460,7 +469,7 @@ def fortinet_advisory(page, aid, csaf=None):
     track = ((csaf or {}).get("document") or {}).get("tracking") or {}
     updated = str(track.get("current_release_date") or "")[:10]
     # Fortinet's CSAF version is always 0: the date of the last change is the revision
-    return {"id": aid, "url": url, "revision": updated or None, "updated": updated, **fields,
+    return {"id": aid, "url": url, "revision": updated or None, "updated": updated or None, **fields,
             "check_commands": commands[:FORTINET_MAX_COMMANDS]}
 
 
@@ -507,7 +516,7 @@ class _Fortinet:
             body = http_get(FORTINET_ADVISORY + aid)
         except (OSError, RuntimeError) as e:
             self.page_errors[aid] = str(e)
-            self.down.add(aid)      # a dead link, not a missing page: the next fetch asks again
+            self.down.add(aid)      # the advisories whose page could not be reached (a 404 is not one)
             return None
         if body is None:
             self.page_errors[aid] = f"{FORTINET_ADVISORY}{aid}: not found (404)"
@@ -1187,12 +1196,13 @@ def _vendor(source, cid, rec, pcfg, ctx):
     if source == "fortinet_csaf":
         aid = fortinet_advisory_id(rec)
         doc = ctx["fortinet"].csaf(aid) if aid else None
-        out = from_fortinet_csaf(doc, cid, pcfg.get("cna_product", ".")) if doc else None
-        if out:     # the page is read only for an advisory that names this platform's product
-            page = ctx["fortinet"].page(aid)
-            out["advisory"] = fortinet_advisory(page, aid, doc) if page else None
-            if aid in ctx["fortinet"].page_errors:
-                out["advisory_unread"] = f"fortinet_csaf {cid}: {ctx['fortinet'].page_errors[aid]}"[:200]
+        rx = pcfg.get("cna_product", ".")
+        if not doc or not from_fortinet_csaf(doc, cid, rx):
+            return None
+        # the page is read only for an advisory that names this platform's product
+        out = from_fortinet_csaf(doc, cid, rx, ctx["fortinet"].page(aid))
+        if aid in ctx["fortinet"].down:     # a dead link (not a 404): said, and asked again next fetch
+            out["advisory_unread"] = f"fortinet_csaf {cid}: {ctx['fortinet'].page_errors[aid]}"[:200]
         return out
     if source == "hpe_aruba_csaf":
         aid = aruba_advisory_id(rec)

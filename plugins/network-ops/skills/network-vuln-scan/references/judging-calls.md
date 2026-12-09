@@ -69,12 +69,19 @@ rarely writes "affected if". Read both fields, and the entry's `title`.
   `show system interface | grep -f allowaccess`. It prints the device's own lines for the setting
   the advisory changes. `grep -f` adds the `config` and `edit` line above each match: read which
   entry a line belongs to.
-- FortiOS `show` prints only what is set. A built command that prints nothing shows the setting
-  is at its default, not that the feature is off: the script rejects `not affected` on it.
+- FortiOS `show` prints only what is set. A command that prints nothing shows the setting is at
+  its default, not that the feature is off: the script rejects `not affected` on it.
   `not affected` needs printed lines that show the feature off everywhere the advisory names
   (for example every `allowaccess` line, none with `fgfm`).
-- `no saved output` with a note that the saved config has no such section: nothing is set there
-  or the snapshot account cannot see it. No evidence either way: `unconfirmed`.
+- `unset` lists the entries of the section (each `edit`, or the block itself) where no line
+  matched: the setting is at its default there. With `unset` not empty, call `not affected` only
+  when the default is plainly off for what the advisory names (an interface with no
+  `allowaccess` line allows nothing); when you cannot tell the default, `unconfirmed`.
+- grep matches part of a line: `status` also matches `set status down` on an interface. Read
+  each line before you count it.
+- `no saved output` with a note that the saved config has no such section (or not in every
+  VDOM): nothing is set there or the snapshot account cannot see it. No evidence either way:
+  `unconfirmed`.
 - No check command (the advisory shows no config): quote lines from `show.txt` for `affected`;
   otherwise `unconfirmed` with a `lead`. `not affected` is not possible.
 

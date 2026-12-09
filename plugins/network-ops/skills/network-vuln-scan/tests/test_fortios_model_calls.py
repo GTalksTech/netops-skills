@@ -155,6 +155,10 @@ def test_check_commands_are_built_from_the_config_fortinet_shows_and_say_so():
         ("show vpn ssl settings", "config vpn ssl settings"),
         ("show system api-user | grep -f accprofile", "config system api-user")]
     assert cmds("This vulnerability affects every configuration.") == []
+    assert cmds("get in touch with support\nshow me") == []
+    # an example written inside its VDOM is still that section's
+    assert cmds("config vdom\nedit root\nconfig vpn ssl settings\nset status disable\nend\nend") == [
+        ("show vpn ssl settings | grep -f status", "config vpn ssl settings")]
 
 
 def test_a_page_that_is_not_the_advisory_is_never_read_as_one():
@@ -183,14 +187,16 @@ def feed_net(down=()):
 
 
 def test_fetch_reads_the_feed_the_csaf_and_the_page_into_one_record(tmp_path, monkeypatch):
-    net = feed_net()
+    net = FakeNet()         # the recorded feed (it lists recent advisories only), CSAF files and pages
     idx, recs = fetch(tmp_path, monkeypatch, net, [FGFM, SSLVPN, "CVE-2024-55591"])
     assert idx["sources"]["vendor"]["fortinet_csaf"] == 3
     for rec, built in zip(sorted(records(), key=lambda r: r["id"]), (recs[SSLVPN], recs[FGFM])):
         assert built["advisory"] == rec["advisory"] and "advisory_unread" not in built
         assert built["source"] == rec["source"]                 # the versions are still the CSAF's
-    # each advisory page is read once, whether the feed or the page gave the CSAF link
+    # the feed is read once, and each advisory page once for both the CSAF link and the text
+    assert net.seen.count(advisories.FORTINET_RSS) == 1
     assert [net.seen.count(advisories.FORTINET_ADVISORY + a) for a in ("FG-IR-24-036", "FG-IR-24-015")] == [1, 1]
+    assert "vendor_retry" not in recs["CVE-2024-55591"]      # the page was read: not asked again every run
     # a page with no advisory text: the versions are kept, the text is said to be unread
     assert recs["CVE-2024-55591"]["source"] == "Fortinet PSIRT CSAF FG-IR-24-535"
     assert recs["CVE-2024-55591"]["advisory_unread"] == "fortinet_csaf gave no advisory text for CVE-2024-55591"
@@ -208,11 +214,21 @@ def test_a_page_that_cannot_be_fetched_keeps_the_versions_and_is_asked_again(tmp
     assert "advisory_unread" not in recs[FGFM]
 
 
+def test_a_page_that_is_gone_is_not_asked_for_on_every_fetch(tmp_path, monkeypatch):
+    net = feed_net()
+    served = net.get
+    net.get = lambda url, headers=None, tries=4: None if url == FGFM_PAGE else served(url, headers, tries)   # a 404
+    _, recs = fetch(tmp_path, monkeypatch, net, [FGFM])
+    assert recs[FGFM]["source"] == "Fortinet PSIRT CSAF FG-IR-24-036"
+    assert recs[FGFM]["advisory_unread"] == f"fortinet_csaf gave no advisory text for {FGFM}"
+    assert "vendor_retry" not in recs[FGFM]
+
+
 def test_a_record_cached_before_the_page_was_read_is_fetched_once_more(tmp_path, monkeypatch):
     old = {k: v for k, v in records()[0].items() if k != "advisory"}
     (tmp_path / "adv" / "cve").mkdir(parents=True)
     (tmp_path / "adv" / "cve" / f"{FGFM}.json").write_text(json.dumps(old), encoding="utf-8")
-    net = feed_net()
+    net = FakeNet()
     _, recs = fetch(tmp_path, monkeypatch, net, [FGFM])
     assert recs[FGFM]["advisory"]["id"] == "FG-IR-24-036"
     _, recs = fetch(tmp_path, monkeypatch, net, [FGFM])                 # now fresh: not asked again
@@ -298,6 +314,29 @@ def test_grep_prints_the_matching_lines_and_with_f_where_they_sit(tmp_path):
     assert shown(fgt("show system global | grep admin_sport", f)) == []     # '_' is a plain character here
 
 
+def test_a_grep_on_a_config_section_says_where_the_setting_is_not_set(tmp_path):
+    f = folder(tmp_path)
+    got = fgt("show system interface | grep -f alias", f)
+    assert got["defaults_hidden"] is True
+    assert (got["unset_count"], got["unset"]) == (1, [{"line": 10, "text": '    edit "port2"'}])   # port2 sets no alias
+    assert fgt("show system interface | grep -f allowaccess", f)["unset"] == []
+    # a section with no table: the block itself
+    assert fgt("show system global | grep timezone", f)["unset"] == [{"line": 1, "text": "config system global"}]
+    assert "unset" not in fgt("show system interface", f) and "unset" not in fgt("show | grep alias", f)
+
+
+def test_a_backslash_before_a_closing_quote_does_not_swallow_the_config(tmp_path):
+    text = ('config system global\n    set alias "C:\\\\"\n    set hostname "fw"\nend\n'
+            'config system interface\n    edit "port1"\n        set allowaccess ping fgfm\n    next\nend\n')
+    f = folder(tmp_path, text)
+    assert shown(fgt("show system interface | grep fgfm", f)) == [(7, "        set allowaccess ping fgfm")]
+
+
+def test_a_cut_short_show_is_never_read_as_nothing_configured(tmp_path):
+    f = folder(tmp_path, "config system global\n    set hostname \"fw\"\nend\n")
+    assert fgt("show | grep fgfm", f)["status"] == "no saved output"
+
+
 def test_a_section_the_saved_config_lacks_is_no_evidence_either_way(tmp_path):
     f = folder(tmp_path)
     got = fgt("show router ospf | grep -f area", f)
@@ -330,6 +369,11 @@ def test_a_multi_vdom_show_gives_every_vdoms_block(tmp_path):
     assert [t.strip() for _, t in shown(fgt("show router ospf | grep router-id", f))] == [
         "set router-id 1.1.1.1", "set router-id 2.2.2.2"]
     assert shown(fgt("show system interface | grep allowaccess", f)) == [(4, "        set allowaccess ping")]
+    # a VDOM without the section is unset or hidden there: the other VDOM's lines do not speak for it
+    one = text.replace("edit dmz\nconfig router ospf\n    set router-id 2.2.2.2\nend\n",
+                       "edit dmz\nconfig router bgp\n    set as 65001\nend\n")
+    got = fgt("show router ospf | grep router-id", folder(tmp_path, one))
+    assert got["status"] == "no saved output" and "in 1 of its VDOMs" in got["note"] and got["lines"] == []
 
 
 # ---------- seam 1: a FortiGate's version match is judged like an IOS XE one ----------
@@ -398,6 +442,7 @@ def test_recorded_not_affected_fortios_call_rests_on_the_check_and_its_exact_lin
                              {"file": CONFIG, "line": 17, "text": "        set allowaccess ping https ssh"}]
     assert [(c["command"], c["file"], c["truncated"]) for c in p["checks"]] == [(FGFM_CMD, CONFIG, False)]
     assert {"line": 10, "text": "        set allowaccess ping"} in p["checks"][0]["lines"]
+    assert p["checks"][0]["unset"] == [] and p["checks"][0]["unset_count"] == 0    # every interface sets it
     assert not any("fgfm" in ln["text"] for ln in p["checks"][0]["lines"])
     # the affected and the not-affected FortiGate of one CVE sit in their own sections
     assert lab.entry(rep, FGFM, "fw-01")[0] == "findings"
@@ -505,6 +550,8 @@ def test_a_built_check_that_prints_nothing_never_rules_a_fortigate_out(tmp_path)
     sec, x = lab.entry(rep, SSLVPN, "fw-01")
     assert sec == "unconfirmed" and x["reason"]["code"] == "proof not verified" and x["priority"] == "P1"
     assert "prints nothing: that shows the setting is at its default" in x["reason"]["text"]
+    # and the evidence says where: the settings block sets no status
+    assert req["evidence"][0]["unset"] == [{"line": 28, "text": "config vpn ssl settings"}]
 
 
 def test_a_fortiguard_page_the_script_could_not_fetch_is_handed_to_the_models_web_fetch(tmp_path):

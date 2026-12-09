@@ -170,7 +170,8 @@ def read_lines(path, cache=None):
 
 # ---------- FortiOS: 'show <config path>' from the saved full 'show', and the grep filter ----------
 _FGT_SCOPES = ((), ("config global",), ("config vdom", "edit"))     # where a config section can sit
-_FGT_QUOTE = re.compile(r'(?<!\\)"')
+_FGT_ESCAPED = re.compile(r"\\.")      # a backslash and the character it escapes: \" and \\ are no quote
+MAX_UNSET = 50
 
 
 def fortios_blocks(lines):
@@ -181,7 +182,7 @@ def fortios_blocks(lines):
     whole, so an 'end' inside it closes nothing."""
     out, stack, in_string = [], [], False
     for i, raw in enumerate(lines):
-        odd = len(_FGT_QUOTE.findall(raw)) % 2 == 1
+        odd = _FGT_ESCAPED.sub("", raw).count('"') % 2 == 1
         if in_string:
             in_string = not odd
             continue
@@ -202,12 +203,30 @@ def fortios_blocks(lines):
 
 
 def fortios_section(blocks, path):
-    """The 0-based indexes of the lines 'show <path>' prints, from the blocks of a saved full
-    'show': every 'config <path>' block at the top of the config, of 'config global' or of a VDOM
-    (a multi-VDOM 'show' holds one per VDOM). [] when the saved config has no such block."""
+    """(the blocks 'show <path>' prints from a saved full 'show', how many VDOMs lack one). The
+    blocks: every 'config <path>' block at the top of the config, of 'config global' or of a VDOM
+    (a multi-VDOM 'show' holds one per VDOM). A per-VDOM section that some VDOM with config in it
+    does not have is counted: there it is unset or hidden, which the other VDOMs' lines do not show."""
     want = "config " + " ".join(path.lower().split())
-    return sorted(i for scope, head, start, end in blocks if head == want and scope in _FGT_SCOPES
-                  for i in range(start, end + 1))
+    found = [b for b in blocks if b[1] == want and b[0] in _FGT_SCOPES]
+    per_vdom = [b for b in found if b[0] == _FGT_SCOPES[2]]
+    vdoms = [(start, end) for scope, head, start, end in blocks if head == "edit" and scope == ("config vdom",)
+             and any(s == _FGT_SCOPES[2] and start < a < end for s, _, a, _ in blocks)]
+    lacking = sum(1 for start, end in vdoms if not any(start < b[2] < end for b in per_vdom)) \
+        if per_vdom and len(per_vdom) == len(found) else 0
+    return found, lacking
+
+
+def fortios_unset(blocks, section, hits):
+    """Where a setting is at its default inside the blocks 'show <path>' printed: the index of each
+    table entry ('edit') with no matching line, or of the block itself when it has no entries and
+    no matching line. FortiOS prints only what is set, so these places say nothing by themselves."""
+    out = []
+    for scope, head, start, end in section:
+        entries = [(a, b) for s, h, a, b in blocks if h == "edit" and s == scope + (head,) and start < a < end]
+        places = entries or [(start, end)]
+        out += [a for a, b in places if not any(a < i < b for i in hits)]
+    return sorted(out)
 
 
 def split_fortios(command):
@@ -276,26 +295,36 @@ def _run_fortios(out, folder, config_file, cache):
     own = Path(folder) / slug(base)
     cfg = Path(folder) / config_file if config_file else None
     # 'show full-configuration' prints the defaults too, which the saved 'show' does not hold
-    from_config = words[0] == "show" and words[1:2] != ["full-configuration"] and not own.is_file()
-    path, out["file"] = (cfg, cfg.name) if from_config and cfg and cfg.is_file() else (own, own.name)
+    is_config = words[0] == "show" and words[1:2] != ["full-configuration"]
+    from_config = is_config and bool(cfg) and cfg.is_file() and (not own.is_file() or own == cfg)
+    path, out["file"] = (cfg, cfg.name) if from_config else (own, own.name)
     if not path.is_file():
         return {**out, "status": MISSING, "note": f"the snapshot has no saved output of '{base}' ({own.name})"}
     lines = read_lines(path, cache)
     if sum(1 for ln in lines if ln.strip()) < (SPARSE if from_config else 1):
         return {**out, "status": MISSING, "note": f"the saved file {path.name} is empty or nearly empty"}
+    if is_config:
+        out["defaults_hidden"] = True       # 'show' prints only what is set: nothing printed is not 'off'
     blocks = fortios_blocks(lines)
-    picked = list(range(len(lines)))
+    picked, section = list(range(len(lines))), []
     if from_config and len(words) > 1:
-        picked = fortios_section(blocks, " ".join(words[1:]))
-        if not picked:
-            section = "config " + " ".join(words[1:])
+        section, lacking = fortios_section(blocks, " ".join(words[1:]))
+        picked = sorted(i for _, _, start, end in section for i in range(start, end + 1))
+        name = "config " + " ".join(words[1:])
+        if not picked or lacking:
+            where = f"has no '{name}' section" if not picked else f"has no '{name}' section in {lacking} of its VDOMs"
             return {**out, "status": MISSING, "file": own.name,
-                    "note": f"the saved config ({path.name}) has no '{section}' section: nothing is set there, or "
-                            f"the snapshot account cannot see it. The snapshot has no saved output of '{base}' "
-                            f"({own.name}) to tell which"}
+                    "note": f"the saved config ({path.name}) {where}: nothing is set there, or the snapshot account "
+                            f"cannot see it. The snapshot has no saved output of '{base}' ({own.name}) to tell which"}
     try:
         if kind:
+            shown = picked
             picked = select_fortios(lines, picked, opts, pattern, blocks)
+            if section and not opts.get("v"):
+                rx = _regex(pattern, underscore=False, flags=re.I if opts.get("i") else 0)
+                unset = fortios_unset(blocks, section, [i for i in shown if rx.search(lines[i])])
+                out["unset_count"] = len(unset)
+                out["unset"] = [{"line": i + 1, "text": mask(lines[i].rstrip())} for i in unset[:MAX_UNSET]]
     except ValueError as e:
         return {**out, "status": UNSUPPORTED, "note": str(e)}
     return _record(out, lines, picked)
@@ -316,7 +345,9 @@ def run(command, folder, config_file=None, cache=None, syntax=IOS):
     would print, [] when nothing), 'no saved output' (the snapshot has no file for the command) or
     'not supported' (not a show command, or a filter this script does not copy). line is the
     1-based line number in file; text has its secrets hidden. syntax: whose CLI the command is
-    written for, IOS (and the CLIs that copy it) or FORTIOS (show and get, with grep)."""
+    written for, IOS (and the CLIs that copy it) or FORTIOS (show and get, with grep). A FortiOS
+    result read from a saved 'show' also has defaults_hidden, and a grep on a config section has
+    unset: the entries (or the block) of that section where no line matched (fortios_unset)."""
     out = {"command": str(command).strip(), "status": RAN, "file": None, "matched": 0, "lines": [], "truncated": False,
            "note": None}
     if syntax == FORTIOS:

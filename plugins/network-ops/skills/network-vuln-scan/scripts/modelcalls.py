@@ -144,7 +144,9 @@ def evidence_id(adv, version_line, results):
     body = [adv.get("id"), adv.get("revision"), (adv.get("condition") or {}).get("text"),
             (adv.get("workaround") or {}).get("text"), version_line,
             [[r["command"], r["status"], r["file"], r["matched"], [[x["line"], x["text"]] for x in r["lines"]]]
-             for r in results]]
+             # FortiOS: where the setting is at its default is evidence too (kept out when absent,
+             # so an IOS call's ID is what it was)
+             + ([[x["line"] for x in r["unset"]]] if "unset" in r else []) for r in results]]
     return hashlib.sha256(json.dumps(body, sort_keys=True).encode("utf-8")).hexdigest()[:16]
 
 
@@ -205,13 +207,12 @@ def check(call, req, adv, folder, cache=None):
                             "script ran (commands); with none, the call is unconfirmed")
         problems += [f"'{r['command']}' printed more lines than the script records: it cannot show that "
                      "something is absent" for r in commands if r["truncated"]]
-        # A command the script built from the vendor's config example (FortiOS) prints only what
-        # is set: nothing printed means the setting is at its default, which can be 'on'.
-        built = {evidence.norm(c["command"]) for c in adv.get("check_commands") or [] if c.get("built")}
-        problems += [f"'{r['command']}' was built by the script from the vendor's config example and prints "
+        # FortiOS 'show' prints only what is set: nothing printed means the setting is at its
+        # default, which can be 'on'.
+        problems += [f"'{r['command']}' reads a FortiOS 'show', which prints only what is set, and prints "
                      "nothing: that shows the setting is at its default, not that the feature is off. Rest the "
                      "call on a command that printed lines, or call it unconfirmed"
-                     for r in commands if not r["lines"] and evidence.norm(r["command"]) in built]
+                     for r in commands if not r["lines"] and r.get("defaults_hidden")]
         quoted_at = {(x["file"], x["line"]) for x in lines}
         for r in req["evidence"]:
             if r["status"] == evidence.RAN and r["lines"] and r not in commands \
@@ -243,7 +244,9 @@ def accepted_call(call, req, adv, parts, pcfg, named=()):
     src = parts["vendor"] or {}
     cmd_src = {c["command"]: c.get("source") for c in adv.get("check_commands") or []}
     checks = [{"command": r["command"], "source": cmd_src.get(r["command"]), "file": r["file"],
-               "matched": r["matched"], "lines": r["lines"], "truncated": r["truncated"]} for r in parts["commands"]]
+               "matched": r["matched"], "lines": r["lines"], "truncated": r["truncated"],
+               **({"unset": r["unset"], "unset_count": r["unset_count"]} if "unset" in r else {})}
+              for r in parts["commands"]]
     flat = list(dict.fromkeys([x["text"] for x in parts["lines"]] + [x["text"] for r in parts["commands"]
                                                                     for x in r["lines"]]))
     cond = f'{vendor}: "{quote}"' if quote else "the model could not decide from the saved output"

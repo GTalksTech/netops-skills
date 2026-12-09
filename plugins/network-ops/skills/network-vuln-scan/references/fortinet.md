@@ -33,8 +33,11 @@ page was read, the script runs FortiOS check commands on the saved output and yo
   `config global` or in each VDOM), with `| grep` and its `-i`, `-v`, `-f`, `-A`, `-B`, `-C`.
   Any other `show` or `get` command only from its own saved file. `diagnose` and `execute` are
   never run. `show full-configuration` is never answered from `show.txt`.
-- A path `show.txt` has no block for gives no evidence (unset, or hidden from the snapshot
-  account). The coverage gap proposes adding `show <path>` to the snapshot profile.
+- A path `show.txt` has no block for, or not in every VDOM, gives no evidence (unset, or hidden
+  from the snapshot account). The coverage gap proposes adding `show <path>` to the snapshot
+  profile.
+- `show` prints only what is set: a check that prints nothing never supports `not affected`, and
+  a grep on a section lists as `unset` the entries where the setting is at its default.
 
 A match whose record was cached before the page was read keeps the call below until the next
 fetch reads it again (an online run does that first).

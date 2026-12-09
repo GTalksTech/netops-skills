@@ -41,6 +41,7 @@ def net(tmp_path, monkeypatch):
     # run has nothing to hand to the model
     (out / "calls").mkdir()
     shutil.copy(FX / "model-calls" / "support-dates-sample.json", out / "calls" / "support-dates.json")
+    monkeypatch.setattr(vulnscan, "_today", lambda: dt.date(2026, 12, 10))    # those reads are dated
     calls = {"fetch": 0, "snapshot": []}
 
     def offline(*a, **k):

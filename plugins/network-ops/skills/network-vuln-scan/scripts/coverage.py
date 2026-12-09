@@ -527,7 +527,7 @@ def with_support_gaps(gap_list, unknown):
             fix = (f"run the scan interactively so the model reads {page} for {name} {tr} "
                    "(references/judging-calls.md, End of security support)")
         else:
-            fix = (f"report {name} so an end-of-life source is added for it (settings/platforms.yaml, "
+            fix = (f"report {name} so a support-dates source is added for it (settings/platforms.yaml, "
                    "end_of_support)")
         out.append({"key": f"support:{n}", "kind": "support", "devices": [n], "cves": [], "source": "scan",
                     "what": f"no end-of-security-support date for {name} {tr or u.get('version')} on {n}: "

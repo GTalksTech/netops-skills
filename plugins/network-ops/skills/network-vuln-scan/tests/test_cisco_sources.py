@@ -5,6 +5,7 @@
 # Offline. Cisco CSAF and CVE.org responses are recorded in tests/fixtures/vendor-advisories (fetched
 # 2026-11-26; CSAF files saved under the advisory ID's last part for the Windows path limit). The
 # openVuln responses (cisco/openvuln.json) are built on Cisco's published schema: no key to record one.
+import datetime as dt
 import json
 import shutil
 import sys
@@ -320,6 +321,7 @@ def scan(tmp_path, monkeypatch, key):
     if key:
         with_key(monkeypatch)
     fetch(tmp_path, monkeypatch, FakeNet())
+    monkeypatch.setattr(vulnscan, "_today", lambda: dt.date(2026, 12, 10))    # the recorded answers are dated
     # endoflife.date's recorded answers (issue #62): 17.9 is past its end of security support
     shutil.copytree(FX / "advisories" / "endoflife", tmp_path / "out" / "advisories" / "endoflife")
     # These tests are about the sources (rating, first fixed, disagreements), not the calls. No model
@@ -397,9 +399,7 @@ def test_keyed_scan_uses_cisco_rating_first_fixed_and_shows_disagreements(tmp_pa
 def test_keyed_scan_upgrade_target_from_cisco_first_fixed(tmp_path, monkeypatch, no_store):
     """Issue #24: one target per device from the Software Checker's first fixed releases. 17.9 is past
     its end of vulnerability support (2026-09-30), so 17.12.6 is chosen over 17.9.8."""
-    import datetime as dt
-    monkeypatch.setattr(vulnscan, "_today", lambda: dt.date(2026, 11, 26))
-    rep, md, page = scan(tmp_path, monkeypatch, key=True)
+    rep, md, page = scan(tmp_path, monkeypatch, key=True)       # scan() pins the clock
     r = next(r for r in rep["upgrade_plan"] if r["device"] == "hq-core-sw-01")
     assert r["fixed_per_cve"] == {"CVE-2025-20352": ["17.9.8", "17.12.6", "17.15.4"]}
     assert (r["upgrade_to"], r["upgrade_options"]) == ("17.12.6", ["17.9.8", "17.12.6", "17.15.4"])

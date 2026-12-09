@@ -5,7 +5,7 @@
 #               endoflife.date product it is and which of that product's dates ends security fixes
 #               (end_of_support). The advisory refresh saves endoflife.date's answer with the day it
 #               was read; a release train endoflife.date has no date for goes to the model, which
-#               reads the vendor's end-of-life page (references/judging-calls.md); when neither
+#               reads the vendor's support-dates page (references/judging-calls.md); when neither
 #               gives a date, it is a coverage gap. Never a guess.
 # Author:       G Talks Tech
 # Notes:        Read-only. Only the endoflife.date product name is sent, never a device name or
@@ -24,6 +24,7 @@ ENDOFLIFE_PAGE = "https://endoflife.date/{product}"
 FOLDER = "endoflife"                    # <out>/advisories/endoflife/<product>.json
 DATES_FILE = "support-dates.json"       # <out>/calls/, written by the model
 MODEL_MAX_AGE_DAYS = 180
+ENDOFLIFE_STALE_DAYS = 30               # an endoflife.date answer older than this gets a report note
 # Which endoflife.date release date (settings: end_of_support.date) and its "is it past" flag
 FIELDS = {"eol": ("eolFrom", "isEol"), "eoas": ("eoasFrom", "isEoas"), "eoes": ("eoesFrom", "isEoes")}
 DEFAULT_LABEL = "end of security support"
@@ -122,9 +123,9 @@ def load(adv_dir):
 
 
 def from_endoflife(saved, cfg, tr):
-    """(end date or None, supported) for a train from endoflife.date's saved answer, or (None, None)
-    with the reason when it gives neither. supported: endoflife.date says the train is not past the
-    date yet but names no date (a current release)."""
+    """(end, supported, why) for a train from endoflife.date's saved answer: end, the date (or None);
+    supported, True when endoflife.date names no date yet but says the train is not past it (a
+    current release); why, the reason when it gives neither (end and supported both None)."""
     result = (saved or {}).get("response", {}).get("result") if isinstance((saved or {}).get("response"), dict) \
         else None
     if not result:
@@ -212,7 +213,7 @@ class Lookup:
             self.saved = load(out_dir / "advisories")
             self.model, self.problems = load_model_dates(out_dir, today)
             self.path = dates_path(out_dir)
-        self.asks, self.unknown, self.devices = {}, [], {}
+        self.asks, self.unknown, self.devices, self.aged = {}, [], {}, set()
 
     def find(self, pcfg, version, name):
         """{name, train, end, label, past, source, looked_up, via} for a release, or (None, why).
@@ -226,6 +227,7 @@ class Lookup:
             saved = self.saved.get(cfg["endoflife"])
             end, supported, w = from_endoflife(saved, cfg, tr)
             if end or supported:
+                self._age_note(saved)
                 return self._found(name, tr, end, cfg.get("label") or DEFAULT_LABEL,
                                    ENDOFLIFE_PAGE.format(product=cfg["endoflife"]), saved["looked_up"],
                                    "endoflife.date", cfg.get("caveat")), None
@@ -241,10 +243,20 @@ class Lookup:
             why.append(f"the vendor's page ({e['source_url']}) names no date for {tr}, read by the model on "
                        f"{str(e['read'])[:10]}")
         elif cfg.get("vendor_page"):
-            why.append(f"its end-of-life page ({cfg['vendor_page']}) has not been read for {tr}")
+            why.append(f"its support-dates page ({cfg['vendor_page']}) has not been read for {tr}")
         else:
-            why.append(f"no end-of-life page is set for {name}")
+            why.append(f"no support-dates page is set for {name}")
         return None, "; ".join(why)
+
+    def _age_note(self, saved):
+        """Once per product: a note when the answer in use was read long ago (refreshes failed)."""
+        prod, read = saved.get("product"), _date(saved.get("looked_up"))
+        if prod in self.aged or read is None or (self.today - read).days <= ENDOFLIFE_STALE_DAYS:
+            return
+        self.aged.add(prod)
+        why = f" (last refresh: {saved['error']})" if saved.get("error") else ""
+        self.problems.append(f"end-of-support dates for {prod} were read from endoflife.date {(self.today - read).days} "
+                             f"days ago, on {read.isoformat()}{why}: run the scan online to read them again")
 
     def _found(self, name, tr, end, label, source, looked_up, via, caveat):
         return {"name": name, "train": tr, "end": end.isoformat() if end else None, "label": label,

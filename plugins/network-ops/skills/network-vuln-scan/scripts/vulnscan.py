@@ -706,7 +706,7 @@ def build(args):
            "fmc": fmc, "events": _ev_light(ev_summary), "fortigate_logs": fgt_rows, "notes": notes,
            "untagged": tags.untagged(facts),
            "model_calls": {**judge.summary(), "end_of_support_to_read": len(look.asks),
-                           "end_of_support_file": str(look.path)},
+                           "end_of_support_file": str(look.path) if look.path else None},
            "lab_tested": lab_tested_section(facts, platforms, judge.held),
            "setup_tips": coverage.setup_tips(facts, cache),
            "coverage": coverage_report(facts, devices, unconfirmed, cache, platforms, repo, out_dir, generated,
@@ -856,7 +856,8 @@ def refresh_advisories(args, platforms):
     types = {d.get("device_type") for d in devices} | {r["platform"] for r in ftd}
     used = sorted(p for p in types & set(platforms) if platforms[p].get("cve_matching") != "manual")
     log = lambda m: print(m, file=sys.stderr)  # noqa: E731
-    support.fetch(platforms, used, Path(args.out).expanduser() / "advisories", log)  # keeps the last answer on error
+    support.fetch(platforms, used, Path(args.out).expanduser() / "advisories", log,   # keeps the last answer on error
+                  today=_today())
     return advisories.fetch(platforms, used, Path(args.out).expanduser() / "advisories", args.cves,
                             args.max_age_days, log=log, versions_in_use=cisco_versions(devices, repo, platforms, ftd),
                             creds=credential_lookup(repo, log))

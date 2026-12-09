@@ -47,7 +47,7 @@ lead. Say so when you report it.
 
 `to-judge.json` has an `end_of_support` section when endoflife.date gave no date for a release
 train a device runs. Each `to_read` entry names the `platform`, the `train`, the devices and the
-vendor's end-of-life page (`vendor_page`).
+vendor's support-dates page (`vendor_page`).
 
 1. Open `vendor_page` with your web fetch. Find the date that train stops getting security
    fixes: the vendor's end of vulnerability or security support, or its end of engineering or

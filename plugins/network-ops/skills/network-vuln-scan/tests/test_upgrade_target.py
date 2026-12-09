@@ -18,7 +18,7 @@ import versions  # noqa: E402
 import vulnscan  # noqa: E402
 
 FX = HERE / "fixtures"
-TODAY = dt.date(2026, 11, 26)
+TODAY = dt.date(2026, 12, 10)
 PLATFORMS = vulnscan.load_platforms()
 
 

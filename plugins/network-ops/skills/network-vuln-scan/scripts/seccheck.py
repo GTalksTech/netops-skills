@@ -7,8 +7,9 @@
 #               the future network-hardening-audit and network-lifecycle-check skills. The
 #               end-of-support checks (LIFECYCLE-EOS, LIFECYCLE-SOON in settings/checks.yaml) no
 #               longer run: their vendor date table left the skill (issue #62); the lifecycle skill
-#               will take its dates at run time, as support.py does. SKILL.md does not point here and the vulnerability
-#               scan (vulnscan.py) never imports this file; only the tests run it.
+#               will take its dates at run time, as support.py does. SKILL.md does not point
+#               here and the vulnerability scan (vulnscan.py) never imports this file; only the
+#               tests run it.
 # Usage:        python seccheck.py run [--repo DIR] [--out DIR] [--events FILE ...]
 #                                      [--site S | --device D] [--no-cves]
 #               python seccheck.py check-settings

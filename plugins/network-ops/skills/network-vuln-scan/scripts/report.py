@@ -17,6 +17,7 @@ from pathlib import Path
 import yaml
 
 import accepted_risk
+import advisories
 import freshness
 import scoring
 from common import mask
@@ -220,9 +221,8 @@ def _platform_settings():
 def platform_name(d):
     """How the report names a device's software: its platform's label in settings/platforms.yaml
     (by_os: classic IOS is "Cisco IOS"), else its vendor."""
-    cfg = _platform_settings().get(d.get("platform")) or {}
-    over = (cfg.get("by_os") or {}).get(d.get("os")) or {}
-    return over.get("label") or cfg.get("label") or d.get("vendor") or d.get("platform") or "software"
+    pc = advisories.for_device(_platform_settings().get(d.get("platform")), d)
+    return pc.get("label") or advisories.platform_label({**pc, "vendor": d.get("vendor")}, d)
 
 
 def upgrade_actions(rep):

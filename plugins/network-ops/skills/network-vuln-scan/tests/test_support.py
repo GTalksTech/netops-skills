@@ -1,6 +1,6 @@
 # Tests for end of security support looked up at run time (support.py, issue #62): endoflife.date
 # with a per-platform note of which date ends security fixes, then the model reading the vendor's
-# end-of-life page, then a coverage gap. Recorded endoflife.date answers (read 2026-12-09) are in
+# support-dates page, then a coverage gap. Recorded endoflife.date answers (read 2026-12-09) are in
 # fixtures/advisories/endoflife; the clock is pinned, and no test reads the network.
 import datetime as dt
 import json
@@ -22,7 +22,7 @@ import vulnscan  # noqa: E402
 
 FX = HERE / "fixtures"
 EOL = FX / "advisories" / "endoflife"
-TODAY = dt.date(2026, 11, 26)
+TODAY = dt.date(2026, 12, 10)
 PLATFORMS = vulnscan.load_platforms()
 JUNOS_PAGE = "https://support.juniper.net/support/eol/software/junos/"
 
@@ -133,7 +133,7 @@ def test_fetch_saves_each_answer_with_the_day_and_keeps_it_on_failure(tmp_path):
     assert asked == ["https://endoflife.date/api/v1/products/cisco-ios-xe",
                      "https://endoflife.date/api/v1/products/fortios"]
     saved = support.load(adv)["fortios"]
-    assert (saved["looked_up"], saved["response"]["result"]["name"]) == ("2026-11-26", "fortios")
+    assert (saved["looked_up"], saved["response"]["result"]["name"]) == ("2026-12-10", "fortios")
 
     def down(url):
         raise RuntimeError(f"{url}: URLError: offline (after 2 tries)")
@@ -141,10 +141,21 @@ def test_fetch_saves_each_answer_with_the_day_and_keeps_it_on_failure(tmp_path):
                          today=TODAY + dt.timedelta(days=3))
     assert "offline" in errs["fortios"]
     saved = support.load(adv)["fortios"]
-    assert saved["looked_up"] == "2026-11-26" and saved["response"] and saved["error_on"] == "2026-11-29"
+    assert saved["looked_up"] == "2026-12-10" and saved["response"] and saved["error_on"] == "2026-12-13"
     # the last answer still gives the date, with the day it was read
     s, _ = find(support.Lookup(tmp_path, TODAY), "fortinet", "7.4.2")
-    assert (s["end"], s["looked_up"]) == ("2027-05-11", "2026-11-26")
+    assert (s["end"], s["looked_up"]) == ("2027-05-11", "2026-12-10")
+
+
+def test_an_old_endoflife_answer_gets_a_note(tmp_path):
+    later = dt.date(2026, 12, 9) + dt.timedelta(days=support.ENDOFLIFE_STALE_DAYS + 1)
+    look = support.Lookup(out_dir(tmp_path), later)
+    find(look, "cisco_ios", "17.9.4")
+    find(look, "cisco_ios", "17.12.1")
+    (note,) = look.problems
+    assert note.startswith("end-of-support dates for cisco-ios-xe were read from endoflife.date 31 days ago, "
+                           "on 2026-12-09")
+    assert support.Lookup(out_dir(tmp_path / "b"), TODAY).problems == []
 
 
 def test_a_failed_first_read_is_a_reason_not_a_date(tmp_path):
@@ -194,7 +205,7 @@ def test_a_page_with_no_date_is_a_gap_and_not_asked_again(tmp_path):
     ({"end": "30 Sep 2025"}, "end must be YYYY-MM-DD"),
     ({"quote": ""}, "quote must hold the page's words"),
     ({"source_url": "http://x"}, "source_url must be the https page"),
-    ({"read": "2026-12-01"}, "read must be the day you read the page"),        # after the pinned today
+    ({"read": "2026-12-31"}, "read must be the day you read the page"),        # after the pinned today
     ({"train": None}, "it needs platform and train")])
 def test_an_unusable_read_is_reported_and_asked_again(tmp_path, bad, problem):
     look = support.Lookup(out_dir(tmp_path, [{**ASA_READ, **bad}]), TODAY)
@@ -225,7 +236,7 @@ def test_no_source_is_a_coverage_gap(tmp_path):
     assert look.document() is None
     (g,) = coverage.with_support_gaps([], look.unknown)
     assert (g["key"], g["kind"], g["devices"]) == ("support:dell-sw-01", "support", ["dell-sw-01"])
-    assert "no end-of-life page is set for Dell SmartFabric OS10" in g["what"]
+    assert "no support-dates page is set for Dell SmartFabric OS10" in g["what"]
     assert "settings/platforms.yaml" in g["fix"]
     assert coverage.KIND_LABEL["support"] == "end of security support not known"
 

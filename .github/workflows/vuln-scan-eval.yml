@@ -1,19 +1,34 @@
 # network-vuln-scan answer-key eval (issue #61, ADR 0004).
 # The whole skill runs on the lab snapshot with a recorded, offline advisory cache; a script grades
 # the report against the hidden answer key (the 41 advisories once hand-mapped in the skill).
-#   prepare  no model, no secret: builds the workspace (the plugin without any tests folder, the lab
-#            snapshot, the recorded cache) and uploads it. The key never leaves the repo checkout.
-#   run      the model, no checkout: it gets the workspace artifact only, so neither the key nor the
-#            git history is on the machine. A dedicated user runs the model; the firewall lets that
-#            user reach only the Claude API (Anthropic's published inbound ranges, no DNS), so the
-#            scan and the model have no internet.
-#   grade    no model, no secret: checks out the repo (the key) and grades the report with
-#            plugins/network-ops/skills/network-vuln-scan/tests/eval/grade_key.py.
-# Setup (maintainer only): create the environment "vuln-scan-eval" (Settings > Environments) and add
-# the secret ANTHROPIC_API_KEY to it; optionally restrict it with required reviewers. Optional
-# repository variables: VULN_SCAN_EVAL_MODEL (default opus), CLAUDE_CODE_VERSION (npm version of
-# @anthropic-ai/claude-code, default 2.1.340, pinned so runs repeat). Pull requests from forks skip the run (no secrets).
+#   prepare    no model, no secret: builds the workspace (the plugin without any tests folder, the lab
+#              snapshot, the recorded cache) and uploads it. The key never leaves the repo checkout.
+#   main-only  off main only: says plainly that the Claude jobs were skipped (see Claude sign-in below).
+#   run        the model, no checkout: it gets the workspace artifact only, so neither the key nor the
+#              git history is on the machine. A dedicated user runs the model; the firewall lets that
+#              user reach only the Claude API (Anthropic's published inbound ranges, no DNS), so the
+#              scan and the model have no internet.
+#   grade      no model, no secret: checks out the repo (the key) and grades the report with
+#              plugins/network-ops/skills/network-vuln-scan/tests/eval/grade_key.py.
+# Claude sign-in: workload identity federation (WIF) with GitHub OIDC, no API key and no secret. Only
+# 'run' has id-token: write. The runner user (never the model's user) fetches a GitHub OIDC token
+# (audience https://api.anthropic.com) every 60 s and swaps it atomically into /run/claude-wif/token,
+# which the model's user can read but not write; Claude Code rereads that file on each exchange
+# (POST api.anthropic.com/v1/oauth/token, inside the ranges the firewall already allows). The model's
+# user gets no ACTIONS_ID_TOKEN_REQUEST_* variable and no route to the token endpoint (checked).
+# The Anthropic federation rule trusts only refs/heads/main, so 'run' and 'grade' run only on main;
+# pull requests and other branches build the workspace and skip them with a notice.
+# Setup (maintainer only): repository variables ANTHROPIC_FEDERATION_RULE_ID, ANTHROPIC_ORGANIZATION_ID,
+# ANTHROPIC_SERVICE_ACCOUNT_ID and ANTHROPIC_WORKSPACE_ID (Settings > Secrets and variables > Actions >
+# Variables; IDs, not secrets) for the Console federation rule. 'run' uses no deployment environment:
+# one would change the OIDC subject to repo:...:environment:<name>, which the rule does not match.
+# Optional repository variables: VULN_SCAN_EVAL_MODEL (default opus), CLAUDE_CODE_VERSION (npm version
+# of @anthropic-ai/claude-code, default 2.1.340, pinned so runs repeat).
 # Anthropic API addresses: platform.claude.com/docs/en/api/ip-addresses, read 2026-12-09.
+# WIF as read 2026-12-09: platform.claude.com/docs/en/manage-claude/wif-providers/github-actions,
+# .../workload-identity-federation (token lifetime and refresh, single-use jti) and .../wif-reference
+# (environment variables); code.claude.com/docs/en/authentication (Claude Code reads the federation
+# variables; not in bare mode) and env-vars; Claude Code CHANGELOG through 2.1.340.
 # Built against the GitHub Actions docs as read 2026-11-27 (secure-use, environments, artifacts).
 name: Vuln scan answer-key eval
 
@@ -56,24 +71,49 @@ jobs:
           include-hidden-files: true
           retention-days: 3
 
+  main-only:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Claude jobs only authenticate on main
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          msg="Claude jobs only authenticate on main: the Anthropic federation rule trusts GitHub OIDC tokens from refs/heads/main only, so the jobs that call Claude were skipped for $REF (not a failure). Run this workflow on main to get a model run."
+          echo "::notice title=Claude jobs skipped::$msg"
+          { echo "## Claude jobs skipped"; echo "$msg"; } >> "$GITHUB_STEP_SUMMARY"
+
   run:
     needs: prepare
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    environment: vuln-scan-eval
-    permissions: {}
+    permissions:
+      id-token: write       # the GitHub OIDC token for Claude (workload identity federation); nothing else
     env:
       MODEL: ${{ vars.VULN_SCAN_EVAL_MODEL || 'opus' }}
       CLAUDE_CODE_VERSION: ${{ vars.CLAUDE_CODE_VERSION || '2.1.340' }}
       WS: /opt/eval-ws
+      TOKEN_DIR: /run/claude-wif
+      ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+      ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+      ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
     steps:
-      - name: The API key is set
-        env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      - name: The Anthropic federation IDs are set
         run: |
-          if [ -z "$ANTHROPIC_API_KEY" ]; then
-            echo "::error::Add the secret ANTHROPIC_API_KEY to the environment vuln-scan-eval (maintainer only)"
+          missing=""
+          for v in ANTHROPIC_FEDERATION_RULE_ID ANTHROPIC_ORGANIZATION_ID ANTHROPIC_SERVICE_ACCOUNT_ID ANTHROPIC_WORKSPACE_ID; do
+            if [ -z "${!v}" ]; then missing="$missing $v"; fi
+          done
+          if [ -n "$missing" ]; then
+            msg="Repository variables not set:$missing. Claude signs in by workload identity federation and needs the IDs of the Console federation rule. A maintainer adds them under Settings > Secrets and variables > Actions > Variables."
+            echo "::error title=Anthropic federation IDs missing::$msg"
+            { echo "## Claude sign-in is not set up"; echo "$msg"; } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
       # no checkout: the answer key and the git history never reach this job
@@ -111,7 +151,7 @@ jobs:
           sudo ip6tables -A OUTPUT $u -o lo -j ACCEPT
           sudo ip6tables -A OUTPUT $u -d 2607:6bc0::/48 -p tcp --dport 443 -j ACCEPT
           sudo ip6tables -A OUTPUT $u -j REJECT
-      - name: The model's user has no internet, only the Claude API
+      - name: The model's user has no internet, only the Claude API, and cannot mint identity tokens
         run: |
           if sudo -u evalrun env "PATH=$PATH" python -c "import urllib.request; urllib.request.urlopen('https://www.cve.org', timeout=10)"; then
             echo "::error::the eval user reached the internet"; exit 1
@@ -120,23 +160,65 @@ jobs:
             echo "::error::the eval user reached an outside address"; exit 1
           fi
           sudo -u evalrun env "PATH=$PATH" python -c "import socket; socket.create_connection(('api.anthropic.com', 443), timeout=10)"
+          # the GitHub OIDC token endpoint stays with the runner user: the eval user has neither the
+          # request token nor a route to the endpoint
+          if sudo -u evalrun env | grep -q '^ACTIONS_ID_TOKEN_REQUEST'; then
+            echo "::error::the eval user can see the OIDC token request variables"; exit 1
+          fi
+          oidc_host=$(python -c "import os, urllib.parse; print(urllib.parse.urlsplit(os.environ['ACTIONS_ID_TOKEN_REQUEST_URL']).hostname)")
+          oidc_ip=$(getent ahostsv4 "$oidc_host" | awk 'NR==1{print $1}')
+          if sudo -u evalrun env "PATH=$PATH" python -c "import socket, sys; socket.create_connection((sys.argv[1], 443), timeout=10)" "$oidc_ip"; then
+            echo "::error::the eval user reached the OIDC token endpoint"; exit 1
+          fi
       - name: Run the skill on the lab snapshot
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OIDC_AUDIENCE: https://api.anthropic.com
         run: |
+          # Workload identity federation, no API key. Only this shell (the runner user) holds
+          # ACTIONS_ID_TOKEN_REQUEST_TOKEN. A refresher fetches a fresh GitHub OIDC token every 60 s (they
+          # last about 5 minutes and Anthropic accepts each one once) and swaps it atomically into a file
+          # the eval user can read but not write. Claude Code rereads the file on every token exchange.
+          sudo install -d -m 2750 -o "$(id -un)" -g evalrun "$TOKEN_DIR"
+          fetch_token() {
+            local jwt tmp
+            jwt=$(curl -sSf --max-time 20 -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$OIDC_AUDIENCE" | jq -r .value)
+            case "$jwt" in ''|null) return 1 ;; esac
+            echo "::add-mask::$jwt"
+            tmp=$(mktemp "$TOKEN_DIR/.token.XXXXXX") || return 1
+            printf '%s' "$jwt" > "$tmp" && chmod 0640 "$tmp" && mv -f "$tmp" "$TOKEN_DIR/token"
+          }
+          if ! fetch_token; then
+            echo "::error::No GitHub OIDC token: the job needs permissions id-token: write"; exit 1
+          fi
+          ( while sleep 60; do fetch_token || echo "::warning::GitHub OIDC token refresh failed; retrying in 60 s"; done ) &
+          refresher=$!
+          stop_refresher() { kill "$refresher" 2>/dev/null || true; sudo rm -rf "$TOKEN_DIR"; }
+          trap stop_refresher EXIT
           cd "$WS"
-          sudo -u evalrun --preserve-env=ANTHROPIC_API_KEY env "PATH=$PATH" HOME=/home/evalrun \
+          sudo -u evalrun env "PATH=$PATH" HOME=/home/evalrun \
+            ANTHROPIC_FEDERATION_RULE_ID="$ANTHROPIC_FEDERATION_RULE_ID" \
+            ANTHROPIC_ORGANIZATION_ID="$ANTHROPIC_ORGANIZATION_ID" \
+            ANTHROPIC_SERVICE_ACCOUNT_ID="$ANTHROPIC_SERVICE_ACCOUNT_ID" \
+            ANTHROPIC_WORKSPACE_ID="$ANTHROPIC_WORKSPACE_ID" \
+            ANTHROPIC_IDENTITY_TOKEN_FILE="$TOKEN_DIR/token" \
             DISABLE_TELEMETRY=1 DISABLE_ERROR_REPORTING=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
             claude -p "$(cat PROMPT.txt)" --plugin-dir plugin --model "$MODEL" \
               --output-format stream-json --verbose --permission-mode dontAsk \
               --setting-sources local --strict-mcp-config --no-session-persistence \
               --append-system-prompt "The shell runs only commands that start with python or python3. Call a script by its path in one command: no cd, no variable assignments, no && chains." \
               --allowedTools Read Glob Grep Write Edit Skill "Bash(python *)" "Bash(python3 *)" \
+              --disallowedTools "Read(/$TOKEN_DIR/**)" \
             > "$RUNNER_TEMP/trace.jsonl" || echo "::warning::claude exited with an error: the grade shows what was written"
+          stop_refresher
           mkdir -p "$RUNNER_TEMP/out"
           cp "$RUNNER_TEMP/trace.jsonl" "$RUNNER_TEMP/out/"
           sudo cp -r "$WS/sec/reports" "$WS/sec/calls" "$RUNNER_TEMP/out/" 2>/dev/null || true
           sudo chown -R "$(id -u)" "$RUNNER_TEMP/out"
+          # no identity or access token leaves in the artifact, even one the model printed
+          find "$RUNNER_TEMP/out" -type f -exec sed -i -E \
+            -e 's/eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+/[redacted-jwt]/g' \
+            -e 's/sk-ant-[A-Za-z0-9_-]{10,}/[redacted-token]/g' {} +
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

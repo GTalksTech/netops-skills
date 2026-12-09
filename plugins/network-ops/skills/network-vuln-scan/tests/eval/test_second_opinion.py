@@ -333,6 +333,47 @@ def test_the_workflow_runs_unprompted_keeps_the_models_apart_and_names_the_missi
     assert so.DEFAULT_MODEL in jobs["second"]["env"]["SECOND_MODEL"]
 
 
+FED_VARS = ("ANTHROPIC_FEDERATION_RULE_ID", "ANTHROPIC_ORGANIZATION_ID", "ANTHROPIC_SERVICE_ACCOUNT_ID",
+            "ANTHROPIC_WORKSPACE_ID")
+
+
+def test_the_workflow_signs_in_to_claude_by_federation_only_on_main():
+    import yaml
+    text = WORKFLOW.read_text(encoding="utf-8")
+    jobs = yaml.safe_load(text)["jobs"]
+    assert "ANTHROPIC_API_KEY" not in text                  # no API key, no secret for Claude
+    assert "secrets.OPENROUTER_API_KEY" in text             # the second model keeps its secret
+    # id-token: write on the job that calls Claude, and nowhere else
+    assert jobs["run"]["permissions"] == {"id-token": "write"}
+    assert all("id-token" not in json.dumps(j.get("permissions", {})) for n, j in jobs.items() if n != "run")
+    assert "environment" not in jobs["run"]
+    for v in FED_VARS:
+        assert jobs["run"]["env"][v] == "${{ vars.%s }}" % v
+        assert jobs["preflight"]["steps"][0]["env"][v] == "${{ vars.%s }}" % v
+    pre = jobs["preflight"]["steps"][0]["run"]
+    assert "OPENROUTER_API_KEY" in pre and "Anthropic federation IDs missing" in pre and 'if [ "$failed" = 1 ]; then exit 1; fi' in pre
+    claude = next(s["run"] for s in jobs["run"]["steps"] if "claude -p" in (s.get("run") or ""))
+    assert 'ANTHROPIC_IDENTITY_TOKEN_FILE="$TOKEN_DIR/token"' in claude and "--preserve-env" not in claude
+    assert "while sleep 60" in claude and "[redacted-jwt]" in claude
+    # off main: a notice, and nothing runs (the comparison needs Claude), rather than a red run
+    assert jobs["preflight"]["if"] == "github.ref == 'refs/heads/main'"
+    assert jobs["main-only"]["if"] == "github.ref != 'refs/heads/main'"
+    assert "::notice" in jobs["main-only"]["steps"][0]["run"]
+
+
+def test_both_claude_runs_use_the_same_sign_in_and_firewall():
+    import yaml
+    eval_wf = yaml.safe_load((WORKFLOW.parent / "vuln-scan-eval.yml").read_text(encoding="utf-8"))
+    mine = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    def step(wf, name):
+        return next(s for s in wf["jobs"]["run"]["steps"] if s.get("name", "").startswith(name))
+    for name in ("The Anthropic federation IDs are set", "A user for the model"):
+        assert step(eval_wf, name) == step(mine, name)
+    a = step(eval_wf, "Run the skill")["run"].replace("the grade shows", "X")
+    b = step(mine, "Run the skill")["run"].replace("the comparison shows", "X")
+    assert a == b
+
+
 def test_compare_on_the_command_line_reads_the_runs_files(lab_ws, tmp_path):
     _, doc = lab_ws
     e = next(e for e in doc["to_judge"] if so.judgeable(e))

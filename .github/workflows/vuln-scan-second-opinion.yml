@@ -2,12 +2,17 @@
 # Weekly, and before a release, the newest advisories for the lab's software are judged twice from the
 # same evidence: by the skill's model (the skill run in Claude Code, as the answer-key eval runs it) and
 # by a second model from another company through OpenRouter. Every disagreement goes into one issue.
-#   preflight  no checkout: says clearly when the OPENROUTER_API_KEY secret is missing.
+#   main-only  off main only: says plainly that the check was skipped (Claude signs in only on main).
+#   preflight  on main, no checkout: says clearly when the OPENROUTER_API_KEY secret or one of the four
+#              ANTHROPIC_* federation variables is missing.
 #   prepare    no model, no secret, internet: fetches the newest advisories (NVD, CVE.org, the vendors)
 #              and builds the workspace (the plugin, the lab v2 snapshot, a cache of only the newest
 #              advisories that version-match a lab device).
 #   run        the skill's model, as in vuln-scan-eval.yml: a dedicated user whose firewall reaches only
-#              the Claude API, so prompt text in a fetched advisory cannot send anything elsewhere.
+#              the Claude API, so prompt text in a fetched advisory cannot send anything elsewhere. It
+#              signs in the same way too: workload identity federation with GitHub OIDC (id-token: write
+#              on this job only), a refresher run by the runner user writes a fresh OIDC token every 60 s
+#              to a file the model's user can read but not write; see vuln-scan-eval.yml for the docs read.
 #   second     the second model: it never waits for or downloads the skill's model's output; its input is
 #              built from a fresh scan of the workspace (advisory text and saved output only), and it has
 #              no tools. Runs alongside 'run'.
@@ -17,13 +22,15 @@
 # Setup (maintainer only):
 #   - repository secret OPENROUTER_API_KEY (Settings > Secrets and variables > Actions), an OpenRouter key
 #     with credits;
-#   - the environment "vuln-scan-eval" with the secret ANTHROPIC_API_KEY (already set up for the
-#     answer-key eval);
+#   - repository variables ANTHROPIC_FEDERATION_RULE_ID, ANTHROPIC_ORGANIZATION_ID,
+#     ANTHROPIC_SERVICE_ACCOUNT_ID and ANTHROPIC_WORKSPACE_ID (shared with the answer-key eval; the Console
+#     federation rule trusts refs/heads/main only, so the check runs only on main);
 #   - optional repository variables: VULN_SCAN_SECOND_MODEL (OpenRouter model id, default amazon/ergo-1.0,
 #     "Amazon Ergo"; never an anthropic/ model), VULN_SCAN_EVAL_MODEL and CLAUDE_CODE_VERSION (shared with
 #     the answer-key eval), VULN_SCAN_SECOND_PER_PLATFORM (newest advisories per lab platform, default 10).
 # Before a release: Actions > Vuln scan second-model check > Run workflow, or call this workflow from the
-# release workflow (uses: ./.github/workflows/vuln-scan-second-opinion.yml, secrets: inherit).
+# release workflow (uses: ./.github/workflows/vuln-scan-second-opinion.yml, secrets: inherit; the
+# calling job must grant permissions contents: read, issues: write and id-token: write, and run on main).
 # OpenRouter API docs (Chat Completions, structured outputs) and model list read 2026-12-09.
 # Built against the GitHub Actions docs as read 2026-11-27 (secure-use, environments, artifacts,
 # reusing workflows).
@@ -55,22 +62,52 @@ env:
   EVAL: plugins/network-ops/skills/network-vuln-scan/tests/eval
 
 jobs:
+  main-only:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Claude jobs only authenticate on main
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          msg="Claude jobs only authenticate on main: the Anthropic federation rule trusts GitHub OIDC tokens from refs/heads/main only, so the second-model check (which compares against Claude) was skipped for $REF (not a failure). Run this workflow on main."
+          echo "::notice title=Claude jobs skipped::$msg"
+          { echo "## Claude jobs skipped"; echo "$msg"; } >> "$GITHUB_STEP_SUMMARY"
+
   preflight:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: The OpenRouter key is set
+      - name: The OpenRouter key and the Anthropic federation IDs are set
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
         run: |
+          failed=0
           if [ -z "$OPENROUTER_API_KEY" ]; then
             msg="The repository secret OPENROUTER_API_KEY is not set, so the second model cannot be asked and nothing ran. A maintainer adds it under Settings > Secrets and variables > Actions > New repository secret (an OpenRouter API key with credits, openrouter.ai/settings/keys)."
             echo "::error title=OPENROUTER_API_KEY missing::$msg"
-            echo "## Second-model check did not run" >> "$GITHUB_STEP_SUMMARY"
-            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
-            exit 1
+            { echo "## Second-model check did not run"; echo "$msg"; } >> "$GITHUB_STEP_SUMMARY"
+            failed=1
           fi
+          missing=""
+          for v in ANTHROPIC_FEDERATION_RULE_ID ANTHROPIC_ORGANIZATION_ID ANTHROPIC_SERVICE_ACCOUNT_ID ANTHROPIC_WORKSPACE_ID; do
+            if [ -z "${!v}" ]; then missing="$missing $v"; fi
+          done
+          if [ -n "$missing" ]; then
+            msg="Repository variables not set:$missing, so Claude cannot sign in (workload identity federation needs the IDs of the Console federation rule) and nothing ran. A maintainer adds them under Settings > Secrets and variables > Actions > Variables."
+            echo "::error title=Anthropic federation IDs missing::$msg"
+            { echo "## Second-model check did not run"; echo "$msg"; } >> "$GITHUB_STEP_SUMMARY"
+            failed=1
+          fi
+          if [ "$failed" = 1 ]; then exit 1; fi
 
   prepare:
     needs: preflight
@@ -115,19 +152,28 @@ jobs:
     if: needs.prepare.outputs.to_judge != '0'
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    environment: vuln-scan-eval
-    permissions: {}
+    permissions:
+      id-token: write       # the GitHub OIDC token for Claude (workload identity federation); nothing else
     env:
       MODEL: ${{ vars.VULN_SCAN_EVAL_MODEL || 'opus' }}
       CLAUDE_CODE_VERSION: ${{ vars.CLAUDE_CODE_VERSION || '2.1.340' }}
       WS: /opt/eval-ws
+      TOKEN_DIR: /run/claude-wif
+      ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+      ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+      ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
     steps:
-      - name: The API key is set
-        env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      - name: The Anthropic federation IDs are set
         run: |
-          if [ -z "$ANTHROPIC_API_KEY" ]; then
-            echo "::error::Add the secret ANTHROPIC_API_KEY to the environment vuln-scan-eval (maintainer only)"
+          missing=""
+          for v in ANTHROPIC_FEDERATION_RULE_ID ANTHROPIC_ORGANIZATION_ID ANTHROPIC_SERVICE_ACCOUNT_ID ANTHROPIC_WORKSPACE_ID; do
+            if [ -z "${!v}" ]; then missing="$missing $v"; fi
+          done
+          if [ -n "$missing" ]; then
+            msg="Repository variables not set:$missing. Claude signs in by workload identity federation and needs the IDs of the Console federation rule. A maintainer adds them under Settings > Secrets and variables > Actions > Variables."
+            echo "::error title=Anthropic federation IDs missing::$msg"
+            { echo "## Claude sign-in is not set up"; echo "$msg"; } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
       # no checkout: the model gets the workspace only
@@ -145,7 +191,7 @@ jobs:
         run: |
           python -m pip install "pyyaml==6.0.2"
           npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
-      # the same user and firewall as vuln-scan-eval.yml (Anthropic's published API ranges, read 2026-12-09)
+      # the same user, firewall and sign-in as vuln-scan-eval.yml (Anthropic's published API ranges, read 2026-12-09)
       - name: A user for the model, its workspace, and a firewall that lets it reach only the Claude API
         run: |
           sudo useradd --create-home --shell /bin/bash evalrun
@@ -166,29 +212,71 @@ jobs:
           sudo ip6tables -A OUTPUT $u -o lo -j ACCEPT
           sudo ip6tables -A OUTPUT $u -d 2607:6bc0::/48 -p tcp --dport 443 -j ACCEPT
           sudo ip6tables -A OUTPUT $u -j REJECT
-      - name: The model's user has no internet, only the Claude API
+      - name: The model's user has no internet, only the Claude API, and cannot mint identity tokens
         run: |
           if sudo -u evalrun env "PATH=$PATH" python -c "import urllib.request; urllib.request.urlopen('https://www.cve.org', timeout=10)"; then
             echo "::error::the model's user reached the internet"; exit 1
           fi
           sudo -u evalrun env "PATH=$PATH" python -c "import socket; socket.create_connection(('api.anthropic.com', 443), timeout=10)"
+          # the GitHub OIDC token endpoint stays with the runner user: the eval user has neither the
+          # request token nor a route to the endpoint
+          if sudo -u evalrun env | grep -q '^ACTIONS_ID_TOKEN_REQUEST'; then
+            echo "::error::the eval user can see the OIDC token request variables"; exit 1
+          fi
+          oidc_host=$(python -c "import os, urllib.parse; print(urllib.parse.urlsplit(os.environ['ACTIONS_ID_TOKEN_REQUEST_URL']).hostname)")
+          oidc_ip=$(getent ahostsv4 "$oidc_host" | awk 'NR==1{print $1}')
+          if sudo -u evalrun env "PATH=$PATH" python -c "import socket, sys; socket.create_connection((sys.argv[1], 443), timeout=10)" "$oidc_ip"; then
+            echo "::error::the eval user reached the OIDC token endpoint"; exit 1
+          fi
       - name: Run the skill on the lab snapshot
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OIDC_AUDIENCE: https://api.anthropic.com
         run: |
+          # Workload identity federation, no API key. Only this shell (the runner user) holds
+          # ACTIONS_ID_TOKEN_REQUEST_TOKEN. A refresher fetches a fresh GitHub OIDC token every 60 s (they
+          # last about 5 minutes and Anthropic accepts each one once) and swaps it atomically into a file
+          # the eval user can read but not write. Claude Code rereads the file on every token exchange.
+          sudo install -d -m 2750 -o "$(id -un)" -g evalrun "$TOKEN_DIR"
+          fetch_token() {
+            local jwt tmp
+            jwt=$(curl -sSf --max-time 20 -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$OIDC_AUDIENCE" | jq -r .value)
+            case "$jwt" in ''|null) return 1 ;; esac
+            echo "::add-mask::$jwt"
+            tmp=$(mktemp "$TOKEN_DIR/.token.XXXXXX") || return 1
+            printf '%s' "$jwt" > "$tmp" && chmod 0640 "$tmp" && mv -f "$tmp" "$TOKEN_DIR/token"
+          }
+          if ! fetch_token; then
+            echo "::error::No GitHub OIDC token: the job needs permissions id-token: write"; exit 1
+          fi
+          ( while sleep 60; do fetch_token || echo "::warning::GitHub OIDC token refresh failed; retrying in 60 s"; done ) &
+          refresher=$!
+          stop_refresher() { kill "$refresher" 2>/dev/null || true; sudo rm -rf "$TOKEN_DIR"; }
+          trap stop_refresher EXIT
           cd "$WS"
-          sudo -u evalrun --preserve-env=ANTHROPIC_API_KEY env "PATH=$PATH" HOME=/home/evalrun \
+          sudo -u evalrun env "PATH=$PATH" HOME=/home/evalrun \
+            ANTHROPIC_FEDERATION_RULE_ID="$ANTHROPIC_FEDERATION_RULE_ID" \
+            ANTHROPIC_ORGANIZATION_ID="$ANTHROPIC_ORGANIZATION_ID" \
+            ANTHROPIC_SERVICE_ACCOUNT_ID="$ANTHROPIC_SERVICE_ACCOUNT_ID" \
+            ANTHROPIC_WORKSPACE_ID="$ANTHROPIC_WORKSPACE_ID" \
+            ANTHROPIC_IDENTITY_TOKEN_FILE="$TOKEN_DIR/token" \
             DISABLE_TELEMETRY=1 DISABLE_ERROR_REPORTING=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
             claude -p "$(cat PROMPT.txt)" --plugin-dir plugin --model "$MODEL" \
               --output-format stream-json --verbose --permission-mode dontAsk \
               --setting-sources local --strict-mcp-config --no-session-persistence \
               --append-system-prompt "The shell runs only commands that start with python or python3. Call a script by its path in one command: no cd, no variable assignments, no && chains." \
               --allowedTools Read Glob Grep Write Edit Skill "Bash(python *)" "Bash(python3 *)" \
+              --disallowedTools "Read(/$TOKEN_DIR/**)" \
             > "$RUNNER_TEMP/trace.jsonl" || echo "::warning::claude exited with an error: the comparison shows what was written"
+          stop_refresher
           mkdir -p "$RUNNER_TEMP/out"
           cp "$RUNNER_TEMP/trace.jsonl" "$RUNNER_TEMP/out/"
           sudo cp -r "$WS/sec/reports" "$WS/sec/calls" "$RUNNER_TEMP/out/" 2>/dev/null || true
           sudo chown -R "$(id -u)" "$RUNNER_TEMP/out"
+          # no identity or access token leaves in the artifact, even one the model printed
+          find "$RUNNER_TEMP/out" -type f -exec sed -i -E \
+            -e 's/eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+/[redacted-jwt]/g' \
+            -e 's/sk-ant-[A-Za-z0-9_-]{10,}/[redacted-token]/g' {} +
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

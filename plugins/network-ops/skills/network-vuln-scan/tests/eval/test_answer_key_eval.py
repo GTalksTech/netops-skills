@@ -207,10 +207,40 @@ def test_the_workflow_keeps_the_key_from_the_model():
     jobs = wf["jobs"]
     run = jobs["run"]
     assert not any("actions/checkout" in str(s.get("uses")) for s in run["steps"])      # no repo, no key
-    assert run["permissions"] == {} and run["environment"] == "vuln-scan-eval"
     script = "\n".join(s.get("run") or "" for s in run["steps"])
     assert "--uid-owner evalrun" in script and "-j REJECT" in script and "160.79.104.0/23" in script
     assert "urlopen('https://www.cve.org'" in script        # the run proves it has no internet
     assert all("secrets." not in json.dumps(jobs[j]) for j in ("prepare", "grade"))     # no model, no key
     assert "grade_key.py" in "\n".join(s.get("run") or "" for s in jobs["grade"]["steps"])
     assert wf["permissions"] == {}
+
+
+FED_VARS = ("ANTHROPIC_FEDERATION_RULE_ID", "ANTHROPIC_ORGANIZATION_ID", "ANTHROPIC_SERVICE_ACCOUNT_ID",
+            "ANTHROPIC_WORKSPACE_ID")
+
+
+def test_the_workflow_signs_in_to_claude_by_federation_only_on_main():
+    path = TESTS.parents[4] / ".github" / "workflows" / "vuln-scan-eval.yml"
+    text = path.read_text(encoding="utf-8")
+    wf = yaml.safe_load(text)
+    jobs = wf["jobs"]
+    run = jobs["run"]
+    assert "ANTHROPIC_API_KEY" not in text and "secrets." not in text      # no API key anywhere
+    # id-token: write on the job that calls Claude, and nowhere else
+    assert run["permissions"] == {"id-token": "write"}
+    assert all("id-token" not in json.dumps(j.get("permissions", {})) for n, j in jobs.items() if n != "run")
+    assert "environment" not in run          # an environment would change the OIDC subject the rule matches
+    for v in FED_VARS:
+        assert run["env"][v] == "${{ vars.%s }}" % v
+    script = "\n".join(s.get("run") or "" for s in run["steps"])
+    claude = next(s["run"] for s in run["steps"] if "claude -p" in (s.get("run") or ""))
+    # the token file is written by the runner user and read by the model's user, who gets no request token
+    assert 'ANTHROPIC_IDENTITY_TOKEN_FILE="$TOKEN_DIR/token"' in claude and "--preserve-env" not in claude
+    assert "audience=$OIDC_AUDIENCE" in claude and "mv -f" in claude and "while sleep 60" in claude
+    assert run["env"]["TOKEN_DIR"].startswith("/run/") and "install -d -m 2750" in claude
+    assert "grep -q '^ACTIONS_ID_TOKEN_REQUEST'" in script and "reached the OIDC token endpoint" in script
+    assert "[redacted-jwt]" in claude                       # no identity token leaves in the artifact
+    # off main: a plain notice, and the Claude jobs are skipped, not failed; forks stay skipped
+    assert "github.ref == 'refs/heads/main'" in run["if"] and "head.repo.full_name" in run["if"]
+    assert jobs["main-only"]["if"] == "github.ref != 'refs/heads/main'"
+    assert "::notice" in jobs["main-only"]["steps"][0]["run"] and jobs["main-only"]["permissions"] == {}

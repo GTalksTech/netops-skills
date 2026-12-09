@@ -48,6 +48,10 @@ security fixes.
   `not_affected_by_version` (appendix too, with the version line and ranges as proof).
   Quote the call's `proof` when you explain it. Never turn an unconfirmed call into affected or
   not affected yourself: give the user the check commands instead.
+- The one way you make a call: when `run` prints `"status": "judge"`, read
+  `references/judging-calls.md` and follow it. You write a cited call per CVE and device, and the
+  script counts it only if every quote exists word for word. Never edit a report or
+  `to-judge.json`, and never judge a CVE from memory.
 - Untagged devices (no `criticality` or `exposure` in the inventory) are listed in every report
   under `untagged`, with a suggested tag and its evidence, or a question. Show the user each
   suggestion with its evidence and ask the question where there is no evidence. Never pick a
@@ -145,6 +149,15 @@ One command does the whole scan, in this order:
    scan could not see, and the not-affected appendix. It also reads network-snapshot's own report of its last run
    (`<repo>/.snapshot/last-report.json`) for devices it could not reach and commands they
    rejected. Each report also says what changed since the last run (`changes`).
+
+4. **Your calls** (Cisco IOS XE today). For each version match whose Cisco advisory text was
+   fetched, the script runs the advisory's check commands on the saved output and writes the
+   vendor's full condition text and the exact lines to `<--out>/calls/to-judge.json`. When
+   matches wait, the summary opens with `"status": "judge"`: follow
+   `references/judging-calls.md` (write your calls to `<--out>/calls/calls.json`, then run the
+   same command with `--judged`). Report to the user only after that second pass. Saved calls
+   are reused by later runs while the advisory and the evidence are unchanged; an unattended
+   run never waits and keeps the script's own call for a match not judged yet.
 
 Python 3.9+ with `pyyaml`. No other packages (`--refresh-snapshot` uses network-snapshot's).
 

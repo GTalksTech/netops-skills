@@ -135,6 +135,13 @@ without one, check `now` (`not affected`: the condition is off now).
   `proof`: `version` (the show line that gave the version), `version_match`, `condition` (one
   sentence: which feature is on, off or unknown, and how it was read) and `lines` (the config
   lines that decided it; empty when a feature is off because no line turns it on).
+- A call you made and the script accepted (SKILL.md, Run, step 4) has `proof.basis`
+  starting "model call" and, in `proof`: `vendor_quote` (the vendor's sentence, with the advisory
+  section it is from), `evidence` (saved lines, each with file and line), `checks` (the vendor's
+  check commands the call rests on, with what each printed), `no_condition`, `reasoning` and
+  `sources` (where each field came from). `model_call.state` on an entry: `accepted`, or why your
+  call is not used (`waiting`, `stale`, `rejected` with `problems`); the entry then carries the
+  script's own call. Top-level `model_calls` has the counts and the rejected calls.
 - Unconfirmed entries also have `unknown` (the features the saved output cannot show),
   `conditions` (the vendor's condition), `workaround` and `check_commands`. Their priority and
   score are the ones they would have if confirmed.

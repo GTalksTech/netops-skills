@@ -35,6 +35,12 @@
 #                affected on version alone. No depth set means version (spec #16 story 16: an
 #                unproven platform is labeled unconfirmed); with no check command in
 #                conditions.yaml the report says to check against the vendor advisory.
+#   calls:       model = the run-time path (ADR 0002, scripts/modelcalls.py): for a match whose
+#                vendor advisory text was fetched, the script runs the advisory's check commands
+#                on the saved output and the model running the skill makes the call, accepted
+#                only when every quote checks out word for word. Until the model has judged a
+#                match, the depth setting above decides it. table (or not set): depth alone
+#                decides, from conditions.yaml.
 #   by_os:       settings that differ by the OS the device runs, where one profile covers two
 #                (cisco_ios: IOS XE and classic IOS). Keyed by the device facts' os (read from
 #                show version, lib/devicefacts/platforms.yaml); scripts/advisories.for_device.
@@ -69,10 +75,11 @@ cisco_ios:
   advisory_source: cisco_csaf
   openvuln_os: ios_or_iosxe
   depth: full         # IOS XE, proven on the lab devices
+  calls: model        # IOS XE: the model judges each match from Cisco's advisory text (issue #57)
   by_os:
     # Classic IOS shares this profile (and its config reader) but its conditions are not proven
     # on a device: every match is unconfirmed (issue #27). The OS comes from show version.
-    IOS: {depth: version, checks: untested}
+    IOS: {depth: version, checks: untested, calls: table}
   checks: tested
 
 cisco_asa:

@@ -18,6 +18,7 @@ from pathlib import Path
 
 PRIORITIES = ("P1", "P2", "P3", "P4")
 BASELINE = Path("history") / "last-calls.json"
+WAITING_PASS = "waiting for "     # how model_calls.pass starts in the report of a pass that does not end the run
 
 
 def _calls(rep, name):
@@ -56,7 +57,12 @@ def load_previous(out_dir):
         rep = json.loads((out_dir / "reports" / "last-report.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    return record(rep) if isinstance(rep, dict) and rep.get("kind") == "vuln-scan" else None
+    if not isinstance(rep, dict) or rep.get("kind") != "vuln-scan":
+        return None
+    # a first pass still waiting for the model's calls (vulnscan.scan) is not a finished run
+    if str((rep.get("model_calls") or {}).get("pass") or "").startswith(WAITING_PASS):
+        return None
+    return record(rep)
 
 
 def save(out_dir, rep):

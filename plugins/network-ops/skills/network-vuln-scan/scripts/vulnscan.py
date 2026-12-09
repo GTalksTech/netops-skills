@@ -11,6 +11,7 @@
 #               python vulnscan.py run   [--repo DIR] [--out DIR] [--events FILE ...]
 #                                        [--site S | --device D] [--offline]
 #                                        [--refresh-snapshot | --keep-snapshot] [--unattended]
+#                                        [--judged]   (second pass, after the model wrote its calls)
 #               python vulnscan.py tag   [--repo DIR] --device D [--criticality C] [--exposure E]
 #                                        [--write]   (only after the user approved the tag)
 #               python vulnscan.py profile --platform P --add-command "show ..."
@@ -35,6 +36,11 @@
 #               yes or with --unattended (freshness.py); changes since the last run: changes.py.
 #               Accepted risk (<repo>/vuln-exceptions.yaml, required expiry): accepted_risk.py. The
 #               JSON report's keys follow the markdown and HTML section order (report.ordered).
+#               Run-time path (ADR 0002, issue #57, Cisco IOS XE first): for a platform set to
+#               calls: model, 'run' gathers each match's evidence (the advisory's check commands
+#               run on the saved output), writes <out>/calls/to-judge.json and, when matches wait
+#               for the model's call, says so; the model writes <out>/calls/calls.json and runs
+#               the same command with --judged, which checks every quote (modelcalls.py).
 # ============================================================
 import argparse
 import datetime as dt
@@ -57,6 +63,7 @@ import fgt_logs  # noqa: E402
 import fmc_api  # noqa: E402
 import freshness  # noqa: E402
 import lifecycle  # noqa: E402  (its vendor dates only: the parked LIFECYCLE checks are not run)
+import modelcalls  # noqa: E402  (the run-time path: evidence, the model's calls and their check)
 import pluginlib  # noqa: E402,F401  (puts the network-ops lib on the path)
 import report  # noqa: E402
 import rollup as fleet  # noqa: E402
@@ -396,10 +403,12 @@ def version_rule_outs(d, pcfg, pconds, ruled):
                      for r in sorted(ruled, key=lambda r: r["cve"])]}
 
 
-def cve_findings(facts, platforms, cache, attacked, notes, ranking="priority", ruled_out=None):
+def cve_findings(facts, platforms, cache, attacked, notes, ranking="priority", ruled_out=None, judge=None):
     """One finding per CVE, listing every device it affects. Returns (findings, groups by CVE).
     ranking: 'priority' (P1-P4, this scan) or 'deadline' (BOD 26-04, the parked seccheck.py).
-    ruled_out: a list that gets each device's version rule-outs (version_rule_outs), when given."""
+    ruled_out: a list that gets each device's version rule-outs (version_rule_outs), when given.
+    judge: the run's model calls (modelcalls.Session): on a platform set to calls: model, a call
+    the model made on this evidence and that passes the quote check replaces the table path's."""
     cve_groups, findings = {}, []
     if not cache:
         return findings, cve_groups
@@ -429,6 +438,8 @@ def cve_findings(facts, platforms, cache, attacked, notes, ranking="priority", r
         for h in hits:
             cid = h["cve"]
             c = applicability.call(h["record"], d, pcfg, pconds, FEATURE_LABELS, h["matched_by"])
+            if judge is not None:
+                c = judge.decide(h, d, pcfg, c)
             # attempts count as targeted only where the device is affected (spec #16 story 37)
             seen = attacked if c["status"] == applicability.AFFECTED else ()
             *inputs, why, _, named = cve_inputs(h, d, pcfg, cache, seen, c["named"])
@@ -655,7 +666,10 @@ def build(args):
     attacked = set((ev_summary or {}).get("cve_events", {})) | \
         {c for e in fortigate_entries(fgts) for c in fgt_logs.cves_for(e, *maps)}
     by_version = []     # the not-affected appendix's version rule-outs, per device
-    findings, _ = cve_findings(facts, platforms, cache, attacked, notes, ruled_out=by_version)
+    judge = modelcalls.Session(repo, out_dir)
+    findings, _ = cve_findings(facts, platforms, cache, attacked, notes, ruled_out=by_version, judge=judge)
+    notes += judge.problems
+    args.to_judge = judge.document()    # scan() writes it once the report is written
     findings, unconfirmed, not_affected = split_calls(findings)
     # attempts count only against CVEs a device here is affected by
     affected = {f["id"]: f for f in findings if f["type"] == "cve"}
@@ -693,7 +707,7 @@ def build(args):
            "accepted_risk": sorted(accepted, key=lambda f: (*scoring.sort_key(f), f["id"], f["device"])),
            "exceptions": exceptions,
            "fmc": fmc, "events": _ev_light(ev_summary), "fortigate_logs": fgt_rows, "notes": notes,
-           "untagged": tags.untagged(facts),
+           "untagged": tags.untagged(facts), "model_calls": judge.summary(),
            "setup_tips": coverage.setup_tips(facts, cache),
            "coverage": coverage_report(facts, devices, unconfirmed, cache, platforms, repo, out_dir, generated,
                                        args.no_cves, fmc, fgt_rows)}
@@ -877,7 +891,9 @@ def fetch(args, platforms):
                       "platforms": {p: len(v) for p, v in idx["platform_cves"].items()}}, indent=1))
 
 
-def write_reports(rep, checks, out_dir):
+def write_reports(rep, checks, out_dir, history=True):
+    """The JSON, markdown and HTML reports. history=False (a run still waiting for the model's
+    calls): the coverage-gap history is left as the last finished run wrote it."""
     out = Path(out_dir).expanduser() / "reports"
     out.mkdir(parents=True, exist_ok=True)
     stamp = dt.datetime.now().strftime("%Y-%m-%d-%H%M")
@@ -886,7 +902,7 @@ def write_reports(rep, checks, out_dir):
     (out / f"{stamp}.md").write_text(report.markdown(rep, checks), encoding="utf-8")
     (out / f"{stamp}.html").write_text(report.html_report(rep, checks), encoding="utf-8")
     (out / "last-report.json").write_text(data, encoding="utf-8")
-    if rep.get("coverage"):
+    if history and rep.get("coverage"):
         coverage.write_history(out_dir, rep["coverage"], rep["generated"], scope(rep["devices"], rep.get("fmc")))
     return out, stamp
 
@@ -943,6 +959,9 @@ def main():
     ap.add_argument("--unattended", action="store_true",
                     help="run: ask nothing, refresh a stale snapshot itself, lead with what changed since the last run")
     ap.add_argument("--offline", action="store_true", help="run: do not refresh the advisory data first")
+    ap.add_argument("--judged", action="store_true",
+                    help="run: second pass, after the model wrote its calls to the calls file: the snapshot "
+                         "and the advisory data are not refreshed again")
     args = ap.parse_args()
     args.no_cves = False
     if args.action == "fetch":
@@ -977,6 +996,19 @@ def snapshot_step(args, repo, devices, inventory):
     return {**after, "before": {k: fr[k] for k in ("oldest", "age_hours", "stale", "unknown")},
             "decision": "refreshed" if ran["ok"] else "refresh failed",
             "refresh": {k: ran[k] for k in ("ok", "command", "error")}}, None
+
+
+def snapshot_as_saved(repo, devices, inventory, first=None):
+    """The snapshot's freshness for the second pass (--judged): the first pass asked the question
+    and did what the answer said, so its record stands; nothing is asked or refreshed again."""
+    if isinstance(first, dict) and first.get("decision"):
+        return first
+    try:
+        limit, src = freshness.max_age_hours(inventory)
+    except ValueError as e:
+        raise SystemExit(f"vulnscan.py run: {e}")
+    fr = freshness.check(repo, devices, limit, coverage.load_snapshot_report(repo), limit_source=src)
+    return {**fr, "decision": "kept" if fr["is_stale"] else "fresh"}
 
 
 def advisory_step(args):
@@ -1042,23 +1074,48 @@ def scan(args):
     repo = Path(args.repo).expanduser()
     inventory = yaml.safe_load((repo / "inventory.yaml").read_text(encoding="utf-8")) or {}
     devices = load_devices(repo, args.site, args.device)
-    fr, ask = snapshot_step(args, repo, devices, inventory)
+    judged = getattr(args, "judged", False)
+    first = modelcalls.load_run(args.out) if judged else {}      # what the first pass did, kept for this one
+    if judged:
+        fr, ask = snapshot_as_saved(repo, devices, inventory, first.get("snapshot_freshness")), None
+    else:
+        fr, ask = snapshot_step(args, repo, devices, inventory)
     if ask:
         print(json.dumps(ask, indent=1))
         return 0
     args.fmc_status = fmc_step(args, repo, inventory)    # FTD versions, before the advisories ask about them
     args.fgt_status = fgt_step(args, devices, repo)      # FortiGate IPS log since the last run (GET only)
-    refreshed, err = advisory_step(args)
+    refreshed, err = (first.get("advisories") or [False, None])[:2] if judged else advisory_step(args)
     checks = load_checks()
     rep = build(args)
     rep["mode"] = "unattended" if args.unattended else "interactive"
     rep["snapshot_freshness"] = fr
     annotate(rep, fr, refreshed, err, args.offline)
     rep["changes"] = changes.compare(changes.load_previous(args.out), rep)
-    out, stamp = write_reports(rep, checks, args.out)
-    changes.save(args.out, rep)
-    fgt_logs.save_state(args.out, args.fgt_new_state)     # the next run reads the log from here on
+    mc = rep["model_calls"]
+    # Matches wait for the model's call: this report is the first pass. The run history (what
+    # changed, coverage gaps, the FortiGate log position) moves on only with the pass that ends
+    # the run: --judged, an unattended run, or a run with nothing to judge.
+    # A --judged pass with rejected calls waits once more, for the model to correct them once.
+    attempt = int(first.get("judged_passes") or 0) + 1 if judged else 0
+    waiting = bool(mc["to_judge"]) and not args.unattended and (not judged or (bool(mc["rejected"]) and attempt < 2))
+    mc["pass"] = (changes.WAITING_PASS + ("the model's calls" if not judged else "the rejected calls, corrected once")
+                  if waiting else "final")
+    out, stamp = write_reports(rep, checks, args.out, history=not waiting)
+    modelcalls.write(args.to_judge, args.out, {"snapshot_freshness": fr, "advisories": [refreshed, err],
+                                               "judged_passes": attempt})
+    if not waiting:
+        changes.save(args.out, rep)
+        fgt_logs.save_state(args.out, args.fgt_new_state)     # the next run reads the log from here on
     lead = {"changes": rep["changes"]} if args.unattended else {}
+    if waiting:     # first, so the model sees it before the summary
+        lead = {"status": "judge", "model_calls": {**{k: mc[k] for k in ("to_judge", "to_judge_file", "calls_file")},
+                                                   **({"rejected_calls": mc["rejected_calls"],
+                                                       "how": modelcalls.HOW_AGAIN} if judged else
+                                                      {"how": modelcalls.HOW})}, **lead}
+    elif mc["to_judge"] or mc["accepted"] or mc["problems"]:
+        lead = {**lead, "model_calls": {k: mc[k] for k in ("accepted", "waiting", "stale", "rejected",
+                                                           "rejected_calls", "problems")}}
     # setup tips first; unattended, after what changed (the order the report uses)
     tips = {"setup_tips": rep["setup_tips"]} if rep.get("setup_tips") else {}
     print(json.dumps({**lead, **tips, "report_json": str(out / f"{stamp}.json"), "report_md": str(out / f"{stamp}.md"),

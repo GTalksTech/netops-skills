@@ -74,6 +74,14 @@ The condition comes from `settings/conditions.yaml` when the CVE's advisory is l
 An advisory listed with `features: []` names no configuration condition: every device on an
 affected release is affected.
 
+On IOS XE (`calls: model` in `settings/platforms.yaml`) a match whose Cisco advisory was fetched
+as CSAF is also judged from the advisory itself: the script runs the check commands Cisco gives
+in "Vulnerable Products" on the saved output (`show running-config` with `| include`, `exclude`,
+`section` or `begin` from the saved config; any other show command only from its own saved
+file) and you make the call (SKILL.md, Run, step 4). Your accepted call replaces the one
+above and reads nothing from `settings/conditions.yaml`; until then the call above stands.
+Classic IOS, and a CVE whose record came from CVE.org only, are not judged this way yet.
+
 ## Feature conditions read from the config
 
 When a CVE names one of these features, the call and the exposure come from the feature, not

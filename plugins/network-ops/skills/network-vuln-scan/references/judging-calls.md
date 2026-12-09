@@ -2,7 +2,8 @@
 
 Read this when `run` prints `"status": "judge"`. You decide whether each waiting version match
 is affected, and the script accepts your call only if every quote in it exists word for word.
-Covers Cisco IOS XE and Fortinet FortiOS; other platforms keep the script's own call.
+Covers every platform. On a platform that is not lab-tested (all but Cisco IOS XE and Fortinet
+FortiOS today) your `affected` call stands and your `not affected` call is held: see the end.
 
 ## Steps
 
@@ -58,6 +59,21 @@ lead. Say so when you report it.
 - Unsure, or the condition has a part the evidence does not cover: `unconfirmed`. A wrong
   `not affected` hides a real vulnerability.
 - Judge only from the advisory text and the saved output. Never from memory of the CVE.
+
+## Where the text comes from
+
+`condition.source` names it (`settings/sources.yaml` lists every vendor's sources in order):
+
+- Cisco: the CSAF's "Vulnerable Products" section. Fortinet: the FortiGuard advisory page.
+- Palo Alto: the advisory JSON's description, then "Required Configuration for Exposure".
+- HPE Aruba: the CVE's Details, then the advisory's Affected and Unaffected Products notes.
+- SonicWall: the advisory's whole summary. One that covers several CVEs numbers a part per CVE
+  (`2) CVE-...`): judge only from your CVE's part and the notes that apply to all.
+- Juniper, Arista, Dell, Extreme, or a vendor feed that gave no text: the vendor's own CVE
+  record at CVE.org (description, then "Configurations").
+
+Most of these vendors give no check command: quote saved lines from the entry's `folder` for
+`affected`; with no check command that ran, `not affected` is not possible.
 
 ## FortiOS
 
@@ -139,6 +155,14 @@ What each status must rest on:
   "reasoning": "The command prints nothing: the feature is not configured."
 }
 ```
+
+## A platform that is not lab-tested
+
+Judge it exactly as on a lab-tested one. The script checks your call the same way; then a
+`not affected` call is held as unconfirmed (`reason.code: not lab-tested`, `model_call.state:
+held`, `lead: not affected`) with its proof, at the priority it would have if affected. Tell the
+user the platform is not lab-tested yet, show the proof, and give `lab_tested.report_wrong_call`
+from the report if the call looks wrong to them.
 
 ## After the last pass
 

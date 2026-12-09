@@ -13,15 +13,18 @@
 # Notes:        Reads nothing per CVE from the skill's settings: the condition, the check commands
 #               and the workaround all come from the advisory fetched for this run. Which platforms
 #               are on this path is a platform setting (calls: model in settings/platforms.yaml):
-#               Cisco IOS XE (issue #57) and FortiOS (issue #59, whose text is read from the
-#               FortiGuard advisory page and whose check commands are FortiOS show and grep).
+#               every platform since issue #60 (the vendor's text from its own source, else the
+#               vendor's CVE.org record, as settings/sources.yaml says). FortiOS (issue #59) is
+#               read from the FortiGuard advisory page and checked with FortiOS show and grep.
 #               A call that is missing, was made on other evidence, or fails the check is never
 #               counted and never dropped (issue #58): the match is unconfirmed at its worst-case
 #               priority, with one reason and what closes it (reason), and is listed again in
-#               to-judge.json with what was wrong. The four reasons on this path: not judged by
+#               to-judge.json with what was wrong. The five reasons on this path: not judged by
 #               the model yet, the saved output lacks what the condition needs, the advisory source
-#               could not be fetched, the proof could not be verified (the glossary's fifth, a
-#               not-affected call on a platform that is not lab-tested, comes with issue #60).
+#               could not be fetched, the proof could not be verified, and (issue #60) a
+#               not-affected call on a platform that is not lab-tested (profile_status in
+#               settings/platforms.yaml): held as unconfirmed with its checked proof and the lead
+#               'looks not affected'. Affected calls stand on every platform.
 #               What the model said without a verified source is shown as a lead, never counted.
 # ============================================================
 import hashlib
@@ -38,18 +41,23 @@ from devicefacts.mask import mask
 
 FOLDER = "calls"
 TO_JUDGE, CALLS = "to-judge.json", "calls.json"
-WAITING, STALE, REJECTED, ACCEPTED = "waiting", "stale", "rejected", "accepted"
+WAITING, STALE, REJECTED, ACCEPTED, HELD = "waiting", "stale", "rejected", "accepted", "held"
 UNFETCHED, LEAD_ONLY = "source not fetched", "lead only"    # the script could not fetch the advisory text
 # Why a call is unconfirmed: one reason per call (reason.code), each with what closes it.
-NOT_JUDGED, OUTPUT_MISSING, SOURCE_UNFETCHED, PROOF_UNVERIFIED = ("not judged", "output missing",
-                                                                  "source not fetched", "proof not verified")
-REASONS = (NOT_JUDGED, OUTPUT_MISSING, SOURCE_UNFETCHED, PROOF_UNVERIFIED)
+NOT_JUDGED, OUTPUT_MISSING, SOURCE_UNFETCHED, PROOF_UNVERIFIED, NOT_LAB_TESTED = (
+    "not judged", "output missing", "source not fetched", "proof not verified", "not lab-tested")
+REASONS = (NOT_JUDGED, OUTPUT_MISSING, SOURCE_UNFETCHED, PROOF_UNVERIFIED, NOT_LAB_TESTED)
 LEAD_UNVERIFIED = "the model's reasoning, with no verified source"
 LEAD_UNSETTLED = "the model's reasoning: the saved output does not settle the vendor's condition"
+LEAD_HELD = "the model's not-affected call, its proof checked word for word: held because the platform is not lab-tested"
+REPORT_WRONG_CALL = ("run scripts/sanitize.py --cve <CVE> --device <device> --expected "
+                     "\"<what the call should be, and why>\" --model \"<model>\" --harness \"<harness>\" and file the "
+                     "GitHub issue it writes (references/bug-report.md)")
 LEADS = (AFFECTED, NOT_AFFECTED)
 UNSETTLED = "version match; the vendor's condition is not settled (ADR 0002)"
 STATUSES = (AFFECTED, UNCONFIRMED, NOT_AFFECTED)
 BASIS = "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)"
+BASIS_HELD = BASIS + "; a not-affected call, held as unconfirmed: the platform is not lab-tested (issue #60)"
 MIN_QUOTE_WORDS = 4     # a vendor quote shorter than this proves nothing ("is enabled")
 _SENTENCE_END = ".!?:"
 HOW = ("For each entry of to_judge: read its advisory's condition text (advisories, by the entry's advisory id) "
@@ -235,9 +243,10 @@ def exposure_features(rec, dev, pcfg):
     return named if any((feats.get(f) or {}).get("state") == ON for f in named) else []
 
 
-def accepted_call(call, req, adv, parts, pcfg, named=()):
+def accepted_call(call, req, adv, parts, pcfg, named=(), links=None):
     """The scan's call entry (the shape applicability.call returns) for a model call that passed
-    the check, with its proof and where each field came from. named: exposure_features."""
+    the check, with its proof and where each field came from. named: exposure_features. links:
+    the table path's, for an advisory link when the text came from the CVE record (CVE.org)."""
     status = call["status"]
     vendor = pcfg.get("vendor") or "the vendor"
     quote = _squeeze(call.get("vendor_quote"))
@@ -271,7 +280,8 @@ def accepted_call(call, req, adv, parts, pcfg, named=()):
                          "exposure": "the general features the CVE text names that are on in the saved config "
                                      "(settings/platforms.yaml keywords), else the device's own exposure"}}
     out = {"status": status, "named": list(named), "proof": proof,
-           "links": {"cve": CVE_RECORD.format(req["cve"]), "advisory": adv.get("url")}}
+           "links": {"cve": CVE_RECORD.format(req["cve"]),
+                     "advisory": adv.get("url") or (links or {}).get("advisory")}}
     if status == UNCONFIRMED:
         out.update({**by_hand(adv), "reason": reason(OUTPUT_MISSING, req),
                     **lead(call.get("lead"), call.get("reasoning"), LEAD_UNSETTLED)})
@@ -318,6 +328,12 @@ def reason(code, req, detail=None, url=None):
         return {"code": code, "text": "the advisory source could not be fetched" + (f" ({detail})" if detail else ""),
                 "closes": "run the scan again once the script can read the vendor's advisory text"
                           + (f" ({url})" if url else "") + f"; {hand}"}
+    if code == NOT_LAB_TESTED:
+        return {"code": code, "text": f"looks not affected on {detail or 'this platform'}, which is not lab-tested yet: "
+                                      "the model's not-affected call is held, its proof is shown",
+                "closes": "read the proof (the vendor's sentence and the saved lines, each checked word for word) and "
+                          f"check it by hand; {hand}. The call stands once the platform is lab-tested. If it is "
+                          f"wrong, report it: {REPORT_WRONG_CALL}"}
     return {"code": code, "text": "the proof could not be verified" + (f": {detail}" if detail else ""),
             "closes": "run the scan again in an AI harness: the model judges it again and copies each quote word "
                       f"for word from the advisory text and the saved files; {hand}"}
@@ -341,6 +357,18 @@ def unconfirmed_call(req, rec, adv, links, why, lead_fields=None):
                       "condition": f"unconfirmed: {why['text']}", "basis": UNSETTLED, "lines": []}}
 
 
+def held_call(call, req, adv, parts, pcfg, dev, links=None):
+    """A not-affected call that passed the check on a platform that is not lab-tested (issue #60):
+    unconfirmed, with its reason (not lab-tested, and how to report a wrong call), the lead 'looks
+    not affected' and the call's own proof, checked word for word. Scored as if affected."""
+    out = accepted_call(call, req, adv, parts, pcfg, (), links)
+    out["proof"] = {**out["proof"], "basis": BASIS_HELD}
+    out.update({"status": UNCONFIRMED, **by_hand(adv),
+                "reason": reason(NOT_LAB_TESTED, req, advisories.platform_label(pcfg, dev)),
+                **lead(NOT_AFFECTED, call.get("reasoning"), LEAD_HELD), "model_call": {"state": HELD}})
+    return out
+
+
 class Session:
     """One run's model calls: the saved calls read once, each match on the run-time path decided
     (decide), and the matches still waiting for a call collected for to-judge.json (document)."""
@@ -349,7 +377,7 @@ class Session:
         self.repo = Path(repo)
         self.to_judge_path, self.calls_path = paths(out_dir)
         self.saved, self.problems = load_calls(self.calls_path)
-        self.advisories, self.requests, self.accepted, self.leads = {}, [], 0, 0
+        self.advisories, self.requests, self.accepted, self.leads, self.held = {}, [], 0, 0, 0
         self._files = {}
 
     def request(self, hit, dev, pcfg, url=None):
@@ -395,11 +423,17 @@ class Session:
         else:
             problems, parts = check(saved, req, adv, folder, self._files)
             state = REJECTED if problems else ACCEPTED
+        if state == ACCEPTED and saved["status"] == NOT_AFFECTED and not advisories.lab_tested(pcfg):
+            # Not lab-tested (issue #60): the call passed the check, but a wrong not affected hides
+            # a real vulnerability. Held as unconfirmed at its worst-case priority, with its proof.
+            self.held += 1
+            return held_call(saved, req, adv, parts, pcfg, dev, call["links"])
         if state == ACCEPTED:
             self.accepted += 1
             # an unconfirmed call is scored on the device's own exposure: the worst case
             named = [] if saved["status"] == UNCONFIRMED else exposure_features(rec, dev, pcfg)
-            return {**accepted_call(saved, req, adv, parts, pcfg, named), "model_call": {"state": ACCEPTED}}
+            return {**accepted_call(saved, req, adv, parts, pcfg, named, call["links"]),
+                    "model_call": {"state": ACCEPTED}}
         note = {"state": state, **({"problems": problems} if problems else {})}
         links = {"cve": CVE_RECORD.format(rec["id"]), "advisory": adv.get("url") or call["links"]["advisory"]}
         if state == REJECTED:
@@ -459,7 +493,8 @@ class Session:
         matches wait, with the calls the check refused and why."""
         by = {s: sum(1 for r in self.requests if r["state"] == s) for s in (WAITING, STALE, REJECTED)}
         by["unfetched"] = sum(1 for r in self.requests if r["state"] == UNFETCHED)
-        return {"accepted": self.accepted, **by, "leads_only": self.leads, "to_judge": len(self.requests),
+        return {"accepted": self.accepted, "held": self.held, **by, "leads_only": self.leads,
+                "to_judge": len(self.requests),
                 "rejected_calls": [{k: r.get(k) for k in ("cve", "device", "status", "problems")}
                                    for r in self.requests if r["state"] == REJECTED],
                 "to_judge_file": str(self.to_judge_path), "calls_file": str(self.calls_path),

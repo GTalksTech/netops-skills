@@ -265,7 +265,8 @@ def test_ftds_from_fmc_are_scanned_and_matched_unconfirmed(scanned):
         sec, x = calls(rep, dev)["CVE-2024-20359"]
         assert sec == "unconfirmed" and x["matched_by"] == "Cisco CSAF cisco-sa-asaftd-persist-rce-FLsNXF4h"
         assert "No specific configuration is required" in x["conditions"]
-        assert x["check_commands"]
+        # every platform is on the run-time path (issue #60): the match waits for the model's call
+        assert x["reason"]["code"] == "not judged" and x["model_call"]["state"] == "waiting"
     assert "CVE-2024-20359" not in {k for k, (s, _) in calls(rep, "dc-ftd-01").items() if s != "not_affected"}
     assert rep["fmc"][0]["name"] == "hq-fmc" and rep["fmc"][0]["devices"] == 3
 

@@ -36,7 +36,7 @@
 #               yes or with --unattended (freshness.py); changes since the last run: changes.py.
 #               Accepted risk (<repo>/vuln-exceptions.yaml, required expiry): accepted_risk.py. The
 #               JSON report's keys follow the markdown and HTML section order (report.ordered).
-#               Run-time path (ADR 0002, issue #57, Cisco IOS XE first): for a platform set to
+#               Run-time path (ADR 0002; issue #57, every platform since #60): for a platform set to
 #               calls: model, 'run' gathers each match's evidence (the advisory's check commands
 #               run on the saved output), writes <out>/calls/to-judge.json and, when matches wait
 #               for the model's call, says so; the model writes <out>/calls/calls.json and runs
@@ -711,11 +711,35 @@ def build(args):
            "exceptions": exceptions,
            "fmc": fmc, "events": _ev_light(ev_summary), "fortigate_logs": fgt_rows, "notes": notes,
            "untagged": tags.untagged(facts), "model_calls": judge.summary(),
+           "lab_tested": lab_tested_section(facts, platforms, judge.held),
            "setup_tips": coverage.setup_tips(facts, cache),
            "coverage": coverage_report(facts, devices, unconfirmed, cache, platforms, repo, out_dir, generated,
                                        args.no_cves, fmc, fgt_rows)}
     rep.update(report.analysis(rep, checks))
     return rep
+
+
+def lab_tested_section(facts, platforms, held=0):
+    """Which platforms the model's calls are lab-tested on (every one the settings name), which
+    platforms of this run are not, with their devices, how many not-affected calls were held on
+    them, and how to report a wrong call (issue #60, spec #16 story 71)."""
+    lab = []
+    for p, c in platforms.items():
+        for over in [{}] + list((c.get("by_os") or {}).values()):
+            pc = {**advisories.for_device(c, {}), **over}
+            if advisories.lab_tested(pc):
+                lab.append(advisories.platform_label(pc, platform=p))
+    others = {}
+    for d in facts:
+        pcfg = platforms.get(d.get("platform"))
+        if not d.get("version") or not pcfg or pcfg.get("cve_matching") == "manual":
+            continue
+        pc = advisories.for_device(pcfg, d)
+        if not advisories.lab_tested(pc):
+            others.setdefault(advisories.platform_label(pc, d), []).append(d["name"])
+    return {"platforms": sorted(dict.fromkeys(lab)),
+            "not_lab_tested": [{"platform": k, "devices": v} for k, v in sorted(others.items())],
+            "held": held, "report_wrong_call": modelcalls.REPORT_WRONG_CALL}
 
 
 def scope(devices, fmc=None):

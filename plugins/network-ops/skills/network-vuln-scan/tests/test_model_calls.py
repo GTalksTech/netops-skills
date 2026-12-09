@@ -355,11 +355,8 @@ def test_a_call_made_on_other_evidence_is_not_used(tmp_path):
     assert lab.entry(rep, SNMP, "rtr-02")[1]["model_call"] == {"state": "accepted"}     # its evidence is unchanged
 
 
-def test_classic_ios_and_records_cached_before_the_vendor_text_stay_off_this_path(tmp_path):
-    classic = {"rtr-01": {**lab.DEVICES["rtr-01"], "show-version.txt":
-                          "Cisco IOS Software, C2960X Software (C2960X-UNIVERSALK9-M), Version 15.2(4)E10\n"}}
-    rep, doc = judged(tmp_path / "ios", devices=classic)
-    assert rep["model_calls"]["to_judge"] == 0 and rep["model_calls"]["accepted"] == 0 and doc["to_judge"] == []
+def test_records_cached_before_the_vendor_text_stay_off_this_path(tmp_path):
+    # classic IOS is on the run-time path too since issue #60 (test_lab_tested.py)
     old = [{k: v for k, v in r.items() if k != "advisory"} for r in lab.records()]      # a cache from before
     rep, doc = judged(tmp_path / "old", recs=old)       # until the next fetch reads them again (test_cisco_sources)
     assert rep["model_calls"]["to_judge"] == 0 and rep["model_calls"]["accepted"] == 0

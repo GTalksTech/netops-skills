@@ -297,7 +297,8 @@ def test_version_matches_on_a_platform_with_no_depth_are_unconfirmed(tmp_path):
     got = {(f["id"], x["device"]): x for f in rep["unconfirmed"] for x in f["devices"] if x["device"] in unset}
     assert {d for _, d in got} == unset
     for x in got.values():
-        assert x["proof"]["condition"].startswith("version match only: ")
+        # the shared cache predates the vendor text: not judged yet, never "version match only"
+        assert x["proof"]["condition"].startswith("not judged yet: the advisory cache holds no vendor advisory text")
     srx = got[("CVE-2023-36845", "srx-01")]
     assert srx["priority"] == "P1" and srx["lead"] == "affected" and "J-Web looks on" in srx["proof"]["condition"]
     assert got[("CVE-2024-37125", "dell-sw-01")]["check_commands"] == []

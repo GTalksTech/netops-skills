@@ -159,12 +159,15 @@ without one, check `now` (`not affected`: the condition is off now).
 - Unconfirmed entries also have `unknown` (the features the saved output cannot show),
   `conditions` (the vendor's condition), `workaround` and `check_commands`. Their priority and
   score are the ones they would have if confirmed.
-- On a platform without full condition checks (every platform but `cisco_ios` on IOS XE and
-  `fortinet` for now, including any platform with no `depth` in `settings/platforms.yaml`), every
-  match is unconfirmed: its `proof.condition` starts "version match only" and, where the config
-  shows the feature, carries what it suggests as a `lead`. Only an advisory that names no
-  condition at all is affected on version alone. With no `check_commands` the user checks the
-  device against the vendor advisory's vulnerable products section. Say so when you report it.
+- The model judges on every platform. Only Cisco IOS XE and Fortinet FortiOS are lab-tested
+  (`lab_tested` in the report: `platforms`, the platforms of this run that are not, how many
+  calls were `held`, and `report_wrong_call`). Elsewhere an affected call stands and a
+  not-affected call is held: unconfirmed with `reason.code` `not lab-tested`, `lead: not affected`,
+  `model_call.state: held` and its full `proof` (checked word for word). Say the platform is not
+  lab-tested yet, show the proof, and tell the user how to report a wrong call.
+- A cached record from before the scan kept the vendor's text is not judged yet: its
+  `proof.condition` starts "not judged yet: the advisory cache holds no vendor advisory text".
+  An online run fetches the text.
 - `attacks_seen: true` (and `inputs.targeted`) means the user's own event exports show
   attempts at this CVE: targeted, so P1.
 - Event findings (`type: event`): `EV-TARGETS-VULNERABLE` (attempts at a CVE a device here is

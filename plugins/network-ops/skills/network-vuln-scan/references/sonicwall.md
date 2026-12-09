@@ -21,11 +21,17 @@ version output only).
   (`vendor_severity`). Exploitation: "potentially being exploited in the wild" counts; "not aware of
   active exploitation" does not.
 
-## Calls: unconfirmed until full depth
+## Calls: the model's, SonicOS not lab-tested
 
-SonicOS is at `depth: version`. Every version match is **unconfirmed**, with SonicWall's condition
-(`settings/conditions.yaml`, or the advisory's "ONLY ... if enabled" note), its workaround and what
-to check by hand:
+The model running the skill judges every version match from SonicWall's advisory text (the PSIRT
+advisory's whole summary, one numbered part per CVE in an advisory that covers several, and its
+workaround) with the evidence the script gathers (`judging-calls.md`). SonicOS is not lab-tested, so
+an **affected** call stands and a **not affected** call is held as **unconfirmed** (reason `not
+lab-tested`) with its proof and the lead "looks not affected". Until the model has judged a match it
+is unconfirmed (not judged yet). Unconfirmed calls are ranked by the priority they would have if
+confirmed (issue #60).
+
+To check a call by hand:
 
 | Condition | Check by hand |
 |---|---|

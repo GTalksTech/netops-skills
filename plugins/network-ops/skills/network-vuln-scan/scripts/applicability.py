@@ -120,9 +120,9 @@ def call(rec, dev, pcfg, conds, labels, matched_by="version data"):
                 (cond if named else ""))
         status, lead_call = UNCONFIRMED, (status if named else None)   # no feature read: no lead
         who = " ".join(x for x in (pcfg.get("vendor", "this platform"), dev.get("os")) if x)   # "Cisco IOS"
-        cond = f"version match only: {who} condition checks are not proven " \
-               "on real devices yet, so check the vendor's condition by hand" + (f". The saved output suggests: "
-                                                                                 f"{lead}" if lead else "")
+        cond = f"not judged yet: the advisory cache holds no vendor advisory text for this CVE on {who} " \
+               "(cached before the scan kept it): run the scan online so the model judges it; until then " \
+               "check the vendor's condition by hand" + (f". The saved output suggests: {lead}" if lead else "")
 
     # Where the condition came from: the vendor's condition mapped from its advisory, keywords in
     # the CVE text (a heuristic: say so), or nothing (version only).

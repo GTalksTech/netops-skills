@@ -288,7 +288,10 @@ def test_panos_matches_are_all_unconfirmed(rep):
     assert {sec for sec, _, _ in got} == {"unconfirmed"}, [(s, c) for s, c, _ in got]
     for _, cid, x in got:
         assert x["status"] == "unconfirmed"
-        assert "not proven" in x["proof"]["condition"], (cid, x["proof"]["condition"])
+        # a cache from before the scan kept the vendor's text: the model has not judged it yet
+        # (the run-time path, issue #60: test_lab_tested.py)
+        assert x["proof"]["condition"].startswith("not judged yet"), (cid, x["proof"]["condition"])
+        assert "version match only" not in x["proof"]["condition"]
         assert x["check_commands"] and x["conditions"] and x["workaround"], cid
 
 

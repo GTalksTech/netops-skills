@@ -18,11 +18,16 @@ Profile status for this scan: **untested** (written from vendor docs, run on sam
   CVE.org's copy disagrees on a version, Palo Alto's answer is used and the CVE is listed in the
   device's `cve_stats.disagree`.
 
-## Calls: unconfirmed (version match only)
+## Calls: the model's, PAN-OS not lab-tested
 
-PAN-OS stays at `depth: version` in `settings/platforms.yaml` for version 1 of the scan: every
-version match is **unconfirmed**, with Palo Alto's condition and workaround and these commands
-(written from Palo Alto docs, not yet run on a device):
+The model running the skill judges every version match from Palo Alto's advisory text (the advisory
+JSON's description, "Required Configuration for Exposure" and workarounds, whole) with the evidence
+the script gathers (`judging-calls.md`). PAN-OS is not lab-tested, so an **affected** call stands
+and a **not affected** call is held as **unconfirmed** (reason `not lab-tested`) with its proof and
+the lead "looks not affected". Until the model has judged a match it is unconfirmed (not judged
+yet). Unconfirmed calls are ranked by the priority they would have if confirmed (issue #60).
+
+To check a call by hand (written from Palo Alto docs, not yet run on a device):
 
 | Condition | Check by hand |
 |---|---|

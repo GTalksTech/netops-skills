@@ -12,9 +12,9 @@ XE Software, Version"; 3.x print "IOS-XE Software" on the IOS line; CML's IOL im
 `os:`).
 
 - IOS XE is at full depth: affected, unconfirmed or not affected from the conditions below.
-- Classic IOS is at **depth: version** (`by_os` in `settings/platforms.yaml`, issue #27): every
-  match is unconfirmed, with Cisco's "Vulnerable Products" text as the condition and the check
-  commands below; what the saved config suggests (the same IOS reader) is shown as a lead only.
+- Classic IOS is **not lab-tested** (`by_os` in `settings/platforms.yaml`): the model judges it
+  like IOS XE, its affected calls stand and a not-affected call is held as unconfirmed with its
+  proof and the lead "looks not affected" (reason `not lab-tested`, issue #60).
   Cisco's CSAF and CVE.org name classic IOS "IOS", which `cna_product` matches; Cisco lists IOS
   releases one by one (15.2(7)E8), so they never collide with IOS XE's.
 - Known limit: an ASR 1000 on IOS XE 3.x prints the IOSd release (15.4(3)S4) as its version;
@@ -74,7 +74,7 @@ The condition comes from `settings/conditions.yaml` when the CVE's advisory is l
 An advisory listed with `features: []` names no configuration condition: every device on an
 affected release is affected.
 
-On IOS XE (`calls: model` in `settings/platforms.yaml`) a match whose Cisco advisory was fetched
+On IOS XE (and every platform since issue #60) a match whose Cisco advisory was fetched
 as CSAF is also judged from the advisory itself: the script runs the check commands Cisco gives
 in "Vulnerable Products" on the saved output (`show running-config` with `| include`, `exclude`,
 `section` or `begin` from the saved config; any other show command only from its own saved

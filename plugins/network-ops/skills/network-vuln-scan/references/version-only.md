@@ -2,10 +2,11 @@
 
 Profile status for this scan: **untested** for all of them (run on sample version output only).
 
-These platforms have no config parser yet. The scan reads the software version, matches it to
-CVEs, and cannot see whether a feature a CVE needs is on, so every match is **unconfirmed** (no
-`depth` in `settings/platforms.yaml` means depth: version): check it against the vendor
-advisory's vulnerable products section. Every CVE is ranked on the device's
+These platforms have no config parser yet. The scan reads the software version and matches it to
+CVEs; the model judges each match from the vendor's own CVE record at CVE.org
+(`settings/sources.yaml`) with the saved output of any show command the record names. None is
+lab-tested: an affected call stands, a not-affected call is held as unconfirmed with its proof and
+the lead "looks not affected" (issue #60). Every CVE is ranked on the device's
 exposure, which is **assumed internal** unless the inventory says `exposure: public`. Tell the
 user to tag internet-facing devices; otherwise their CVEs may score too low.
 
@@ -16,9 +17,9 @@ user to tag internet-facing devices; otherwise their CVEs may score too low.
 | `extreme_exos` | Extreme EXOS / Switch Engine | `show-version.txt`, model from `show-switch.txt` | CVE.org, NVD CPE as fallback |
 
 HPE Aruba (AOS-CX, ArubaOS-Switch, ArubaOS 8/10) and SonicWall SonicOS are matched from the
-vendor's own advisories and every match is unconfirmed: see `hpe-aruba.md` and `sonicwall.md`.
-Cisco NX-OS, IOS XR and ISE (and classic IOS and ASA) are matched from Cisco's sources and every
-match is unconfirmed: see `cisco-nxos-xr-ise.md`, `cisco-ios-xe.md` and `cisco-asa.md`.
+vendor's own advisories, and the model judges them the same way: see `hpe-aruba.md` and
+`sonicwall.md`. Cisco NX-OS, IOS XR and ISE (and classic IOS and ASA) are matched from Cisco's
+sources: see `cisco-nxos-xr-ise.md`, `cisco-ios-xe.md` and `cisco-asa.md`.
 
 ## Checked by hand
 

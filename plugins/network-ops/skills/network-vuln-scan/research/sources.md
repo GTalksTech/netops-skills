@@ -48,26 +48,30 @@ cyber.trackr.live mirror of the DISA XCCDF files.
 Where each vendor's version data comes from, in the order the scan reads it (keys from the table
 above; separated by semicolons, checked by `tests/test_source_health.py`). Every vendor has at least two,
 so a vendor source that moves still leaves the scan a fallback. CISA KEV (cisa-kev) and FIRST EPSS
-(first-epss) serve every vendor. The monthly GitHub Action `.github/workflows/advisory-health.yml`
-(issue #39) fetches each source on one known advisory with the scan's own reader and opens one
-issue (labeled advisory-source-health) when a source fails; it closes the issue on the next clean
-run. Run it by hand from the Actions tab (Advisory source health, Run workflow) or with
-`gh workflow run advisory-health.yml`.
+(first-epss) serve every vendor. The weekly GitHub Action `.github/workflows/advisory-health.yml`
+(issues #39, #69) fetches every source in `settings/sources.yaml` on one known advisory with the
+scan's own reader, and every field the source is listed as providing must come back filled
+(`scripts/source_health.py`). Each broken source keeps one issue (labels advisory-source-health and
+ready-for-agent) with the failing fields and a sample of what came back; the issue closes on the
+next clean run. A new issue starts the fix agent (`.github/workflows/advisory-source-fix.yml`), which
+proposes a tested fix as a draft pull request for the maintainer to merge. Run the test by hand from
+the Actions tab (Advisory source quality, Run workflow), with `gh workflow run advisory-health.yml`,
+or for one source with `python scripts/source_health.py check --only <entry/id>`.
 
-| Vendor | Sources, in order read | Health probes |
+| Vendor | Sources, in order read | Quality test (sources.yaml entry/id, known advisory) |
 |---|---|---|
-| Cisco | cisco-openvuln (with the user's key); cisco-csaf; cve-org-api; nvd-api | cisco-openvuln-token (token service answers, no key), cisco-csaf (cisco-sa-iosxe-webui-privesc-j22SaA4z), cve-org, nvd |
-| Fortinet | fortinet-psirt CSAF via the RSS feed; fortinet-psirt CSAF via the advisory page; cve-org-api; nvd-api | fortinet-rss, fortinet-csaf (FG-IR-24-015), cve-org, nvd |
-| Palo Alto Networks | panw-json; cve-org-api; nvd-api | paloalto-json (CVE-2024-3400), cve-org, nvd |
-| HPE Aruba Networking | hpe-aruba-csaf (index.txt, then the advisory file); cve-org-api; nvd-api | aruba-index, aruba-csaf (HPESBNW04888), cve-org, nvd |
-| SonicWall | sonicwall-psirt (advisory list, then detail); cve-org-api; nvd-api | sonicwall-list, sonicwall-detail (SNWLID-2024-0015), cve-org, nvd |
-| Juniper | cve-org-api; nvd-api | cve-org, nvd |
-| Arista | cve-org-api; nvd-api | cve-org, nvd |
-| Dell (SmartFabric OS10) | cve-org-api; nvd-api | cve-org, nvd |
-| Extreme Networks | cve-org-api; nvd-api | cve-org, nvd |
+| Cisco | cisco-openvuln (with the user's key); cisco-csaf; cve-org-api; nvd-api | cisco_csaf/openvuln (token service answers, no key), cisco_csaf/csaf (cisco-sa-iosxe-webui-privesc-j22SaA4z), cisco_csaf/cve_org (CVE-2023-20198), common/* |
+| Fortinet | fortinet-psirt CSAF via the RSS feed; fortinet-psirt CSAF via the advisory page; cve-org-api; nvd-api | fortinet_csaf/rss, fortinet_csaf/csaf (FG-IR-24-015), fortinet_csaf/page (FG-IR-24-036), fortinet_csaf/cve_org (CVE-2024-21762), common/* |
+| Palo Alto Networks | panw-json; cve-org-api; nvd-api | paloalto_json/json (CVE-2024-3400), paloalto_json/cve_org (CVE-2024-3400), common/* |
+| HPE Aruba Networking | hpe-aruba-csaf (index.txt, then the advisory file); cve-org-api; nvd-api | hpe_aruba_csaf/index, hpe_aruba_csaf/csaf (HPESBNW04888), hpe_aruba_csaf/cve_org (CVE-2025-37155), common/* |
+| SonicWall | sonicwall-psirt (advisory list, then detail); cve-org-api; nvd-api | sonicwall_psirt/list, sonicwall_psirt/detail (SNWLID-2024-0015), sonicwall_psirt/cve_org (CVE-2024-40766), common/* |
+| Juniper | cve-org-api; nvd-api | cve_org/cve_org (CVE-2023-36844), common/* |
+| Arista | cve-org-api; nvd-api | cve_org/cve_org, common/* |
+| Dell (SmartFabric OS10) | cve-org-api; nvd-api | cve_org/cve_org, common/* |
+| Extreme Networks | cve-org-api; nvd-api | cve_org/cve_org, common/* |
 | Huawei | Huawei PSIRT bulletins, read by hand (cve_matching: manual); Huawei CSAF provider metadata, not read yet | none: no automatic match |
 | Nokia | Nokia PSIRT notices, read by hand (cve_matching: manual); cve-org-api prose records, not matched | none: no automatic match |
-| Check Point | Not in v1: issue #32 moved to v1.1. Add its sources here, a reader in advisories.py and a probe in PROBES (scripts/source_health.py) | none yet |
+| Check Point | Not in v1: issue #32 moved to v1.1. Add its sources here and in settings/sources.yaml, a reader in advisories.py and a probe in PROBES (scripts/source_health.py) | none yet |
 
 ## Checks
 

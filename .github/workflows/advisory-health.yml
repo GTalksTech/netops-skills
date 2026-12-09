@@ -1,15 +1,21 @@
-# Monthly advisory source health check (issue #39).
-# Fetches every advisory source network-vuln-scan reads, on one known advisory each, with the scan's
-# own readers (plugins/network-ops/skills/network-vuln-scan/scripts/source_health.py). A failure
-# opens ONE issue labeled advisory-source-health; a later failure comments on it; a clean run closes it.
-# Run by hand: Actions > Advisory source health > Run workflow, or `gh workflow run advisory-health.yml`.
+# Weekly advisory source quality test (issues #39, #69).
+# Fetches every source in plugins/network-ops/skills/network-vuln-scan/settings/sources.yaml on one
+# known advisory and reads it with the scan's own reader (scripts/source_health.py); every field the
+# source is listed as providing (condition text, check commands, fixed releases, severity...) must
+# come back filled. Each broken source keeps ONE issue (labels advisory-source-health and
+# ready-for-agent) with the failing fields and a sample of what came back; a later failure comments on
+# it, a clean run closes it. A new issue starts the fix agent (advisory-source-fix.yml) by
+# workflow_dispatch: a label added with GITHUB_TOKEN starts no workflow.
+# Run by hand: Actions > Advisory source quality > Run workflow, or `gh workflow run advisory-health.yml`.
 # No secrets: Cisco openVuln needs a user key, so only its token service is checked for an answer.
-# Built against the GitHub Actions docs as read 2026-11-27 (events-that-trigger-workflows, secure-use).
-name: Advisory source health
+# Built against, as read 2026-12-09: GitHub Actions docs (events-that-trigger-workflows, secure-use,
+# controlling-permissions-for-github_token, concepts/security/github_token: "events triggered by the
+# GITHUB_TOKEN will not create a new workflow run" except workflow_dispatch and repository_dispatch).
+name: Advisory source quality
 
 on:
   schedule:
-    - cron: "17 6 3 * *"      # 06:17 UTC on the 3rd of each month (off the busy top of the hour)
+    - cron: "17 6 * * 1"      # 06:17 UTC every Monday (off the busy top of the hour)
   workflow_dispatch:
 
 permissions: {}
@@ -25,10 +31,12 @@ jobs:
     permissions:
       contents: read
       issues: write
+      actions: write          # only to start the fix workflow for a new issue
     env:
       SCRIPT: plugins/network-ops/skills/network-vuln-scan/scripts/source_health.py
-      ISSUE_TITLE: Advisory source health check failed
       ISSUE_LABEL: advisory-source-health
+      AGENT_LABEL: ready-for-agent
+      FIX_WORKFLOW: advisory-source-fix.yml
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,12 +49,12 @@ jobs:
       - name: Install PyYAML
         run: python -m pip install "pyyaml==6.0.2"
 
-      - name: Fetch every advisory source
+      - name: Fetch and read every advisory source
         run: |
           python "$SCRIPT" check --json "$RUNNER_TEMP/health.json" --markdown "$RUNNER_TEMP/health.md"
           cat "$RUNNER_TEMP/health.md" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Open, update or close the tracking issue
+      - name: Open, update or close one issue per source
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
@@ -54,20 +62,31 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           gh label create "$ISSUE_LABEL" --color D93F0B \
-            --description "Monthly advisory source health check found a broken source" 2>/dev/null || true
-          gh issue list --state open --limit 500 --json number,title,labels > "$RUNNER_TEMP/open-issues.json"
-          plan=$(python "$SCRIPT" plan --results "$RUNNER_TEMP/health.json" \
-            --issues "$RUNNER_TEMP/open-issues.json" --body "$RUNNER_TEMP/issue-body.md" --run-url "$RUN_URL")
-          read -r action number <<< "$plan"
-          echo "Tracking issue: $plan"
-          case "$action" in
-            create)  gh issue create --title "$ISSUE_TITLE" --label "$ISSUE_LABEL" --body-file "$RUNNER_TEMP/issue-body.md" ;;
-            comment) gh issue comment "$number" --body-file "$RUNNER_TEMP/issue-body.md" ;;
-            close)   gh issue comment "$number" --body-file "$RUNNER_TEMP/issue-body.md"
-                     gh issue close "$number" --reason completed ;;
-            none)    ;;
-            *)       echo "unexpected plan: $plan" >&2; exit 1 ;;
-          esac
+            --description "Weekly advisory source quality test found a broken source" 2>/dev/null || true
+          gh label create "$AGENT_LABEL" --color 0E8A16 \
+            --description "Fully specified, ready for an AFK agent" 2>/dev/null || true
+          gh issue list --state open --limit 500 --json number,title,labels,body > "$RUNNER_TEMP/open-issues.json"
+          python "$SCRIPT" plan --results "$RUNNER_TEMP/health.json" --issues "$RUNNER_TEMP/open-issues.json" \
+            --out-dir "$RUNNER_TEMP/bodies" --run-url "$RUN_URL" > "$RUNNER_TEMP/plan.tsv"
+          while IFS=$'\t' read -r -u 3 action number agent title body; do
+            echo "$action $number $agent: $title"
+            case "$action" in
+              create)
+                if [ "$agent" = "agent" ]; then
+                  url=$(gh issue create --title "$title" --label "$ISSUE_LABEL" --label "$AGENT_LABEL" --body-file "$body")
+                  echo "$url"
+                  gh workflow run "$FIX_WORKFLOW" -f issue="${url##*/}" \
+                    || echo "::warning::could not start $FIX_WORKFLOW for $url"
+                else
+                  gh issue create --title "$title" --label "$ISSUE_LABEL" --body-file "$body"
+                fi
+                ;;
+              comment) gh issue comment "$number" --body-file "$body" ;;
+              close)   gh issue comment "$number" --body-file "$body"
+                       gh issue close "$number" --reason completed ;;
+              *)       echo "unexpected plan line: $action" >&2; exit 1 ;;
+            esac
+          done 3< "$RUNNER_TEMP/plan.tsv"
 
       - name: Fail the run when a source failed
         run: python "$SCRIPT" status --results "$RUNNER_TEMP/health.json"

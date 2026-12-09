@@ -321,10 +321,11 @@ def scan(tmp_path, monkeypatch, key):
         with_key(monkeypatch)
     fetch(tmp_path, monkeypatch, FakeNet())
     # These tests are about the sources (rating, first fixed, disagreements), not the calls. No model
-    # has judged this network, and an unjudged match is unconfirmed (issue #58), so the cache is read
-    # as one from before the advisory text was kept: the calls are the table path's until issue #61.
-    for f in (tmp_path / "out" / "advisories" / "cve").glob("*.json"):
-        f.write_text(json.dumps({k: v for k, v in load(f).items() if k != "advisory"}), encoding="utf-8")
+    # has judged this network, and an unjudged match is unconfirmed (issue #58), so the scan runs
+    # with IOS XE set to the table path (calls: table in settings/platforms.yaml) until issue #61.
+    platforms = vulnscan.load_platforms()
+    platforms["cisco_ios"] = {**platforms["cisco_ios"], "calls": "table"}
+    monkeypatch.setattr(vulnscan, "load_platforms", lambda: platforms)
     args = type("A", (), {"repo": str(FX / "snapshots"), "out": str(tmp_path / "out"), "site": None, "device": None,
                           "events": None, "bucket_minutes": 60, "no_cves": False})()
     rep = json.loads(json.dumps(vulnscan.build(args), default=str))
@@ -415,3 +416,17 @@ def test_a_stored_key_with_no_cisco_version_read_shows_no_tip(monkeypatch, no_st
                                             credentials.Credentials(), lambda *a: None)
     assert ov == {} and status["status"] == "key set"
     assert coverage.setup_tips([{"name": "r1", "platform": "cisco_ios"}], {"cisco_psirt": status}) == []
+
+
+def test_a_record_cached_before_the_advisory_text_was_kept_is_fetched_once_more(tmp_path, monkeypatch, no_store):
+    cve = tmp_path / "out" / "advisories" / "cve"
+    cve.mkdir(parents=True)
+    old = {k: v for k, v in cisco_record("CVE-2023-20198").items() if k != "advisory"}
+    (cve / "CVE-2023-20198.json").write_text(json.dumps(old), encoding="utf-8")
+    asked = {"id": "CVE-2017-6742", "advisory_unread": "said"}
+    (cve / "CVE-2017-6742.json").write_text(json.dumps(asked), encoding="utf-8")
+    net = FakeNet()
+    _, recs = fetch(tmp_path, monkeypatch, net, ["CVE-2023-20198", "CVE-2017-6742"])
+    assert recs["CVE-2023-20198"]["advisory"]["condition"]["text"]      # young, but it had no vendor text
+    assert recs["CVE-2017-6742"] == asked                               # already asked for it: kept
+    assert not any(u.endswith("CVE-2017-6742") for u in net.seen)

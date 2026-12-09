@@ -1109,17 +1109,23 @@ def fetch(platforms, used, out_dir, only=None, max_age_days=30, log=print, versi
     lock = threading.Lock()
     cutoff = time.time() - max_age_days * 86400
 
-    def fresh(f):
+    def text_sources(cid):
+        return [s for s, _ in vendor_for.get(cid, []) if s in TEXT_SOURCES]
+
+    def fresh(f, cid):
         if not f.exists() or f.stat().st_mtime <= cutoff:
             return False
         try:
-            return not json.loads(f.read_text(encoding="utf-8")).get("vendor_retry")
+            rec = json.loads(f.read_text(encoding="utf-8"))
         except (ValueError, UnicodeDecodeError):
             return False
+        # a record cached before the advisory text was kept is fetched once more for it
+        return not rec.get("vendor_retry") and not (text_sources(cid) and "advisory" not in rec
+                                                    and "advisory_unread" not in rec)
 
     def get_one(cid):
         f = rec_dir / f"{cid}.json"
-        if fresh(f):
+        if fresh(f, cid):
             return
         rec = http_json(CVE_URL + cid)
         if rec and rec.get("cveMetadata", {}).get("state") != "PUBLISHED":
@@ -1146,12 +1152,12 @@ def fetch(platforms, used, out_dir, only=None, max_age_days=30, log=print, versi
         out = trim(rec, nvd_cpe.get(cid), vendor)
         if failed and not vendor:
             out["vendor_retry"] = True      # the next fetch asks the vendor again
-        asked = [s for s, _ in vendor_for.get(cid, []) if s in TEXT_SOURCES]
+        asked = text_sources(cid)
         if asked and "advisory" not in out:
             # The vendor's condition text did not reach the record: the run-time path hands the
             # advisory to the model's web fetch, and its call is a lead only (issue #58).
-            out["advisory_unread"] = failed[0] if failed else \
-                f"{asked[0]} gave no advisory text for {cid}"
+            out["advisory_unread"] = next((e for e in failed if e.startswith(tuple(asked))),
+                                          f"{asked[0]} gave no advisory text for {cid}")
         f.write_text(json.dumps(out), encoding="utf-8")
 
     log(f"CVE.org: {len(wanted)} records (cached ones younger than {max_age_days} days are kept) ...")

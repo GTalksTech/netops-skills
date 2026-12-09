@@ -145,11 +145,13 @@ without one, check `now` (`not affected`: the condition is off now).
   `lead only`); the entry is then unconfirmed. Top-level `model_calls` has the counts and the
   rejected calls.
 - An unconfirmed entry on that path (Cisco IOS XE today) has `reason`: `code`, `text` (one plain
-  sentence) and `closes` (what closes it). The four codes: `not judged` (no model has judged it
+  sentence) and `closes` (what closes it). The four codes on this path: `not judged` (no model has judged it
   on this evidence: run the skill in a harness), `output missing` (the saved output lacks what
   the condition needs; `reason.commands` are the check commands to add to the snapshot),
   `source not fetched` (the script could not fetch the advisory) and `proof not verified` (your
   call failed the quote check twice). It is ranked on the device's own exposure, the worst case.
+  `reason.gap: true` on `source not fetched` means your web fetch gave no call either: the source
+  is then listed in the coverage gaps.
 - `lead` on such an entry is what the reasoning suggests (`affected` or `not affected`), with
   `lead_reasoning` and `lead_basis` ("the model's reasoning, with no verified source" after a
   failed quote check or an unfetched source). A lead is never the call: a `not affected` lead

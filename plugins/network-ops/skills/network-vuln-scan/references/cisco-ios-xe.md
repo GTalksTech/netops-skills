@@ -48,7 +48,8 @@ XE Software, Version"; 3.x print "IOS-XE Software" on the IOS line; CML's IOL im
   Credentials, API "Cisco PSIRT openVuln API"), stored as the credentials
   `cisco-psirt-client-id` and `cisco-psirt-client-secret` through the shared lookup (environment
   `NETOPS_SECRET_CISCO_PSIRT_CLIENT_ID` / `_SECRET`, the inventory's credentials command, or
-  `snapshot.py --set-credential`). Without it, every run opens with a setup tip saying so.
+  `snapshot.py --set-credential`). Without it, the report closes with a tip saying so (Ways to improve
+this scan), shown once in chat too.
 
 ## Internet-facing
 

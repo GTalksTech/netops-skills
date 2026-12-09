@@ -24,7 +24,7 @@ Exposure: no config reader, so each device is **assumed internal** unless the in
 | `cisco_ise` | `Version : 3.3.0.430` under "Cisco Identity Services Engine", plus the highest `Version : N` under "Cisco Identity Services Engine Patch": read as `3.3 Patch 2`, as Cisco writes it | Cisco CSAF for the text, CVE.org for the releases ("Cisco Identity Services Engine Software"), NVD as an application (`cpe:2.3:a:cisco:identity_services_engine`) | **none yet** |
 
 - Cisco's Software Checker (openVuln) covers NX-OS but neither IOS XR nor ISE: the PSIRT key adds
-  nothing for those, and the setup tip is not shown for them.
+  nothing for those, and the PSIRT key tip is not shown for them.
 - Cisco's CSAF for IOS XR and ISE names the product only, with no release list. The scan takes
   Cisco's condition, workaround and exploitation text from it and the affected releases from
   CVE.org; such a call's `matched_by` reads "CVE.org (text from Cisco CSAF <advisory>)". A CVE

@@ -1613,7 +1613,8 @@ def fetch(platforms, used, out_dir, only=None, max_age_days=30, log=print, versi
             epss[e["cve"]] = {"epss": float(e["epss"]), "percentile": float(e["percentile"]), "date": e["date"]}
     index = {"fetched": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
              "kev_version": kev_raw.get("catalogVersion"), "platform_cves": plat_ids,
-             "kev": {c: kev[c] for c in wanted if c in kev}, "epss": epss, "sources": sources}
+             "kev": {c: kev[c] for c in wanted if c in kev}, "epss": epss, "sources": sources,
+             "nvd_key": bool(key)}      # whether NVD_API_KEY was set (never the key): the report's tip
     if psirt is not None:       # Cisco gear in use: whether its PSIRT key was used, and Cisco's answers
         index.update(cisco_psirt=psirt, openvuln=openvuln)
     (out_dir / "index.json").write_text(json.dumps(index, indent=1), encoding="utf-8")

@@ -1,8 +1,8 @@
 # ============================================================
 # Script:       report.py
-# Purpose:      Turns the vulnscan (or parked seccheck) JSON report into what a person reads: a short markdown report
-#               and a self-contained HTML report (inline CSS, no scripts, no external assets,
-#               light and dark). Also adds the summary, posture grid and control map to the JSON.
+# Purpose:      Turns the vulnscan (or parked seccheck) JSON report into what a person reads: a self-contained HTML
+#               report (inline CSS, no scripts, no external assets, light and dark) and a short
+#               markdown report (sanitize.py's shareable copy; a run writes no markdown file). Also adds the summary, posture grid and control map to the JSON.
 # Author:       G Talks Tech
 # Notes:        The JSON stays the source of truth: everything here is derived from it. Evidence
 #               lines are masked again before they are printed (common.mask), and every string
@@ -1097,8 +1097,10 @@ def _html_untagged(rep):
     return H + ["</ul>"]
 
 
-# ---------- setup tips and coverage gaps (top of the report) ----------
+# ---------- coverage gaps (top of the report) and ways to improve the scan (its end) ----------
 COVERAGE_INTRO = "What this run could not get, each with the change that closes it next time."
+TIPS_HEAD = "Ways to improve this scan"
+TIPS_INTRO = "Optional keys that make the next run better. The scan works without them."
 PROPOSAL_INTRO = ("Show commands that would settle an unconfirmed condition. Nothing is changed until you approve "
                   "one; then run its command with --write (without --write it only shows the change) and take a "
                   "new snapshot.")
@@ -1157,15 +1159,15 @@ def _md_tips(rep):
     tips = rep.get("setup_tips") or []
     if not tips:
         return []
-    return ([f"## Setup tips ({len(tips)})\n"] + [f"- {t['text'].rstrip('.')}. {t.get('fix', '')}".rstrip() for t in tips]
-            + [""])
+    return ([f"## {TIPS_HEAD} ({len(tips)})\n", TIPS_INTRO + "\n"]
+            + [f"- {t['text'].rstrip('.')}. {t.get('fix', '')}".rstrip() for t in tips] + [""])
 
 
 def _html_tips(rep):
     tips = rep.get("setup_tips") or []
     if not tips:
         return []
-    return [f"<h2>Setup tips ({len(tips)})</h2><ul class=\"tight\">"
+    return [f"<h2>{TIPS_HEAD} ({len(tips)})</h2><p class=\"muted\">{_e(TIPS_INTRO)}</p><ul class=\"tight\">"
             + "".join(f"<li>{_e(t['text'])} {_e(t.get('fix', ''))}</li>" for t in tips) + "</ul>"]
 
 
@@ -1311,14 +1313,14 @@ def _not_seen(rep, checks):
 
 
 # ---------- the report's sections, in order (markdown, HTML and JSON) ----------
-# The agreed order of a vulnerability scan report (spec #16 story 52, issue #37): setup tips and
-# coverage gaps, summary by priority, upgrade targets, P1 to P4 findings, unconfirmed, then not
-# affected. Where the rest sits: what changed since the last run follows the coverage gaps, or
-# opens an unattended report (story 56); accepted risk follows the findings it was taken from
-# (story 54); untagged devices (story 28) and what the scan could not see come before the
-# not-affected appendix, which stays last.
-SCAN_SECTIONS = ("setup_tips", "coverage", "changes", "summary", "upgrade_plan", "findings", "accepted_risk",
-                 "unconfirmed", "lab_tested", "untagged", "notes", "not_affected")
+# The agreed order of a vulnerability scan report (spec #16 story 52, issue #37): coverage gaps,
+# summary by priority, upgrade targets, P1 to P4 findings, unconfirmed, then not affected. Where the
+# rest sits: what changed since the last run follows the coverage gaps, or opens an unattended
+# report (story 56); accepted risk follows the findings it was taken from (story 54); untagged
+# devices (story 28) and what the scan could not see come before the not-affected appendix. The
+# ways to improve the scan (optional keys) close the report (issue #64).
+SCAN_SECTIONS = ("coverage", "changes", "summary", "upgrade_plan", "findings", "accepted_risk",
+                 "unconfirmed", "lab_tested", "untagged", "notes", "not_affected", "setup_tips")
 # The parked config check (seccheck.py) keeps its own layout, with its config-only sections.
 PARKED_SECTIONS = ("setup_tips", "coverage", "changes", "summary", "upgrade_plan", "posture", "findings",
                    "unconfirmed", "untagged", "hygiene", "accepted_risk", "good", "notes", "not_affected",

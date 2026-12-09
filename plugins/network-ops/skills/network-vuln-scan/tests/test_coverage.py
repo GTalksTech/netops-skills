@@ -212,13 +212,16 @@ def test_gaps_are_at_the_top_of_the_report_with_fixed_since_last_run(tmp_path):
     assert "g-fixed" in page and "Fixed since the last run" in page
 
 
-def test_setup_tips_have_a_place_at_the_top(tmp_path):
-    # the sample network has Cisco gear and the recorded cache was fetched without a PSIRT key
+def test_setup_tips_close_the_report(tmp_path):
+    # the sample network has Cisco gear and the recorded cache was fetched without a PSIRT key (issue #64:
+    # the tip closes the report, under 'Ways to improve this scan', instead of opening every run)
     rep = run(tmp_path, repo_with(tmp_path), write=False)
     assert [t["id"] for t in rep["setup_tips"]] == ["cisco-psirt-key"]
     md = vulnscan.report.markdown(rep, vulnscan.load_checks())
-    assert md.index("## Setup tips (1)") < md.index("## Coverage gaps") < md.index("## Summary")
-    assert "Setup tips (1)" in vulnscan.report.html_report(rep, vulnscan.load_checks())
+    assert md.index("## Coverage gaps") < md.index("## Summary") < md.index("## Ways to improve this scan (1)")
+    assert md.rindex("\n## ") == md.index("\n## Ways to improve this scan")
+    page = vulnscan.report.html_report(rep, vulnscan.load_checks())
+    assert page.rindex("<h2>") == page.index("<h2>Ways to improve this scan (1)</h2>")
 
 
 def test_an_old_report_without_coverage_still_renders(tmp_path):

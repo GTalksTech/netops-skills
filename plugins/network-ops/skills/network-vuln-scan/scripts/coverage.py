@@ -138,12 +138,56 @@ def psirt_status(cache):
     return ((cache or {}).get("cisco_psirt") or {}).get("status")
 
 
+NVD_TIP = ("The last advisory refresh ran without an NVD API key. NVD answers 5 requests per 30 seconds "
+           "without one and 50 with one, so the first fetch for a vendor takes several minutes and a busy "
+           "NVD can cut a refresh short. The key is free and only speeds up the fetch: the CVEs matched are "
+           "the same")
+NVD_FIX = ("Request a key at https://nvd.nist.gov/developers/request-an-api-key, then set it as the "
+           "environment variable NVD_API_KEY in your own shell (or the scheduled job's environment) before "
+           "the run. The scan reads it from there and never stores it.")
+TIPS_SHOWN = Path("history") / "tips-shown.json"
+
+
 def setup_tips(facts, cache):
-    """One-time setup tips shown first in every run until done ({id, text, fix}): today the Cisco
-    PSIRT key, whenever Cisco devices are in scope and the last refresh did not find a usable key."""
-    if not _cisco_devices(facts) or psirt_status(cache) in KEY_OK:
+    """The optional keys that would improve this scan ({id, text, fix}), listed in the report's
+    closing section 'Ways to improve this scan' while they apply: the Cisco PSIRT key whenever Cisco
+    devices are in scope and the last refresh did not find a usable key, and the NVD API key when
+    the last refresh ran without one."""
+    tips = psirt_tip(cache) if _cisco_devices(facts) else []
+    return tips + nvd_tip(cache)
+
+
+def nvd_tip(cache):
+    """The NVD API key tip: [] unless the last refresh recorded that it ran without the key."""
+    if (cache or {}).get("nvd_key") is not False:
         return []
-    return psirt_tip(cache)
+    return [{"id": "nvd-api-key", "text": NVD_TIP, "fix": NVD_FIX}]
+
+
+def tips_once(out_dir, tips):
+    """The tips not shown in chat yet, each marked shown in <out>/history/tips-shown.json: a tip
+    reaches the chat once, on the first run that would benefit; the report keeps listing it.
+    A tip's variant (the PSIRT key found but failing) counts as a tip of its own."""
+    path = Path(out_dir).expanduser() / TIPS_SHOWN
+    try:
+        shown = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        shown = {}
+    shown = shown if isinstance(shown, dict) else {}
+    new = [t for t in tips if _tip_key(t) not in shown]
+    if new:
+        stamp = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+        shown.update({_tip_key(t): stamp for t in new})
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(shown, indent=1), encoding="utf-8")
+        except OSError:
+            pass        # not recorded: the tip shows again next run, never lost
+    return new
+
+
+def _tip_key(t):
+    return t["id"] + (f":{t['variant']}" if t.get("variant") else "")
 
 
 def psirt_tip(cache):
@@ -152,7 +196,8 @@ def psirt_tip(cache):
         return []
     if psirt_status(cache) == "failed":
         why = ((cache or {}).get("cisco_psirt") or {}).get("why") or "no reason given"
-        return [{"id": "cisco-psirt-key", "text": f"The Cisco PSIRT API key was found but could not be used ({why}). "
+        return [{"id": "cisco-psirt-key", "variant": "failed",
+                 "text": f"The Cisco PSIRT API key was found but could not be used ({why}). "
                  "Cisco CVEs were matched from Cisco's CSAF advisories and CVE.org instead, without Cisco's "
                  "severity rating (SIR) or first fixed releases",
                  "fix": "Check that the stored client ID and secret are the ones apiconsole.cisco.com shows for "
@@ -368,7 +413,8 @@ def gaps(facts, devices, unconfirmed, cache, platforms, snap, repo, no_cves=Fals
             if cisco and psirt_status(cache) not in KEY_OK:
                 out.add("key:cisco-psirt", "key", cisco, "no usable Cisco PSIRT API key: Cisco CVEs were matched "
                         "from Cisco's CSAF advisories and CVE.org, without Cisco's severity rating (SIR) or first "
-                        "fixed releases", "set up the free key as the setup tip at the top of the report says")
+                        "fixed releases",
+                        "set up the free key as 'Ways to improve this scan' at the end of the report says")
             ov = cache.get("openvuln") or {}
             for d in in_scope:
                 err = ((ov.get(d["platform"]) or {}).get(d["version"]) or {}).get("error")

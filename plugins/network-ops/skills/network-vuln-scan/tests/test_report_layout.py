@@ -1,7 +1,7 @@
 # Tests for the final report layout and accepted risk (issue #37, spec #16 stories 13-15, 24, 28,
-# 32-35, 40-42, 45, 51-55). The report runs in the agreed order in all three formats: setup tips
-# and coverage gaps, summary by priority, upgrade targets, P1 to P4 findings, unconfirmed, then not
-# affected; accepted risk comes from vuln-exceptions.yaml in the snapshot repo (CVE, device, reason
+# 32-35, 40-42, 45, 51-55). The report runs in the agreed order in the HTML, the JSON and the
+# markdown the sanitize export renders: coverage gaps, summary by priority, upgrade targets, P1 to P4
+# findings, unconfirmed, then not affected, and the ways to improve the scan last (issue #64); accepted risk comes from vuln-exceptions.yaml in the snapshot repo (CVE, device, reason
 # and a required expiry) and stays listed in its own section.
 # Seam: the 'run' command (argv in; the report files out). The advisory fetch is never called
 # (--offline) and the snapshot is fresh, so network-snapshot never runs.
@@ -25,15 +25,15 @@ FX = HERE / "fixtures"
 NAMES = [d["name"] for d in yaml.safe_load((FX / "snapshots" / "inventory.yaml").read_text(encoding="utf-8"))["devices"]]
 
 # Each section's heading in the markdown and HTML reports and its key in the JSON report.
-SECTIONS = {"changes": "Changed since the last run", "setup_tips": "Setup tips", "coverage": "Coverage gaps",
+SECTIONS = {"changes": "Changed since the last run", "setup_tips": "Ways to improve this scan", "coverage": "Coverage gaps",
             "summary": "Summary", "upgrade_plan": "Upgrade plan", "findings": "Findings by priority",
             "accepted_risk": "Accepted risk", "unconfirmed": "Unconfirmed", "lab_tested": "Lab-tested platforms", "untagged": "Untagged devices",
             "notes": "What the scan could not see", "not_affected": "Appendix: not affected"}
 # The agreed order (story 52). Accepted risk sits right after the findings it was taken from,
 # untagged devices and the scan's limits before the appendix. Interactive runs give what changed
-# after the coverage gaps; unattended runs lead with it (story 56).
-INTERACTIVE = ["setup_tips", "coverage", "changes", "summary", "upgrade_plan", "findings", "accepted_risk",
-               "unconfirmed", "lab_tested", "untagged", "notes", "not_affected"]
+# after the coverage gaps; unattended runs lead with it (story 56). The optional keys close it (#64).
+INTERACTIVE = ["coverage", "changes", "summary", "upgrade_plan", "findings", "accepted_risk",
+               "unconfirmed", "lab_tested", "untagged", "notes", "not_affected", "setup_tips"]
 UNATTENDED = ["changes"] + [s for s in INTERACTIVE if s != "changes"]
 
 # An affected call (the model's, made by the stand-in model: fake_model.SAMPLE) on one device only.
@@ -70,7 +70,7 @@ def net(tmp_path, monkeypatch):
 
 
 def run(net, monkeypatch, capsys, *argv, exceptions=None):
-    """One scan; returns (printed summary, JSON report as written, markdown, HTML)."""
+    """One scan; returns (printed summary, JSON report as written, its markdown, HTML)."""
     if exceptions is not None:
         (net.repo / "vuln-exceptions.yaml").write_text(exceptions, encoding="utf-8")
     monkeypatch.setattr(sys, "argv", ["vulnscan.py", "run", "--repo", str(net.repo), "--out", str(net.out),
@@ -79,7 +79,7 @@ def run(net, monkeypatch, capsys, *argv, exceptions=None):
     assert vulnscan.main() == 0
     printed = json.loads(capsys.readouterr().out)
     rep = json.loads(Path(printed["report_json"]).read_text(encoding="utf-8"))
-    return (printed, rep, Path(printed["report_md"]).read_text(encoding="utf-8"),
+    return (printed, rep, vulnscan.report.markdown(rep, vulnscan.load_checks()),
             Path(printed["report_html"]).read_text(encoding="utf-8"))
 
 

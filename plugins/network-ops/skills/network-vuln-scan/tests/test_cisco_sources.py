@@ -318,6 +318,7 @@ def test_severity_disagreements():
 
 # ---------- the scan (seam: fixture snapshots and a fetched cache in, the report out) ----------
 def scan(tmp_path, monkeypatch, key):
+    monkeypatch.delenv("NVD_API_KEY", raising=False)     # the refresh runs without an NVD key
     if key:
         with_key(monkeypatch)
     fetch(tmp_path, monkeypatch, FakeNet())
@@ -343,14 +344,16 @@ def device(rep, cid, name):
                 for x in f["devices"] if x["device"] == name)
 
 
-def test_no_key_scan_opens_with_the_psirt_tip_and_a_key_gap(tmp_path, monkeypatch, no_store):
+def test_no_key_scan_closes_with_the_psirt_tip_and_has_a_key_gap(tmp_path, monkeypatch, no_store):
     rep, md, page = scan(tmp_path, monkeypatch, key=False)
     tip = rep["setup_tips"][0]
     assert tip["id"] == "cisco-psirt-key"
     assert "first fixed release" in tip["text"] and "SIR" in tip["text"] and "exact matching" in tip["text"]
     assert "apiconsole.cisco.com" in tip["fix"] and "cisco-psirt-client-secret" in tip["fix"]
     assert "never a device name, address or config" in tip["text"]
-    assert md.index("## Setup tips (1)") < md.index("## Coverage gaps") < md.index("## Summary")
+    # the refresh ran without an NVD API key too: that tip follows, in the report's closing section
+    assert [t["id"] for t in rep["setup_tips"]] == ["cisco-psirt-key", "nvd-api-key"]
+    assert md.index("## Coverage gaps") < md.index("## Summary") < md.index("## Ways to improve this scan (2)")
     assert "apiconsole.cisco.com" in page
     g = next(g for g in rep["coverage"]["gaps"] if g["key"] == "key:cisco-psirt")
     assert g["kind"] == "key" and set(g["devices"]) == {"hq-edge-rtr-01", "hq-core-sw-01", "hq-acc-sw-01", "asa-01"}
@@ -364,7 +367,7 @@ def test_no_key_scan_opens_with_the_psirt_tip_and_a_key_gap(tmp_path, monkeypatc
 
 def test_keyed_scan_uses_cisco_rating_first_fixed_and_shows_disagreements(tmp_path, monkeypatch, no_store):
     rep, md, page = scan(tmp_path, monkeypatch, key=True)
-    assert rep["setup_tips"] == []
+    assert [t["id"] for t in rep["setup_tips"]] == ["nvd-api-key"]      # no PSIRT tip with the key
     assert "key:cisco-psirt" not in {g["key"] for g in rep["coverage"]["gaps"]}
     # Cisco does not know 17.15.01: a gap, and that device keeps the CSAF answer
     g = next(g for g in rep["coverage"]["gaps"] if g["key"] == "by_hand:openvuln:hq-acc-sw-01")

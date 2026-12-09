@@ -3,6 +3,7 @@
 ## Contents
 
 - Where to start
+- Report files
 - Report layout
 - Tell the user, in this order
 - Changes since the last run
@@ -15,24 +16,49 @@
 
 ## Where to start
 
-Read `last-report.json`, starting with `summary`: `counts` per priority (P1 to P4) and
-`top_actions`, the five to seven most important fixes, already grouped by fix (one upgrade per software version
-clears every CVE on it). Lead with those actions instead of rebuilding a list from `findings`.
-Quote `counts_unique`, not `counts`.
+Start from the short summary `run` prints: `counts_unique` per priority (P1 to P4; quote these,
+not `counts`), `top_actions` (the five to seven most important fixes, already grouped by fix: one
+upgrade per software version clears every CVE on it), `top`, `upgrade_to`, `unconfirmed` (how many
+CVEs wait for a call), `coverage_gaps` and `notes`. Lead with the top actions instead of rebuilding
+a list from the findings.
 
-Point the user to the HTML file (`report_html` in the run output) for the full picture: every
-finding grouped by priority, with its exposure reason, the rule that set its priority and the
-advisory link. In chat, keep to the
-summary below.
+Never load the whole report JSON into the conversation: it can be large. For a follow-up on one
+CVE ("why is CVE-X P1 on edge-01?", "why didn't it flag CVE-Y?"), pull that one finding:
+
+```
+python <skill folder>/scripts/vulnscan.py finding --id CVE-ID [--device NAME] [--out DIR]
+```
+
+It prints each `matches` entry with its `section` (`findings`, `accepted_risk`, `unconfirmed`,
+`not_affected`, `not_affected_by_version`) and the finding as the report holds it, with only that
+device's call when `--device` is given; the fields are described below. No match: its `note` says
+the advisory data has no version match for that ID on the devices scanned.
+
+Point the user to the HTML file (`report_html`) for the full picture and to the workbook
+(`report_xlsx`) to attach to a ticket. In chat, keep to the summary below.
+
+## Report files
+
+Every run writes, from the same data, to `<--out>/reports/` (default `~/network-security/reports/`):
+
+- `<date>.json`, also `last-report.json`: the source of truth, every call with its proof.
+- `<date>.html`: one self-contained file that opens offline in any browser.
+- `<date>.xlsx`: the workbook for a ticket. Sheets: Summary (counts, top actions, ways to improve),
+  Findings (one row per CVE on each device: CVE, advisory link, device, call, why with the cited
+  lines, priority rule and drivers, fix options, upgrade target, sources), Upgrade plan and
+  Unconfirmed (why, what closes it, check commands); each with filters. It needs the Python
+  package `openpyxl`. Without it the run writes `<date>.csv` instead (the Findings and Unconfirmed
+  rows, a `Call` column to tell them apart) and prints `workbook`: pass that line on as written.
+  Install the package only if the user agrees.
 
 ## Report layout
 
-The markdown, HTML and JSON reports share one order, the order of the sections below (the JSON's
+The HTML and JSON reports share one order, the order of the sections below (the JSON's
 top-level keys follow it, after the run's own facts: `kind`, `generated`, `mode`, `snapshot`,
 `advisory_cache`...):
 
-1. Setup tips (`setup_tips`) and coverage gaps (`coverage`).
-2. Changed since the last run (`changes`). An unattended report opens with it, before the tips.
+1. Coverage gaps (`coverage`).
+2. Changed since the last run (`changes`). An unattended report opens with it.
 3. Summary by priority (`summary`, `counts`, `counts_unique`), with the top actions.
 4. Upgrade plan (`upgrade_plan`, `end_of_security_support`): one target per device.
 5. Findings P1 to P4 (`findings`, `findings_unique`).
@@ -41,6 +67,8 @@ top-level keys follow it, after the run's own facts: `kind`, `generated`, `mode`
 8. Untagged devices (`untagged`).
 9. What the scan could not see (`notes`).
 10. Appendix: not affected (`not_affected`, then `not_affected_by_version`).
+11. Ways to improve this scan (`setup_tips`): the optional keys (Cisco PSIRT, NVD) that would
+    make the next run better, each with what it adds (`text`) and how to set it up (`fix`).
 
 The per-device facts (`devices`) and the rest follow the appendix in the JSON.
 
@@ -51,8 +79,7 @@ The per-device facts (`devices`) and the rest follow the appendix in the JSON.
    (`snapshot_freshness`: `oldest`, `age_hours`, and `decision`: `fresh`, `kept`, `refreshed` or
    `refresh failed`), event window if any. For an unattended report (`mode: unattended`), lead
    with `changes.lines` (what changed since the last run) before anything else.
-2. **Setup tips and coverage gaps** (`setup_tips`, `coverage`): any setup tip first. Then the
-   gaps marked `new`, each with its `fix` as written, a count of those `still open`, and the
+2. **Coverage gaps** (`coverage`): the gaps marked `new`, each with its `fix` as written, a count of those `still open`, and the
    gaps `fixed` since the last run. If `coverage.proposals` is not empty, name each proposed
    show command, what it settles, and ask whether to apply it (SKILL.md, Snapshot profile
    proposals).
@@ -79,17 +106,20 @@ The per-device facts (`devices`) and the rest follow the appendix in the JSON.
    the user approves (SKILL.md, Tags); never choose a criticality for them.
 8. **What the scan couldn't see:** devices with no version found, platforms matched by
    version only, the `notes`, and anything marked "assumed".
-9. **Not affected** (`not_affected`): only when asked ("why didn't it flag CVE-X?"): quote the
-   call's `proof` (the config lines, or the missing line, that rule it out). A CVE the advisory
+9. **Not affected** (`not_affected`): only when asked ("why didn't it flag CVE-X?"): pull the
+   CVE with `finding` (Where to start) and quote the call's `proof` (the config lines, or the missing line, that rule it out). A CVE the advisory
    data lists for the platform but whose affected ranges leave the running version out is in
    `not_affected_by_version` instead: one entry per device (`device`, `version`,
    `version_evidence`: the version line, `count`) with every such CVE under `cves` (`id`,
    `ruled_out_by`: the version data that decided, `affected`: its ranges in words, those on the
    running train when there are many, `links`). Quote the version line and the ranges. The list can
-   be long, so the reports keep it compact: markdown gives one line per device with the count and
-   the CVE IDs, HTML a collapsed table per device (CVE, affected ranges, source); only the JSON is
-   the full proof. A CVE in neither list was not in the advisory data for the platform (or had no
+   be long, so the HTML keeps it compact: a collapsed table per device (CVE, affected ranges,
+   source); only the JSON is the full proof. A CVE in neither list was not in the advisory data for the platform (or had no
    version data: `devices[].cve_stats.no_version_data`).
+10. **Ways to improve this scan:** when the run's summary carries `setup_tips`, end with each tip
+   as written (`text`, then `fix`). The summary prints a tip once, on the first run it applies to;
+   later runs only list it at the end of the report. Never ask for a key or handle it yourself:
+   the user stores it.
 
 ## Changes since the last run
 

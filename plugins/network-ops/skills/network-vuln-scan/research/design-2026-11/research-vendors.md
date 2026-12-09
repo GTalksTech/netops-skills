@@ -80,12 +80,8 @@ Cross-cutting conclusion: **CVE JSON 5.0 (CVEProject/cvelistV5 on GitHub, or `ht
 
 ### End of life [V]
 - `https://www.paloaltonetworks.com/services/support/end-of-life-announcements/end-of-life-summary`: public HTML, no login, no CSV/JSON.
-  - 10.1: EoL 2024-12-01 (Ext Support+ 2026-03-31)
-  - 10.2: EoL 2025-08-27 (Ext Support+ 2027-03-31)
-  - 11.0: EoL 2024-11-17
-  - 11.1: EoL 2027-05-03 (Ext Support+ 2027-08-31)
-  - 11.2: EoL 2027-05-02 (Ext Support+ 2027-08-31)
-  - 12.1: EoL 2028-08-28 (Ext Support+ 2029-08-28)
+  - Per-release dates (end of standard support, then Extended Support+) were listed here; they
+    left the skill with issue #62 and are looked up at run time (scripts/support.py).
 - endoflife.date also has `panos` (HTTP 200) [V exists].
 
 ### MCP

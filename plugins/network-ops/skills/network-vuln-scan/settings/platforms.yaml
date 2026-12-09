@@ -46,6 +46,15 @@
 #   cpe entries are NVD vendor:product for an OS (cpe:2.3:o:...); prefix a: for an application.
 #   checks:      tested | untested | none. Config checks for this parser.
 #                untested = written from vendor docs, never run against a real device.
+#   end_of_support: where the one-line "no more security fixes" warning gets its date at run time
+#                (scripts/support.py, issue #62); the skill stores no dates. endoflife: the
+#                endoflife.date product (its v1 API is read on every advisory refresh); date: which
+#                of that product's release dates ends security fixes: eol (eolFrom), eoas (eoasFrom)
+#                or eoes (eoesFrom), checked against the product's own labels; label: how the
+#                warning names that date; vendor_page: the vendor's support-dates page, which the
+#                model reads when endoflife.date gives no date for a train; caveat: added to the
+#                warning. With neither a date nor a page, the device is a coverage gap. A by_os
+#                end_of_support replaces the platform's whole block (classic IOS is not IOS XE).
 
 cisco_ios:
   cpe: ['cisco:ios_xe', 'cisco:ios']
@@ -78,12 +87,18 @@ cisco_ios:
   advisory_ref: 'cisco\.com/security/center/content/CiscoSecurityAdvisory/'
   advisory_source: cisco_csaf
   openvuln_os: ios_or_iosxe
+  end_of_support:
+    endoflife: cisco-ios-xe
+    date: eol           # endoflife.date labels it "Security Support": Cisco's end of vulnerability/security support
+    label: end of vulnerability/security support
+    vendor_page: https://www.cisco.com/c/en/us/products/collateral/ios-nx-os-software/ios-xe-16/bulletin-c25-741178.html
   label: Cisco IOS XE
   profile_status: lab-tested    # IOS XE 17.16, G Talks Tech lab v2 (CML); model calls from issue #57
   by_os:
     # Classic IOS shares this profile (and its config reader) but is not lab-tested: a
     # not-affected call on it is held (issue #60). The OS comes from show version.
-    IOS: {checks: untested, profile_status: untested, label: Cisco IOS}
+    IOS: {checks: untested, profile_status: untested, label: Cisco IOS,
+          end_of_support: {vendor_page: 'https://www.cisco.com/c/en/us/products/eos-eol-listing.html'}}
   checks: tested
 
 cisco_asa:
@@ -109,6 +124,7 @@ cisco_asa:
   advisory_ref: 'cisco\.com/security/center/content/CiscoSecurityAdvisory/'
   advisory_source: cisco_csaf
   openvuln_os: asa
+  end_of_support: {vendor_page: 'https://www.cisco.com/c/en/us/products/eos-eol-listing.html'}
   checks: untested
 
 fortinet:
@@ -128,6 +144,11 @@ fortinet:
   psirt: https://www.fortiguard.com/psirt
   advisory_source: fortinet_csaf
   advisory_ref: 'fortiguard(\.fortinet)?\.com/psirt/FG-IR-'
+  end_of_support:
+    endoflife: fortios
+    date: eoas          # endoflife.date labels it "End of Engineering Support": no more releases, so no more fixes
+    label: end of engineering support
+    vendor_page: https://support.fortinet.com/welcome/#/lifecycle
   # the model judges each match from the FortiGuard advisory page's text, with FortiOS show and
   # grep checks run on the saved show.txt (issue #59)
   label: Fortinet FortiOS
@@ -152,6 +173,12 @@ paloalto_panos:
   psirt: https://security.paloaltonetworks.com
   advisory_source: paloalto_json
   advisory_ref: 'security\.paloaltonetworks\.com/(CVE|PAN-SA)-'
+  end_of_support:
+    endoflife: panos
+    date: eol           # endoflife.date's only PAN-OS date: Palo Alto's end of (standard) support
+    label: end of support
+    vendor_page: https://www.paloaltonetworks.com/services/support/end-of-life-announcements/end-of-life-summary
+    caveat: Palo Alto's Extended Support+ can carry security fixes past this date for some releases; see its End-of-Life Summary
   checks: untested
 
 juniper_junos:
@@ -165,6 +192,7 @@ juniper_junos:
       match: 'j-web'
       check: ['show configuration system services | display set']
       turn_off: 'Turn J-Web off (delete system services web-management) or limit it to trusted management addresses.'
+  end_of_support: {vendor_page: 'https://support.juniper.net/support/eol/software/junos/'}
   psirt: https://supportportal.juniper.net/s/global-search/%40uri?language=en_US#sort=%40sfcec_community_publish_date_formula__c%20descending&f:ctype=[Security%20Advisories]
   checks: untested
 
@@ -175,6 +203,7 @@ arista_eos:
   nvd_keyword: 'Arista EOS'
   kev: 'Arista:EOS'
   psirt: https://www.arista.com/en/support/advisories-notices
+  end_of_support: {vendor_page: 'https://www.arista.com/en/support/product-documentation/eos-life-cycle-policy'}
   checks: none
 
 cisco_nxos:
@@ -196,10 +225,12 @@ cisco_nxos:
   advisory_ref: 'cisco\.com/security/center/content/CiscoSecurityAdvisory/'
   advisory_source: cisco_csaf
   openvuln_os: nxos
+  end_of_support: {vendor_page: 'https://www.cisco.com/c/en/us/products/eos-eol-listing.html'}
   checks: none
 
 cisco_xr:
   label: Cisco IOS XR
+  end_of_support: {vendor_page: 'https://www.cisco.com/c/en/us/products/eos-eol-listing.html'}
   # IOS XR (no network-snapshot profile yet). Cisco's CSAF for IOS XR names the product only, so
   # the releases come from CVE.org and Cisco's condition and workaround text from the CSAF.
   cpe: ['cisco:ios_xr']
@@ -249,10 +280,12 @@ cisco_ftd:
   advisory_ref: 'cisco\.com/security/center/content/CiscoSecurityAdvisory/'
   advisory_source: cisco_csaf
   openvuln_os: ftd
+  end_of_support: {vendor_page: 'https://www.cisco.com/c/en/us/products/eos-eol-listing.html'}
   checks: none
 
 cisco_ise:
   label: Cisco ISE
+  end_of_support: {vendor_page: 'https://www.cisco.com/c/en/us/products/eos-eol-listing.html'}
   # Identity Services Engine (no network-snapshot profile yet). Versions read as Cisco writes
   # them, '3.3 Patch 2'. Its CSAF names the product only, as for IOS XR. NVD files ISE as an
   # application (cpe:2.3:a).
@@ -365,6 +398,7 @@ sonicwall_sonicos:
       check: ['web UI: Network > System > Interfaces (HTTPS management per interface)', 'show current-config (interface management settings)']
       turn_off: 'Restrict firewall management to trusted sources, or disable WAN management from the internet.'
   psirt: https://psirt.global.sonicwall.com/vuln-list
+  end_of_support: {vendor_page: 'https://www.sonicwall.com/support/product-lifecycle-tables'}
   advisory_source: sonicwall_psirt
   advisory_ref: 'psirt\.global\.sonicwall\.com/vuln-detail/SNWLID-'
   checks: none

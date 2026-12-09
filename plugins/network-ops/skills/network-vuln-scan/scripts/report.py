@@ -8,13 +8,17 @@
 #               lines are masked again before they are printed (common.mask), and every string
 #               that goes into the HTML is escaped.
 # ============================================================
+import functools
 import html
 import re
 from collections import OrderedDict
+from pathlib import Path
+
+import yaml
 
 import accepted_risk
+import advisories
 import freshness
-import lifecycle
 import scoring
 from common import mask
 from coverage import KIND_LABEL
@@ -33,6 +37,7 @@ PRIORITY_TITLES = {
     "P4": "P4, next planned upgrade",
 }
 LIFECYCLE_CHECKS = ("LIFECYCLE-EOS", "LIFECYCLE-SOON")
+PLATFORMS_FILE = Path(__file__).resolve().parent.parent / "settings" / "platforms.yaml"
 TOP_ACTIONS = 7
 FULL_BLOCK_LIMIT = 6        # the lowest band gets full blocks only when it has this few groups
 LOG_LINES = 5               # log entries shown per event finding (the JSON keeps up to 10)
@@ -205,27 +210,34 @@ def target_hint(rows):
                                       "fixes the CVEs that have a fixed release; see the upgrade plan for the rest")
 
 
+@functools.lru_cache(maxsize=1)
+def _platform_settings():
+    try:
+        return yaml.safe_load(PLATFORMS_FILE.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):    # a missing file only loses the platform names
+        return {}
+
+
+def platform_name(d):
+    """How the report names a device's software: its platform's label in settings/platforms.yaml
+    (by_os: classic IOS is "Cisco IOS"), else its vendor."""
+    pc = advisories.for_device(_platform_settings().get(d.get("platform")), d)
+    return pc.get("label") or advisories.platform_label({**pc, "vendor": d.get("vendor")}, d)
+
+
 def upgrade_actions(rep):
     """One action per (platform, running version): every CVE and end-of-support finding on those
     devices is cleared by one upgrade."""
     devs = {d["name"]: d for d in rep["devices"]}
     F, lowest = _field(rep), _bands(rep)[-1]
-    try:
-        table = lifecycle.load()
-    except Exception:  # noqa: BLE001 - a missing table only loses the upgrade hint
-        table = {}
     groups = OrderedDict()
 
     def grp(dev_name, version):
         d = devs.get(dev_name, {})
         key = (d.get("platform"), version)
         if key not in groups:
-            plat = table.get(d.get("platform")) or {}
-            row = (plat.get("trains") or {}).get(lifecycle.train(version)) or {}
-            note = row.get("note") or ""
             groups[key] = {"kind": "upgrade", "platform": d.get("platform"), "version": version,
-                           "label_name": plat.get("name") or d.get("vendor") or d.get("platform") or "software",
-                           "hint": note if re.search(r"recommend", note, re.I) else "",
+                           "label_name": platform_name(d) if d else "software",
                            "devices": [], "cves": set(), "kev": set(), "eos": [], "soon": [],
                            "worst": lowest, "score": 0, "exposed": set()}
         return groups[key]
@@ -269,8 +281,7 @@ def upgrade_actions(rep):
         if exposed:
             reasons.append(f"{len(exposed)} internet-facing" if len(names) > 1 else "internet-facing")
         target = target_hint([plan[n] for n in names if n in plan]) if all(n in plan for n in names) else ""
-        hint = f" ({target})" if target else f" ({g['hint']})" if g["hint"] else \
-            " (fixed release: see the vendor advisory)"
+        hint = f" ({target})" if target else " (fixed release: see the vendor advisory)"
         out.append({"kind": "upgrade", "key": f"upgrade:{g['platform']}:{g['version']}",
                     "action": f"Upgrade {g['label_name']} {g['version']} on "
                               f"{short_devices(names, list(devs), plat_total.get(g['platform']))}{hint}",
@@ -1227,15 +1238,11 @@ def _cve_text(x):
 
 def _lowest_cve_summary(rep, cves):
     devs = {d["name"]: d for d in rep["devices"]}
-    try:
-        names = {k: v.get("name", k) for k, v in lifecycle.load().items()}
-    except Exception:  # noqa: BLE001
-        names = {}
     by = OrderedDict()
     for f in cves:
-        vers = {(devs.get(x["device"], {}).get("platform"), x["version"]) for x in f["devices"]}
+        vers = {(platform_name(devs.get(x["device"]) or {}), x["version"]) for x in f["devices"]}
         for p, v in sorted(vers, key=str):
-            by.setdefault(f"{names.get(p, p)} {v}", []).append(f["id"])
+            by.setdefault(f"{p} {v}", []).append(f["id"])
     off = sum(1 for f in cves if all(x.get("feature_off") for x in f["devices"]))
     return by, off
 

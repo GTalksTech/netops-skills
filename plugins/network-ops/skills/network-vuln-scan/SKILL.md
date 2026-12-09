@@ -161,6 +161,9 @@ One command does the whole scan, in this order:
    unconfirmed call on this path says why (`reason`) and what closes it. Only Cisco IOS XE and
    FortiOS are lab-tested: elsewhere your not-affected call is held as unconfirmed with its proof
    (reason `not lab-tested`); say so and how to report a wrong call (`lab_tested` in the report).
+   The same pass hands you vendor support-dates pages to read when endoflife.date gives no
+   end-of-security-support date for a running release (`end_of_support` in `to-judge.json`,
+   same reference file); with no date from either, the device is a coverage gap.
 
 Python 3.9+ with `pyyaml`. No other packages (`--refresh-snapshot` uses network-snapshot's).
 

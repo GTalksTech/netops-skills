@@ -13,14 +13,14 @@ import pytest
 HERE = Path(__file__).resolve().parent
 SKILL = HERE.parent
 sys.path.insert(0, str(SKILL / "scripts"))
-import lifecycle  # noqa: E402
+import support  # noqa: E402
 import versions  # noqa: E402
 import vulnscan  # noqa: E402
 import fake_model  # noqa: E402
 
 FX = HERE / "fixtures"
-TODAY = dt.date(2026, 11, 26)
-TABLE = lifecycle.load()
+TODAY = dt.date(2026, 12, 10)
+PLATFORMS = vulnscan.load_platforms()
 
 
 # ---------- the target (versions.upgrade_target) ----------
@@ -39,25 +39,25 @@ def test_target_is_never_a_downgrade():
 def test_target_prefers_a_train_still_getting_security_fixes():
     sup = {"17.9": "past", "17.12": "supported"}
     t = versions.upgrade_target("17.9.4", {"A": ["17.9.8", "17.12.6", "17.15.4"]},
-                                lambda r: sup.get(lifecycle.train(r)))
+                                lambda r: sup.get(support.train(r)))
     assert t["target"] == "17.12.6" and t["options"] == ["17.9.8", "17.12.6", "17.15.4"]
     # a train not in the table is preferred over one known past its end
-    t = versions.upgrade_target("17.9.4", {"A": ["17.9.8", "17.15.4"]}, lambda r: sup.get(lifecycle.train(r)))
+    t = versions.upgrade_target("17.9.4", {"A": ["17.9.8", "17.15.4"]}, lambda r: sup.get(support.train(r)))
     assert t["target"] == "17.15.4"
     # only past trains fix them: the earliest is still named
     assert versions.upgrade_target("17.9.4", {"A": ["17.9.8"]}, lambda r: "past")["target"] == "17.9.8"
     # the running train with no known end is not left for a newer supported one (no needless jump)
     t = versions.upgrade_target("17.13.1", {"A": ["17.13.2", "17.15.4"]},
-                                lambda r: {"17.15": "supported"}.get(lifecycle.train(r)))
+                                lambda r: {"17.15": "supported"}.get(support.train(r)))
     assert t["target"] == "17.13.2"
 
 
 def test_vendor_style_releases_map_to_their_train():
-    """IOS-XE writes 17.09.05: the same train (17.9) and the same lifecycle row as 17.9.5."""
+    """IOS-XE writes 17.09.05: the same train (17.9) and the same endoflife.date release as 17.9.5."""
     assert versions.clears("17.09.05", ["17.9.5"]) and not versions.clears("17.09.04", ["17.9.5"])
-    assert lifecycle.security_support("cisco_ios", "17.09.05", TABLE, TODAY)["train"] == "17.9"
+    assert support.train("17.09.05") == "17.9"
     t = versions.upgrade_target("17.09.04", {"A": ["17.09.05", "17.12.4"]},
-                                lambda r: "past" if lifecycle.train(r) == "17.9" else "supported")
+                                lambda r: "past" if support.train(r) == "17.9" else "supported")
     assert t["target"] == "17.12.4"
 
 
@@ -84,17 +84,6 @@ def test_fix_points_from_cve5_and_nvd():
         ["21.4R3-S5", "22.4R2-S2", "22.4R3", "10.2.7-h8", "23.2R2"]
 
 
-# ---------- end of security support (lifecycle.security_support, vendor dates only) ----------
-def test_security_support_reads_the_vendor_dates():
-    s = lifecycle.security_support("cisco_ios", "17.09.04a", TABLE, TODAY)
-    assert (s["train"], s["end"], s["past"]) == ("17.9", "2026-09-30", True)
-    assert "ios-xe-17-9-x-eol" in s["source"]
-    assert lifecycle.security_support("cisco_ios", "17.09.04a", TABLE, dt.date(2026, 9, 30))["past"] is False
-    assert lifecycle.security_support("cisco_ios", "17.15.01", TABLE, TODAY)["past"] is False
-    assert lifecycle.security_support("cisco_asa", "9.18(3)56", TABLE, TODAY) is None      # no table
-    assert lifecycle.security_support("fortinet", "8.0.1", TABLE, TODAY) is None          # no date for the train
-
-
 # ---------- the scan (fixture snapshots and the recorded advisory cache in, the report out) ----------
 @pytest.fixture
 def rep(tmp_path, monkeypatch):
@@ -102,6 +91,9 @@ def rep(tmp_path, monkeypatch):
     judged affected, so its upgrade target shows the train rule. CVE-2023-36845 was cached before
     the scan kept the vendor's text: the test gives it Juniper's description as its text."""
     monkeypatch.setattr(vulnscan, "_today", lambda: TODAY)
+    # the model's recorded reads of vendor support-dates pages (endoflife.date has no Junos or ASA)
+    (tmp_path / "calls").mkdir()
+    shutil.copy(FX / "model-calls" / "support-dates-sample.json", tmp_path / "calls" / "support-dates.json")
     shutil.copytree(FX / "advisories", tmp_path / "advisories")
     f = tmp_path / "advisories" / "cve" / "CVE-2023-36845.json"
     r = json.loads(f.read_text(encoding="utf-8"))
@@ -144,10 +136,11 @@ def test_the_target_clears_every_affected_cve_on_the_device(rep):
 
 
 def test_the_target_skips_a_train_past_its_security_support(rep):
-    """srx-01 runs Junos 21.4 (end of engineering 2024-12-20): Juniper names 21.4R3-S5, but the target
-    is the earliest release on a train that still gets fixes, and 21.4R3-S5 stays an option."""
+    """srx-01 runs Junos 21.4 (end of engineering 2024-12-20, read by the model from Juniper's page):
+    Juniper names 21.4R3-S5, but the target is the earliest release on a train not known past its
+    end, and 21.4R3-S5 stays an option."""
     r = plan(rep)["srx-01"]
-    assert lifecycle.security_support("juniper_junos", r["upgrade_to"], TABLE, TODAY)["past"] is False
+    assert r["upgrade_to_past_support"] is False
     assert r["upgrade_to"].startswith("23.2") and "21.4R3-S5" in r["upgrade_options"]
     assert r["clears"] == 2 and r["no_fixed_release"] == []
     assert set(r["fixed_per_cve"]) == {"CVE-2023-36844", "CVE-2023-36845"}
@@ -168,13 +161,24 @@ def test_no_fix_shows_the_vendor_workaround(rep):
 def test_releases_past_security_support_carry_the_warning(rep):
     p = plan(rep)
     w = p["srx-01"]["end_of_security_support"]
-    assert w["line"] == ("Junos OS 21.4 no longer receives security fixes (end of engineering 2024-12-20): no patch "
-                         "will come for 21.4R3-S4.9; move to a supported release, or replace the device if it "
-                         "cannot run one")
-    assert p["hq-core-sw-01"]["end_of_security_support"]["end"] == "2026-09-30"
+    assert w["line"] == ("Juniper Junos 21.4 no longer receives security fixes (end of engineering 2024-12-20; "
+                         "the vendor's page, read by the model, looked up 2026-11-20): no patch will come for "
+                         "21.4R3-S4.9; move to a supported release, or replace the device if it cannot run one")
+    assert w["source"] == "https://support.juniper.net/support/eol/software/junos/"
+    core = p["hq-core-sw-01"]["end_of_security_support"]                     # IOS XE 17.9, from endoflife.date
+    assert (core["end"], core["via"], core["looked_up"]) == ("2026-09-30", "endoflife.date", "2026-12-09")
+    assert core["line"].startswith("Cisco IOS XE 17.9 no longer receives security fixes (end of "
+                                   "vulnerability/security support 2026-09-30; endoflife.date, looked up 2026-12-09)")
     assert p["hq-acc-sw-01"]["end_of_security_support"] is None              # 17.15: fixes until 2028
     assert p["fw-01"]["end_of_security_support"] is None
-    assert {w["device"] for w in rep["end_of_security_support"]} == {"hq-edge-rtr-01", "hq-core-sw-01", "srx-01"}
+    # pa-fw-01 runs PAN-OS 10.2: endoflife.date's date is Palo Alto's end of (standard) support, so
+    # the warning carries the platform's caveat about Extended Support+
+    pa = next(w for w in rep["end_of_security_support"] if w["device"] == "pa-fw-01")
+    assert (pa["train"], pa["end"], pa["label"]) == ("10.2", "2025-08-27", "end of support")
+    assert pa["line"].endswith("(Palo Alto's Extended Support+ can carry security fixes past this date for some "
+                               "releases; see its End-of-Life Summary)")
+    assert {w["device"] for w in rep["end_of_security_support"]} == {"hq-edge-rtr-01", "hq-core-sw-01", "srx-01",
+                                                                       "pa-fw-01"}
 
 
 def test_the_report_shows_the_plan(rep):
@@ -183,7 +187,7 @@ def test_the_report_shows_the_plan(rep):
     sec = md[md.index("## Upgrade plan"):md.index("## Findings by priority")]
     assert "- **srx-01** (21.4R3-S4.9): upgrade to 23.2R2: fixes all 2 affected CVEs." in sec
     assert "dell-sw-01" not in sec      # unconfirmed calls are not counted
-    assert "  - Warning: Junos OS 21.4 no longer receives security fixes" in sec
+    assert "  - Warning: Juniper Junos 21.4 no longer receives security fixes" in sec
     assert "  - No fixed release for [CVE-2024-21762](https://fortiguard.fortinet.com/psirt/FG-IR-24-015). " \
            "Workaround: Workaround : disable SSL VPN" in sec
     assert "Fixed in, per CVE: CVE-2023-36844: 21.4R3-S5," in sec

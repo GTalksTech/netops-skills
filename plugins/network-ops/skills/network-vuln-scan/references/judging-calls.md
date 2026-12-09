@@ -43,6 +43,33 @@ The script cannot check a quote from a page it never read, so this call is never
 match stays unconfirmed (reason `source not fetched`) and your status and reasoning are its
 lead. Say so when you report it.
 
+## End of security support
+
+`to-judge.json` has an `end_of_support` section when endoflife.date gave no date for a release
+train a device runs. Each `to_read` entry names the `platform`, the `train`, the devices and the
+vendor's support-dates page (`vendor_page`).
+
+1. Open `vendor_page` with your web fetch. Find the date that train stops getting security
+   fixes: the vendor's end of vulnerability or security support, or its end of engineering or
+   software maintenance when the page names no security date (no more releases means no more
+   fixes). Never end of sale, and never a date from memory.
+2. Add one entry to `end_of_support.dates_file` (`<out>/calls/support-dates.json`, a JSON list;
+   keep the entries already in it), for that train and for every other train the page dates:
+   the upgrade target avoids trains past their end.
+
+```json
+{"platform": "Cisco ASA", "train": "9.18", "end": "2099-01-31",
+ "label": "end of vulnerability/security support",
+ "source_url": "https://www.example.com/the-page-you-read",
+ "quote": "The page's words that give the date, copied", "read": "2099-01-01"}
+```
+
+`platform` and `train` are copied from the entry. `end` is YYYY-MM-DD, or `null` when the page
+names no date for the train (then `quote` may be empty). `label` is the vendor's name for the
+date. `read` is the day you read the page. If you cannot open the page, add nothing: the device
+is then a coverage gap. The warning shows the date as read by you on that day, from that page;
+an entry older than 180 days is asked for again.
+
 ## Which call
 
 | The vendor's text says | The evidence shows | Call |

@@ -26,8 +26,9 @@
 #               hardening, end-of-support and IPS-age checks are parked for network-hardening-audit
 #               and network-lifecycle-check (ADR 0001, seccheck.py): this scan does not call the
 #               check modules (vendor_*.py, ios_*.py, fgt_hardening.py, lifecycle checks) or score
-#               config findings. It reads lifecycle.py's vendor dates only, for the upgrade
-#               target's train choice and the end-of-security-support warning (issue #24).
+#               config findings. The end-of-security-support warning and the upgrade target's
+#               train choice (issue #24) take their dates at run time: endoflife.date, else the
+#               model reading the vendor's page, else a coverage gap (support.py, issue #62).
 #               Version, model, exposure and feature states come from the
 #               shared device-facts library, plugins/network-ops/lib/devicefacts (issue #18).
 #               Coverage gaps and their run history (<out>/history/coverage-gaps.json): coverage.py.
@@ -65,12 +66,12 @@ import events as events_mod  # noqa: E402
 import fgt_logs  # noqa: E402
 import fmc_api  # noqa: E402
 import freshness  # noqa: E402
-import lifecycle  # noqa: E402  (its vendor dates only: the parked LIFECYCLE checks are not run)
 import modelcalls  # noqa: E402  (the run-time path: evidence, the model's calls and their check)
 import pluginlib  # noqa: E402,F401  (puts the network-ops lib on the path)
 import report  # noqa: E402
 import rollup as fleet  # noqa: E402
 import scoring  # noqa: E402
+import support  # noqa: E402  (end of security support, looked up at run time)
 import tags  # noqa: E402
 import versions  # noqa: E402
 import devicefacts  # noqa: E402  (after pluginlib, which puts it on the path)
@@ -565,32 +566,22 @@ def _today():
     return dt.date.today()
 
 
-def _lifecycle_table():
-    try:
-        return lifecycle.load()
-    except (OSError, yaml.YAMLError):    # a missing table only loses the warning and the train preference
-        return {}
-
-
-def support_warning(d, table, today=None):
+def support_warning(d, look, platforms):
     """The one-line warning for a device whose release no longer receives security fixes, with the
-    vendor date it rests on (settings/lifecycle.yaml), or None. Planning for end of support is the
-    later network-lifecycle-check (ADR 0001): this is only the warning."""
-    s = lifecycle.security_support(d.get("platform"), d.get("version"), table, today or _today())
-    if not s or not s["past"]:
-        return None
-    return {**s, "line": f"{s['name']} {s['train']} no longer receives security fixes ({s['label']} {s['end']}): "
-                         f"no patch will come for {d['version']}; move to a supported release, or replace the "
-                         "device if it cannot run one"}
+    date it rests on and where and when that date was looked up (support.Lookup), or None.
+    Planning for end of support is the later network-lifecycle-check (ADR 0001): this is only the
+    warning."""
+    pc = advisories.for_device(platforms.get(d.get("platform")), d)
+    return support.warning(d, look.device(d, pc, advisories.platform_label(pc, d)))
 
 
-def upgrade_plan(findings, facts, platforms, ranking="priority", today=None, table=None):
+def upgrade_plan(findings, facts, platforms, ranking="priority", today=None, look=None):
     """Per device: how many CVEs, how many in KEV, the worst priority (or deadline) among them, and
     one upgrade target: the release that fixes every affected CVE on it (versions.upgrade_target),
     with the per-CVE fixed releases as proof, the workaround of each CVE no fixed release covers,
     and the warning when the running release no longer receives security fixes."""
     field, order = ("deadline", scoring.ORDER) if ranking == "deadline" else ("priority", scoring.PRIORITIES)
-    table, today = _lifecycle_table() if table is None else table, today or _today()
+    look = look or support.Lookup(None, today or _today())
     rollup = []
     for d in facts:
         mine = [(f, x) for f in findings if f["type"] == "cve" for x in f["devices"] if x["device"] == d["name"]]
@@ -599,16 +590,18 @@ def upgrade_plan(findings, facts, platforms, ranking="priority", today=None, tab
         by = {b: sum(1 for _, x in mine if x[field] == b) for b in order}
         worst = next(b for b in order if by[b])
 
-        def support(r, plat=d["platform"]):
-            s = lifecycle.security_support(plat, r, table, today)
-            return None if s is None else "past" if s["past"] else "supported"
+        pc = advisories.for_device(platforms.get(d["platform"]), d)
+        label = advisories.platform_label(pc, d)
+
+        def state(r):
+            return look.state(pc, r, label)
         fixed = {f["id"]: x.get("fixed_releases") or [] for f, x in mine}
-        t = versions.upgrade_target(d["version"], fixed, support)
+        t = versions.upgrade_target(d["version"], fixed, state)
         # the vendor's workaround text: the record's, else the unconfirmed call's, else where to look
         work = {f["id"]: f.get("workaround") or x.get("workaround") or "see the workarounds section of the advisory"
                 for f, x in mine}
         cves = {f["id"]: f for f, _ in mine}
-        target_past = support(t["target"]) == "past" if t["target"] else False
+        target_past = state(t["target"]) == "past" if t["target"] else False
         rollup.append({"device": d["name"], "version": d["version"], "model": d.get("model"), "cves": len(mine),
                        "kev": sum(1 for f, _ in mine if f["kev"]), f"by_{field}": by, "worst": worst,
                        "feature_off": sum(1 for _, x in mine if x["feature_off"]),
@@ -620,7 +613,7 @@ def upgrade_plan(findings, facts, platforms, ranking="priority", today=None, tab
                        "no_fixed_release": [{"cve": c, "workaround": work[c],
                                              "advisory": (cves[c].get("links") or {}).get("advisory")}
                                             for c in t["no_fix"]],
-                       "end_of_security_support": support_warning(d, table, today),
+                       "end_of_security_support": support_warning(d, look, platforms),
                        "check_fixed_release": platforms[d["platform"]].get("psirt")})
     rollup.sort(key=lambda r: (order.index(r["worst"]), -r["kev"], -r["cves"]))
     return rollup
@@ -678,30 +671,33 @@ def build(args):
     unique = fleet.unique(findings)
     count = lambda fs: fleet.counts(fs, "priority", scoring.PRIORITIES)  # noqa: E731
     generated = dt.datetime.now().isoformat(timespec="seconds")
-    table, today = _lifecycle_table(), _today()
+    today = _today()
+    look = support.Lookup(out_dir, today)    # endoflife.date, then the model's reads of vendor pages
     support_warnings = [{"device": d["name"], "version": d["version"], **w} for d in facts if d.get("version")
-                        for w in [support_warning(d, table, today)] if w]
-    if support_warnings:    # the warnings rest on vendor dates: say when those were read long ago
-        notes += lifecycle.stale_notes({p: v for p, v in table.items() if p in {d.get("platform") for d in facts}},
-                                       today)
+                        for w in [support_warning(d, look, platforms)] if w]
+    notes += look.problems
+    if look.document():     # vendor pages for the model to read, in the same to-judge.json
+        args.to_judge["end_of_support"] = look.document()
     rep = {"kind": "vuln-scan", "ranking": "priority", "generated": generated,
            "repo": str(repo), "snapshot": snapshot_info(repo),
            "advisory_cache": {"fetched": cache["fetched"], "kev_version": cache["kev_version"],
                               "age_days": coverage.cache_age_days(cache)} if cache else None,
            "devices": [{k: v for k, v in d.items() if k != "findings"} for d in facts],
            "counts": count(findings), "counts_unique": count(unique),
-           "upgrade_plan": upgrade_plan(findings, facts, platforms, today=today, table=table),
+           "upgrade_plan": upgrade_plan(findings, facts, platforms, today=today, look=look),
            "end_of_security_support": support_warnings,
            "findings": findings, "findings_unique": unique, "unconfirmed": unconfirmed,
            "not_affected": not_affected, "not_affected_by_version": by_version, "hygiene": hygiene,
            "accepted_risk": sorted(accepted, key=lambda f: (*scoring.sort_key(f), f["id"], f["device"])),
            "exceptions": exceptions,
            "fmc": fmc, "events": _ev_light(ev_summary), "fortigate_logs": fgt_rows, "notes": notes,
-           "untagged": tags.untagged(facts), "model_calls": judge.summary(),
+           "untagged": tags.untagged(facts),
+           "model_calls": {**judge.summary(), "end_of_support_to_read": len(look.asks),
+                           "end_of_support_file": str(look.path) if look.path else None},
            "lab_tested": lab_tested_section(facts, platforms, judge.held),
            "setup_tips": coverage.setup_tips(facts, cache),
            "coverage": coverage_report(facts, devices, unconfirmed, cache, platforms, repo, out_dir, generated,
-                                       args.no_cves, fmc, fgt_rows)}
+                                       args.no_cves, fmc, fgt_rows, look.unknown)}
     rep.update(report.analysis(rep, checks))
     return rep
 
@@ -735,13 +731,14 @@ def scope(devices, fmc=None):
 
 
 def coverage_report(facts, devices, unconfirmed, cache, platforms, repo, out_dir, at, no_cves=False, fmc=None,
-                    fgt=None):
+                    fgt=None, no_support_date=()):
     """What the run could not get, each with its fix, compared with the last run (coverage.py).
     fgt: the FortiGate log reads of this run (fortigate_evidence); a FortiGate whose API was not
     tried (--offline) keeps its API gaps open."""
     snap = coverage.load_snapshot_report(repo)
     gaps = coverage.gaps(facts, devices, unconfirmed, cache, platforms, snap,
                          repo, no_cves, fmc=fmc, fgt=fgt)
+    gaps = coverage.with_support_gaps(gaps, no_support_date)     # no end-of-support date (support.py)
     snap_scope = None if snap is None else set(snap.get("devices_ok") or []) | \
         {f.get("device") for f in snap.get("failures") or []}
     untried = {f["name"] for f in fgt or [] if f["configured"] and not f["tried"]}
@@ -846,6 +843,8 @@ def refresh_advisories(args, platforms):
     types = {d.get("device_type") for d in devices} | {r["platform"] for r in ftd}
     used = sorted(p for p in types & set(platforms) if platforms[p].get("cve_matching") != "manual")
     log = lambda m: print(m, file=sys.stderr)  # noqa: E731
+    support.fetch(platforms, used, Path(args.out).expanduser() / "advisories", log,   # keeps the last answer on error
+                  today=_today())
     return advisories.fetch(platforms, used, Path(args.out).expanduser() / "advisories", args.cves,
                             args.max_age_days, log=log, versions_in_use=cisco_versions(devices, repo, platforms, ftd),
                             creds=credential_lookup(repo, log))
@@ -1112,7 +1111,8 @@ def scan(args):
     # the run: --judged, an unattended run, or a run with nothing to judge.
     # A --judged pass with rejected calls waits once more, for the model to correct them once.
     attempt = int(first.get("judged_passes") or 0) + 1 if judged else 0
-    waiting = bool(mc["to_judge"]) and not args.unattended and (not judged or (bool(mc["rejected"]) and attempt < 2))
+    waiting = bool(mc["to_judge"] or mc["end_of_support_to_read"]) and not args.unattended and \
+        (not judged or (bool(mc["rejected"]) and attempt < 2))
     mc["pass"] = (changes.WAITING_PASS + ("the model's calls" if not judged else "the rejected calls, corrected once")
                   if waiting else "final")
     out, stamp = write_reports(rep, checks, args.out, history=not waiting)
@@ -1123,10 +1123,13 @@ def scan(args):
         fgt_logs.save_state(args.out, args.fgt_new_state)     # the next run reads the log from here on
     lead = {"changes": rep["changes"]} if args.unattended else {}
     if waiting:     # first, so the model sees it before the summary
-        lead = {"status": "judge", "model_calls": {**{k: mc[k] for k in ("to_judge", "to_judge_file", "calls_file")},
+        lead = {"status": "judge", "model_calls": {**{k: mc[k] for k in ("to_judge", "to_judge_file", "calls_file",
+                                                                         "end_of_support_to_read")},
                                                    **({"rejected_calls": mc["rejected_calls"],
                                                        "how": modelcalls.HOW_AGAIN} if judged else
-                                                      {"how": modelcalls.HOW})}, **lead}
+                                                      {"how": modelcalls.HOW}),
+                                                   **({"end_of_support_how": support.HOW}
+                                                      if mc["end_of_support_to_read"] else {})}, **lead}
     elif mc["to_judge"] or mc["accepted"] or mc["leads_only"] or mc["problems"]:
         lead = {**lead, "model_calls": {k: mc[k] for k in ("accepted", "waiting", "stale", "rejected", "unfetched",
                                                            "leads_only", "rejected_calls", "problems")}}

@@ -40,7 +40,7 @@ RUNS_KEPT = 50
 KIND_LABEL = {"unreachable": "device not reached", "no_snapshot": "no snapshot",
               "rejected": "command not allowed", "api_access": "API access", "command_failed": "command failed",
               "output": "output missing or unreadable", "parser": "config not read (no config reader)",
-              "advisories": "advisory data",
+              "advisories": "advisory data", "support": "end of security support not known",
               "key": "missing key", "condition": "condition not in the saved output",
               "by_hand": "checked by hand only"}
 KINDS = tuple(KIND_LABEL)
@@ -461,6 +461,26 @@ def _parser_fix(n, p, config, commands=(), manual=False):
 FMC_ROLE = ("a read-only role is enough: in FMC, System > Users > User Roles, copy a role that has Devices > "
             "Device Management and clear every Modify permission, then give it to the API user")
 FMC_USER = "Use a dedicated API user for the scan, not a person's GUI login (Cisco advises separate users)"
+
+
+def with_support_gaps(gap_list, unknown):
+    """The gaps with one more per device whose release has no end-of-security-support date from
+    endoflife.date or the vendor's page (support.Lookup.unknown), worst kind first."""
+    out = list(gap_list)
+    for u in unknown or []:
+        n, name, tr, page = u["device"], u["platform"], u.get("train"), u.get("vendor_page")
+        if not tr:
+            fix = f"report the version string of {n} ({u.get('version')}) so its release train can be read"
+        elif page:
+            fix = (f"run the scan interactively so the model reads {page} for {name} {tr} "
+                   "(references/judging-calls.md, End of security support)")
+        else:
+            fix = (f"report {name} so a support-dates source is added for it (settings/platforms.yaml, "
+                   "end_of_support)")
+        out.append({"key": f"support:{n}", "kind": "support", "devices": [n], "cves": [], "source": "scan",
+                    "what": f"no end-of-security-support date for {name} {tr or u.get('version')} on {n}: "
+                            f"{u['why']}. The scan cannot warn if it gets no more security fixes", "fix": fix})
+    return sorted(out, key=_order)
 
 
 def fmc_gaps(out, fmc):

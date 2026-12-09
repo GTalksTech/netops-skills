@@ -3,10 +3,13 @@
 # Script:       seccheck.py
 # Purpose:      PARKED. The full network-security-check pipeline as it stood before the split
 #               into network-vuln-scan (ADR 0001, issue #17): CVEs plus the configuration
-#               hardening checks, end-of-support (lifecycle) results and the FortiGate IPS
-#               signature age check. Kept, inactive, for the future network-hardening-audit and
-#               network-lifecycle-check skills. SKILL.md does not point here and the vulnerability
-#               scan (vulnscan.py) never imports this file; only the tests run it.
+#               hardening checks and the FortiGate IPS signature age check. Kept, inactive, for
+#               the future network-hardening-audit and network-lifecycle-check skills. The
+#               end-of-support checks (LIFECYCLE-EOS, LIFECYCLE-SOON in settings/checks.yaml) no
+#               longer run: their vendor date table left the skill (issue #62); the lifecycle skill
+#               will take its dates at run time, as support.py does. SKILL.md does not point
+#               here and the vulnerability scan (vulnscan.py) never imports this file; only the
+#               tests run it.
 # Usage:        python seccheck.py run [--repo DIR] [--out DIR] [--events FILE ...]
 #                                      [--site S | --device D] [--no-cves]
 #               python seccheck.py check-settings
@@ -30,7 +33,6 @@ import yaml
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import fgt_hardening  # noqa: E402
-import lifecycle  # noqa: E402
 import pluginlib  # noqa: E402,F401  (puts the network-ops lib on the path)
 import report  # noqa: E402
 import rollup as fleet  # noqa: E402
@@ -117,7 +119,6 @@ def build(args):
     facts = [check_device(d, repo, platforms) for d in devices]
     by_name = {f["name"]: f for f in facts}
     notes = []
-    lifecycle.apply(facts, notes)   # R8: end-of-support results, scored below as config findings
 
     # ---------- events first: attack attempts raise the CVE findings they hit ----------
     ev_summary = vulnscan.read_events(args, out_dir, notes)
@@ -283,7 +284,6 @@ def check_settings(platforms, checks):
         for k in ("vendor", "kind", "version", "config", "cpe", "cna_product"):
             if k not in cfg and not (k in ("version", "config") and cfg.get("source") == "fmc"):   # FTD via FMC
                 bad.append(f"platform {p}: missing {k}")
-    bad += lifecycle.validate(lifecycle.load(), keys)
     print("\n".join(bad) or f"OK: {len(checks)} checks, {len(platforms)} platforms, every check sourced")
     return 1 if bad else 0
 

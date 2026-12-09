@@ -184,6 +184,10 @@ def test_no_runs_nothing_and_the_call_stays_unconfirmed_with_the_command_listed(
     assert x["reason"]["commands"] == ["show snmp user"]
     assert "not run (the user said no): rtr-01: 'show snmp user'; rtr-02: 'show snmp user'; those calls stay unconfirmed" in rep["notes"]
     assert not (repo / "lab" / "rtr-02" / "show-snmp-user.txt").exists()
+    # the no closed the question: a later yes runs nothing it did not show again
+    run(repo, out, monkeypatch, capsys, *argv, "--run-missing")
+    assert runner == [] and FakeConn.sent == []
+    assert "--run-missing: no missing-output question was open, so nothing ran" in report(out)["notes"]
 
 
 # ---------- a scheduled run ----------
@@ -250,3 +254,19 @@ def test_a_device_that_rejects_the_command_leaves_the_call_unconfirmed(tmp_path,
     assert rep["missing_output"]["offers"] == []
     assert lab.entry(rep, SNMP, "rtr-02")[1]["reason"]["code"] == "output missing"
     assert any(n.startswith("rtr-02 rejected 'show snmp user'") for n in rep["notes"])
+
+
+def test_the_judge_pass_after_a_yes_keeps_the_offers_and_never_asks_again(tmp_path, monkeypatch, capsys, runner):
+    repo, out = network(tmp_path)
+    _, argv = asked_question(repo, out, monkeypatch, capsys)
+    monkeypatch.setattr(FakeConn, "send_command",       # rtr-01 refuses it, rtr-02 answers
+                        lambda self, cmd, read_timeout=60: FakeConn.sent.append(cmd) or (
+                            SNMP_USER if len(FakeConn.sent) == 2 else "% Authorization failed.\n"))
+    yes = run(repo, out, monkeypatch, capsys, *argv, "--run-missing")
+    assert yes["status"] == "judge" and "how" in yes["model_calls"]      # judged afresh, with the how
+    # the model runs the judge pass without the answer flag: the yes pass's run still shows, no new question
+    got, _ = settle(repo, out, monkeypatch, capsys, "--judged", decide=fake_model.AFFECTED)
+    assert "status" not in got and len(FakeConn.sent) == 2 and len(runner) == 1
+    mo = report(out)["missing_output"]
+    assert mo["decision"] == "ran" and mo["ran"]["rejected"] == {"rtr-01": ["show snmp user"]}
+    assert [o["devices"] for o in mo["offers"]] == [["rtr-02"]]

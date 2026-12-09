@@ -11,7 +11,8 @@
 #               snapshotfiles.read_json(path)                              # dict, or None
 #               check_command("show snmp user")   # the command, or ValueError when it is not a plain read
 # Author:       G Talks Tech
-# Notes:        See lib/README.md. Paths only, and one reader; network-snapshot does the writing.
+# Notes:        See lib/README.md. Paths, one reader and the read-only command rule; network-snapshot
+#               does the writing.
 #               check_command is network-snapshot's read-only rule for every command it sends; a
 #               skill that asks network-snapshot to run a command checks it with the same rule first.
 # ============================================================

@@ -49,7 +49,7 @@ import credentials
 import hosttable
 from snapshotfiles import slug  # the file each command's output is saved to
 # the read-only rule, shared with the skills that ask this script to run a command
-from snapshotfiles import READ_VERBS, WRITING_PIPES, check_command  # noqa: F401
+from snapshotfiles import check_command
 
 # a VRF name comes from device output, so it is untrusted text until it matches this
 VRF_NAME = re.compile(r"^[A-Za-z0-9_.:-]{1,32}$")

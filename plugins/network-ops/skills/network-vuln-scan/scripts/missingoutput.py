@@ -11,7 +11,7 @@
 #               p = missingoutput.plan(report["unconfirmed"], inventory_devices)
 #               missingoutput.question(p)                      # {"status": "question", ...}
 #               missingoutput.save_asked(out_dir, p)           # what the user is shown, run only on yes
-#               missingoutput.run_asked(snapshot_script, repo, out_dir)    # the yes pass
+#               missingoutput.run_yes(snapshot_script, repo, out_dir)      # the yes pass
 # Author:       G Talks Tech
 # Notes:        Never connects to a device itself: network-snapshot's runner does, and it checks
 #               every command again. Only the commands shown to the user run (the saved plan of the
@@ -126,25 +126,33 @@ def save_asked(out_dir, p):
     return path
 
 
-def load_asked(out_dir):
-    """The commands the last question showed, or None when no question is open."""
+def _asked_doc(out_dir):
     try:
         doc = json.loads(asked_path(out_dir).read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return None
-    if not isinstance(doc, dict) or "ran" in doc:
-        return None
+        return {}
+    return doc if isinstance(doc, dict) else {}
+
+
+def load_asked(out_dir):
+    """The commands the last question showed, or None when no question is open."""
+    doc = _asked_doc(out_dir)
     devs = doc.get("devices")
-    return {"devices": devs, "refused": [], "not_runnable": []} if isinstance(devs, list) and devs else None
+    if "ran" in doc or not isinstance(devs, list) or not devs:
+        return None
+    return {"devices": devs, "refused": [], "not_runnable": []}
 
 
 def load_ran(out_dir):
-    """What the yes pass ran (run_asked's result), kept for the passes that judge its output, or None."""
-    try:
-        doc = json.loads(asked_path(out_dir).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return doc.get("ran") if isinstance(doc, dict) and isinstance(doc.get("ran"), dict) else None
+    """What the yes pass ran (run_yes's result), kept for the passes that judge its output, or None."""
+    ran = _asked_doc(out_dir).get("ran")
+    return ran if isinstance(ran, dict) else None
+
+
+def close(out_dir):
+    """Close the open question or forget the last yes pass: a no, or a new run that starts over. A
+    later --run-missing then runs nothing until a new question shows its commands."""
+    asked_path(out_dir).unlink(missing_ok=True)
 
 
 def run_snapshot_commands(script, repo, asked_file, timeout=TIMEOUT):
@@ -173,7 +181,7 @@ def run_snapshot_commands(script, repo, asked_file, timeout=TIMEOUT):
     return res
 
 
-def run_asked(script, repo, out_dir):
+def run_yes(script, repo, out_dir):
     """The yes pass: the commands the question showed, checked again here, run by network-snapshot.
     The open question is closed whatever happens (a new run asks again); the result is kept in its
     place for the passes that judge the new output (load_ran). Returns {asked, command, error,

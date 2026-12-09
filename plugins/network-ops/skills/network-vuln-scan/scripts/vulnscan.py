@@ -1108,7 +1108,7 @@ def api_age_notes(rep, limit_hours, now):
     return out
 
 
-def missing_section(rep, plan, asked, args, ask, judged):
+def missing_section(rep, plan, asked, args, ask):
     """The report's missing_output (issue #66): the read-only commands that would settle the calls
     unconfirmed for want of saved output, per device, what was decided about them and, after a yes,
     what network-snapshot ran and saved, with each command offered as a profile addition and as an
@@ -1117,7 +1117,7 @@ def missing_section(rep, plan, asked, args, ask, judged):
     if not (n or plan["refused"] or plan["not_runnable"] or asked):
         return
     decision = ("ran" if asked else "asked" if ask else "not run: unattended run" if args.unattended else
-                "declined" if getattr(args, "skip_missing", False) else "not asked again" if n else "none")
+                "declined" if args.skip_missing else "not asked again" if n else "none")
     sec = {"decision": decision, "commands": plan["devices"], "refused": plan["refused"],
            "not_runnable": plan["not_runnable"]}
     notes = rep["notes"]
@@ -1148,7 +1148,7 @@ def missing_section(rep, plan, asked, args, ask, judged):
             notes.append(f"network-snapshot could not run the asked commands on {f['device']}: {f['error']}")
         for r in asked["refused"]:
             notes.append(f"{r['device']}: '{r['command']}' refused, not a read-only command: never run")
-    elif getattr(args, "run_missing", False):
+    elif args.run_missing:
         notes.append("--run-missing: no missing-output question was open, so nothing ran")
     rep["missing_output"] = sec
 
@@ -1171,7 +1171,9 @@ def scan(args):
     refreshed, err = (first.get("advisories") or [False, None])[:2] if judged else advisory_step(args)
     checks = load_checks()
     # the user said yes to the missing-output question: network-snapshot runs those commands first
-    asked = missingoutput.run_asked(SNAPSHOT_SCRIPT, repo, args.out) if getattr(args, "run_missing", False) else None
+    if args.skip_missing or not (judged or args.run_missing):
+        missingoutput.close(args.out)       # a no, or a new run: a question it asks shows its commands again
+    asked = missingoutput.run_yes(SNAPSHOT_SCRIPT, repo, args.out) if args.run_missing else None
     rep = build(args)
     rep["mode"] = "unattended" if args.unattended else "interactive"
     where = getattr(args, "scan_folder_info", None)
@@ -1189,8 +1191,8 @@ def scan(args):
     # A --judged pass with rejected calls waits once more, for the model to correct them once.
     # New output from the missing-output commands: the waiting calls are judged as on a first pass.
     judged_now = judged and not (asked and asked["saved_count"])
-    if asked is None and judged and getattr(args, "run_missing", False):
-        asked = missingoutput.load_ran(args.out)     # the yes pass's run, while its output is judged
+    if asked is None and judged:
+        asked = missingoutput.load_ran(args.out)     # this run's yes pass, while its output is judged
     attempt = int(first.get("judged_passes") or 0) + 1 if judged_now else 0
     # Fix options (issue #63) can first be asked for on a --judged pass (an upgrade target needs the
     # affected calls): that pass waits once more for them, like rejected calls.
@@ -1199,9 +1201,9 @@ def scan(args):
         (not judged_now or (bool(mc["rejected"] or fix) and attempt < 2))
     # Calls the snapshot lacks output for (#66): asked once, on the pass that would end the run.
     plan = missingoutput.plan(rep["unconfirmed"], load_devices(repo))
-    answered = getattr(args, "run_missing", False) or getattr(args, "skip_missing", False)
+    answered = args.run_missing or args.skip_missing or asked is not None
     ask_missing = bool(missingoutput.count(plan)) and not (args.unattended or answered or waiting)
-    missing_section(rep, plan, asked, args, ask_missing, judged)
+    missing_section(rep, plan, asked, args, ask_missing)
     if ask_missing:
         missingoutput.save_asked(args.out, plan)
     mc["pass"] = (changes.WAITING_PASS + ("the model's calls" if not judged_now else
@@ -1222,8 +1224,8 @@ def scan(args):
         lead = {"status": "judge", "model_calls": {**{k: mc[k] for k in ("to_judge", "to_judge_file", "calls_file",
                                                                          "end_of_support_to_read")},
                                                    **({"rejected_calls": mc["rejected_calls"],
-                                                       "how": modelcalls.HOW_AGAIN} if judged and mc["rejected"] else
-                                                      {} if judged or not mc["to_judge"] else
+                                                       "how": modelcalls.HOW_AGAIN} if judged_now and mc["rejected"] else
+                                                      {} if judged_now or not mc["to_judge"] else
                                                       {"how": modelcalls.HOW}),
                                                    **({"end_of_support_how": support.HOW}
                                                       if mc["end_of_support_to_read"] else {}),

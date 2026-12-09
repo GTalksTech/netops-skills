@@ -369,7 +369,9 @@ def test_an_unreadable_calls_file_is_said_and_uses_no_call(tmp_path):
 # ---------- the run command: first pass, the model's calls, second pass ----------
 def run(repo, out, monkeypatch, capsys, *argv):
     monkeypatch.setattr(sys, "argv", ["vulnscan.py", "run", "--repo", str(repo), "--out", str(out),
-                                      "--keep-snapshot", *argv])
+                                      "--keep-snapshot", *argv,
+                                      # #66's missing-output question is not the subject here: answered no
+                                      *([] if "--unattended" in argv else ["--skip-missing"])])
     monkeypatch.setattr(sys, "stdin", None)
     assert vulnscan.main() == 0
     return json.loads(capsys.readouterr().out)

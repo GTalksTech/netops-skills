@@ -26,13 +26,12 @@ import yaml
 import advisories
 import modelcalls
 import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
-from snapshotfiles import slug  # the file network-snapshot saves a command's output to
+from snapshotfiles import READ_VERBS, check_command, slug  # network-snapshot's read-only rule; its file names
 
 HERE = Path(__file__).resolve().parent
 SETTINGS = HERE.parent / "settings"
 PROFILES = HERE.parent.parent / "network-snapshot" / "platforms"
 HISTORY = Path("history") / "coverage-gaps.json"
-READ_VERBS = ("show", "get", "display")      # network-snapshot refuses any other profile command
 STALE_DAYS = 7
 RUNS_KEPT = 50
 
@@ -625,6 +624,15 @@ class ProfileError(Exception):
     """A profile change the command can't make: nothing was changed."""
 
 
+def _plain_read(command):
+    """True when network-snapshot's read-only rule (lib/snapshotfiles) accepts the command."""
+    try:
+        check_command(command)
+    except ValueError:
+        return False
+    return True
+
+
 def _scalar(text):
     """text as a YAML scalar: plain when it reads back the same, else double-quoted."""
     try:
@@ -646,7 +654,7 @@ def add_command(platform, command, write=False, profiles=None):
     path = Path(profiles or PROFILES) / f"{platform}.yaml"
     if not path.exists():
         raise ProfileError(f"no network-snapshot profile {path.name}")
-    if not command or command.split()[0].lower() not in READ_VERBS or re.search(r"[;\r\n`]", command):
+    if not command or re.search(r"[`]", command) or not _plain_read(command):
         raise ProfileError(f"refused: {command!r} is not one read-only command (it must start with "
                            f"{', '.join(READ_VERBS)})")
     with open(path, encoding="utf-8", newline="") as f:

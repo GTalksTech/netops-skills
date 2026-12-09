@@ -439,7 +439,7 @@ def gaps(facts, devices, unconfirmed, cache, platforms, snap, repo, no_cves=Fals
                         g["fix"] = _parser_fix(n, p, config_of(p) or (pcfg.get("config") or {}).get("file"),
                                                g["commands"], manual=pcfg.get("cve_matching") == "manual")
                 continue
-            # every unconfirmed call says why it is unconfirmed (ADR 0002, modelcalls.reason)
+            # every unconfirmed call says why it is unconfirmed (ADR 0004, modelcalls.reason)
             _reason_gap(out, n, p, f["id"], x, saved_for(p), config_of(p))
     for n, keys in lost.items():
         for k in keys:

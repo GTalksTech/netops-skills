@@ -59,7 +59,7 @@ IPv6 global addresses count only with a sign the interface is the outside (see `
 
 ## The call on each CVE
 
-Every match is judged from Cisco's own advisory (ADR 0002; SKILL.md, Run, step 4): the script runs
+Every match is judged from Cisco's own advisory (ADR 0004; SKILL.md, Run, step 4): the script runs
 the check commands Cisco gives in "Vulnerable Products" on the saved output (`show running-config`
 with `| include`, `exclude`, `section` or `begin` from the saved config; any other show command only
 from its own saved file) and you make the call, which the script accepts only when every quote

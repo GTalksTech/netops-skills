@@ -1,4 +1,4 @@
-# Tests for the run-time path of ADR 0002 on Cisco IOS XE (issue #57): the vendor's full advisory
+# Tests for the run-time path of ADR 0004 on Cisco IOS XE (issue #57): the vendor's full advisory
 # text and check commands reach the scan, the script runs those commands on the saved snapshot
 # output and records the exact lines, the model's call is accepted only when every quote exists
 # word for word, and the accepted call shows in the report JSON with its proof and sources.

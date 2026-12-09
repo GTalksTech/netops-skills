@@ -1,6 +1,6 @@
 # ============================================================
 # Script:       modelcalls.py
-# Purpose:      The run-time path of ADR 0002 for one version-matched CVE on one device: gather
+# Purpose:      The run-time path of ADR 0004 for one version-matched CVE on one device: gather
 #               the evidence (the vendor's check commands run against the saved snapshot output,
 #               evidence.py), hand it with the vendor's full condition text to the model running
 #               the skill, and accept the model's call only when every quote in it exists word
@@ -71,9 +71,9 @@ REPORT_WRONG_CALL = ("run scripts/sanitize.py --cve <CVE> --device <device> --ex
                      "\"<what the call should be, and why>\" --model \"<model>\" --harness \"<harness>\" and file the "
                      "GitHub issue it writes (references/bug-report.md)")
 LEADS = (AFFECTED, NOT_AFFECTED)
-UNSETTLED = "version match; the vendor's condition is not settled (ADR 0002)"
+UNSETTLED = "version match; the vendor's condition is not settled (ADR 0004)"
 STATUSES = (AFFECTED, UNCONFIRMED, NOT_AFFECTED)
-BASIS = "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)"
+BASIS = "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)"
 BASIS_HELD = BASIS + "; a not-affected call, held as unconfirmed: the platform is not lab-tested (issue #60)"
 MIN_QUOTE_WORDS = 4     # a vendor quote shorter than this proves nothing ("is enabled")
 _SENTENCE_END = ".!?:"
@@ -537,7 +537,7 @@ class Session:
                     "model_call": {"state": ACCEPTED}}
         note = {"state": state, **({"problems": problems} if problems else {})}
         if state == REJECTED:
-            # Never dropped, never counted (ADR 0002): what the model said is a lead with no
+            # Never dropped, never counted (ADR 0004): what the model said is a lead with no
             # verified source. Its not affected never takes the CVE off the list.
             note.update(status=saved.get("status"), reasoning=_squeeze(saved.get("reasoning")) or None)
             why = reason(PROOF_UNVERIFIED, req, "; ".join(problems))

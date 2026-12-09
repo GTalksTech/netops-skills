@@ -1,4 +1,4 @@
-# The skill ships no per-CVE data (ADR 0002, issue #61; CLAUDE.md "Skills are not CVE databases"):
+# The skill ships no per-CVE data (ADR 0004, issue #61; CLAUDE.md "Skills are not CVE databases"):
 # no hand-mapped advisory table, no device-facts feature invented for one advisory, only the general
 # features with their generic check command and off switch. The 41 advisories once mapped by hand
 # are the answer key of the eval in tests/eval (test_answer_key_eval.py).

@@ -1,7 +1,7 @@
 # Tests for version matching on the other Cisco platforms (issue #27): classic IOS, NX-OS, ASA,
 # IOS XR and ISE are matched against Cisco's sources (Cisco CSAF, then CVE.org; openVuln with the
 # user's key where Cisco's Software Checker covers the OS). Every match is the model's to judge
-# (ADR 0002); on a platform that is not lab-tested its not-affected call is held as unconfirmed.
+# (ADR 0004); on a platform that is not lab-tested its not-affected call is held as unconfirmed.
 # IOS XE, which shares the cisco_ios profile with classic IOS, is lab-tested.
 # Offline: Cisco CSAF and CVE.org responses are recorded in tests/fixtures/vendor-advisories
 # (fetched 2026-11-26; CSAF files saved under the advisory ID's last part for the Windows path limit).

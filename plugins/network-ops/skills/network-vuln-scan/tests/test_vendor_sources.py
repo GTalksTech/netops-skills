@@ -1,6 +1,6 @@
 # Tests for FortiOS and PAN-OS version matching from each vendor's own machine-readable advisories
 # (issue #28): Fortinet PSIRT CSAF and Palo Alto's advisory JSON first, CVE.org as the fallback, and
-# every match judged by the model (ADR 0002), held as unconfirmed when not affected off the lab.
+# every match judged by the model (ADR 0004), held as unconfirmed when not affected off the lab.
 # Offline: every vendor and CVE.org response is recorded in tests/fixtures/vendor-advisories
 # (fetched 2026-11-26; the FortiGuard advisory pages are excerpts around the CSAF link).
 import json

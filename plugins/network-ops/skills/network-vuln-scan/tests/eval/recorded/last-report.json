@@ -702,7 +702,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -853,7 +853,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-snmp-x4LPhte)",
       "condition": "Cisco: \"This vulnerability affects Cisco devices if they are running a vulnerable release of Cisco IOS Software or Cisco IOS XE Software.\"",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [
        "snmp-server community <hidden> RO MGMT-ONLY"
       ],
@@ -952,7 +952,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-snmp-x4LPhte)",
       "condition": "Cisco: \"This vulnerability affects Cisco devices if they are running a vulnerable release of Cisco IOS Software or Cisco IOS XE Software.\"",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [
        "snmp-server community <hidden> RO MGMT-ONLY"
       ],
@@ -1051,7 +1051,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-snmp-x4LPhte)",
       "condition": "Cisco: \"This vulnerability affects Cisco devices if they are running a vulnerable release of Cisco IOS Software or Cisco IOS XE Software.\"",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [
        "snmp-server community <hidden> RO MGMT-ONLY"
       ],
@@ -1215,7 +1215,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -1356,7 +1356,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -1497,7 +1497,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -1638,7 +1638,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -1779,7 +1779,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -1920,7 +1920,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -1994,7 +1994,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -2068,7 +2068,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -2209,7 +2209,7 @@
       "version": "get-system-status.txt: Version: FortiGate-VM64 v8.0.1,build0245,260909 (GA.F)",
       "version_match": "8.0.1 is listed as affected (Fortinet PSIRT CSAF FG-IR-26-270)",
       "condition": "Fortinet: \"An out-of-bounds read/write vulnerability (CWE-125/CWE-787) in FortiOS, FortiSASE, kernel may allow an unauthenticated attacker to execute arbitrary code or command via crafted packets.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "An out-of-bounds read/write vulnerability (CWE-125/CWE-787) in FortiOS, FortiSASE, kernel may allow an unauthenticated attacker to execute arbitrary code or command via crafted packets.",
@@ -2351,7 +2351,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -2425,7 +2425,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -2566,7 +2566,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-iosxe-arg-inject-EyDDbh4e)",
       "condition": "Cisco: \"At the time of publication, this vulnerability affected Cisco IOS XE Software, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "At the time of publication, this vulnerability affected Cisco IOS XE Software, regardless of device configuration.",
@@ -2640,7 +2640,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-iosxe-arg-inject-EyDDbh4e)",
       "condition": "Cisco: \"At the time of publication, this vulnerability affected Cisco IOS XE Software, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "At the time of publication, this vulnerability affected Cisco IOS XE Software, regardless of device configuration.",
@@ -2714,7 +2714,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-iosxe-arg-inject-EyDDbh4e)",
       "condition": "Cisco: \"At the time of publication, this vulnerability affected Cisco IOS XE Software, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "At the time of publication, this vulnerability affected Cisco IOS XE Software, regardless of device configuration.",
@@ -2855,7 +2855,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -2929,7 +2929,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -3070,7 +3070,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -3144,7 +3144,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -3285,7 +3285,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -3359,7 +3359,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -3500,7 +3500,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -3574,7 +3574,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -3715,7 +3715,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -3789,7 +3789,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -3932,7 +3932,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -4083,7 +4083,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-snmp-x4LPhte)",
       "condition": "Cisco: \"This vulnerability affects Cisco devices if they are running a vulnerable release of Cisco IOS Software or Cisco IOS XE Software.\"",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [
        "snmp-server community <hidden> RO MGMT-ONLY"
       ],
@@ -4182,7 +4182,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-snmp-x4LPhte)",
       "condition": "Cisco: \"This vulnerability affects Cisco devices if they are running a vulnerable release of Cisco IOS Software or Cisco IOS XE Software.\"",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [
        "snmp-server community <hidden> RO MGMT-ONLY"
       ],
@@ -4281,7 +4281,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-snmp-x4LPhte)",
       "condition": "Cisco: \"This vulnerability affects Cisco devices if they are running a vulnerable release of Cisco IOS Software or Cisco IOS XE Software.\"",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [
        "snmp-server community <hidden> RO MGMT-ONLY"
       ],
@@ -4445,7 +4445,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -4586,7 +4586,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -4727,7 +4727,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -4868,7 +4868,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -5009,7 +5009,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -5150,7 +5150,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -5224,7 +5224,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -5298,7 +5298,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -5439,7 +5439,7 @@
       "version": "get-system-status.txt: Version: FortiGate-VM64 v8.0.1,build0245,260909 (GA.F)",
       "version_match": "8.0.1 is listed as affected (Fortinet PSIRT CSAF FG-IR-26-270)",
       "condition": "Fortinet: \"An out-of-bounds read/write vulnerability (CWE-125/CWE-787) in FortiOS, FortiSASE, kernel may allow an unauthenticated attacker to execute arbitrary code or command via crafted packets.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "An out-of-bounds read/write vulnerability (CWE-125/CWE-787) in FortiOS, FortiSASE, kernel may allow an unauthenticated attacker to execute arbitrary code or command via crafted packets.",
@@ -5581,7 +5581,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -5655,7 +5655,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -5796,7 +5796,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-iosxe-arg-inject-EyDDbh4e)",
       "condition": "Cisco: \"At the time of publication, this vulnerability affected Cisco IOS XE Software, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "At the time of publication, this vulnerability affected Cisco IOS XE Software, regardless of device configuration.",
@@ -5870,7 +5870,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-iosxe-arg-inject-EyDDbh4e)",
       "condition": "Cisco: \"At the time of publication, this vulnerability affected Cisco IOS XE Software, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "At the time of publication, this vulnerability affected Cisco IOS XE Software, regardless of device configuration.",
@@ -5944,7 +5944,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-iosxe-arg-inject-EyDDbh4e)",
       "condition": "Cisco: \"At the time of publication, this vulnerability affected Cisco IOS XE Software, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "At the time of publication, this vulnerability affected Cisco IOS XE Software, regardless of device configuration.",
@@ -6085,7 +6085,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -6159,7 +6159,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -6300,7 +6300,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -6374,7 +6374,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -6515,7 +6515,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -6589,7 +6589,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -6730,7 +6730,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -6804,7 +6804,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -6945,7 +6945,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -7019,7 +7019,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-hardening-iosxe-V8NMuMZJ)",
       "condition": "Cisco: \"These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.\" (the advisory names no configuration condition: the version decides)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration.",
@@ -7179,7 +7179,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-http-code-exec-WmfP3h3O)",
       "condition": "unconfirmed: the proof could not be verified: 'show running-config' printed more lines than the script records: it cannot show that something is absent",
-      "basis": "version match; the vendor's condition is not settled (ADR 0002)",
+      "basis": "version match; the vendor's condition is not settled (ADR 0004)",
       "lines": []
      },
      "model_call": {
@@ -7248,7 +7248,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-http-code-exec-WmfP3h3O)",
       "condition": "unconfirmed: the proof could not be verified: 'show running-config' printed more lines than the script records: it cannot show that something is absent",
-      "basis": "version match; the vendor's condition is not settled (ADR 0002)",
+      "basis": "version match; the vendor's condition is not settled (ADR 0004)",
       "lines": []
      },
      "model_call": {
@@ -7367,7 +7367,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-asa-ftd-ios-dos-kPEpQGGK)",
       "condition": "the model could not decide from the saved output",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": null,
       "evidence": [],
@@ -7459,7 +7459,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-asa-ftd-ios-dos-kPEpQGGK)",
       "condition": "the model could not decide from the saved output",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": null,
       "evidence": [],
@@ -7551,7 +7551,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-asa-ftd-ios-dos-kPEpQGGK)",
       "condition": "the model could not decide from the saved output",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": null,
       "evidence": [],
@@ -7723,7 +7723,7 @@
       "version": "get-system-status.txt: Version: FortiGate-VM64 v8.0.1,build0245,260909 (GA.F)",
       "version_match": "8.0.1 is listed as affected (CVE.org)",
       "condition": "unconfirmed: the advisory source could not be fetched (fortinet_csaf gave no advisory text for CVE-2026-126255)",
-      "basis": "version match; the vendor's condition is not settled (ADR 0002)",
+      "basis": "version match; the vendor's condition is not settled (ADR 0004)",
       "lines": []
      },
      "model_call": {
@@ -7852,7 +7852,7 @@
       "version": "get-system-status.txt: Version: FortiGate-VM64 v8.0.1,build0245,260909 (GA.F)",
       "version_match": "8.0.1 is listed as affected (CVE.org)",
       "condition": "unconfirmed: the advisory source could not be fetched (fortinet_csaf gave no advisory text for CVE-2026-126254)",
-      "basis": "version match; the vendor's condition is not settled (ADR 0002)",
+      "basis": "version match; the vendor's condition is not settled (ADR 0004)",
       "lines": []
      },
      "model_call": {
@@ -7968,7 +7968,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-iosxe_infodis-6J847uEB)",
       "condition": "the model could not decide from the saved output",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": null,
       "evidence": [],
@@ -8054,7 +8054,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-iosxe_infodis-6J847uEB)",
       "condition": "the model could not decide from the saved output",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": null,
       "evidence": [],
@@ -8140,7 +8140,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-iosxe_infodis-6J847uEB)",
       "condition": "the model could not decide from the saved output",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": null,
       "evidence": [],
@@ -8293,7 +8293,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-secboot-UqFD8AvC)",
       "condition": "the model could not decide from the saved output",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": null,
       "evidence": [],
@@ -8375,7 +8375,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-secboot-UqFD8AvC)",
       "condition": "the model could not decide from the saved output",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": null,
       "evidence": [],
@@ -8457,7 +8457,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-secboot-UqFD8AvC)",
       "condition": "the model could not decide from the saved output",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": null,
       "evidence": [],
@@ -8606,7 +8606,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-secboot-UqFD8AvC)",
       "condition": "the model could not decide from the saved output",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": null,
       "evidence": [],
@@ -8688,7 +8688,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-secboot-UqFD8AvC)",
       "condition": "the model could not decide from the saved output",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": null,
       "evidence": [],
@@ -8770,7 +8770,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-secboot-UqFD8AvC)",
       "condition": "the model could not decide from the saved output",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": null,
       "evidence": [],
@@ -8919,7 +8919,7 @@
       "version": "get-system-status.txt: Version: FortiGate-VM64 v8.0.1,build0245,260909 (GA.F)",
       "version_match": "8.0.1 is listed as affected (Fortinet PSIRT CSAF FG-IR-26-267)",
       "condition": "the model could not decide from the saved output",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": null,
       "evidence": [],
@@ -9069,7 +9069,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-iosxe-tls-dos-TVgLDEZL)",
       "condition": "the model could not decide from the saved output",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": null,
       "evidence": [],
@@ -9156,7 +9156,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-iosxe-tls-dos-TVgLDEZL)",
       "condition": "the model could not decide from the saved output",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": null,
       "evidence": [],
@@ -9243,7 +9243,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-iosxe-tls-dos-TVgLDEZL)",
       "condition": "the model could not decide from the saved output",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": null,
       "evidence": [],
@@ -9397,7 +9397,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-iosxe-mntc-dos-LZweQcyq)",
       "condition": "the model could not decide from the saved output",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": null,
       "evidence": [],
@@ -9479,7 +9479,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-iosxe-mntc-dos-LZweQcyq)",
       "condition": "the model could not decide from the saved output",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": null,
       "evidence": [],
@@ -9561,7 +9561,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-iosxe-mntc-dos-LZweQcyq)",
       "condition": "the model could not decide from the saved output",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": null,
       "evidence": [],
@@ -9712,7 +9712,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-snmp-bypass-HHUVujdn)",
       "condition": "Cisco: \"Cisco IOS XE Software\"",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [
        "snmp-server community <hidden> RO MGMT-ONLY"
       ],
@@ -9810,7 +9810,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-snmp-bypass-HHUVujdn)",
       "condition": "Cisco: \"Cisco IOS XE Software\"",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [
        "snmp-server community <hidden> RO MGMT-ONLY"
       ],
@@ -9908,7 +9908,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-snmp-bypass-HHUVujdn)",
       "condition": "Cisco: \"Cisco IOS XE Software\"",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [
        "snmp-server community <hidden> RO MGMT-ONLY"
       ],
@@ -10073,7 +10073,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-ios-xe-cmd-inject-rPJM8BGL)",
       "condition": "Cisco: \"This vulnerability affects Cisco devices if they are running a vulnerable release of Cisco IOS XE Software and have the HTTP Server feature enabled.\"",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [
        "no ip http server",
        "no ip http secure-server"
@@ -10168,7 +10168,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-ios-xe-cmd-inject-rPJM8BGL)",
       "condition": "Cisco: \"This vulnerability affects Cisco devices if they are running a vulnerable release of Cisco IOS XE Software and have the HTTP Server feature enabled.\"",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [
        "no ip http server",
        "no ip http secure-server"
@@ -10263,7 +10263,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-ios-xe-cmd-inject-rPJM8BGL)",
       "condition": "Cisco: \"This vulnerability affects Cisco devices if they are running a vulnerable release of Cisco IOS XE Software and have the HTTP Server feature enabled.\"",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [
        "no ip http server",
        "no ip http secure-server"
@@ -10425,7 +10425,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-nbar-dos-LAvwTmeT)",
       "condition": "Cisco: \"This vulnerability affects the following Cisco products if they are running a vulnerable release of Cisco IOS XE Software and have the NBAR for CAPWAP feature enabled:\" ('show running-config | include tunneled-traffic capwap' prints nothing)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "This vulnerability affects the following Cisco products if they are running a vulnerable release of Cisco IOS XE Software and have the NBAR for CAPWAP feature enabled:",
@@ -10508,7 +10508,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-nbar-dos-LAvwTmeT)",
       "condition": "Cisco: \"This vulnerability affects the following Cisco products if they are running a vulnerable release of Cisco IOS XE Software and have the NBAR for CAPWAP feature enabled:\" ('show running-config | include tunneled-traffic capwap' prints nothing)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "This vulnerability affects the following Cisco products if they are running a vulnerable release of Cisco IOS XE Software and have the NBAR for CAPWAP feature enabled:",
@@ -10591,7 +10591,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-nbar-dos-LAvwTmeT)",
       "condition": "Cisco: \"This vulnerability affects the following Cisco products if they are running a vulnerable release of Cisco IOS XE Software and have the NBAR for CAPWAP feature enabled:\" ('show running-config | include tunneled-traffic capwap' prints nothing)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "This vulnerability affects the following Cisco products if they are running a vulnerable release of Cisco IOS XE Software and have the NBAR for CAPWAP feature enabled:",
@@ -10741,7 +10741,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-iosxe-bing-MGHrFAkd)",
       "condition": "Cisco: \"This vulnerability affects Cisco IOS XE Software if the BEEP feature is configured.\" ('show running-config | include beep listener' prints nothing)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "This vulnerability affects Cisco IOS XE Software if the BEEP feature is configured.",
@@ -10824,7 +10824,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-iosxe-bing-MGHrFAkd)",
       "condition": "Cisco: \"This vulnerability affects Cisco IOS XE Software if the BEEP feature is configured.\" ('show running-config | include beep listener' prints nothing)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "This vulnerability affects Cisco IOS XE Software if the BEEP feature is configured.",
@@ -10907,7 +10907,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-iosxe-bing-MGHrFAkd)",
       "condition": "Cisco: \"This vulnerability affects Cisco IOS XE Software if the BEEP feature is configured.\" ('show running-config | include beep listener' prints nothing)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "This vulnerability affects Cisco IOS XE Software if the BEEP feature is configured.",
@@ -11057,7 +11057,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-ios-xmcp-thbAr34t)",
       "condition": "Cisco: \"This vulnerability affects Cisco devices if they are running a vulnerable release of Cisco IOS Software or IOS XE Software and have the XMCP Server feature enabled.\" ('show running-config | include service-routing xmcp listen' prints nothing)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "This vulnerability affects Cisco devices if they are running a vulnerable release of Cisco IOS Software or IOS XE Software and have the XMCP Server feature enabled.",
@@ -11140,7 +11140,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-ios-xmcp-thbAr34t)",
       "condition": "Cisco: \"This vulnerability affects Cisco devices if they are running a vulnerable release of Cisco IOS Software or IOS XE Software and have the XMCP Server feature enabled.\" ('show running-config | include service-routing xmcp listen' prints nothing)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "This vulnerability affects Cisco devices if they are running a vulnerable release of Cisco IOS Software or IOS XE Software and have the XMCP Server feature enabled.",
@@ -11223,7 +11223,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-ios-xmcp-thbAr34t)",
       "condition": "Cisco: \"This vulnerability affects Cisco devices if they are running a vulnerable release of Cisco IOS Software or IOS XE Software and have the XMCP Server feature enabled.\" ('show running-config | include service-routing xmcp listen' prints nothing)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "This vulnerability affects Cisco devices if they are running a vulnerable release of Cisco IOS Software or IOS XE Software and have the XMCP Server feature enabled.",
@@ -11373,7 +11373,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-iox-crlf-NvgKTKJZ)",
       "condition": "Cisco: \"At the time of publication, this vulnerability affected Cisco devices if they were running a vulnerable release of Cisco IOS XE Software that was configured for the Cisco IOx application hosting environment. The Cisco IOx application hosting environment is not configured by default.\" ('show run | include iox' prints nothing)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "At the time of publication, this vulnerability affected Cisco devices if they were running a vulnerable release of Cisco IOS XE Software that was configured for the Cisco IOx application hosting environment. The Cisco IOx application hosting environment is not configured by default.",
@@ -11456,7 +11456,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-iox-crlf-NvgKTKJZ)",
       "condition": "Cisco: \"At the time of publication, this vulnerability affected Cisco devices if they were running a vulnerable release of Cisco IOS XE Software that was configured for the Cisco IOx application hosting environment. The Cisco IOx application hosting environment is not configured by default.\" ('show run | include iox' prints nothing)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "At the time of publication, this vulnerability affected Cisco devices if they were running a vulnerable release of Cisco IOS XE Software that was configured for the Cisco IOx application hosting environment. The Cisco IOx application hosting environment is not configured by default.",
@@ -11539,7 +11539,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-iox-crlf-NvgKTKJZ)",
       "condition": "Cisco: \"At the time of publication, this vulnerability affected Cisco devices if they were running a vulnerable release of Cisco IOS XE Software that was configured for the Cisco IOx application hosting environment. The Cisco IOx application hosting environment is not configured by default.\" ('show run | include iox' prints nothing)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "At the time of publication, this vulnerability affected Cisco devices if they were running a vulnerable release of Cisco IOS XE Software that was configured for the Cisco IOx application hosting environment. The Cisco IOx application hosting environment is not configured by default.",
@@ -11689,7 +11689,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-iosxe-lobby-privesc-KwxBqJy)",
       "condition": "Cisco: \"At the time of publication, this vulnerability affected Cisco devices if they were running a vulnerable release of Cisco IOS XE Software and had Lobby Ambassadors configured.\" ('show running-config | include lobby-admin' prints nothing)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "At the time of publication, this vulnerability affected Cisco devices if they were running a vulnerable release of Cisco IOS XE Software and had Lobby Ambassadors configured.",
@@ -11772,7 +11772,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-iosxe-lobby-privesc-KwxBqJy)",
       "condition": "Cisco: \"At the time of publication, this vulnerability affected Cisco devices if they were running a vulnerable release of Cisco IOS XE Software and had Lobby Ambassadors configured.\" ('show running-config | include lobby-admin' prints nothing)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "At the time of publication, this vulnerability affected Cisco devices if they were running a vulnerable release of Cisco IOS XE Software and had Lobby Ambassadors configured.",
@@ -11855,7 +11855,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-iosxe-lobby-privesc-KwxBqJy)",
       "condition": "Cisco: \"At the time of publication, this vulnerability affected Cisco devices if they were running a vulnerable release of Cisco IOS XE Software and had Lobby Ambassadors configured.\" ('show running-config | include lobby-admin' prints nothing)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "At the time of publication, this vulnerability affected Cisco devices if they were running a vulnerable release of Cisco IOS XE Software and had Lobby Ambassadors configured.",
@@ -12005,7 +12005,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-webui-xss-VWyDgjOU)",
       "condition": "Cisco: \"At the time of publication, this vulnerability affected Cisco IOS XE Software if HTTP or HTTPS is enabled and the Web Authentication feature is enabled.\"",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [
        "no ip http server",
        "no ip http secure-server"
@@ -12124,7 +12124,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-webui-xss-VWyDgjOU)",
       "condition": "Cisco: \"At the time of publication, this vulnerability affected Cisco IOS XE Software if HTTP or HTTPS is enabled and the Web Authentication feature is enabled.\"",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [
        "no ip http server",
        "no ip http secure-server"
@@ -12243,7 +12243,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-webui-xss-VWyDgjOU)",
       "condition": "Cisco: \"At the time of publication, this vulnerability affected Cisco IOS XE Software if HTTP or HTTPS is enabled and the Web Authentication feature is enabled.\"",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [
        "no ip http server",
        "no ip http secure-server"
@@ -12429,7 +12429,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-xe-webui-dos-PtAODAWW)",
       "condition": "Cisco: \"At the time of publication, this vulnerability affected Cisco devices if they were running a vulnerable release of Cisco IOS XE Software and had the HTTP Server feature with Personal Identity Verification (PIV) enabled. The default state of the HTTP Server feature in Cisco IOS XE Software is version and platform dependent.\"",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [
        "no ip http server",
        "no ip http secure-server"
@@ -12532,7 +12532,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-xe-webui-dos-PtAODAWW)",
       "condition": "Cisco: \"At the time of publication, this vulnerability affected Cisco devices if they were running a vulnerable release of Cisco IOS XE Software and had the HTTP Server feature with Personal Identity Verification (PIV) enabled. The default state of the HTTP Server feature in Cisco IOS XE Software is version and platform dependent.\"",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [
        "no ip http server",
        "no ip http secure-server"
@@ -12635,7 +12635,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-xe-webui-dos-PtAODAWW)",
       "condition": "Cisco: \"At the time of publication, this vulnerability affected Cisco devices if they were running a vulnerable release of Cisco IOS XE Software and had the HTTP Server feature with Personal Identity Verification (PIV) enabled. The default state of the HTTP Server feature in Cisco IOS XE Software is version and platform dependent.\"",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [
        "no ip http server",
        "no ip http secure-server"
@@ -12805,7 +12805,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-http-code-exec-WmfP3h3O)",
       "condition": "Cisco: \"This vulnerability affects the following Cisco products:\"",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [
        "!",
        "version 17.16",
@@ -13757,7 +13757,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-webui-dos-qdc7qx3)",
       "condition": "Cisco: \"At the time of publication, this vulnerability affected Cisco IOS XE Software if it had the web-based management interface enabled.\"",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [
        "no ip http server",
        "no ip http secure-server"
@@ -13852,7 +13852,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-webui-dos-qdc7qx3)",
       "condition": "Cisco: \"At the time of publication, this vulnerability affected Cisco IOS XE Software if it had the web-based management interface enabled.\"",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [
        "no ip http server",
        "no ip http secure-server"
@@ -13947,7 +13947,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-webui-dos-qdc7qx3)",
       "condition": "Cisco: \"At the time of publication, this vulnerability affected Cisco IOS XE Software if it had the web-based management interface enabled.\"",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [
        "no ip http server",
        "no ip http secure-server"
@@ -14109,7 +14109,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-iox-xss-LpGkzwtJ)",
       "condition": "Cisco: \"At the time of publication, this vulnerability affected Cisco devices if they were running a vulnerable release of Cisco IOS XE Software that was configured for the Cisco IOx application hosting environment. The Cisco IOx application hosting environment is not configured by default.\" ('show run | include iox' prints nothing)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "At the time of publication, this vulnerability affected Cisco devices if they were running a vulnerable release of Cisco IOS XE Software that was configured for the Cisco IOx application hosting environment. The Cisco IOx application hosting environment is not configured by default.",
@@ -14192,7 +14192,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-iox-xss-LpGkzwtJ)",
       "condition": "Cisco: \"At the time of publication, this vulnerability affected Cisco devices if they were running a vulnerable release of Cisco IOS XE Software that was configured for the Cisco IOx application hosting environment. The Cisco IOx application hosting environment is not configured by default.\" ('show run | include iox' prints nothing)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "At the time of publication, this vulnerability affected Cisco devices if they were running a vulnerable release of Cisco IOS XE Software that was configured for the Cisco IOx application hosting environment. The Cisco IOx application hosting environment is not configured by default.",
@@ -14275,7 +14275,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-iox-xss-LpGkzwtJ)",
       "condition": "Cisco: \"At the time of publication, this vulnerability affected Cisco devices if they were running a vulnerable release of Cisco IOS XE Software that was configured for the Cisco IOx application hosting environment. The Cisco IOx application hosting environment is not configured by default.\" ('show run | include iox' prints nothing)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "At the time of publication, this vulnerability affected Cisco devices if they were running a vulnerable release of Cisco IOS XE Software that was configured for the Cisco IOx application hosting environment. The Cisco IOx application hosting environment is not configured by default.",
@@ -14425,7 +14425,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-scp-dos-duAdXtCg)",
       "condition": "Cisco: \"At the time of publication, this vulnerability affected Cisco IOS XE Software if the SCP server feature was enabled.\" ('show running-config | include ip scp server enable' prints nothing)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "At the time of publication, this vulnerability affected Cisco IOS XE Software if the SCP server feature was enabled.",
@@ -14508,7 +14508,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-scp-dos-duAdXtCg)",
       "condition": "Cisco: \"At the time of publication, this vulnerability affected Cisco IOS XE Software if the SCP server feature was enabled.\" ('show running-config | include ip scp server enable' prints nothing)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "At the time of publication, this vulnerability affected Cisco IOS XE Software if the SCP server feature was enabled.",
@@ -14591,7 +14591,7 @@
       "version": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software (X86_64BI_LINUX_L2-ADVENTERPRISEK9-M), Version 17.16.1a, RELEASE SOFTWARE (fc1)",
       "version_match": "17.16.1a is listed as affected (Cisco CSAF cisco-sa-scp-dos-duAdXtCg)",
       "condition": "Cisco: \"At the time of publication, this vulnerability affected Cisco IOS XE Software if the SCP server feature was enabled.\" ('show running-config | include ip scp server enable' prints nothing)",
-      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)",
+      "basis": "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0004)",
       "lines": [],
       "vendor_quote": {
        "text": "At the time of publication, this vulnerability affected Cisco IOS XE Software if the SCP server feature was enabled.",

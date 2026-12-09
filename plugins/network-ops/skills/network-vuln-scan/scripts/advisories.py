@@ -236,7 +236,7 @@ def _values(cna, key):
 
 
 def paloalto_advisory(pan):
-    """What the run-time path (ADR 0002) reads from Palo Alto's advisory JSON, each field with
+    """What the run-time path (ADR 0004) reads from Palo Alto's advisory JSON, each field with
     where it came from: the condition (the description and the "Required Configuration for
     Exposure" text, whole), the workaround (whole) and any show command the text gives. None when
     the record has neither description nor configuration."""
@@ -245,7 +245,7 @@ def paloalto_advisory(pan):
 
 
 def advisory_fields(aid, url, revision, updated, cond, workaround):
-    """The advisory record of the run-time path (ADR 0002), the one shape every vendor's adapter
+    """The advisory record of the run-time path (ADR 0004), the one shape every vendor's adapter
     gives: its condition and workaround ({text, source, url}, or None) and the show commands they
     name. url: the vendor advisory, None when the text is the CVE record's."""
     return {"id": aid, "url": url, "revision": revision or None, "updated": updated or None,
@@ -379,7 +379,7 @@ def fortinet_csaf_url_from_page(html):
     return m.group(0) if m else None
 
 
-# ---------- the FortiGuard advisory page: Fortinet's condition and workaround text (ADR 0002) ----------
+# ---------- the FortiGuard advisory page: Fortinet's condition and workaround text (ADR 0004) ----------
 # Fortinet's CSAF carries the versions; what the advisory says in words (the summary, which names
 # the daemon or feature the flaw is in, and the workaround) is read from the advisory page, whose
 # main column (class detail-main) is a row of detail-item blocks: Summary, the version table,
@@ -525,7 +525,7 @@ def fortinet_check_commands(text):
 
 
 def fortinet_advisory(page, aid, csaf=None):
-    """What the run-time path (ADR 0002) reads from one FortiGuard advisory page, each field with
+    """What the run-time path (ADR 0004) reads from one FortiGuard advisory page, each field with
     the place it came from: the condition (the summary and every note Fortinet adds, whole), the
     workaround (whole) and the check commands (fortinet_check_commands). None when the page is
     not this advisory's or has no summary, so a block page or an error page is never read as one."""
@@ -747,7 +747,7 @@ ARUBA_CONDITION = ("affected products", "unaffected products")     # the advisor
 
 
 def aruba_advisory(csaf, cid, aid, url):
-    """What the run-time path (ADR 0002) reads from one HPE Aruba Networking CSAF for one CVE, each
+    """What the run-time path (ADR 0004) reads from one HPE Aruba Networking CSAF for one CVE, each
     field with where it came from: the condition (the CVE's Details, then the advisory's Affected
     and Unaffected Products notes, whole), the workaround (the CVE's workaround and mitigation
     remediations, whole) and any show command the text gives. HPE hard-wraps its text: a line
@@ -949,7 +949,7 @@ def _html_lines(html_text):
 
 
 def sonicwall_advisory(detail, aid):
-    """What the run-time path (ADR 0002) reads from one SonicWall PSIRT advisory detail, each field
+    """What the run-time path (ADR 0004) reads from one SonicWall PSIRT advisory detail, each field
     with where it came from: the condition (the whole summary; an advisory that covers several CVEs
     numbers a part for each, and the model reads its CVE's part) and the workaround, both whole,
     and any show command the text gives. None when the summary is empty."""
@@ -1146,7 +1146,7 @@ def text_commands(*fields):
 
 
 def cve_org_advisory(record):
-    """What the run-time path (ADR 0002) reads from the vendor's own CVE record at CVE.org, when the
+    """What the run-time path (ADR 0004) reads from the vendor's own CVE record at CVE.org, when the
     platform has no vendor source or the vendor's source gave no text (settings/sources.yaml):
     the description and the configurations the vendor wrote (the condition), its workarounds and
     any show command they give, each with where it came from. None when the record has no text."""
@@ -1179,7 +1179,7 @@ def _advisory_text(text):
 
 
 def cisco_advisory(doc, aid, url):
-    """What the run-time path (ADR 0002) reads from one Cisco advisory, each field with the place
+    """What the run-time path (ADR 0004) reads from one Cisco advisory, each field with the place
     it came from: the condition (the whole "Vulnerable Products" text), the check commands Cisco
     gives in it, and the whole workaround text. None when the advisory has no condition text."""
     def field(title):
@@ -1250,7 +1250,7 @@ def from_cisco_csaf(csaf, cid, product_rx):
             "workarounds": _cisco_note(doc, "workarounds"),
             "title": mine.get("title") or doc.get("title"),
             "exploited": exploited_text(_cisco_note(doc, "exploitation and public announcements")),
-            # Cisco's text in full for the run-time path (ADR 0002); "configurations" above is a
+            # Cisco's text in full for the run-time path (ADR 0004); "configurations" above is a
             # short copy for the report when the full text is missing
             "advisory": cisco_advisory(doc, aid, refs[0] if refs else None),
             "refs": refs}

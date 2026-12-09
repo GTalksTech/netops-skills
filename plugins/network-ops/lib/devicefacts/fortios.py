@@ -6,7 +6,7 @@
 # Author:       G Talks Tech
 # Notes:        Read-only text parsing. Multi-VDOM configs ("config global" + "config vdom /
 #               edit X") are flattened: see section(). General features only: never one invented
-#               for a single advisory (issue #61, ADR 0002).
+#               for a single advisory (issue #61, ADR 0004).
 # ============================================================
 from .facts import feature, internet_evidence, new_facts, unknown
 from .net import is_public, looks_internet, mask_to_prefix

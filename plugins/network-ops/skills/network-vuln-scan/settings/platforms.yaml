@@ -11,7 +11,7 @@
 #   kev:         regex on "vendorProject:product" in the CISA KEV feed.
 #   features:    the general features only (web UI, SNMP, IKE, SSL VPN, Smart Install, other
 #                management access), never one invented for a single advisory (issue #61): the
-#                skill ships no per-CVE data (ADR 0002). Per feature:
+#                skill ships no per-CVE data (ADR 0004). Per feature:
 #                  match: regex on the CVE title and description. When a CVE names a feature that is
 #                         on, its exposure comes from whether it is on an internet-facing interface.
 #                  check: the generic commands that show the feature, listed on an unconfirmed call
@@ -38,7 +38,7 @@
 #                is held as unconfirmed with its proof and the lead 'looks not affected' (issue
 #                #60); affected calls stand everywhere. The report lists the lab-tested platforms.
 #                Every version match on every platform is judged by the model running the skill
-#                from the vendor's advisory text (ADR 0002, scripts/modelcalls.py).
+#                from the vendor's advisory text (ADR 0004, scripts/modelcalls.py).
 #   label:       how the report names the platform (by_os can override it).
 #   by_os:       settings that differ by the OS the device runs, where one profile covers two
 #                (cisco_ios: IOS XE and classic IOS). Keyed by the device facts' os (read from

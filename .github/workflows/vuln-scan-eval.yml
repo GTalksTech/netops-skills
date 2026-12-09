@@ -1,4 +1,4 @@
-# network-vuln-scan answer-key eval (issue #61, ADR 0002).
+# network-vuln-scan answer-key eval (issue #61, ADR 0004).
 # The whole skill runs on the lab snapshot with a recorded, offline advisory cache; a script grades
 # the report against the hidden answer key (the 41 advisories once hand-mapped in the skill).
 #   prepare  no model, no secret: builds the workspace (the plugin without any tests folder, the lab

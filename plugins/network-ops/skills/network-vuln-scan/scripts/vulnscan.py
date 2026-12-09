@@ -45,7 +45,7 @@
 #               Accepted risk (<repo>/vuln-exceptions.yaml, required expiry): accepted_risk.py. The
 #               JSON report's keys follow the HTML section order (report.ordered). Every run writes
 #               the JSON, the HTML and the Excel workbook (workbook.py; a CSV without openpyxl).
-#               Every call is the model's (ADR 0002; issue #57, every platform since #60, the only
+#               Every call is the model's (ADR 0004; issue #57, every platform since #60, the only
 #               path since #61: the skill ships no per-CVE data): 'run' gathers each match's
 #               evidence (the advisory's check commands
 #               run on the saved output), writes <out>/calls/to-judge.json and, when matches wait
@@ -397,7 +397,7 @@ def version_rule_outs(d, pcfg, ruled):
 def cve_findings(facts, platforms, cache, attacked, notes, judge, ranking="priority", ruled_out=None):
     """One finding per CVE, listing every device it affects. Returns (findings, groups by CVE).
     judge: the run's model calls (modelcalls.Session), which decides every version match (ADR
-    0002): the model's call when it passes the quote check, else unconfirmed with its reason.
+    0004): the model's call when it passes the quote check, else unconfirmed with its reason.
     ranking: 'priority' (P1-P4, this scan) or 'deadline' (BOD 26-04, the parked seccheck.py).
     ruled_out: a list that gets each device's version rule-outs (version_rule_outs), when given."""
     cve_groups, findings = {}, []

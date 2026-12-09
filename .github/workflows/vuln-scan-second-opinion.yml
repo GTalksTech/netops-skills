@@ -1,4 +1,4 @@
-# network-vuln-scan rolling second-model check (issue #68, ADR 0002).
+# network-vuln-scan rolling second-model check (issue #68, ADR 0004).
 # Weekly, and before a release, the newest advisories for the lab's software are judged twice from the
 # same evidence: by the skill's model (the skill run in Claude Code, as the answer-key eval runs it) and
 # by a second model from another company through OpenRouter. Every disagreement goes into one issue.

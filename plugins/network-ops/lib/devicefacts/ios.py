@@ -6,7 +6,7 @@
 #               with its proof lines.
 # Author:       G Talks Tech
 # Notes:        Read-only text parsing. General features only: never one invented for a single
-#               advisory (issue #61, ADR 0002). Whether a CVE's condition holds is the model's
+#               advisory (issue #61, ADR 0004). Whether a CVE's condition holds is the model's
 #               call from the vendor's own check commands, run on the saved output.
 # ============================================================
 import ipaddress

@@ -1,7 +1,7 @@
 # ============================================================
 # Script:       evidence.py
 # Purpose:      Run a vendor's check command against the files network-snapshot saved and record
-#               the exact lines it would print, each with its file and line number (ADR 0002).
+#               the exact lines it would print, each with its file and line number (ADR 0004).
 #               IOS: 'show running-config' is answered from the saved config, with the IOS output
 #               filters include, exclude, section and begin; any other show command from its own
 #               saved output, with the same filters.

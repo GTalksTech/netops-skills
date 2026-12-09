@@ -1,4 +1,4 @@
-# Tests for the run-time path of ADR 0002 on FortiOS (issue #59): Fortinet's CSAF carries the
+# Tests for the run-time path of ADR 0004 on FortiOS (issue #59): Fortinet's CSAF carries the
 # versions only, so the condition and workaround text is read from the FortiGuard advisory page,
 # each field with its source; FortiOS show and grep checks run on the saved 'show' and record the
 # exact lines; and a FortiGate's version match is judged by the model like an IOS XE one.

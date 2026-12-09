@@ -1,4 +1,4 @@
-# The hidden answer key of the network-vuln-scan eval (issue #61, ADR 0002). Tests only: the skill
+# The hidden answer key of the network-vuln-scan eval (issue #61, ADR 0004). Tests only: the skill
 # never reads it, the eval's workspace never holds it, and the job that runs the model never has it
 # (.github/workflows/vuln-scan-eval.yml). Graded by grade_key.py.
 #

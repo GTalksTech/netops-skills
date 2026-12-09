@@ -1,6 +1,6 @@
 # The advisory sources of network-vuln-scan: for each vendor, its sources in the order the scan
 # reads them and what each one provides. scripts/advisories.py reads its URLs and the order of
-# the condition text from here; the skill holds this list, never the advisories (ADR 0002).
+# the condition text from here; the skill holds this list, never the advisories (ADR 0004).
 #
 # One entry per advisory_source name of settings/platforms.yaml, plus:
 #   cve_org   the platforms with no vendor source (Juniper, Arista, Dell, Extreme): the vendor's

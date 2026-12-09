@@ -21,7 +21,7 @@ Profile status for this scan: **lab-tested** on FortiOS 8.0 (G Talks Tech lab v2
 
 ## Calls: yours, from the advisory page
 
-Every FortiOS match is yours to judge (issue #59; ADR 0002). For a match whose advisory page was
+Every FortiOS match is yours to judge (issue #59; ADR 0004). For a match whose advisory page was
 read, the script runs FortiOS check commands on the saved output and you make the call (SKILL.md,
 Run, step 4). Until you do, the match is unconfirmed (`not judged`). The skill ships no condition
 of its own for any advisory (issue #61).

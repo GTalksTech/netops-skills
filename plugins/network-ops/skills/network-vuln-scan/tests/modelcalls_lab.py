@@ -1,4 +1,4 @@
-# The small IOS XE network the run-time path tests scan (issue #57, ADR 0002): two routers on
+# The small IOS XE network the run-time path tests scan (issue #57, ADR 0004): two routers on
 # 17.09.04, an advisory cache built through the real Cisco adapter from the recorded responses in
 # fixtures/vendor-advisories, and the model calls recorded in fixtures/model-calls. Not a test
 # file: test_model_calls.py imports it, and test_fortios_model_calls.py scans its own two

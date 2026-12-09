@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # ============================================================
 # Script:       second_opinion.py
-# Purpose:      The rolling second-model check of network-vuln-scan (issue #68, ADR 0002): the
+# Purpose:      The rolling second-model check of network-vuln-scan (issue #68, ADR 0004): the
 #               newest advisories for the lab's software are judged by the skill's model (the
 #               workflow runs the skill in Claude Code, as the answer-key eval does) and, from the
 #               same evidence only, by a second model from another company through OpenRouter;

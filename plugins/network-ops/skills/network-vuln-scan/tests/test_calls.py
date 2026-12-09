@@ -1,7 +1,7 @@
 # Tests for the affected / unconfirmed / not-affected call on every IOS-XE version match (issue #20),
 # at the scan-run seam (spec #16, seam 1): a snapshot folder, a recorded advisory cache and the
 # model's calls in, the report JSON (and the markdown and HTML rendered from it) out. Since issue #61
-# every call is the model's (ADR 0002): these tests use the stand-in model (fake_model.py) where the
+# every call is the model's (ADR 0004): these tests use the stand-in model (fake_model.py) where the
 # judgment itself is not their subject; the hand-checked lab calls are the eval's answer key.
 import json
 import shutil

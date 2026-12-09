@@ -26,14 +26,16 @@ security fixes.
 
 - Read-only. Never configure a device and never connect to one yourself (no SSH, API or MCP calls
   to devices). The only device access is network-snapshot's own read-only script, which `run`
-  starts itself after the user answers yes to its freshness question, or in unattended mode. It
+  starts itself after the user answers yes to its freshness or missing-output question (Missing
+  output, below), or in unattended mode for a stale snapshot. It
   also holds the REST API reads: FMC for FTD versions (FMC and FTD, below) and a FortiGate's IPS
   log (FortiGate IPS log, below). `run` reads what it saved and contacts nothing.
 - When `run` prints `"status": "question"`, ask the user its `question` word for word, then run
   the same command again with the flag of their answer, from `answers` (snapshot age: `yes` or
   `no`; scan folder: `keep`, or `another folder` with the folder they name in place of the
-  placeholder). Never answer it for them, and never add `--refresh-snapshot`, `--unattended` or
-  `--scan-folder` on your own.
+  placeholder; missing output: `yes` or `no`). Never answer it for them, and never add
+  `--refresh-snapshot`, `--unattended`, `--scan-folder`, `--run-missing` or `--skip-missing` on
+  your own.
 - Don't send device names, addresses, configs or versions to any outside service. The fetch
   step only asks public sources about products and CVE IDs.
 - The report names real weaknesses on the user's network. Keep it local. Don't paste configs
@@ -121,6 +123,21 @@ python <skill folder>/scripts/vulnscan.py profile --platform P --add-command "sh
 It accepts one read-only command (`show`, `get` or `display`) and adds it to the profile's
 `commands`. Then the user runs network-snapshot again.
 
+## Missing output
+
+When a call stays unconfirmed because the snapshot has no output of a vendor check command, an
+interactive run's last pass asks (a `"status": "question"`, Rules) whether to run those exact
+read-only commands now, listed per device in the question and in `commands`. Yes
+(`--run-missing`): network-snapshot's own runner (`snapshot.py --run-commands`) runs only those
+commands, show, get or display with no pipe that writes, saves the output with the snapshot and
+commits it; the run then waits for your calls on the new output (`"status": "judge"`). No
+(`--skip-missing`): nothing runs and the calls stay unconfirmed with the commands listed. A
+scheduled run never asks and never runs them. After a yes, `missing_output.offers` gives each
+command as a profile proposal (above: show it, apply only on approval) and as a pre-filled issue
+for the project (`issue.body_file` and the `gh issue create` line): show both to the user; never
+run either yourself. A refused command (`missing_output.refused`) is never run: give it as a
+check by hand.
+
 The snapshot profile is changed only with `--write`, like the inventory (Tags). Each `run` also
 keeps the coverage-gap history in `history/coverage-gaps.json` in the scan folder, next to the
 reports, to compare runs.
@@ -199,7 +216,8 @@ scan goes on with the saved data. It refreshes the advisories, matches versions,
 and reuses the saved calls; a new match (or one whose advisory or evidence changed) is unconfirmed,
 not judged yet, at its worst-case priority until the skill runs in a harness, which judges it.
 The report opens with what changed since the last run, new matches not judged yet included. It
-never writes a tag or a profile change, and never asks where the scan folder is: with none chosen
+never writes a tag or a profile change, never runs a missing-output command (they stay listed with
+their calls), and never asks where the scan folder is: with none chosen
 yet it uses the default next to the snapshot repo (Scan folder).
 
 When the user asks how to schedule the scan, show them the exact line for their system, with the

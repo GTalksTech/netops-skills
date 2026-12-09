@@ -16,6 +16,8 @@
 #                                  [--no-state] [--full] [--health]
 #               python snapshot.py --set-credential <username>
 #               python snapshot.py --check-profiles
+#               python snapshot.py --run-commands FILE   (only the read commands a skill asked for,
+#                                                         after the user said yes; run_asked)
 # Dependencies: Python 3.9+, netmiko, keyring, pyyaml, git on PATH.
 # Author:       G Talks Tech
 # GitHub:       github.com/GTalksTech/netops-skills (plugins/network-snapshot)
@@ -46,26 +48,14 @@ import api_collectors
 import credentials
 import hosttable
 from snapshotfiles import slug  # the file each command's output is saved to
+# the read-only rule, shared with the skills that ask this script to run a command
+from snapshotfiles import READ_VERBS, WRITING_PIPES, check_command  # noqa: F401
 
-READ_VERBS = ("show", "get", "display")
-# output pipes and redirects that write a file or chain a second command: never allowed
-WRITING_PIPES = re.compile(r"\|\s*(redirect|append|tee|copy|save)\b|[;>]", re.I)  # NX-OS: > >> ;
 # a VRF name comes from device output, so it is untrusted text until it matches this
 VRF_NAME = re.compile(r"^[A-Za-z0-9_.:-]{1,32}$")
 HERE = Path(__file__).resolve().parent
 PLATFORMS = HERE.parent / "platforms"
 UNITS = {"year": 31536000, "week": 604800, "day": 86400, "hour": 3600, "minute": 60, "second": 1}
-
-
-def check_command(cmd):
-    """The command, if it is a plain read: one line, starting with a read verb, with no pipe
-    that writes to the device. Raises ValueError otherwise. Run on every profile command at
-    load and again on every command built from device output just before it is sent."""
-    words = str(cmd or "").split()
-    if (not words or words[0].lower() not in READ_VERBS or re.search(r"[\r\n\x00-\x08\x0b-\x1f]", cmd)
-            or WRITING_PIPES.search(cmd)):
-        raise ValueError(f"refused, not a read-only command: {cmd!r}")
-    return cmd
 
 
 def valid_vrfs(names):
@@ -176,13 +166,44 @@ def connect(prof, params):
     return ConnectHandler(**params)
 
 
+def conn_params(dev, prof, password):
+    return {"device_type": prof["netmiko_device_type"], "host": dev["host"], "username": dev["username"],
+            "password": password, "timeout": 30, "fast_cli": False, **prof.get("connect", {})}
+
+
+def collect_asked(dev, prof, password, commands):
+    """Run only these read commands on one device: the ones another skill asked for (network-vuln-
+    scan, after the user said yes). Each is checked read-only right before it is sent. Returns
+    {files: {file: normalized text}, saved, rejected (the device refused it), command_errors}."""
+    result = {"files": {}, "saved": [], "rejected": [], "command_errors": []}
+    conn = connect(prof, conn_params(dev, prof, password))
+    try:
+        for cmd in commands:
+            check_command(cmd)
+            try:
+                out = conn.send_command(cmd, read_timeout=90)
+            except Exception as e:
+                result["command_errors"].append(
+                    {"cmd": cmd, "error": (str(e).strip().splitlines() or [type(e).__name__])[0]})
+                if not conn.is_alive():
+                    raise
+                continue
+            if is_unsupported(out, prof):
+                result["rejected"].append(cmd)
+                continue
+            result["files"][slug(cmd)] = normalize(out, prof, cmd)
+            result["saved"].append(cmd)
+    finally:
+        conn.disconnect()
+    return result
+
+
 def collect(dev, prof, password, health=False, state=False, full=False):
     """Run one device's profile. Order: uptime, privilege, committed commands (then the
     '{vrf}' ones, once VRFs are known from this run's output), state, health. A command listed
     in more than one class runs once. Every command is checked read-only right before it is
     sent."""
-    params = {"device_type": prof["netmiko_device_type"], "host": dev["host"], "username": dev["username"],
-              "password": password, "timeout": 30, "fast_cli": False, **prof.get("connect", {})}
+    params = conn_params(dev, prof, password)
     result = {"files": {}, "health": {}, "state": {}, "unsupported": [], "unsupported_health": [],
               "unsupported_state": [], "no_data": [], "no_data_state": [], "skipped_by_when": [],
               "command_errors": [], "uptime": None, "reload_reason": None, "privilege": None,
@@ -468,6 +489,107 @@ def run(args):
     print(json.dumps(report, indent=1))
 
 
+ASKED_REPORT = "last-asked-report.json"
+
+
+def asked_list(path):
+    """[(device, [commands])] from the file a skill wrote for --run-commands:
+    {"devices": [{"device": name, "commands": ["show ..."]}]}."""
+    doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    entries = doc.get("devices") if isinstance(doc, dict) else None
+    if not isinstance(entries, list):
+        raise ValueError(f"{path}: no 'devices' list")
+    return [(str(e.get("device")), [c for c in e.get("commands") or []]) for e in entries if isinstance(e, dict)]
+
+
+def run_asked(args):
+    """--run-commands FILE: run only the read commands another skill asked for (network-vuln-scan,
+    after the user said yes to the exact commands and devices), on inventory devices only. Every
+    command is checked read-only (show, get, display; no writing pipe) before anything connects
+    and again right before it is sent; a refused one is listed, never sent. The output is saved
+    in each device's folder like a profile command's and committed. Prints a JSON report, also
+    kept in .snapshot/last-asked-report.json. The full snapshot report is left as it was."""
+    repo = Path(args.repo).expanduser()
+    inv_path = Path(args.inventory) if args.inventory else repo / "inventory.yaml"
+    if not inv_path.exists():
+        sys.exit(f"no inventory at {inv_path}")
+    inv = yaml.safe_load(inv_path.read_text(encoding="utf-8")) or {}
+    defaults = inv.get("defaults", {})
+    by_name = {d["name"]: {**defaults, **d} for d in inv.get("devices") or []}
+    try:
+        asked = asked_list(args.run_commands)
+    except (OSError, ValueError) as e:
+        sys.exit(f"--run-commands: {e}")
+    refused, failures, todo = [], [], []
+    for name, cmds in asked:
+        good = []
+        for c in cmds:
+            try:
+                check_command(c if isinstance(c, str) else "")
+                if "{" in c or "}" in c:
+                    raise ValueError(f"refused, a template is not a command: {c!r}")
+            except ValueError as e:
+                refused.append({"device": name, "command": str(c), "error": str(e)})
+                continue
+            good.append(" ".join(c.split()))
+        if name not in by_name:
+            failures.append({"device": name, "error": "not a device in the inventory"})
+        elif good:
+            todo.append((by_name[name], list(dict.fromkeys(good))))
+    try:
+        creds = credentials.Credentials(inv.get("credentials"))
+    except credentials.CredentialError as e:
+        sys.exit(f"{inv_path}: {e}")
+    ready = []
+    for d, cmds in todo:
+        try:
+            ready.append((d, cmds, load_profile(d["device_type"]), creds.get(cred_key(d))))
+        except (ValueError, KeyError, credentials.CredentialError) as e:
+            failures.append({"device": d["name"], "error": str(e)})
+
+    def work(item):
+        d, cmds, prof, pw = item
+        try:
+            return d, collect_asked(d, prof, pw, cmds), None
+        except Exception as e:  # one bad device never stops the others
+            return d, None, (str(e).strip().splitlines() or [type(e).__name__])[0]
+
+    saved, rejected, errors, written = {}, {}, {}, []
+    with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
+        for d, res, err in pool.map(work, ready):
+            if err:
+                failures.append({"device": d["name"], "error": err})
+                continue
+            folder = repo / d.get("site", "unassigned") / d["name"]
+            folder.mkdir(parents=True, exist_ok=True)
+            for fname, text in res["files"].items():
+                (folder / fname).write_text(text, encoding="utf-8", newline="\n")
+                written.append((folder / fname).relative_to(repo).as_posix())
+            if res["saved"]:
+                saved[d["name"]] = [{"command": c, "file": slug(c)} for c in res["saved"]]
+            if res["rejected"]:
+                rejected[d["name"]] = res["rejected"]
+            if res["command_errors"]:
+                errors[d["name"]] = res["command_errors"]
+    commit = None
+    if written and (repo / ".git").exists():
+        git(repo, "add", "--", *written)
+        if git(repo, "diff", "--cached", "--name-only").strip():
+            stamp = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+            git(repo, "-c", "user.name=network-snapshot", "-c", "user.email=network-snapshot@localhost",
+                "commit", "-q", "-m", f"snapshot {stamp} asked commands: {sum(map(len, saved.values()))} saved on "
+                f"{len(saved)} device(s)")
+            commit = git(repo, "rev-parse", "--short", "HEAD").strip()
+    report = {"kind": "asked-commands", "taken": dt.datetime.now().isoformat(timespec="seconds"), "repo": str(repo),
+              "commit": commit, "saved": saved, "refused": refused, "rejected": rejected,
+              "command_errors": errors, "failures": failures}
+    state_dir = repo / ".snapshot"
+    state_dir.mkdir(parents=True, exist_ok=True)
+    (state_dir / ASKED_REPORT).write_text(json.dumps(report, indent=1), encoding="utf-8")
+    print(json.dumps(report, indent=1))
+    return report
+
+
 def main():
     ap = argparse.ArgumentParser(description="Read-only multi-vendor network snapshot to git.")
     ap.add_argument("--inventory", help="inventory file (default: inventory.yaml inside the snapshot repo)")
@@ -484,6 +606,9 @@ def main():
     ap.add_argument("--set-credential", metavar="NAME",
                     help="store a password in the OS store under NAME (a username, or an inventory 'credential' name)")
     ap.add_argument("--check-profiles", action="store_true", help="load every vendor profile and exit")
+    ap.add_argument("--run-commands", metavar="FILE",
+                    help="run only the read commands this JSON file asks for, per device (written by "
+                         "network-vuln-scan after the user said yes); output saved and committed like the profile's")
     args = ap.parse_args()
 
     if args.set_credential:
@@ -499,6 +624,9 @@ def main():
                       f" commands ({prof.get('status', 'untested')})")
             except Exception as e:
                 print(f"REFUSED {p.stem}: {e}")
+        return
+    if args.run_commands:
+        run_asked(args)
         return
     run(args)
 

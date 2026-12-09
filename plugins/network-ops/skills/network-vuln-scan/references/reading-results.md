@@ -150,7 +150,9 @@ without one, check `now` (`not affected`: the condition is off now).
 - An unconfirmed entry on that path (Cisco IOS XE and FortiOS today) has `reason`: `code`, `text` (one plain
   sentence) and `closes` (what closes it). The four codes on this path: `not judged` (no model has judged it
   on this evidence: run the skill in a harness), `output missing` (the saved output lacks what
-  the condition needs; `reason.commands` are the check commands to add to the snapshot),
+  the condition needs; `reason.commands` are the check commands to add to the snapshot; the
+  top-level `missing_output` lists the commands per device, the user's answer (`decision`), what
+  network-snapshot ran (`ran`) and the profile and issue `offers`),
   `source not fetched` (the script could not fetch the advisory) and `proof not verified` (your
   call failed the quote check twice). It is ranked on the device's own exposure, the worst case.
   `reason.gap: true` on `source not fetched` means your web fetch gave no call either: the source

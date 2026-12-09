@@ -72,6 +72,12 @@ config-only run). `--full` adds heavy commands (full OSPF database, crypto SAs, 
 database); use it only when the user asks for depth. The script prints a JSON report, also saved
 to `<repo>/.snapshot/last-report.json`.
 
+`--run-commands FILE` runs only the read commands another skill asked for, per device, after the
+user said yes to that exact list (network-vuln-scan writes the file and starts it; never write one
+yourself). Every command is checked like a profile command (show, get or display, no pipe that
+writes) and a refused one is never sent. The output is saved and committed like a profile
+command's; its report goes to `.snapshot/last-asked-report.json`, not `last-report.json`.
+
 ## Report to the user, in this order
 
 1. **Failures first**, with the likely fix. A FortiGate refused for paging or VDOMs is a failure

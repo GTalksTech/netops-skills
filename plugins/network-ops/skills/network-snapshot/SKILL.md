@@ -113,8 +113,9 @@ Field-by-field detail, the first-snapshot and first-run-after-upgrade cases, and
 ## Unattended runs
 
 A scheduled run never prompts, so it always names its snapshot repo: `--network NAME` (as saved
-with `--set-repo`) or `--repo PATH`. Then a changed default can't move it. The user adds it to
-their own scheduler; show them the line, never install it:
+with `--set-repo`) or `--repo PATH`. Then a changed default can't move it. When the user asks how
+to schedule it, show them the exact line for their system, with the skill folder and their network
+filled in. Create the scheduled task only if they then ask you to; never on your own:
 
 - Linux or macOS cron, every day at 06:00:
   `0 6 * * * python3 <skill folder>/scripts/snapshot.py --network NAME`

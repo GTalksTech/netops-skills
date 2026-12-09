@@ -117,8 +117,9 @@ green. Firewalls and tunnels usually show up only as subnet links: say so, it's 
 
 Run it right after the scheduled network-snapshot, so the diagram in git is always as current as
 the last snapshot. A scheduled run never prompts, so it names the same network (or folder) as the
-snapshot job: `--network NAME` or `--repo PATH`, never the default, which can change. The user
-adds it to their own scheduler; show them the line, never install it:
+snapshot job: `--network NAME` or `--repo PATH`, never the default, which can change. When the
+user asks how to schedule it, show them the exact line for their system, with the skill folder and
+their network filled in. Create the scheduled task only if they then ask you to; never on your own:
 
 - Linux or macOS cron, every day at 06:15:
   `15 6 * * * python3 <skill folder>/scripts/diagram.py run --network NAME`

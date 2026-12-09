@@ -34,7 +34,15 @@ user chose on first use. The run prints `Snapshot repo: <path> (network: <name>)
 `repo` in the report; name it in the report header. If it exits with
 `"error": "no_snapshot_repo"`, follow network-snapshot's first-time setup (ask where to keep
 it, `--set-repo PATH`), then run again. A scheduled health check never prompts: it passes
-`--network NAME` or `--repo PATH` explicitly, so a changed default can't move it.
+`--network NAME` or `--repo PATH` explicitly, so a changed default can't move it. When the user
+asks how to schedule it, show them the exact line for their system, with the snapshot skill folder
+and their network filled in. Create the scheduled task only if they then ask you to; never on your
+own:
+
+- Linux or macOS cron, every day at 06:30:
+  `30 6 * * * python3 <network-snapshot skill>/scripts/snapshot.py --health --network NAME`
+- Windows Task Scheduler: `schtasks /Create /SC DAILY /ST 06:30 /TN network-health-check /TR
+  "py <network-snapshot skill>\scripts\snapshot.py --health --network NAME"`
 
 No target means every device. Use the same Python that runs snapshots. The run also takes a
 normal snapshot and commits it; that is expected. The JSON report (also in

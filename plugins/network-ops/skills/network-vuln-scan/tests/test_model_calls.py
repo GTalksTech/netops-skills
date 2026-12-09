@@ -16,6 +16,7 @@ from modelcalls_lab import NO_COND, SDWAN, SNMP, WEBUI, WEBUI_2, CONFIG
 import advisories  # noqa: E402  (on the path through modelcalls_lab)
 import evidence  # noqa: E402
 import vulnscan  # noqa: E402
+import fake_model  # noqa: E402
 
 WEBUI_CMD = "show running-config | include ip http server|secure|active"
 WEBUI_SOURCE = "Cisco CSAF cisco-sa-iosxe-webui-privesc-j22SaA4z, section Vulnerable Products"
@@ -399,6 +400,8 @@ def test_run_waits_for_the_models_calls_then_judged_checks_them(tmp_path, monkey
     assert not (out / "history").exists()
 
     lab.write_calls(out, lab.recorded_calls())          # what the model does between the passes
+    assert first["model_calls"]["trade_offs_to_write"] == len(doc["fix_options"]["trade_offs"]["to_write"]) > 0
+    fake_model.fix_options(doc, out, vulnscan._today())  # and the fix options' trade-offs (issue #63)
     second = run(repo, out, monkeypatch, capsys, "--judged")
     assert "status" not in second
     assert second["model_calls"]["accepted"] == 10 and second["model_calls"]["rejected_calls"] == []
@@ -623,6 +626,7 @@ def test_run_hands_an_unfetched_source_to_the_model_then_ends_on_the_judged_pass
     todo = lab.load(first["model_calls"]["to_judge_file"])["to_judge"]
     by = {(c["cve"], c["device"]): c for c in lab.recorded_calls()}
     lab.write_calls(out, [by[(r["cve"], r["device"])] for r in todo if "fetch" not in r])
+    fake_model.fix_options(lab.load(first["model_calls"]["to_judge_file"]), out, vulnscan._today())
     last = run(repo, out, monkeypatch, capsys, "--judged")      # the model could not open the page either
     assert "status" not in last and last["model_calls"]["unfetched"] == 2 and last["model_calls"]["accepted"] == 8
     rep = lab.load(out / "reports" / "last-report.json")

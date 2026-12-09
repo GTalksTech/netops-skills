@@ -5,6 +5,7 @@
 #   advisories/  a real advisory cache (CVE.org, CISA KEV, FIRST EPSS), fetched 2026-11-07
 #                with: vulnscan.py fetch --cves <the IDs in it>
 #   events/      firewall event exports, built by make_events.py
+import datetime as dt
 import json
 import shutil
 import sys
@@ -32,8 +33,12 @@ def report(tmp_path_factory):
                           "bucket_minutes": 60, "no_cves": False})()
     # the model's calls (the stand-in model, fake_model.SAMPLE; every other match unconfirmed)
     import fake_model
-    fake_model.judge_all(FX / "snapshots", out)
-    return seccheck.build(args)
+    import vulnscan
+    # the clock is pinned: the model's dated reads (upgrade paths) are checked against it
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(vulnscan, "_today", lambda: dt.date(2026, 12, 10))
+        fake_model.judge_all(FX / "snapshots", out)
+        return seccheck.build(args)
 
 
 def find(rep, fid, device=None):

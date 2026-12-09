@@ -21,7 +21,9 @@ FortiOS today) your `affected` call stands and your `not affected` call is held:
    (`<out>/calls/calls.json`), a JSON list. Keep the calls already in it.
 4. Run the same `run` command again with `--judged` added. It checks every quote, rebuilds the
    report and does not refresh the snapshot or the advisories again.
-5. If that pass prints `"status": "judge"` again, some calls failed the check: read each one's
+5. If that pass prints `"status": "judge"` again with `fix_options` waiting (see Fix options and
+   Upgrade path below), write them and run with `--judged` again. If it lists rejected calls,
+   some calls failed the check: read each one's
    `problems` in `model_calls.rejected_calls`, correct it once in the calls file and run with
    `--judged` again. That pass ends the run. A call still rejected is not dropped: the match is
    unconfirmed (reason `proof not verified`) at its worst-case priority, with your call and
@@ -69,6 +71,51 @@ names no date for the train (then `quote` may be empty). `label` is the vendor's
 date. `read` is the day you read the page. If you cannot open the page, add nothing: the device
 is then a coverage gap. The warning shows the date as read by you on that day, from that page;
 an entry older than 180 days is asked for again.
+
+## Fix options
+
+`to-judge.json` has `fix_options.trade_offs` when CVEs wait for their fix options. Each
+`to_write` entry names the `cve`, its `advisory` (its text is in `advisories`) and `text_id`.
+Read the advisory's workaround and condition text, then add one entry per CVE to
+`trade_offs_file` (`<out>/calls/trade-offs.json`, a JSON list; keep the entries already in it):
+
+```json
+{"cve": "CVE-2099-0001", "text_id": "copied from the entry",
+ "workaround": {"exists": true, "kind": "workaround",
+                "trade_off": "One line: what turning it on or off costs, and what it leaves open.",
+                "quote": "The vendor's sentence the line rests on, copied whole."},
+ "fixed_release": {"trade_off": "One line: what moving to the fixed release fixes and costs.",
+                   "quote": "The vendor's sentence the line rests on, copied whole."}}
+```
+
+- `workaround` only when `has_workaround_text` is true. `exists: false` when the vendor says
+  there is none: `quote` is that sentence from the workaround text, and the report says patching
+  is the only fix. `kind: mitigation` when the vendor calls it a mitigation, not a workaround
+  (it lowers the risk without removing the flaw).
+- A workaround's `quote` comes from the workaround text; the fixed release's from either text.
+  Each `quote` is whole sentences from the advisory's condition or workaround text, like
+  `vendor_quote` in a call: the script checks it word for word. One line per `trade_off`, from
+  the advisory only, never from memory.
+
+## Upgrade path
+
+Once the calls stand, `fix_options.upgrade_paths` lists each move to an upgrade target: the
+`platform`, `from` (the running release), `to` (the target), the devices and the vendor's
+upgrade-path page (`vendor_page`). Open it with your web fetch and find whether that move needs
+a step upgrade (releases in between) or a hotfix first. Add one entry to `paths_file`
+(`<out>/calls/upgrade-paths.json`, a JSON list; keep the entries already in it):
+
+```json
+{"platform": "Example OS", "from": "98.1.1", "to": "99.2.2", "path": "step",
+ "via": ["98.1.9", "99.1.1"], "note": "One line: what the page says is needed.",
+ "source_url": "https://www.example.com/the-page-you-read",
+ "quote": "The page's words the path rests on, copied", "read": "2099-01-01"}
+```
+
+`path` is `direct`, `step` (with `via`, in order), `hotfix` (say which in `note`) or
+`not stated` when the page does not say. If you cannot open the page, add nothing: the report
+then says to check the vendor's upgrade guide. Never write an upgrade procedure. An entry older
+than 180 days is asked for again.
 
 ## Which call
 

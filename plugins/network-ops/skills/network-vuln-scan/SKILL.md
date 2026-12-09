@@ -41,7 +41,12 @@ security fixes.
 - Give each device one upgrade target: `upgrade_to` in `upgrade_plan`, the release that fixes
   every affected CVE on it, with its per-CVE fixed releases as proof. For a CVE in
   `no_fixed_release`, give its workaround and say "see the vendor advisory" with the link. Never
-  name a fixed release the report or the linked advisory does not give.
+  name a fixed release the report or the linked advisory does not give. Give its `upgrade_path`
+  line (a step upgrade or hotfix with its source, or "check the vendor's upgrade guide"), never
+  an upgrade procedure.
+- Each CVE finding has `fix_options`: the vendor's workaround and the fixed release side by side,
+  each with its cited trade-off, and `statement`, which says plainly when patching is the only fix.
+  Give both options and their trade-offs; never write a trade-off the report does not hold.
 - Every version match gets a call: **affected** (in `findings`), **unconfirmed** (in
   `unconfirmed`, with the check commands) or **not affected** (in `not_affected`, the appendix).
   CVEs whose affected ranges leave the running version out are listed per device in
@@ -155,7 +160,8 @@ One command does the whole scan, in this order:
    vendor's full condition text and the exact lines to `<--out>/calls/to-judge.json`. When
    matches wait, the summary opens with `"status": "judge"`: follow
    `references/judging-calls.md` (write your calls to `<--out>/calls/calls.json`, then run the
-   same command with `--judged`). Report to the user only after that second pass. Saved calls
+   same command with `--judged`). Report to the user only after the pass that prints no
+   `"status": "judge"` (a `--judged` pass waits once more for corrections or fix options). Saved calls
    are reused by later runs while the advisory and the evidence are unchanged; an unattended
    run never waits: a match not judged yet is unconfirmed at its worst-case priority. Every
    unconfirmed call on this path says why (`reason`) and what closes it. Only Cisco IOS XE and
@@ -163,7 +169,9 @@ One command does the whole scan, in this order:
    (reason `not lab-tested`); say so and how to report a wrong call (`lab_tested` in the report).
    The same pass hands you vendor support-dates pages to read when endoflife.date gives no
    end-of-security-support date for a running release (`end_of_support` in `to-judge.json`,
-   same reference file); with no date from either, the device is a coverage gap.
+   same reference file); with no date from either, the device is a coverage gap. It also asks
+   for each CVE's fix-option trade-offs and, once the upgrade targets stand, each move's
+   upgrade-path page (`fix_options` in `to-judge.json`, same reference file).
 
 Python 3.9+ with `pyyaml`. No other packages (`--refresh-snapshot` uses network-snapshot's).
 

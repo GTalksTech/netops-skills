@@ -945,6 +945,7 @@ def upgrade_items(rep):
         eos = r.get("end_of_security_support")
         out.append({"device": r["device"], "version": r["version"], "headline": _upgrade_headline(r),
                     "warning": eos["line"] if eos else "",
+                    "path": (r.get("upgrade_path") or {}).get("line") or "",
                     "fixed": [f"{c}: {', '.join(rs)}" for c, rs in (r.get("fixed_per_cve") or {}).items()],
                     "no_fix": [(x["cve"], _clip(x.get("workaround") or "see the workarounds section of the advisory", 300),
                                 x.get("advisory")) for x in r.get("no_fixed_release") or []]})
@@ -952,7 +953,7 @@ def upgrade_items(rep):
     for w in rep.get("end_of_security_support") or []:
         if w["device"] not in planned:
             out.append({"device": w["device"], "version": w["version"], "headline": "no affected CVE found",
-                        "warning": w["line"], "fixed": [], "no_fix": []})
+                        "warning": w["line"], "path": "", "fixed": [], "no_fix": []})
     return out
 
 
@@ -967,6 +968,8 @@ def _md_upgrade(rep):
             L.append(f"  - Warning: {x['warning']}.")
         if x["fixed"]:
             L.append("  - Fixed in, per CVE: " + "; ".join(x["fixed"]))
+        if x["path"]:
+            L.append(f"  - {x['path']}.")
         L += [f"  - No fixed release for {_md_link(c, u)}. Workaround: {w}" for c, w, u in x["no_fix"]]
     return L + [""]
 
@@ -979,6 +982,7 @@ def _html_upgrade(rep):
     for x in items:
         sub = ([f"<li><strong>Warning:</strong> {_e(x['warning'])}.</li>"] if x["warning"] else []) + \
             ([f"<li>Fixed in, per CVE: {_e('; '.join(x['fixed']))}</li>"] if x["fixed"] else []) + \
+            ([f"<li>{_e(x['path'])}.</li>"] if x["path"] else []) + \
             [f"<li>No fixed release for {_alink(c, u)}. Workaround: {_e(w)}</li>" for c, w, u in x["no_fix"]]
         H.append(f"<li><strong>{_e(x['device'])}</strong> ({_e(x['version'])}): {_e(x['headline'])}."
                  + (f"<ul>{''.join(sub)}</ul>" if sub else "") + "</li>")

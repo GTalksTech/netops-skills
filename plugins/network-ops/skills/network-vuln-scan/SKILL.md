@@ -33,7 +33,8 @@ security fixes.
   the same command again with the flag of their answer, from `answers` (snapshot age: `yes` or
   `no`; scan folder: `keep`, or `another folder` with the folder they name in place of the
   placeholder). Never answer it for them, and never add `--refresh-snapshot`, `--unattended` or
-  `--scan-folder` on your own.
+  `--scan-folder` on your own. An answer the user wrote in their prompt (a headless run,
+  `references/where-it-runs.md`) is their answer.
 - Don't send device names, addresses, configs or versions to any outside service. The fetch
   step only asks public sources about products and CVE IDs.
 - The report names real weaknesses on the user's network. Keep it local. Don't paste configs
@@ -197,7 +198,8 @@ machine. It asks nothing and never waits for input: a stale snapshot is refreshe
 network-snapshot (with no terminal attached), a failed refresh or advisory fetch is noted and the
 scan goes on with the saved data. It refreshes the advisories, matches versions, sets priorities
 and reuses the saved calls; a new match (or one whose advisory or evidence changed) is unconfirmed,
-not judged yet, at its worst-case priority until the skill runs in a harness, which judges it.
+not judged yet, at its worst-case priority until the skill runs in a harness, which judges it
+(headless on a server too: `references/where-it-runs.md`).
 The report opens with what changed since the last run, new matches not judged yet included. It
 never writes a tag or a profile change, and never asks where the scan folder is: with none chosen
 yet it uses the default next to the snapshot repo (Scan folder).
@@ -216,6 +218,13 @@ Passwords must be readable with no one logged in: an environment variable
 keychain may be locked for a scheduled job. A device whose password can't be found shows up as a
 coverage gap, never as a prompt. To read a scheduled run's results, open
 `reports/last-report.json` in the scan folder and start with `changes`.
+
+## Where it runs, signing in, optional keys
+
+When the user asks where the skill runs (CLI, desktop app, VS Code, cloud), how to sign in, how
+to make the judging fully automatic on a server (`claude -p` with an API key), or what the Cisco
+PSIRT and NVD keys add and how to get them, read `references/where-it-runs.md` and give them the
+part that fits.
 
 ## Share a report or file a wrong call
 

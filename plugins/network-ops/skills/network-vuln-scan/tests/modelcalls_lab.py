@@ -1,7 +1,8 @@
 # The small IOS XE network the run-time path tests scan (issue #57, ADR 0002): two routers on
 # 17.09.04, an advisory cache built through the real Cisco adapter from the recorded responses in
 # fixtures/vendor-advisories, and the model calls recorded in fixtures/model-calls. Not a test
-# file: test_model_calls.py imports it.
+# file: test_model_calls.py imports it, and test_fortios_model_calls.py scans its own two
+# FortiGates with the same helpers (network with device_type and recs, build, entry).
 import datetime as dt
 import json
 import shutil
@@ -86,8 +87,8 @@ def network(tmp_path, devices=None, device_type="cisco_ios", recs=None):
     idx["fetched"] = "2026-12-08T08:00:00+00:00"
     for rec in records() if recs is None else recs:
         (cache / "cve" / f"{rec['id']}.json").write_text(json.dumps(rec), encoding="utf-8")
-        if rec["id"] not in idx["platform_cves"]["cisco_ios"]:
-            idx["platform_cves"]["cisco_ios"].append(rec["id"])
+        if rec["id"] not in idx["platform_cves"][device_type]:
+            idx["platform_cves"][device_type].append(rec["id"])
     (cache / "index.json").write_text(json.dumps(idx), encoding="utf-8")
     return repo, out
 

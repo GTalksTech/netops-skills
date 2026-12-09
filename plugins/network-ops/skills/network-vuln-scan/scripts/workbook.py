@@ -115,6 +115,23 @@ def upgrade_target(plan_row, cve, x):
     return f"fixed in {', '.join(fixed)}" if fixed else ""
 
 
+def missing_note(rep, x):
+    """For a call unconfirmed for want of saved output (issue #66): the commands the run asked to run
+    on its device, refused or ran, and what the user decided (rep['missing_output']). '' otherwise."""
+    mo, dev = rep.get("missing_output") or {}, x.get("device")
+    if not mo or (x.get("reason") or {}).get("code") != "output missing":
+        return ""
+    ran = mo.get("ran") or {}
+    q = lambda cs: ", ".join(repr(c) for c in cs)  # noqa: E731
+    parts = [f"asked: {q(e['commands'])}" for e in mo.get("commands") or [] if e.get("device") == dev]
+    parts += [f"refused, never run: {q([r['command']])}" for r in (mo.get("refused") or []) + (ran.get("refused") or [])
+              if r.get("device") == dev]
+    if ran.get("saved", {}).get(dev):
+        parts.append(f"ran and saved: {q([r['command'] for r in ran['saved'][dev]])}")
+    if ran.get("rejected", {}).get(dev):
+        parts.append(f"rejected by the device: {q(ran['rejected'][dev])}")
+    return f"Missing output ({mo.get('decision')}): " + "; ".join(parts) if parts else ""
+
 def cve_rows(rep, section, call=None):
     """One row per CVE on each device in rep[section] ('findings', 'unconfirmed')."""
     plan = {r["device"]: r for r in rep.get("upgrade_plan") or []}
@@ -140,7 +157,7 @@ def cve_rows(rep, section, call=None):
                          "Upgrade target": target, "Sources": _sources(f, x),
                          "CISA KEV": "yes" if f.get("kev") else "no",
                          "Internet-facing": "yes" if (x.get("inputs") or {}).get("publicly_exposed") else "no",
-                         "What closes it": mask(closes),
+                         "What closes it": mask(_join([closes, missing_note(rep, x)])),
                          "Check commands": _join(x.get("check_commands") or [])})
     return rows
 

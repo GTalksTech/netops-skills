@@ -165,13 +165,13 @@ def test_a_script_only_run_then_a_harness_run_then_the_script_reuses_its_calls(t
     assert any((out / "reports").glob("*.xlsx")) or any((out / "reports").glob("*.csv"))     # issue #64
     # 2. the skill in a harness: it waits for the model, the model judges and writes the fix
     #    options (issue #63), --judged checks; a --judged pass may wait once more for fix options
-    second = run(repo, monkeypatch, capsys, out=out)
+    second = run(repo, monkeypatch, capsys, "--skip-missing", out=out)   # #66's question: answered no
     assert second["status"] == "judge" and second["model_calls"]["to_judge"] == 10
     lab.write_calls(out, lab.recorded_calls())
     got = second
     for _ in range(2):
         fake_model.fix_options(lab.load(got["model_calls"]["to_judge_file"]), out, lab.NOW.date())
-        got = run(repo, monkeypatch, capsys, "--judged", out=out)
+        got = run(repo, monkeypatch, capsys, "--judged", "--skip-missing", out=out)
         if "status" not in got:
             break
     assert "status" not in got and got["model_calls"]["accepted"] == 10
@@ -189,7 +189,7 @@ def test_a_script_only_run_then_a_harness_run_then_the_script_reuses_its_calls(t
     assert lab.entry(report(out), WEBUI, "rtr-01")[0] == "findings"
     assert not third["changes"].get("not_judged")
     # a later harness run has nothing to ask either
-    assert "status" not in run(repo, monkeypatch, capsys, out=out)
+    assert "status" not in run(repo, monkeypatch, capsys, "--skip-missing", out=out)
 
 
 def test_the_models_upgrade_path_reads_are_saved_and_reused(tmp_path):

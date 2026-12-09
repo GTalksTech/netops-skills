@@ -13,7 +13,9 @@
 #                                        [--refresh-snapshot | --keep-snapshot] [--unattended]
 #                                        [--judged]   (second pass, after the model wrote its calls)
 #                                        [--scan-folder DIR]   (the answer to the first-run question)
-#               python vulnscan.py tag   [--repo DIR] --device D [--criticality C] [--exposure E]
+#                                        [--run-missing | --skip-missing]   (the answer to the
+#                                        missing-output question)
+#               python vulnscan.py tag  [--repo DIR] --device D [--criticality C] [--exposure E]
 #                                        [--write]   (only after the user approved the tag)
 #               python vulnscan.py profile --platform P --add-command "show ..."
 #                                        [--write]   (only after the user approved the command)
@@ -51,6 +53,10 @@
 #               the same command with --judged, which checks every quote (modelcalls.py).
 #               A match with no accepted call is unconfirmed with one reason, what closes it and,
 #               when the model said something, its lead (issue #58).
+#               A call unconfirmed because the snapshot lacks a check command's output: an
+#               interactive run asks once to run those exact read-only commands; on yes
+#               network-snapshot's runner runs them and saves the output with the snapshot, and the
+#               waiting calls are judged again; never in an unattended run (missingoutput.py, #66).
 # ============================================================
 import argparse
 import datetime as dt
@@ -72,6 +78,7 @@ import events as events_mod  # noqa: E402
 import fgt_logs  # noqa: E402  (the FortiGate IPS log network-snapshot saved)
 import fixoptions  # noqa: E402  (fix options with the model's cited trade-offs, the upgrade-path note)
 import freshness  # noqa: E402
+import missingoutput  # noqa: E402  (ask before running a check command the snapshot has no output of)
 import modelcalls  # noqa: E402  (the run-time path: evidence, the model's calls and their check)
 import pluginlib  # noqa: E402,F401  (puts the network-ops lib on the path)
 import scanfolder  # noqa: E402  (where this network's scan data lives, chosen on the first run)
@@ -975,11 +982,20 @@ def main():
     ap.add_argument("--judged", action="store_true",
                     help="run: second pass, after the model wrote its calls to the calls file: the snapshot "
                          "and the advisory data are not refreshed again")
+    missing = ap.add_mutually_exclusive_group()
+    missing.add_argument("--run-missing", action="store_true",
+                         help="run: the user said yes to the missing-output question: network-snapshot runs the "
+                              "read-only commands it listed, then the scan reads their output")
+    missing.add_argument("--skip-missing", action="store_true",
+                         help="run: the user said no to the missing-output question: those calls stay unconfirmed")
     args = ap.parse_args()
     args.no_cves = False
     if args.scan_folder and (args.out or args.unattended or args.action not in ("fetch", "run")):
         ap.error("--scan-folder is the user's answer to the first-run question: only on an interactive run or "
                  "fetch, and never with --out")
+    if (args.run_missing or args.skip_missing) and (args.unattended or args.action != "run"):
+        ap.error("--run-missing and --skip-missing are the user's answer to the missing-output question: only on "
+                 "an interactive run (a scheduled run never runs a command on a device)")
     if args.action in ("fetch", "run", "finding"):     # finding reads the scan folder's last report: never asks
         try:
             ask = scanfolder.settle(args, args.action != "finding" and not (args.unattended or args.judged))
@@ -1113,6 +1129,51 @@ def api_age_notes(rep, limit_hours, now):
     return out
 
 
+def missing_section(rep, plan, asked, args, ask):
+    """The report's missing_output (issue #66): the read-only commands that would settle the calls
+    unconfirmed for want of saved output, per device, what was decided about them and, after a yes,
+    what network-snapshot ran and saved, with each command offered as a profile addition and as an
+    issue for the project. Its notes say the same in one line each."""
+    n, cmds = missingoutput.count(plan), missingoutput.listing(plan) if plan["devices"] else ""
+    if not (n or plan["refused"] or plan["not_runnable"] or asked):
+        return
+    decision = ("ran" if asked else "asked" if ask else "not run: unattended run" if args.unattended else
+                "declined" if args.skip_missing else "not asked again" if n else "none")
+    sec = {"decision": decision, "commands": plan["devices"], "refused": plan["refused"],
+           "not_runnable": plan["not_runnable"]}
+    notes = rep["notes"]
+    if args.unattended and n:
+        notes.append(f"{n} read-only command(s) would settle unconfirmed calls ({cmds}): a scheduled run never runs "
+                     "them; run the scan interactively to be asked")
+    elif decision == "declined" and n:
+        notes.append(f"not run (the user said no): {cmds}; those calls stay unconfirmed")
+    for r in plan["refused"]:
+        notes.append(f"{r['device']}: the check command '{r['command']}' is not a plain read (show, get or display "
+                     "with no pipe that writes): never run; check it by hand")
+    if asked:
+        sec["ran"] = {k: asked[k] for k in ("command", "error", "commit", "saved", "rejected", "refused",
+                                            "command_errors", "failures")}
+        sec["offers"] = missingoutput.offers(asked, args.out)
+        if asked["error"]:
+            notes.append(f"network-snapshot could not run the asked commands ({asked['error']}): those calls stay "
+                         "unconfirmed")
+        elif asked["saved_count"]:
+            notes.append(f"network-snapshot ran {asked['saved_count']} read-only command(s) the scan asked for and "
+                         f"saved the output with the snapshot (commit {asked['commit'] or 'none: not a git repo'}); "
+                         "until a command is in the snapshot profile, a later snapshot does not refresh it "
+                         "(missing_output.offers)")
+        for d, cs in asked["rejected"].items():
+            notes.append(f"{d} rejected {', '.join(repr(c) for c in cs)} (not supported, or not allowed for the "
+                         "snapshot account): those calls stay unconfirmed")
+        for f in asked["failures"]:
+            notes.append(f"network-snapshot could not run the asked commands on {f['device']}: {f['error']}")
+        for r in asked["refused"]:
+            notes.append(f"{r['device']}: '{r['command']}' refused, not a read-only command: never run")
+    elif args.run_missing:
+        notes.append("--run-missing: no missing-output question was open, so nothing ran")
+    rep["missing_output"] = sec
+
+
 def scan(args):
     """The 'run' command: the snapshot's age (ask, keep or refresh), the advisory refresh, the scan
     and what changed since the last run. Unattended: never asks, refreshes a stale snapshot itself."""
@@ -1130,6 +1191,10 @@ def scan(args):
         return 0
     refreshed, err = (first.get("advisories") or [False, None])[:2] if judged else advisory_step(args)
     checks = load_checks()
+    # the user said yes to the missing-output question: network-snapshot runs those commands first
+    if args.skip_missing or not (judged or args.run_missing):
+        missingoutput.close(args.out)       # a no, or a new run: a question it asks shows its commands again
+    asked = missingoutput.run_yes(SNAPSHOT_SCRIPT, repo, args.out) if args.run_missing else None
     rep = build(args)
     rep["mode"] = "unattended" if args.unattended else "interactive"
     where = getattr(args, "scan_folder_info", None)
@@ -1145,28 +1210,43 @@ def scan(args):
     # changed, coverage gaps) moves on only with the pass that ends
     # the run: --judged, an unattended run, or a run with nothing to judge.
     # A --judged pass with rejected calls waits once more, for the model to correct them once.
-    attempt = int(first.get("judged_passes") or 0) + 1 if judged else 0
+    # New output from the missing-output commands: the waiting calls are judged as on a first pass.
+    judged_now = judged and not (asked and asked["saved_count"])
+    if asked is None and judged:
+        asked = missingoutput.load_ran(args.out)     # this run's yes pass, while its output is judged
+    attempt = int(first.get("judged_passes") or 0) + 1 if judged_now else 0
     # Fix options (issue #63) can first be asked for on a --judged pass (an upgrade target needs the
     # affected calls): that pass waits once more for them, like rejected calls.
     fix = bool(mc["trade_offs_to_write"] or mc["upgrade_paths_to_read"])
     waiting = bool(mc["to_judge"] or mc["end_of_support_to_read"] or fix) and not args.unattended and \
-        (not judged or (bool(mc["rejected"] or fix) and attempt < 2))
-    mc["pass"] = (changes.WAITING_PASS + ("the model's calls" if not judged else
+        (not judged_now or (bool(mc["rejected"] or fix) and attempt < 2))
+    # Calls the snapshot lacks output for (#66): asked once, on the pass that would end the run.
+    plan = missingoutput.plan(rep["unconfirmed"], load_devices(repo))
+    answered = args.run_missing or args.skip_missing or asked is not None
+    ask_missing = bool(missingoutput.count(plan)) and not (args.unattended or answered or waiting)
+    missing_section(rep, plan, asked, args, ask_missing)
+    if ask_missing:
+        missingoutput.save_asked(args.out, plan)
+    mc["pass"] = (changes.WAITING_PASS + ("the model's calls" if not judged_now else
                                           "the rejected calls, corrected once" if mc["rejected"] else
                                           "the fix options' trade-offs and upgrade paths")
-                  if waiting else "final")
-    out, stamp, book = write_reports(rep, checks, args.out, history=not waiting)
+                  if waiting else changes.WAITING_PASS + "the user's answer to the missing-output question"
+                  if ask_missing else "final")
+    pending = waiting or ask_missing
+    out, stamp, book = write_reports(rep, checks, args.out, history=not pending)
     modelcalls.write(args.to_judge, args.out, {"snapshot_freshness": fr, "advisories": [refreshed, err],
                                                "judged_passes": attempt})
-    if not waiting:
+    if not pending:
         changes.save(args.out, rep)
     lead = {"changes": rep["changes"]} if args.unattended else {}
+    if ask_missing:     # first, so the model asks it before anything else
+        lead = missingoutput.question(plan)
     if waiting:     # first, so the model sees it before the summary
         lead = {"status": "judge", "model_calls": {**{k: mc[k] for k in ("to_judge", "to_judge_file", "calls_file",
                                                                          "end_of_support_to_read")},
                                                    **({"rejected_calls": mc["rejected_calls"],
-                                                       "how": modelcalls.HOW_AGAIN} if judged and mc["rejected"] else
-                                                      {} if judged or not mc["to_judge"] else
+                                                       "how": modelcalls.HOW_AGAIN} if judged_now and mc["rejected"] else
+                                                      {} if judged_now or not mc["to_judge"] else
                                                       {"how": modelcalls.HOW}),
                                                    **({"end_of_support_how": support.HOW}
                                                       if mc["end_of_support_to_read"] else {}),
@@ -1208,6 +1288,7 @@ def scan(args):
                                              for f in rep["fortigate_logs"] if f["configured"]]}
                          if any(f["configured"] for f in rep.get("fortigate_logs") or []) else {}),
                       "profile_proposals": [p["apply"] for p in rep["coverage"]["proposals"]],
+                      **({"missing_output": rep["missing_output"]} if rep.get("missing_output") else {}),
                       "snapshot": {k: fr.get(k) for k in ("decision", "oldest", "age_hours", "max_age_hours")},
                       "advisories": rep["advisory_cache"],
                       **({"scan_folder": rep["scan_folder"]["path"]} if rep.get("scan_folder") else {}),

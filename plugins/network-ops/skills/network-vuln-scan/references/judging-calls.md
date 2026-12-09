@@ -257,4 +257,6 @@ explain the call. A match with no accepted call is unconfirmed and carries `reas
 what closes it) and `model_call.state`: `waiting`, `stale`, `rejected` (with `problems`),
 `source not fetched` or `lead only`. An `unconfirmed` call of yours that passed the check has
 reason `output missing`: the check commands with no saved output are in `reason.commands`, and
-the report proposes adding them to the snapshot.
+the report proposes adding them to the snapshot. An interactive run then asks whether to run them
+now (SKILL.md, Missing output); on yes their output is saved and the run waits for your call on
+it: judge those matches again from the new lines.

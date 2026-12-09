@@ -49,3 +49,17 @@ def test_api_collector_files(tmp_path):
     assert snapshotfiles.read_json(log) is None         # not a mapping
     log.write_text('{"rows": []}', encoding="utf-8")
     assert snapshotfiles.read_json(log) == {"rows": []}
+
+
+@pytest.mark.parametrize("cmd", ["show snmp user", "get system status", "display version",
+                                 "show running-config | include snmp", "show configuration | display set"])
+def test_a_plain_read_passes_the_read_only_rule(cmd):
+    assert snapshotfiles.check_command(cmd) == cmd
+
+
+@pytest.mark.parametrize("cmd", ["copy running-config tftp:", "show run | redirect flash:x", "show run | tee x",
+                                 "show run | append x", "show clock; reload", "show ip route > x",
+                                 "show version\nreload", "", "sh run"])
+def test_anything_else_is_refused_by_the_read_only_rule(cmd):
+    with pytest.raises(ValueError):
+        snapshotfiles.check_command(cmd)

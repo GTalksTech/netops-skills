@@ -1231,6 +1231,81 @@ def _html_gaps(rep):
     return H
 
 
+# ---------- missing output (issue #66) ----------
+MISSING_DECISION = {
+    "asked": "The scan asked whether to run these read-only commands now; nothing has run yet.",
+    "ran": "The user said yes: network-snapshot's read-only runner ran them and saved the output with the snapshot.",
+    "declined": "The user said no: nothing ran, and these calls stay unconfirmed.",
+    "not run: unattended run": "A scheduled run never runs a command on a device: run the scan interactively to be "
+                               "asked.",
+    "not asked again": "Answered earlier in this run: not asked again.",
+    "none": "Nothing to run."}
+
+
+def missing_items(rep):
+    """The missing_output section as plain parts: {intro, commands: [text], refused, ran: [text], offers}, or
+    None when the run has none."""
+    mo = rep.get("missing_output")
+    if not mo:
+        return None
+    ran, lines = mo.get("ran") or {}, []
+    for d, rows in sorted((ran.get("saved") or {}).items()):
+        lines.append(f"{d}: saved {', '.join(repr(r['command']) for r in rows)}")
+    for d, cs in sorted((ran.get("rejected") or {}).items()):
+        lines.append(f"{d}: rejected {', '.join(repr(c) for c in cs)} (not supported, or not allowed for the account)")
+    lines += [f"{f['device']}: not run ({f['error']})" for f in ran.get("failures") or []]
+    if ran.get("error"):
+        lines.append(f"network-snapshot could not run them: {ran['error']}")
+    if ran.get("commit"):
+        lines.append(f"snapshot commit {ran['commit']}")
+    refused = (mo.get("refused") or []) + (ran.get("refused") or [])
+    return {"intro": MISSING_DECISION.get(mo.get("decision"), ""),
+            "commands": [f"{e['device']}: {', '.join(repr(c) for c in e['commands'])} (settles "
+                         f"{', '.join(e.get('cves') or [])})" for e in mo.get("commands") or []],
+            "refused": [f"{r['device']}: {r['command']!r}, never run: check it by hand" for r in refused],
+            "not_runnable": [f"{e['device']}: {', '.join(repr(c) for c in e['commands'])} ({e['why']})"
+                             for e in mo.get("not_runnable") or []],
+            "ran": lines, "offers": mo.get("offers") or []}
+
+
+def _md_missing(rep):
+    m = missing_items(rep)
+    if m is None:
+        return []
+    L = ["## Missing output", "", m["intro"], ""]
+    for head, key in (("Commands that would settle unconfirmed calls", "commands"),
+                      ("Refused (not a plain read)", "refused"), ("Not reachable by network-snapshot", "not_runnable"),
+                      ("What ran", "ran")):
+        if m[key]:
+            L += [f"{head}:", ""] + [f"- {x}" for x in m[key]] + [""]
+    for o in m["offers"]:
+        L += [f"- Offer for `{o['command']}` ({o['platform']}): profile, once approved: `{o['profile']['apply']}`; "
+              f"issue, if the user wants it: `{o['issue']['create']}`"]
+    return L + ([""] if m["offers"] else [])
+
+
+def _html_missing(rep):
+    m = missing_items(rep)
+    if m is None:
+        return []
+    H = ["<h2>Missing output</h2>", f"<p class=\"muted\">{_e(m['intro'])}</p>"]
+    for head, key in (("Commands that would settle unconfirmed calls", "commands"),
+                      ("Refused (not a plain read)", "refused"), ("Not reachable by network-snapshot", "not_runnable"),
+                      ("What ran", "ran")):
+        if m[key]:
+            H.append(f"<h3>{_e(head)}</h3><ul class=\"tight\">" + "".join(f"<li>{_e(x)}</li>" for x in m[key])
+                     + "</ul>")
+    if m["offers"]:
+        H.append("<h3>Keep them</h3><p class=\"muted\">Each command as a permanent snapshot profile addition and "
+                 "as an issue for the project. Nothing is applied or filed until the user runs it.</p>"
+                 "<ul class=\"tight\">")
+        H += [f"<li><code>{_e(o['command'])}</code> ({_e(o['platform'])})<ul>"
+              f"<li>Profile, once approved: <code>{_e(o['profile']['apply'])}</code></li>"
+              f"<li>Issue, if wanted: <code>{_e(o['issue']['create'])}</code></li></ul></li>" for o in m["offers"]]
+        H.append("</ul>")
+    return H
+
+
 def _rule_text(x):
     """The rule that set a priority and its drivers, in words ('' in the deadline model)."""
     if not x.get("rule"):
@@ -1324,7 +1399,7 @@ def _not_seen(rep, checks):
 # devices (story 28) and what the scan could not see come before the not-affected appendix. The
 # ways to improve the scan (optional keys) close the report (issue #64).
 SCAN_SECTIONS = ("coverage", "changes", "summary", "upgrade_plan", "findings", "accepted_risk",
-                 "unconfirmed", "lab_tested", "untagged", "notes", "not_affected", "setup_tips")
+                 "unconfirmed", "missing_output", "lab_tested", "untagged", "notes", "not_affected", "setup_tips")
 # The parked config check (seccheck.py) keeps its own layout, with its config-only sections.
 PARKED_SECTIONS = ("setup_tips", "coverage", "changes", "summary", "upgrade_plan", "posture", "findings",
                    "unconfirmed", "untagged", "hygiene", "accepted_risk", "good", "notes", "not_affected",
@@ -1610,7 +1685,7 @@ MD_SECTIONS = {
     "coverage": lambda r, c: _md_gaps(r), "summary": _md_summary, "upgrade_plan": lambda r, c: _md_upgrade(r),
     "posture": _md_posture, "findings": _md_findings, "accepted_risk": lambda r, c: _md_accepted(r),
     "unconfirmed": lambda r, c: _md_calls(r, "unconfirmed"), "untagged": lambda r, c: _md_untagged(r),
-    "lab_tested": lambda r, c: _md_lab_tested(r),
+    "lab_tested": lambda r, c: _md_lab_tested(r), "missing_output": lambda r, c: _md_missing(r),
     "hygiene": _md_hygiene, "good": _md_good, "notes": _md_not_seen,
     "not_affected": lambda r, c: _md_calls(r, "not_affected"), "controls": _md_controls,
 }
@@ -1843,7 +1918,7 @@ HTML_SECTIONS = {
     "posture": lambda r, c: [] if _scan_only(r) else _html_posture(r["posture"]), "findings": _html_findings,
     "accepted_risk": lambda r, c: _html_accepted(r), "unconfirmed": lambda r, c: _html_calls(r, "unconfirmed"),
     "untagged": lambda r, c: _html_untagged(r), "hygiene": _html_hygiene, "good": _html_good,
-    "lab_tested": lambda r, c: _html_lab_tested(r),
+    "lab_tested": lambda r, c: _html_lab_tested(r), "missing_output": lambda r, c: _html_missing(r),
     "notes": _html_not_seen, "not_affected": lambda r, c: _html_calls(r, "not_affected"), "controls": _html_controls,
 }
 

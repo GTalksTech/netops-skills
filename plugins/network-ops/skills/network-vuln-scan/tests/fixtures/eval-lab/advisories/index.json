@@ -1,0 +1,352 @@
+{
+ "platform_cves": {
+  "cisco_ios": [
+   "CVE-2018-0171",
+   "CVE-2019-12660",
+   "CVE-2023-20198",
+   "CVE-2023-20273",
+   "CVE-2025-20162",
+   "CVE-2025-20196",
+   "CVE-2025-20221",
+   "CVE-2025-20240",
+   "CVE-2025-20313",
+   "CVE-2025-20314",
+   "CVE-2025-20315",
+   "CVE-2025-20334",
+   "CVE-2025-20338",
+   "CVE-2025-20352",
+   "CVE-2025-20363",
+   "CVE-2026-20004",
+   "CVE-2026-20012",
+   "CVE-2026-20083",
+   "CVE-2026-20110",
+   "CVE-2026-20112",
+   "CVE-2026-20113",
+   "CVE-2026-20114",
+   "CVE-2026-20115",
+   "CVE-2026-20263",
+   "CVE-2026-20267",
+   "CVE-2026-20268",
+   "CVE-2026-20269",
+   "CVE-2026-20270",
+   "CVE-2026-20271",
+   "CVE-2026-20272",
+   "CVE-2026-20273",
+   "CVE-2026-20301",
+   "CVE-2026-20308",
+   "CVE-2026-20311"
+  ],
+  "fortinet": [
+   "CVE-2022-40684",
+   "CVE-2024-21762",
+   "CVE-2024-26010",
+   "CVE-2024-55591",
+   "CVE-2025-24472",
+   "CVE-2026-126253",
+   "CVE-2026-126254",
+   "CVE-2026-126255",
+   "CVE-2026-126256"
+  ]
+ },
+ "kev": {
+  "CVE-2018-0171": {
+   "vendorProject": "Cisco",
+   "product": "IOS and IOS XE",
+   "vulnerabilityName": "Cisco IOS and IOS XE Software Smart Install Remote Code Execution Vulnerability",
+   "dateAdded": "2021-11-03",
+   "knownRansomwareCampaignUse": "Unknown",
+   "notes": "https://nvd.nist.gov/vuln/detail/CVE-2018-0171"
+  },
+  "CVE-2023-20198": {
+   "vendorProject": "Cisco",
+   "product": "IOS XE Web UI",
+   "vulnerabilityName": "Cisco IOS XE Web UI Privilege Escalation Vulnerability",
+   "dateAdded": "2023-10-16",
+   "knownRansomwareCampaignUse": "Unknown",
+   "notes": "https://www.cisco.com/c/en/us/support/docs/ios-nx-os-software/ios-xe-dublin-17121/221128-software-fix-availability-for-cisco-ios.html;  https://nvd.nist.gov/vuln/detail/CVE-2023-20198"
+  },
+  "CVE-2023-20273": {
+   "vendorProject": "Cisco",
+   "product": "Cisco IOS XE Web UI",
+   "vulnerabilityName": "Cisco IOS XE Web UI Command Injection Vulnerability",
+   "dateAdded": "2023-10-23",
+   "knownRansomwareCampaignUse": "Unknown",
+   "notes": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iosxe-webui-privesc-j22SaA4z;  https://nvd.nist.gov/vuln/detail/CVE-2023-20273"
+  },
+  "CVE-2025-20352": {
+   "vendorProject": "Cisco",
+   "product": "IOS and IOS XE",
+   "vulnerabilityName": "Cisco IOS and IOS XE Software SNMP Denial of Service and Remote Code Execution Vulnerability",
+   "dateAdded": "2025-09-29",
+   "knownRansomwareCampaignUse": "Unknown",
+   "notes": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-snmp-x4LPhte ; https://nvd.nist.gov/vuln/detail/CVE-2025-20352"
+  },
+  "CVE-2022-40684": {
+   "vendorProject": "Fortinet",
+   "product": "Multiple Products",
+   "vulnerabilityName": "Fortinet Multiple Products Authentication Bypass Vulnerability",
+   "dateAdded": "2022-10-11",
+   "knownRansomwareCampaignUse": "Known",
+   "notes": "https://www.fortiguard.com/psirt/FG-IR-22-377;  https://nvd.nist.gov/vuln/detail/CVE-2022-40684"
+  },
+  "CVE-2024-21762": {
+   "vendorProject": "Fortinet",
+   "product": "FortiOS",
+   "vulnerabilityName": "Fortinet FortiOS Out-of-Bound Write Vulnerability",
+   "dateAdded": "2024-02-09",
+   "knownRansomwareCampaignUse": "Known",
+   "notes": "https://fortiguard.fortinet.com/psirt/FG-IR-24-015 ;   https://nvd.nist.gov/vuln/detail/CVE-2024-21762"
+  },
+  "CVE-2024-55591": {
+   "vendorProject": "Fortinet",
+   "product": "FortiOS and FortiProxy",
+   "vulnerabilityName": "Fortinet FortiOS and FortiProxy Authentication Bypass Vulnerability",
+   "dateAdded": "2025-01-14",
+   "knownRansomwareCampaignUse": "Known",
+   "notes": "https://fortiguard.fortinet.com/psirt/FG-IR-24-535 ; https://nvd.nist.gov/vuln/detail/CVE-2024-55591"
+  },
+  "CVE-2025-24472": {
+   "vendorProject": "Fortinet",
+   "product": "FortiOS and FortiProxy",
+   "vulnerabilityName": "Fortinet FortiOS and FortiProxy Authentication Bypass Vulnerability",
+   "dateAdded": "2025-03-18",
+   "knownRansomwareCampaignUse": "Known",
+   "notes": "https://fortiguard.fortinet.com/psirt/FG-IR-24-535 ; https://nvd.nist.gov/vuln/detail/CVE-2025-24472"
+  }
+ },
+ "epss": {
+  "CVE-2026-20311": {
+   "epss": 0.00158,
+   "percentile": 0.05075,
+   "date": "2026-12-08"
+  },
+  "CVE-2026-20308": {
+   "epss": 0.0032,
+   "percentile": 0.26833,
+   "date": "2026-12-08"
+  },
+  "CVE-2026-20301": {
+   "epss": 0.00327,
+   "percentile": 0.27778,
+   "date": "2026-12-08"
+  },
+  "CVE-2026-20273": {
+   "epss": 0.00277,
+   "percentile": 0.21425,
+   "date": "2026-12-08"
+  },
+  "CVE-2026-20272": {
+   "epss": 0.00408,
+   "percentile": 0.37109,
+   "date": "2026-12-08"
+  },
+  "CVE-2026-20271": {
+   "epss": 0.00277,
+   "percentile": 0.21425,
+   "date": "2026-12-08"
+  },
+  "CVE-2026-20270": {
+   "epss": 0.00283,
+   "percentile": 0.22246,
+   "date": "2026-12-08"
+  },
+  "CVE-2026-20269": {
+   "epss": 0.00283,
+   "percentile": 0.22246,
+   "date": "2026-12-08"
+  },
+  "CVE-2026-20268": {
+   "epss": 0.00283,
+   "percentile": 0.22246,
+   "date": "2026-12-08"
+  },
+  "CVE-2026-20267": {
+   "epss": 0.0026,
+   "percentile": 0.18731,
+   "date": "2026-12-08"
+  },
+  "CVE-2026-20263": {
+   "epss": 0.00328,
+   "percentile": 0.27817,
+   "date": "2026-12-08"
+  },
+  "CVE-2026-20115": {
+   "epss": 0.00181,
+   "percentile": 0.07963,
+   "date": "2026-12-08"
+  },
+  "CVE-2026-20114": {
+   "epss": 0.0032,
+   "percentile": 0.26849,
+   "date": "2026-12-08"
+  },
+  "CVE-2026-20113": {
+   "epss": 0.00326,
+   "percentile": 0.27564,
+   "date": "2026-12-08"
+  },
+  "CVE-2026-20112": {
+   "epss": 0.00224,
+   "percentile": 0.13784,
+   "date": "2026-12-08"
+  },
+  "CVE-2026-20110": {
+   "epss": 0.00104,
+   "percentile": 0.01041,
+   "date": "2026-12-08"
+  },
+  "CVE-2026-20083": {
+   "epss": 0.00108,
+   "percentile": 0.01274,
+   "date": "2026-12-08"
+  },
+  "CVE-2026-20012": {
+   "epss": 0.00406,
+   "percentile": 0.36885,
+   "date": "2026-12-08"
+  },
+  "CVE-2026-20004": {
+   "epss": 0.00198,
+   "percentile": 0.09949,
+   "date": "2026-12-08"
+  },
+  "CVE-2025-20363": {
+   "epss": 0.07304,
+   "percentile": 0.94556,
+   "date": "2026-12-08"
+  },
+  "CVE-2025-20352": {
+   "epss": 0.43162,
+   "percentile": 0.98759,
+   "date": "2026-12-08"
+  },
+  "CVE-2025-20338": {
+   "epss": 0.00297,
+   "percentile": 0.23972,
+   "date": "2026-12-08"
+  },
+  "CVE-2025-20334": {
+   "epss": 0.00524,
+   "percentile": 0.45992,
+   "date": "2026-12-08"
+  },
+  "CVE-2025-20315": {
+   "epss": 0.00469,
+   "percentile": 0.42267,
+   "date": "2026-12-08"
+  },
+  "CVE-2025-20314": {
+   "epss": 0.00157,
+   "percentile": 0.04986,
+   "date": "2026-12-08"
+  },
+  "CVE-2025-20313": {
+   "epss": 0.00184,
+   "percentile": 0.08212,
+   "date": "2026-12-08"
+  },
+  "CVE-2025-20240": {
+   "epss": 0.00306,
+   "percentile": 0.25154,
+   "date": "2026-12-08"
+  },
+  "CVE-2025-20221": {
+   "epss": 0.00541,
+   "percentile": 0.47041,
+   "date": "2026-12-08"
+  },
+  "CVE-2025-20196": {
+   "epss": 0.00433,
+   "percentile": 0.39349,
+   "date": "2026-12-08"
+  },
+  "CVE-2025-20162": {
+   "epss": 0.00556,
+   "percentile": 0.47883,
+   "date": "2026-12-08"
+  },
+  "CVE-2023-20273": {
+   "epss": 0.92938,
+   "percentile": 0.99832,
+   "date": "2026-12-08"
+  },
+  "CVE-2023-20198": {
+   "epss": 0.99781,
+   "percentile": 0.99955,
+   "date": "2026-12-08"
+  },
+  "CVE-2019-12660": {
+   "epss": 0.00302,
+   "percentile": 0.24575,
+   "date": "2026-12-08"
+  },
+  "CVE-2018-0171": {
+   "epss": 0.99479,
+   "percentile": 0.99943,
+   "date": "2026-12-08"
+  },
+  "CVE-2026-126256": {
+   "epss": 0.00527,
+   "percentile": 0.46123,
+   "date": "2026-12-08"
+  },
+  "CVE-2026-126255": {
+   "epss": 0.00754,
+   "percentile": 0.56576,
+   "date": "2026-12-08"
+  },
+  "CVE-2026-126254": {
+   "epss": 0.00483,
+   "percentile": 0.43283,
+   "date": "2026-12-08"
+  },
+  "CVE-2026-126253": {
+   "epss": 0.00342,
+   "percentile": 0.29612,
+   "date": "2026-12-08"
+  },
+  "CVE-2025-24472": {
+   "epss": 0.07188,
+   "percentile": 0.94486,
+   "date": "2026-12-08"
+  },
+  "CVE-2024-55591": {
+   "epss": 0.95938,
+   "percentile": 0.99872,
+   "date": "2026-12-08"
+  },
+  "CVE-2024-26010": {
+   "epss": 0.00786,
+   "percentile": 0.57582,
+   "date": "2026-12-08"
+  },
+  "CVE-2024-21762": {
+   "epss": 0.8567,
+   "percentile": 0.99727,
+   "date": "2026-12-08"
+  },
+  "CVE-2022-40684": {
+   "epss": 0.99984,
+   "percentile": 0.99982,
+   "date": "2026-12-08"
+  }
+ },
+ "sources": {
+  "cisco_ios": {
+   "vendor": {
+    "cisco_csaf": 34
+   },
+   "cve_org_fallback": 0,
+   "errors": []
+  },
+  "fortinet": {
+   "vendor": {
+    "fortinet_csaf": 7
+   },
+   "cve_org_fallback": 2,
+   "errors": []
+  }
+ },
+ "fetched": "2026-12-09T10:30:44+00:00",
+ "kev_version": "2026.12.08"
+}

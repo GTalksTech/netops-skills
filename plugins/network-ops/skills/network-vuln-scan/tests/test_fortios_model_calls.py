@@ -419,8 +419,8 @@ def test_recorded_affected_fortios_call_is_accepted_with_its_proof_and_sources(t
     assert p["advisory"] == {"id": "FG-IR-24-036", "revision": "2025-06-23", "updated": "2025-06-23", "url": FGFM_PAGE}
     assert p["sources"]["version_match"] == "Fortinet PSIRT CSAF FG-IR-24-036"
     assert p["sources"]["vendor_quote"] == "FortiGuard advisory page FG-IR-24-036, section Summary"
-    # fgfm is on the internet port: the exposure the priority reads is that feature's
-    assert x["inputs"]["publicly_exposed"] and x["features_named"] == ["fgfm"]
+    # fgfm is no general feature (issue #61): the exposure is the device's own, internet-facing
+    assert x["inputs"]["publicly_exposed"] and x["features_named"] == []
     # affected on lines the model quoted from the saved 'show' itself, with no check command
     sec, x = lab.entry(rep, SSLVPN, "fw-01")
     assert sec == "findings" and x["priority"] == "P1" and x["proof"]["checks"] == []
@@ -568,9 +568,11 @@ def test_a_fortiguard_page_the_script_could_not_fetch_is_handed_to_the_models_we
     assert "advisories:unread:fw-02" in [g["key"] for g in rep["coverage"]["gaps"]]
 
 
-def test_fortios_records_cached_before_the_page_was_read_keep_the_table_call(tmp_path):
+def test_fortios_records_cached_before_the_page_was_read_wait_for_the_page(tmp_path):
+    """Issue #61: no hand-mapped table decides them: unconfirmed until the page is read."""
     old = [{k: v for k, v in r.items() if k != "advisory"} for r in records()]
     rep, doc = judged(tmp_path, recs=old)
-    assert rep["model_calls"]["to_judge"] == 0 and rep["model_calls"]["accepted"] == 0 and doc["to_judge"] == []
+    assert rep["model_calls"]["accepted"] == 0 and not rep["findings"]
     sec, x = lab.entry(rep, FGFM, "fw-01")
-    assert sec == "findings" and "model_call" not in x and x["proof"]["basis"].startswith("vendor advisory condition")
+    assert sec == "unconfirmed" and x["reason"]["code"] == "source not fetched"
+    assert {r["state"] for r in doc["to_judge"]} == {"source not fetched"}

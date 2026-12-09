@@ -19,6 +19,7 @@ SKILL = HERE.parent
 sys.path.insert(0, str(SKILL / "scripts"))
 import sanitize  # noqa: E402
 import vulnscan  # noqa: E402
+import fake_model  # noqa: E402
 
 FX = HERE / "fixtures"
 TEMPLATE = SKILL.parents[3] / ".github" / "ISSUE_TEMPLATE" / "2-bug-report.yml"
@@ -69,6 +70,11 @@ def _scan(repo, out, names, monkeypatch, capsys):
          "unsupported_commands": {}, "command_errors": {}}), encoding="utf-8")
     shutil.copytree(FX / "advisories", out / "advisories")
     monkeypatch.setattr(vulnscan.advisories, "fetch", lambda *a, **k: (_ for _ in ()).throw(AssertionError("fetched")))
+    # the model's calls, saved where the scan reads them (the stand-in model, fake_model.py)
+    args = type("A", (), {"repo": str(repo), "out": str(out), "site": None, "device": None, "events": None,
+                          "bucket_minutes": 60, "no_cves": False})()
+    vulnscan.build(args)
+    fake_model.judge(args.to_judge, out, {"CVE-2025-20352": fake_model.AFFECTED, **fake_model.SAMPLE})
     monkeypatch.setattr(sys, "argv", ["vulnscan.py", "run", "--repo", str(repo), "--out", str(out), "--offline"])
     monkeypatch.setattr(sys, "stdin", None)
     assert vulnscan.main() == 0

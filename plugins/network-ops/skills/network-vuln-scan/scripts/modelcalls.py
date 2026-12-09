@@ -11,11 +11,17 @@
 #               <out>/calls/calls.json      written by the model: its calls (references/judging-calls.md)
 # Author:       G Talks Tech
 # Notes:        Reads nothing per CVE from the skill's settings: the condition, the check commands
-#               and the workaround all come from the advisory fetched for this run. Which platforms
-#               are on this path is a platform setting (calls: model in settings/platforms.yaml):
-#               every platform since issue #60 (the vendor's text from its own source, else the
-#               vendor's CVE.org record, as settings/sources.yaml says). FortiOS (issue #59) is
+#               and the workaround all come from the advisory fetched for this run. Every version
+#               match on every platform is judged here: the hand-mapped table and its keyword path
+#               are gone (issue #61). The vendor's text comes from its own source, else the vendor's
+#               CVE.org record, as settings/sources.yaml says. FortiOS (issue #59) is
 #               read from the FortiGuard advisory page and checked with FortiOS show and grep.
+#               The only per-platform settings read here are the general features (web UI, SNMP,
+#               IKE, SSL VPN, Smart Install) in settings/platforms.yaml: the words that name each
+#               in a CVE's text (for the priority's exposure input), its generic check command and
+#               its off switch, shown on an unconfirmed call whose advisory gives neither.
+#               A cache record that holds neither the vendor's text nor why it is missing was
+#               cached before the scan kept the text: it is treated as a source not fetched.
 #               A call that is missing, was made on other evidence, or fails the check is never
 #               counted and never dropped (issue #58): the match is unconfirmed at its worst-case
 #               priority, with one reason and what closes it (reason), and is listed again in
@@ -30,15 +36,20 @@
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 
 import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
 import advisories
 import evidence
-from applicability import AFFECTED, CVE_RECORD, NOT_AFFECTED, UNCONFIRMED, named_features
 from devicefacts import ON
 from devicefacts.mask import mask
 
+AFFECTED, UNCONFIRMED, NOT_AFFECTED = "affected", "unconfirmed", "not affected"
+CVE_RECORD = "https://www.cve.org/CVERecord?id={}"
+# a cache record with neither the vendor's text nor why it is missing (cached before the scan kept it)
+CACHED_BEFORE_TEXT = "the advisory cache was written before the scan kept the vendor's text: run the scan online " \
+                     "so the fetch reads it again"
 FOLDER = "calls"
 TO_JUDGE, CALLS = "to-judge.json", "calls.json"
 WAITING, STALE, REJECTED, ACCEPTED, HELD = "waiting", "stale", "rejected", "accepted", "held"
@@ -74,13 +85,38 @@ def _squeeze(text):
     return " ".join(str(text or "").split())
 
 
-def on_path(pcfg, rec):
-    """Whether this match is judged on the run-time path: the platform (for this device's OS) is
-    set to it, and the advisory's own condition text reached the cache or the fetch says it did
-    not (advisory_unread, advisories.fetch). A record cached before the fetch kept either has
-    neither: it keeps the table path's call until the next fetch reads it again, which an online
-    run does first (advisories.fetch, fresh). The table path itself goes with issue #61."""
-    return (pcfg or {}).get("calls") == "model" and (has_text(rec) or bool(rec.get("advisory_unread")))
+def general_features(pcfg):
+    """{feature: {match, check, off}} of a platform (features in settings/platforms.yaml): the
+    general features only, each with the words that name it in a CVE's text, its generic check
+    commands and its off switch."""
+    out = {}
+    for name, spec in ((pcfg or {}).get("features") or {}).items():
+        out[name] = {"match": spec.get("match") or "", "check": list(spec.get("check") or []),
+                     "off": spec.get("turn_off")}
+    return out
+
+
+def named_features(rec, pcfg):
+    """The general features a CVE's title, description or short condition names (their match words
+    in settings/platforms.yaml). Never a call: the priority's exposure input reads whether a named
+    feature that is on faces the internet, and an unconfirmed call shows their generic checks."""
+    text = f"{rec.get('title', '')} {rec.get('description', '')} {rec.get('configurations', '')}"
+    return [f for f, spec in general_features(pcfg).items() if spec["match"] and re.search(spec["match"], text, re.I)]
+
+
+def advisory_link(rec, pcfg):
+    """The vendor advisory: the first CVE reference on the vendor's advisory site (advisory_ref in
+    platforms.yaml), else the first https reference, else the vendor's advisory page."""
+    refs = [r for r in rec.get("refs") or [] if str(r).startswith("https://")]
+    rx = (pcfg or {}).get("advisory_ref")
+    vendor = [r for r in refs if rx and re.search(rx, r)]
+    return (vendor or refs or [(pcfg or {}).get("psirt")])[0]
+
+
+def links(rec, pcfg):
+    """The CVE record and the vendor advisory: the advisory the fetch read, else advisory_link."""
+    adv = rec.get("advisory") or {}
+    return {"cve": CVE_RECORD.format(rec["id"]), "advisory": adv.get("url") or advisory_link(rec, pcfg)}
 
 
 def has_text(rec):
@@ -243,10 +279,10 @@ def exposure_features(rec, dev, pcfg):
     return named if any((feats.get(f) or {}).get("state") == ON for f in named) else []
 
 
-def accepted_call(call, req, adv, parts, pcfg, named=(), links=None):
-    """The scan's call entry (the shape applicability.call returns) for a model call that passed
-    the check, with its proof and where each field came from. named: exposure_features. links:
-    the table path's, for an advisory link when the text came from the CVE record (CVE.org)."""
+def accepted_call(call, req, adv, parts, pcfg, named=(), links=None, rec=None):
+    """The scan's call entry for a model call that passed the check, with its proof and where each
+    field came from. named: exposure_features. links: the match's (links()), for an advisory link
+    when the text came from the CVE record (CVE.org). rec: the cache record."""
     status = call["status"]
     vendor = pcfg.get("vendor") or "the vendor"
     quote = _squeeze(call.get("vendor_quote"))
@@ -283,21 +319,34 @@ def accepted_call(call, req, adv, parts, pcfg, named=(), links=None):
            "links": {"cve": CVE_RECORD.format(req["cve"]),
                      "advisory": adv.get("url") or (links or {}).get("advisory")}}
     if status == UNCONFIRMED:
-        out.update({**by_hand(adv), "reason": reason(OUTPUT_MISSING, req),
+        out.update({**by_hand(adv, rec, pcfg), "reason": reason(OUTPUT_MISSING, req),
                     **lead(call.get("lead"), call.get("reasoning"), LEAD_UNSETTLED)})
     return out
 
 
-def by_hand(adv, rec=None):
+def by_hand(adv, rec=None, pcfg=None):
     """What every unconfirmed call carries to settle it by hand: the vendor's condition, its
-    workaround and its check commands. adv: None when the advisory text could not be fetched."""
+    workaround and its check commands. adv: None when the advisory text could not be fetched.
+    Where the advisory gives no check command or no workaround, the general features its CVE text
+    names give their generic check commands and off switches (settings/platforms.yaml), said so
+    in by_hand_source."""
     adv, rec = adv or {}, rec or {}
+    feats = general_features(pcfg)
+    named = [feats[f] for f in named_features(rec, pcfg)] if rec else []
+    checks = [c["command"] for c in adv.get("check_commands") or []]
+    work = _squeeze((adv.get("workaround") or {}).get("text")) or rec.get("workarounds")
+    generic = {}
+    if not checks and named:
+        checks = list(dict.fromkeys(c for f in named for c in f["check"]))
+        generic["check_commands"] = "the general feature checks the CVE text names (settings/platforms.yaml)"
+    if not work and any(f["off"] for f in named):
+        work = " ".join(dict.fromkeys(f["off"] for f in named if f["off"]))
+        generic["workaround"] = "the general feature off switches the CVE text names (settings/platforms.yaml)"
     return {"unknown": [],
             "conditions": (adv.get("condition") or {}).get("text") or rec.get("configurations")
             or "see the vulnerable products section of the advisory",
-            "workaround": _squeeze((adv.get("workaround") or {}).get("text")) or rec.get("workarounds")
-            or "see the workarounds section of the advisory",
-            "check_commands": [c["command"] for c in adv.get("check_commands") or []]}
+            "workaround": work or "see the workarounds section of the advisory",
+            "check_commands": checks, **({"by_hand_source": generic} if generic else {})}
 
 
 def _quoted(commands):
@@ -348,22 +397,22 @@ def lead(call, reasoning, basis):
     return {"lead": call, "lead_reasoning": reasoning, "lead_basis": basis} if call or reasoning else {}
 
 
-def unconfirmed_call(req, rec, adv, links, why, lead_fields=None):
+def unconfirmed_call(req, rec, adv, links, why, lead_fields=None, pcfg=None):
     """The scan's call entry for a match on the run-time path with no accepted call: unconfirmed,
     with its one reason (why: reason()) and, when the model said something, its lead."""
-    return {"status": UNCONFIRMED, "named": [], "links": links, **by_hand(adv, rec), "reason": why,
+    return {"status": UNCONFIRMED, "named": [], "links": links, **by_hand(adv, rec, pcfg), "reason": why,
             **(lead_fields or {}),
             "proof": {"version": req["version"]["text"], "version_match": req["version"]["match"],
                       "condition": f"unconfirmed: {why['text']}", "basis": UNSETTLED, "lines": []}}
 
 
-def held_call(call, req, adv, parts, pcfg, dev, links=None):
+def held_call(call, req, adv, parts, pcfg, dev, links=None, rec=None):
     """A not-affected call that passed the check on a platform that is not lab-tested (issue #60):
     unconfirmed, with its reason (not lab-tested, and how to report a wrong call), the lead 'looks
     not affected' and the call's own proof, checked word for word. Scored as if affected."""
-    out = accepted_call(call, req, adv, parts, pcfg, (), links)
+    out = accepted_call(call, req, adv, parts, pcfg, (), links, rec)
     out["proof"] = {**out["proof"], "basis": BASIS_HELD}
-    out.update({"status": UNCONFIRMED, **by_hand(adv),
+    out.update({"status": UNCONFIRMED, **by_hand(adv, rec, pcfg),
                 "reason": reason(NOT_LAB_TESTED, req, advisories.platform_label(pcfg, dev)),
                 **lead(NOT_AFFECTED, call.get("reasoning"), LEAD_HELD), "model_call": {"state": HELD}})
     return out
@@ -399,18 +448,18 @@ class Session:
                             "match": f"{dev.get('version')} is listed as affected ({hit['matched_by']})"},
                 "folder": str(folder), "evidence": results}, folder
 
-    def decide(self, hit, dev, pcfg, call):
-        """The call for one version match. call: what the table path decided (applicability.call).
-        Off the run-time path: that call, untouched. On it: the model's call when one was made on
-        this evidence and passes the check; else unconfirmed, with the one reason why and what
-        closes it, 'model_call' saying where the model's call stands (waiting, stale, rejected,
-        source not fetched, lead only) and, when the model said something, its lead."""
+    def decide(self, hit, dev, pcfg):
+        """The call for one version match: the model's call when one was made on this evidence and
+        passes the check; else unconfirmed, with the one reason why and what closes it,
+        'model_call' saying where the model's call stands (waiting, stale, rejected, source not
+        fetched, lead only) and, when the model said something, its lead. Returns {status, named,
+        proof, links, model_call, and for an unconfirmed call: reason, conditions, workaround,
+        check_commands}."""
         pcfg = advisories.for_device(pcfg, dev)
         rec = hit["record"]
-        if not on_path(pcfg, rec):
-            return call
+        lk = links(rec, pcfg)
         if not has_text(rec):
-            return self._unfetched(hit, dev, pcfg, call)
+            return self._unfetched(hit, dev, pcfg, lk)
         adv = rec["advisory"]
         req, folder = self.request(hit, dev, pcfg)
         self.advisories[adv["id"]] = adv
@@ -427,15 +476,14 @@ class Session:
             # Not lab-tested (issue #60): the call passed the check, but a wrong not affected hides
             # a real vulnerability. Held as unconfirmed at its worst-case priority, with its proof.
             self.held += 1
-            return held_call(saved, req, adv, parts, pcfg, dev, call["links"])
+            return held_call(saved, req, adv, parts, pcfg, dev, lk, rec)
         if state == ACCEPTED:
             self.accepted += 1
             # an unconfirmed call is scored on the device's own exposure: the worst case
             named = [] if saved["status"] == UNCONFIRMED else exposure_features(rec, dev, pcfg)
-            return {**accepted_call(saved, req, adv, parts, pcfg, named, call["links"]),
+            return {**accepted_call(saved, req, adv, parts, pcfg, named, lk, rec),
                     "model_call": {"state": ACCEPTED}}
         note = {"state": state, **({"problems": problems} if problems else {})}
-        links = {"cve": CVE_RECORD.format(rec["id"]), "advisory": adv.get("url") or call["links"]["advisory"]}
         if state == REJECTED:
             # Never dropped, never counted (ADR 0002): what the model said is a lead with no
             # verified source. Its not affected never takes the CVE off the list.
@@ -448,15 +496,15 @@ class Session:
                          if state == STALE else None)
             said = {}
         self.requests.append({**req, **note})
-        return {**unconfirmed_call(req, rec, adv, links, why, said), "model_call": note}
+        return {**unconfirmed_call(req, rec, adv, lk, why, said, pcfg), "model_call": note}
 
-    def _unfetched(self, hit, dev, pcfg, call):
+    def _unfetched(self, hit, dev, pcfg, lk):
         """A match whose advisory text the script could not fetch: handed to the model's web fetch
         (a to-judge entry with 'fetch'). The script cannot check a quote from a page it never
         read, so the model's call is only ever a lead; with no call from the model either, the
-        source is a coverage gap (reason.gap)."""
+        source is a coverage gap (reason.gap). lk: the match's links (links())."""
         rec = hit["record"]
-        url = call["links"]["advisory"]
+        url = lk["advisory"]
         req, _ = self.request(hit, dev, pcfg, url)
         saved = self.saved.get((rec["id"].upper(), dev["name"]))
         problems = []
@@ -469,7 +517,7 @@ class Session:
                  not _squeeze(saved.get("reasoning"))),
                 ("it must give the https page it read (source_url)",
                  not str(saved.get("source_url") or "").startswith("https://"))) if bad]
-        unread = rec["advisory_unread"]
+        unread = rec.get("advisory_unread") or CACHED_BEFORE_TEXT
         why = reason(SOURCE_UNFETCHED, req, unread, url)
         if saved is not None and not problems:
             self.leads += 1
@@ -486,7 +534,7 @@ class Session:
                        "call with cve, device, evidence_id, status, reasoning and source_url (the page you "
                        "read). The script cannot check it: it is shown as a lead on an unconfirmed call. If "
                        "you cannot open the page, add no call: the source is then a coverage gap."}})
-        return {**unconfirmed_call(req, rec, None, call["links"], why, said), "model_call": note}
+        return {**unconfirmed_call(req, rec, None, lk, why, said, pcfg), "model_call": note}
 
     def summary(self):
         """What the report says about the run-time path: how many calls were accepted and how many

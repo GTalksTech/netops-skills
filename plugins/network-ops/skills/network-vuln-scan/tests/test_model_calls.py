@@ -14,7 +14,6 @@ import modelcalls_lab as lab
 from modelcalls_lab import NO_COND, SDWAN, SNMP, WEBUI, WEBUI_2, CONFIG
 
 import advisories  # noqa: E402  (on the path through modelcalls_lab)
-import applicability  # noqa: E402
 import evidence  # noqa: E402
 import vulnscan  # noqa: E402
 
@@ -243,17 +242,6 @@ def test_a_recorded_unconfirmed_call_stays_unconfirmed_with_the_models_reasoning
     assert lab.entry(rep, SDWAN, "rtr-02")[0] == "not_affected"
 
 
-def test_accepted_calls_read_no_per_cve_data_from_the_skill_settings(tmp_path, monkeypatch):
-    rep, _ = judged(tmp_path / "with")
-    monkeypatch.setattr(applicability, "load_conditions", lambda: {})      # settings/conditions.yaml gone
-    bare, _ = judged(tmp_path / "without")
-    assert bare["model_calls"]["accepted"] == 10
-    for cid in (WEBUI, WEBUI_2, SNMP, SDWAN, NO_COND):
-        for dev in ("rtr-01", "rtr-02"):
-            (s1, a), (s2, b) = lab.entry(rep, cid, dev), lab.entry(bare, cid, dev)
-            assert s1 == s2 and a["proof"] == b["proof"] and a["priority"] == b["priority"], (cid, dev)
-
-
 # ---------- the quote check ----------
 def rejected(tmp_path, cid, device, **change):
     calls = [c for c in lab.recorded_calls() if (c["cve"], c["device"]) != (cid, device)]
@@ -355,12 +343,18 @@ def test_a_call_made_on_other_evidence_is_not_used(tmp_path):
     assert lab.entry(rep, SNMP, "rtr-02")[1]["model_call"] == {"state": "accepted"}     # its evidence is unchanged
 
 
-def test_records_cached_before_the_vendor_text_stay_off_this_path(tmp_path):
-    # classic IOS is on the run-time path too since issue #60 (test_lab_tested.py)
+def test_records_cached_before_the_vendor_text_are_a_source_not_fetched(tmp_path):
+    """Issue #61: no table decides a record cached before the scan kept the vendor's text. It waits
+    for the model's web fetch (a lead only) and an online run, unconfirmed at its worst case."""
     old = [{k: v for k, v in r.items() if k != "advisory"} for r in lab.records()]      # a cache from before
     rep, doc = judged(tmp_path / "old", recs=old)       # until the next fetch reads them again (test_cisco_sources)
-    assert rep["model_calls"]["to_judge"] == 0 and rep["model_calls"]["accepted"] == 0
-    assert "model_call" not in lab.entry(rep, WEBUI, "rtr-01")[1]
+    assert rep["model_calls"]["accepted"] == 0 and not rep["findings"] and not rep["not_affected"]
+    sec, x = lab.entry(rep, WEBUI, "rtr-01")
+    assert sec == "unconfirmed" and x["reason"]["code"] == "source not fetched"
+    assert "written before the scan kept the vendor's text" in x["reason"]["text"]
+    assert x["priority"] == "P1"                        # KEV, web UI on the internet: the worst case
+    req = next(r for r in doc["to_judge"] if (r["cve"], r["device"]) == (WEBUI, "rtr-01"))
+    assert req["fetch"]["url"].startswith("https://sec.cloudapps.cisco.com/")
 
 
 def test_an_unreadable_calls_file_is_said_and_uses_no_call(tmp_path):

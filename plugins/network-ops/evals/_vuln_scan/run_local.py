@@ -56,7 +56,7 @@ _orig_cc = socket.create_connection
 socket.create_connection = _no_conn
 '''
 
-TOOLS = ["Read", "Glob", "Grep", "Skill",
+TOOLS = ["Read", "Glob", "Grep", "Write", "Skill",
          "Bash(python *)", "Bash(python3 *)", "Bash(py *)",
          "PowerShell(python *)", "PowerShell(python3 *)", "PowerShell(py *)"]
 

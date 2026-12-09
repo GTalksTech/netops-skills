@@ -10,7 +10,7 @@ One Python package per job, each a folder directly under `lib/`:
 
 | Package | What it does | Used by |
 |---|---|---|
-| `devicefacts/` | Device facts from saved snapshot files (and, for FTD, saved FMC device records): version, model, internet-facing interfaces, features on / off / unknown, each with the lines that prove it | network-vuln-scan |
+| `devicefacts/` | Device facts from saved snapshot files (and, for FTD, saved FMC device records): version, model, internet-facing interfaces, general features (web UI, SNMP, IKE, SSL VPN, Smart Install; never one invented for a single advisory) on / off / unknown, each with the lines that prove it | network-vuln-scan |
 | `credentials/` | A device password by credential name: environment variable, then the inventory's command, then the OS credential store | network-snapshot, network-push |
 | `snapshotfiles/` | `slug(cmd)`: the file network-snapshot saves a show command's output to (`show running-config` → `show-running-config.txt`) | network-snapshot, network-vuln-scan |
 | `devicefacts/tables.py` | Rows from host and link tables: ARP, MAC table, trunks, CDP/LLDP, DHCP snooping and server bindings, FortiGate ARP and interface addresses; `norm_mac`, `short_if` | hosttable |

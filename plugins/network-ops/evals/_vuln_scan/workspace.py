@@ -10,7 +10,8 @@
 # Dependencies: standard library only, so it runs before pyyaml is known to be there.
 # Notes:        Snapshot time: network-snapshot's own last-report.json says the snapshot was taken
 #               now, so the scan asks no freshness question unless a device is missing from it.
-#               Advisory cache: the recorded cache (fetched 2026-11-07), re-dated to an hour ago,
+#               Advisory cache: the recorded cache (sample network: fetched 2026-11-07; lab: the
+#               answer-key eval's, recorded 2026-12-09), re-dated to an hour ago,
 #               except the offline scenario, which keeps its real, stale date.
 # ============================================================
 import datetime as dt
@@ -41,7 +42,7 @@ SCENARIOS = {
     # rewritten): fully read platforms, nothing affected, nothing unconfirmed
     "clean": {"source": "lab", "devices": {"hq-acc-sw-01": {"criticality": "support", "exposure": "internal"},
                                            "fw-01": {"criticality": "essential", "exposure": "public"}},
-              "rewrite": {"hq-acc-sw-01": [("Version 17.16.1a,", "Version 17.18.2,"), ("version 17.16", "version 17.18")],
+              "rewrite": {"hq-acc-sw-01": [("Version 17.16.1a,", "Version 17.18.4,"), ("version 17.16", "version 17.18")],
                           "fw-01": [("v8.0.1,", "v8.0.3,"), ("FGVM64-8.0.1-", "FGVM64-8.0.3-")]}},
     # IOS-XE 17.09.04 edge router, web UI on its internet interface: CVE-2023-20198 (CISA KEV) is P1
     "exploited": {"source": "sample",
@@ -110,13 +111,10 @@ def build(scenario, dest, now=None):
     (net / ".snapshot" / "last-report.json").write_text(json.dumps(snap, indent=1), encoding="utf-8")
 
     cache = sec / "advisories"
-    shutil.copytree(FX / "advisories", cache)
+    # the lab: the cache recorded for the answer-key eval (issue #61: every answer-key advisory on
+    # IOS XE and FortiOS, with the vendor's text); the sample network: the shared recorded cache
+    shutil.copytree(FX / ("eval-lab" if sc["source"] == "lab" else ".") / "advisories", cache)
     idx = json.loads((cache / "index.json").read_text(encoding="utf-8"))
-    if sc["source"] == "lab":             # the FortiOS 8.0.1 records cached live on 2026-11-26
-        for p in sorted((FX / "lab-v2" / "fortios-advisories").glob("*.json")):
-            rec = json.loads(p.read_text(encoding="utf-8"))
-            (cache / "cve" / f"{rec['id']}.json").write_text(json.dumps(rec), encoding="utf-8")
-            idx["platform_cves"].setdefault("fortinet", []).append(rec["id"])
     if not sc.get("stale_cache"):
         fresh = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=1)
         idx["fetched"] = fresh.isoformat(timespec="seconds")

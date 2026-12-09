@@ -24,6 +24,7 @@ from pathlib import Path
 import yaml
 
 import advisories
+import modelcalls
 import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
 from snapshotfiles import slug  # the file network-snapshot saves a command's output to
 
@@ -202,17 +203,16 @@ def _reach_fix(err, dev):
     return f"fix what stopped the snapshot ('{err}'), then run network-snapshot again"
 
 
-def gaps(facts, devices, unconfirmed, cache, platforms, conds, snap, repo, labels=None, no_cves=False,
+def gaps(facts, devices, unconfirmed, cache, platforms, snap, repo, no_cves=False,
          profiles=None, fmc=None, fgt=None):
     """Every coverage gap of this run, worst kind first: [{key, kind, devices, what, fix, cves,
     source, and for a condition a show command could settle: proposal {platform, command}}].
 
     facts: the device facts records; devices: their inventory entries; unconfirmed: the unconfirmed
     CVE findings; cache: the advisory cache (None: none); platforms: the merged platform settings;
-    conds: applicability.load_conditions(); snap: load_snapshot_report(repo); labels: feature ->
-    readable name; fmc: the FMC reads of this run (vulnscan.fmc_state), for the FTDs they manage;
-    fgt: the FortiGate IPS log reads of this run (vulnscan.fortigate_evidence)."""
-    labels = labels or {}
+    snap: load_snapshot_report(repo); fmc: the FMC reads of this
+    run (vulnscan.fmc_state), for the FTDs they manage; fgt: the FortiGate IPS log reads of this run
+    (vulnscan.fortigate_evidence)."""
     hints = role_hints()
     inv = {d["name"]: d for d in devices}
     snap = snap or {}
@@ -240,8 +240,7 @@ def gaps(facts, devices, unconfirmed, cache, platforms, conds, snap, repo, label
         folder = Path(repo) / str(d.get("site")) / n
         vcfg, ccfg = pcfg.get("version") or {}, pcfg.get("config") or {}
         files = {f for f in (vcfg.get("file"), vcfg.get("model_file"), ccfg.get("file")) if f}
-        fcfg = (conds.get(p) or {}).get("features") or {}
-        files |= {slug(base(c)) for f in fcfg.values() for c in f.get("check") or []}
+        files |= {slug(base(c)) for f in modelcalls.general_features(pcfg).values() for c in f["check"]}
         saved = saved_for(p) or []
         notes = d.get("notes") or []
         blocked = set()      # files whose command the device rejected or that failed
@@ -385,40 +384,18 @@ def gaps(facts, devices, unconfirmed, cache, platforms, conds, snap, repo, label
             n = x["device"]
             d = facts_by.get(n) or {}
             p = d.get("platform")
-            pcfg = advisories.for_device(platforms.get(p) or {}, d)     # classic IOS: depth version
+            pcfg = advisories.for_device(platforms.get(p) or {}, d)     # classic IOS: by_os
             if lost.get(n):
                 for k in lost[n]:
                     out.cve(k, f["id"])
                     g = out.by_key.get(k)
-                    if k.startswith("parser:") and g and x.get("check_commands"):   # conditions.yaml has some
+                    if k.startswith("parser:") and g and x.get("check_commands"):   # the advisory's own
                         g["commands"] = list(dict.fromkeys(g["commands"] + x["check_commands"]))
                         g["fix"] = _parser_fix(n, p, config_of(p) or (pcfg.get("config") or {}).get("file"),
                                                g["commands"], manual=pcfg.get("cve_matching") == "manual")
                 continue
-            checks = list(x.get("check_commands") or [])
-            if x.get("reason"):     # the run-time path (ADR 0002): the call says why it is unconfirmed
-                _reason_gap(out, n, p, f["id"], x, saved_for(p), config_of(p))
-                continue
-            if pcfg.get("depth") == "version":
-                g = out.add(f"by_hand:version:{n}", "by_hand", [n], f"the advisory cache holds no vendor advisory "
-                            f"text for these CVEs on {n} (cached before the scan kept it): the model has not judged "
-                            "them; run the scan online to fetch it", "", commands=[])
-                g["commands"] = list(dict.fromkeys(g["commands"] + checks))
-                g["fix"] = ("check each CVE's condition by hand (listed under Unconfirmed): " +
-                            ", ".join(f"'{c}'" for c in g["commands"])) if g["commands"] else \
-                    ("check each CVE's condition by hand (listed under Unconfirmed) against the vulnerable "
-                     "products section of its vendor advisory: the scan has no check command for this platform")
-                out.cve(g["key"], f["id"])
-            elif x.get("unknown"):
-                for feat in x["unknown"]:
-                    _condition_gap(out, n, d, p, feat, conds, labels, saved_for(p), config_of(p), repo)
-                    out.cve(f"condition:{n}:{feat}", f["id"])
-            else:
-                g = out.add(f"by_hand:unmapped:{n}", "by_hand", [n], f"no condition the scan can check for these "
-                            f"CVEs on {n}", f"read each advisory's vulnerable products section and check {n} by hand "
-                            f"({', '.join(repr(c) for c in checks) or 'its running config'}); report the CVE so its "
-                            "condition can be added to the scan")
-                out.cve(g["key"], f["id"])
+            # every unconfirmed call says why it is unconfirmed (ADR 0002, modelcalls.reason)
+            _reason_gap(out, n, p, f["id"], x, saved_for(p), config_of(p))
     for n, keys in lost.items():
         for k in keys:
             if k in out.by_key:
@@ -470,7 +447,7 @@ def _parser_what(n, d, dev, pcfg, p):
 def _parser_fix(n, p, config, commands=(), manual=False):
     """The fix for a platform with no config reader: version only until one exists. config: the
     profile command that saves its config, else the config file name, else None. commands: the
-    check commands of its unconfirmed CVEs (conditions.yaml), if any; manual: its CVEs are matched by
+    check commands of its unconfirmed CVEs (from their advisories), if any; manual: its CVEs are matched by
     hand anyway (cve_matching: manual), so there is no Unconfirmed list to check."""
     by_hand = "" if manual else (
         ", check each of its CVEs by hand (listed under Unconfirmed) " +
@@ -478,35 +455,6 @@ def _parser_fix(n, p, config, commands=(), manual=False):
     return (f"until {p} has a config reader the scan is version only on {n}: set exposure: public in the inventory "
             f"if {n} faces the internet{by_hand}, and file a test report with a sanitized copy of its config"
             + (f" ('{config}')" if config else " (its full configuration)") + " so a reader can be added")
-
-
-def _condition_gap(out, n, d, p, feat, conds, labels, saved, config_cmd, repo):
-    fcfg = ((conds.get(p) or {}).get("features") or {}).get(feat) or {}
-    checks = list(fcfg.get("check") or [])
-    label = labels.get(feat, feat)
-    detail = ((d.get("features") or {}).get(feat) or {}).get("detail") or "not read for this platform"
-    key = f"condition:{n}:{feat}"
-    if key in out.by_key:
-        return
-    saved = saved or []
-    missing = [base(c) for c in checks if not covered(c, saved, config_cmd)]
-    missing = list(dict.fromkeys(missing))
-    by_hand = ", ".join(f"'{c}'" for c in checks) or "the vendor's check"
-    what = f"whether {label} is on is not in the saved output of {n} ({detail})"
-    if missing and saved:
-        cmd = missing[0]
-        fix = (f"add '{cmd}' to the network-snapshot profile {p} (proposed below: nothing changes until you approve "
-               f"it), then run network-snapshot; until then, run {by_hand} by hand")
-        out.add(key, "condition", [n], what, fix, feature=feat, proposal={"platform": p, "command": cmd})
-        return
-    folder = Path(repo) / str(d.get("site")) / n
-    held = [f"{c} (saved as {slug(base(c))})" for c in checks if (folder / slug(base(c))).exists()
-            and slug(base(c)) != slug(config_cmd or "")]
-    pending = [base(c) for c in checks if base(c) in saved and not (folder / slug(base(c))).exists()]
-    fix = (f"the snapshot saves {', '.join(held)}, but the scan does not read it yet: check it there by hand"
-           if held else f"the profile {p} now saves '{pending[0]}': run network-snapshot again for {n}, then "
-           "check its output" if pending else f"the saved output does not settle it: run {by_hand} on {n} by hand")
-    out.add(key, "condition", [n], what, fix, feature=feat)
 
 
 # ---------- FMC (FTD versions) ----------

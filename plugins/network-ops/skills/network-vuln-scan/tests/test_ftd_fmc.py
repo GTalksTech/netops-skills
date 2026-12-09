@@ -1,6 +1,6 @@
 # Tests for FTD versions through FMC (issue #30): the FTD devices an FMC manages are read from its
 # REST API (a token, then GETs only), saved, turned into device facts and matched to Cisco
-# advisories like any Cisco platform at version depth; what the run could not get from FMC is a
+# advisories like any Cisco platform that is not lab-tested; what the run could not get from FMC is a
 # coverage gap with the change that closes it.
 # Offline. FMC answers are SYNTHETIC (tests/fixtures/fmc, built from Cisco's published FMC REST API
 # schema, not recorded from a real FMC: no FMC was available). The Cisco advisory is recorded:
@@ -83,9 +83,10 @@ def collect(fake=None, entry=ENTRY):
 
 
 # ---------- settings ----------
-def test_ftd_is_a_cisco_platform_matched_at_version_depth():
+def test_ftd_is_a_cisco_platform_that_is_not_lab_tested():
     s = SETTINGS["cisco_ftd"]
-    assert s["advisory_source"] == "cisco_csaf" and s["openvuln_os"] == "ftd" and s["depth"] == "version"
+    assert s["advisory_source"] == "cisco_csaf" and s["openvuln_os"] == "ftd"
+    assert not advisories.lab_tested(advisories.for_device(PLATFORMS["cisco_ftd"], {}))
     assert "a:cisco:firepower_threat_defense" in s["cpe"]
     assert "cisco_ftd" in PLATFORMS and PLATFORMS["cisco_ftd"]["source"] == "fmc"
     assert "cisco_ftd" in advisories.openvuln_platforms()

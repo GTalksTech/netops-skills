@@ -36,8 +36,9 @@
 #               yes or with --unattended (freshness.py); changes since the last run: changes.py.
 #               Accepted risk (<repo>/vuln-exceptions.yaml, required expiry): accepted_risk.py. The
 #               JSON report's keys follow the markdown and HTML section order (report.ordered).
-#               Run-time path (ADR 0002; issue #57, every platform since #60): for a platform set to
-#               calls: model, 'run' gathers each match's evidence (the advisory's check commands
+#               Every call is the model's (ADR 0002; issue #57, every platform since #60, the only
+#               path since #61: the skill ships no per-CVE data): 'run' gathers each match's
+#               evidence (the advisory's check commands
 #               run on the saved output), writes <out>/calls/to-judge.json and, when matches wait
 #               for the model's call, says so; the model writes <out>/calls/calls.json and runs
 #               the same command with --judged, which checks every quote (modelcalls.py).
@@ -73,27 +74,18 @@ import scoring  # noqa: E402
 import tags  # noqa: E402
 import versions  # noqa: E402
 import devicefacts  # noqa: E402  (after pluginlib, which puts it on the path)
-import applicability  # noqa: E402  (uses devicefacts)
 
 SETTINGS = HERE.parent / "settings"
 SNAPSHOT_SCRIPT = HERE.parent.parent / "network-snapshot" / "scripts" / "snapshot.py"
 EVENT_CHECK = re.compile(r"^EV-")   # the only entries in settings/checks.yaml the scan uses
+# The general features (settings/platforms.yaml features): never one invented for a single advisory
 FEATURE_LABELS = {"http_server": "the web UI (ip http server)", "smart_install": "Smart Install",
                   "snmp": "SNMP", "webvpn": "AnyConnect / WebVPN", "mgmt_http": "ASDM (http server)",
                   "sslvpn": "SSL VPN", "admin_web": "the admin web interface",
-                  "globalprotect": "GlobalProtect", "sdwan": "SD-WAN mode", "dhcp_snooping": "DHCP snooping", "iox": "IOx app hosting", "ike": "IKE / IPsec VPN", "fgfm": "FortiManager access (fgfm)", "mgmt_web": "the management web interface",
-                  "jweb": "J-Web", "ssl_vpn": "Remote Access SSL VPN (crypto ssl policy)",
-                  "webauth": "Web Authentication", "nbar_capwap": "NBAR CAPWAP classification",
-                  "beep": "BEEP (netconf beep listener)", "xmcp": "XMCP (service-routing xmcp)",
-                  "meraki": "Meraki dashboard management", "ospf": "OSPF", "ibgp": "iBGP neighbors",
-                  "gcp_os_login": "GCP OS Login", "nxapi": "NX-API", "cdp": "CDP", "lldp": "LLDP",
-                  "bgp_confed": "BGP confederations", "ers_api": "the ISE ERS API", "ssh": "SSH",
-                  "scp_server": "the SCP server (ip scp server enable)",
-                  "tls_features": "Local EAP, RadSec, Session Aware Networking or telemetry",
-                  "secure_boot_hw": "a hardware platform Cisco lists for the Secure Boot bypass",
-                  "start_maintenance": "the start maintenance command for low-privilege users",
-                  "lobby_admin": "Lobby Ambassador users (type lobby-admin)",
-                  "webui_piv": "the web UI with PIV-based authentication"}
+                  "globalprotect": "GlobalProtect", "ike": "IKE / IPsec VPN",
+                  "mgmt_web": "the management web interface", "jweb": "J-Web",
+                  "ssl_vpn": "Remote Access SSL VPN (crypto ssl policy)", "nxapi": "NX-API",
+                  "ers_api": "the ISE ERS API", "ssh": "SSH"}
 
 
 def load_platforms():
@@ -181,7 +173,7 @@ def device_facts(dev, repo, platforms):
 
 def cve_inputs(hit, dev, pcfg, cache, attacked, named=None):
     """Priority inputs for one CVE on one device, with the reason for each. named: the features
-    its condition names (applicability.named_features); found from the CVE text when None.
+    its condition names (modelcalls.named_features); found from the CVE text when None.
     Returns (exposed, actively exploited, targeted, automatable, total, why, feature_off, named)."""
     rec = hit["record"]
     cid = rec["id"]
@@ -210,7 +202,7 @@ def cve_inputs(hit, dev, pcfg, cache, attacked, named=None):
     vector = (rec.get("cvss") or {}).get("vector") or ""
     av = dict(p.split(":", 1) for p in vector.split("/") if ":" in p).get("AV")
     if named is None:
-        named = applicability.named_features(rec, pcfg)
+        named = modelcalls.named_features(rec, pcfg)
     feats = dev.get("features", {})
     # A feature the saved output cannot show (state unknown, or not read for this platform) is
     # never taken as off or as internal: the CVE is ruled down to "feature off" or "on, but not on
@@ -392,32 +384,30 @@ def fgt_step(args, devices, repo):
     return out
 
 
-def version_rule_outs(d, pcfg, pconds, ruled):
+def version_rule_outs(d, pcfg, ruled):
     """One device's version rule-outs for the not-affected appendix: the CVEs the advisory cache
     lists for its platform whose affected ranges leave its running version out, each with its proof
     (the device's version line, the version data that decided and its ranges) and links."""
-    by_cve = (pconds or {}).get("by_cve") or {}
     pcfg = advisories.for_device(pcfg, d)
     return {"device": d["name"], "version": d["version"], "version_evidence": d.get("version_evidence"),
             "count": len(ruled),
             "cves": [{"id": r["cve"], "ruled_out_by": r["ruled_out_by"], "affected": r["affected"],
-                      "links": applicability.links(r["record"], pcfg, by_cve.get(r["cve"]))}
+                      "links": modelcalls.links(r["record"], pcfg)}
                      for r in sorted(ruled, key=lambda r: r["cve"])]}
 
 
-def cve_findings(facts, platforms, cache, attacked, notes, ranking="priority", ruled_out=None, judge=None):
+def cve_findings(facts, platforms, cache, attacked, notes, judge, ranking="priority", ruled_out=None):
     """One finding per CVE, listing every device it affects. Returns (findings, groups by CVE).
+    judge: the run's model calls (modelcalls.Session), which decides every version match (ADR
+    0002): the model's call when it passes the quote check, else unconfirmed with its reason.
     ranking: 'priority' (P1-P4, this scan) or 'deadline' (BOD 26-04, the parked seccheck.py).
-    ruled_out: a list that gets each device's version rule-outs (version_rule_outs), when given.
-    judge: the run's model calls (modelcalls.Session): on a platform set to calls: model, a call
-    the model made on this evidence and that passes the quote check replaces the table path's."""
+    ruled_out: a list that gets each device's version rule-outs (version_rule_outs), when given."""
     cve_groups, findings = {}, []
     if not cache:
         return findings, cve_groups
     age = coverage.cache_age_days(cache)
     if age > coverage.STALE_DAYS:
         notes.append(f"advisory cache is {age} days old: run fetch again for current KEV and EPSS")
-    conds = applicability.load_conditions()
     for d in facts:
         if not d.get("version"):
             continue
@@ -433,19 +423,16 @@ def cve_findings(facts, platforms, cache, attacked, notes, ranking="priority", r
         ruled = stats.pop("ruled_out", [])
         stats["ruled_out_by_version"] = len(ruled)
         d["cve_stats"] = stats
-        pconds = conds.get(d["platform"], {})
         if ruled_out is not None and ruled:
-            ruled_out.append(version_rule_outs(d, pcfg, pconds, ruled))
+            ruled_out.append(version_rule_outs(d, pcfg, ruled))
         fixed = fixed_releases(hits, d["version"], pcfg)
         for h in hits:
             cid = h["cve"]
-            c = applicability.call(h["record"], d, pcfg, pconds, FEATURE_LABELS, h["matched_by"])
-            if judge is not None:
-                c = judge.decide(h, d, pcfg, c)
+            c = judge.decide(h, d, pcfg)
             # attempts count as targeted only where the device is affected (spec #16 story 37)
-            seen = attacked if c["status"] == applicability.AFFECTED else ()
+            seen = attacked if c["status"] == modelcalls.AFFECTED else ()
             *inputs, why, _, named = cve_inputs(h, d, pcfg, cache, seen, c["named"])
-            off = c["status"] == applicability.NOT_AFFECTED
+            off = c["status"] == modelcalls.NOT_AFFECTED
             epss = cache["epss"].get(cid, {})
             # Unconfirmed: scored as if the condition held (the priority it would have if confirmed).
             # On the run-time path it names no feature: the device's own exposure, the worst case.
@@ -472,7 +459,7 @@ def cve_findings(facts, platforms, cache, attacked, notes, ranking="priority", r
                                       "conditions": rec.get("configurations") or None,
                                       "workaround": rec.get("workarounds") or None,
                                       "attacks_seen": g["id"] in attacked and any(
-                                          x["status"] == applicability.AFFECTED for x in g["devices"])},
+                                          x["status"] == modelcalls.AFFECTED for x in g["devices"])},
                                      g["devices"]))
     return findings, cve_groups
 
@@ -502,10 +489,10 @@ def split_calls(findings):
     """Split CVE findings by the call on each device: (affected findings, unconfirmed, not
     affected). A CVE affected on one device and ruled out on another appears in both lists, each
     with its own devices. Other findings stay with the affected ones."""
-    out = {applicability.AFFECTED: [], applicability.UNCONFIRMED: [], applicability.NOT_AFFECTED: []}
+    out = {modelcalls.AFFECTED: [], modelcalls.UNCONFIRMED: [], modelcalls.NOT_AFFECTED: []}
     for f in findings:
         if f["type"] != "cve":
-            out[applicability.AFFECTED].append(f)
+            out[modelcalls.AFFECTED].append(f)
             continue
         for status, lst in out.items():
             devs = [x for x in f["devices"] if x["status"] == status]
@@ -513,7 +500,7 @@ def split_calls(findings):
                 lst.append(cve_subset(f, devs))
     for lst in out.values():
         lst.sort(key=lambda f: (*scoring.sort_key(f), f["id"]))
-    return out[applicability.AFFECTED], out[applicability.UNCONFIRMED], out[applicability.NOT_AFFECTED]
+    return out[modelcalls.AFFECTED], out[modelcalls.UNCONFIRMED], out[modelcalls.NOT_AFFECTED]
 
 
 def by_priority(findings, field="priority"):
@@ -753,8 +740,8 @@ def coverage_report(facts, devices, unconfirmed, cache, platforms, repo, out_dir
     fgt: the FortiGate log reads of this run (fortigate_evidence); a FortiGate whose API was not
     tried (--offline) keeps its API gaps open."""
     snap = coverage.load_snapshot_report(repo)
-    gaps = coverage.gaps(facts, devices, unconfirmed, cache, platforms, applicability.load_conditions(), snap,
-                         repo, FEATURE_LABELS, no_cves, fmc=fmc, fgt=fgt)
+    gaps = coverage.gaps(facts, devices, unconfirmed, cache, platforms, snap,
+                         repo, no_cves, fmc=fmc, fgt=fgt)
     snap_scope = None if snap is None else set(snap.get("devices_ok") or []) | \
         {f.get("device") for f in snap.get("failures") or []}
     untried = {f["name"] for f in fgt or [] if f["configured"] and not f["tried"]}

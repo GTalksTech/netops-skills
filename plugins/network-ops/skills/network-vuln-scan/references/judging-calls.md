@@ -28,6 +28,14 @@ FortiOS today) your `affected` call stands and your `not affected` call is held:
    reasoning shown as a lead with no verified source. Tell the user. An entry with
    `state: stale` was judged on older evidence: judge it again.
 
+## Saved calls
+
+Every call that passes the check is saved by the script (`calls/saved-calls.json`, never edit it)
+with the advisory revision and the `evidence_id` it rests on. Later runs, scheduled ones with no
+model too, reuse it until the advisory's revision or text, the version line or the check output
+changes; then the match waits for you again (`state: stale`). Calls the script saved need no
+copy in your calls file.
+
 ## An advisory the script could not fetch
 
 An entry with `fetch` (`state: source not fetched`) has no advisory text and no evidence: the

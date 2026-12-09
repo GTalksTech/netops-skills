@@ -128,6 +128,17 @@ or config lines that decided it, each quoted word for word from a source the rea
 links to the CVE and the vendor advisory.
 _Avoid_: Reason, justification
 
+**Saved call**:
+A model's call that passed the quote check, kept by the scan with the advisory revision and the
+evidence it rests on and reused by later runs, scheduled ones with no model too, until either
+changes; then the match is not judged yet again.
+_Avoid_: Cached verdict, cached result
+
+**Scan folder**:
+Where one network's scan data lives (fetched advisories, saved calls, reports and run history),
+next to its snapshot repo and outside git, chosen on the first run.
+_Avoid_: Output folder, cache folder
+
 **Severity**:
 How bad a vulnerability is in the vendor's product, taken from the vendor's own rating when it publishes one, otherwise from the CVE's CVSS score.
 _Avoid_: Score, risk, priority

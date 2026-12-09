@@ -49,7 +49,8 @@ The per-device facts (`devices`) and the rest follow the appendix in the JSON.
 1. **One line on scope:** devices checked, advisory cache date and age (`advisory_cache.age_days`;
    say when it was not refreshed this run and why, from `refresh_error`), snapshot age
    (`snapshot_freshness`: `oldest`, `age_hours`, and `decision`: `fresh`, `kept`, `refreshed` or
-   `refresh failed`), event window if any. For an unattended report (`mode: unattended`), lead
+   `refresh failed`), event window if any, and where the scan data went (`scan_folder.path`).
+   For an unattended report (`mode: unattended`), lead
    with `changes.lines` (what changed since the last run) before anything else.
 2. **Setup tips and coverage gaps** (`setup_tips`, `coverage`): any setup tip first. Then the
    gaps marked `new`, each with its `fix` as written, a count of those `still open`, and the
@@ -94,8 +95,10 @@ The per-device facts (`devices`) and the rest follow the appendix in the JSON.
 ## Changes since the last run
 
 `changes` compares each device with the last run that scanned it (kept in
-`<--out>/history/last-calls.json`, so a site or device run hides nothing from the next full run):
-`new` (CVEs now affecting a device, with `was`: the earlier call), `resolved` (no longer affecting
+`history/last-calls.json` in the scan folder, so a site or device run hides nothing from the next full run):
+`new` (CVEs now affecting a device, with `was`: the earlier call), `not_judged` (new matches, or
+matches whose advisory or evidence changed, that no model has judged yet: unconfirmed at their
+worst-case priority until the skill runs in a harness), `resolved` (no longer affecting
 it, with `now`), `priority_changed`, `versions` (software changed), `coverage` (gaps new and fixed)
 and `lines` (the same in words). Only devices with a version read in both runs are compared
 (`compared`); `not_compared`, `devices_added` and `cves_not_compared` are listed apart. On the

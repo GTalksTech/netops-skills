@@ -24,7 +24,9 @@ python <skill folder>/scripts/sanitize.py --cve CVE-ID [--device NAME] --expecte
     --model "MODEL" --harness "HARNESS"
 ```
 
-- `--report` defaults to `~/network-security/reports/last-report.json`; `--repo` to the snapshot
+- `--report` defaults to `~/network-security/reports/last-report.json`: when the scan folder is
+  elsewhere (`scan_folder` in the run's output), pass `<scan folder>/reports/last-report.json`.
+  `--repo` defaults to the snapshot
   repo the report names. Output goes to `<report folder>/export/` unless `--out` says otherwise.
 - Without `--cve` it writes the sanitized report: `<name>-sanitized.json`, `.md` and `.html`.
 - With `--cve` it also writes `<name>-issue-<CVE>.md`, a GitHub issue body in the bug report form's

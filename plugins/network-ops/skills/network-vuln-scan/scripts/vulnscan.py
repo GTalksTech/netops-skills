@@ -12,6 +12,7 @@
 #                                        [--site S | --device D] [--offline]
 #                                        [--refresh-snapshot | --keep-snapshot] [--unattended]
 #                                        [--judged]   (second pass, after the model wrote its calls)
+#                                        [--scan-folder DIR]   (the answer to the first-run question)
 #               python vulnscan.py tag   [--repo DIR] --device D [--criticality C] [--exposure E]
 #                                        [--write]   (only after the user approved the tag)
 #               python vulnscan.py profile --platform P --add-command "show ..."
@@ -68,6 +69,7 @@ import fgt_logs  # noqa: E402  (the FortiGate IPS log network-snapshot saved)
 import freshness  # noqa: E402
 import modelcalls  # noqa: E402  (the run-time path: evidence, the model's calls and their check)
 import pluginlib  # noqa: E402,F401  (puts the network-ops lib on the path)
+import scanfolder  # noqa: E402  (where this network's scan data lives, chosen on the first run)
 import report  # noqa: E402
 import rollup as fleet  # noqa: E402
 import scoring  # noqa: E402
@@ -631,6 +633,7 @@ def build(args):
     by_version = []     # the not-affected appendix's version rule-outs, per device
     judge = modelcalls.Session(repo, out_dir)
     findings, _ = cve_findings(facts, platforms, cache, attacked, notes, ruled_out=by_version, judge=judge)
+    judge.save()        # the calls that passed the check, for later runs (a scheduled one too)
     notes += judge.problems
     args.to_judge = judge.document()    # scan() writes it once the report is written
     findings, unconfirmed, not_affected = split_calls(findings)
@@ -911,7 +914,10 @@ def main():
     ap = argparse.ArgumentParser(description="Read-only vulnerability scan from snapshot files.")
     ap.add_argument("action", choices=["fetch", "run", "tag", "profile"])
     ap.add_argument("--repo", default="~/network-snapshots", help="network-snapshot repo")
-    ap.add_argument("--out", default="~/network-security", help="advisory cache and reports")
+    ap.add_argument("--out", help="the scan folder for this run only (advisory cache, saved calls, reports, "
+                                  "history); default: the one chosen on the first run (scanfolder.py)")
+    ap.add_argument("--scan-folder", help="run: the user's answer to the first-run question: keep this network's "
+                                          "scan data in this folder from now on (saved in the inventory)")
     ap.add_argument("--site")
     ap.add_argument("--device")
     ap.add_argument("--events", nargs="*", help="exported IPS / threat event files")
@@ -937,6 +943,14 @@ def main():
                          "and the advisory data are not refreshed again")
     args = ap.parse_args()
     args.no_cves = False
+    if args.action in ("fetch", "run"):
+        try:
+            ask = scanfolder.settle(args, args.action == "run" and not (args.unattended or args.judged))
+        except scanfolder.FolderError as e:
+            ap.exit(2, f"vulnscan.py {args.action}: {e}\n")
+        if ask:
+            print(json.dumps(ask, indent=1))
+            return 0
     if args.action == "fetch":
         return fetch(args, load_platforms())
     if args.action == "tag":
@@ -1079,6 +1093,11 @@ def scan(args):
     checks = load_checks()
     rep = build(args)
     rep["mode"] = "unattended" if args.unattended else "interactive"
+    where = getattr(args, "scan_folder_info", None)
+    if where:       # every run says where its data went
+        rep["scan_folder"] = where
+        rep["notes"] += where["notes"]
+        print(f"Scan folder: {where['path']} ({where['chosen_by']})", file=sys.stderr)
     rep["snapshot_freshness"] = fr
     annotate(rep, fr, refreshed, err, args.offline)
     rep["changes"] = changes.compare(changes.load_previous(args.out), rep)
@@ -1137,6 +1156,7 @@ def scan(args):
                       "profile_proposals": [p["apply"] for p in rep["coverage"]["proposals"]],
                       "snapshot": {k: fr.get(k) for k in ("decision", "oldest", "age_hours", "max_age_hours")},
                       "advisories": rep["advisory_cache"],
+                      **({"scan_folder": rep["scan_folder"]["path"]} if rep.get("scan_folder") else {}),
                       **({} if args.unattended else {"changes": rep["changes"]["lines"]}),
                       "notes": rep["notes"]}, indent=1, default=str))
     return 0

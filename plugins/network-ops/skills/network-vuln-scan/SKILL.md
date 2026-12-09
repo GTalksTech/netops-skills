@@ -9,7 +9,7 @@ You run a bundled script, then explain its report. The script never touches a de
 
 1. **The snapshot repo** that network-snapshot keeps (default `~/network-snapshots`): each
    device's saved config and version output.
-2. **A local advisory cache** (default `~/network-security/advisories`) built from public
+2. **A local advisory cache** (`advisories/` in the scan folder, below) built from public
    sources: CVE.org, NVD, CISA KEV, FIRST EPSS, Palo Alto's advisory JSON.
 3. **Firewall threat logs.** A FortiGate with an API entry in the inventory has its IPS log read
    by network-snapshot over its REST API, GET only, and kept in the snapshot repo (FortiGate IPS
@@ -31,7 +31,8 @@ security fixes.
   log (FortiGate IPS log, below). `run` reads what it saved and contacts nothing.
 - When `run` prints `"status": "question"`, ask the user its `question` word for word, then run
   the same command again with the flag of their answer (`answers.yes` or `answers.no`). Never
-  answer it for them, and never add `--refresh-snapshot` or `--unattended` on your own.
+  answer it for them, and never add `--refresh-snapshot`, `--unattended` or `--scan-folder` on your
+  own.
 - Don't send device names, addresses, configs or versions to any outside service. The fetch
   step only asks public sources about products and CVE IDs.
 - The report names real weaknesses on the user's network. Keep it local. Don't paste configs
@@ -96,8 +97,9 @@ python <skill folder>/scripts/vulnscan.py tag --device D [--criticality C] [--ex
 ```
 
 The inventory (`tag`) and the snapshot profiles (`profile`, below) are the only files this skill
-changes, and only with `--write`. Comments and layout stay; if the edit can't be made safely it
-writes nothing and says what to add by hand.
+changes, and only with `--write`, plus the inventory's `vuln_scan: scan_folder` when the user
+answers the first-run question (Scan folder). Comments and layout stay; if the edit can't be made
+safely it writes nothing and says what to add by hand.
 
 ## Snapshot profile proposals
 
@@ -114,8 +116,19 @@ It accepts one read-only command (`show`, `get` or `display`) and adds it to the
 `commands`. Then the user runs network-snapshot again.
 
 The snapshot profile is changed only with `--write`, like the inventory (Tags). Each `run` also
-keeps the coverage-gap history in `<--out>/history/coverage-gaps.json` (default
-`~/network-security/history/`, next to the reports) to compare runs.
+keeps the coverage-gap history in `history/coverage-gaps.json` in the scan folder, next to the
+reports, to compare runs.
+
+## Scan folder
+
+The advisory cache, the model's saved calls, the reports and the run history live in one scan
+folder per network, next to the snapshot repo and outside git (default: `~/network-snapshots`
+gives `~/network-security`; another repo `<name>` gives `<name>-security` beside it). The first
+interactive `run` asks where (a `"status": "question"`, Rules): the answer is
+`--scan-folder "<folder>"`, saved in the inventory as `vuln_scan: scan_folder`, so every later run,
+scheduled ones too, uses it. A folder inside the snapshot repo is refused (network-snapshot commits
+it). Every run prints `scan_folder`: tell the user where the files went. `--out DIR` uses a folder
+for one run only.
 
 ## Run
 
@@ -142,7 +155,7 @@ One command does the whole scan, in this order:
    handle it yourself: the user stores it (references/cisco-ios-xe.md).
    `fetch` alone (`vulnscan.py fetch [--repo DIR]`) refreshes the cache without scanning.
 3. **The scan** itself, which never touches a device. It prints a short JSON summary and writes
-   the full report to `~/network-security/reports/`: `<date>.json` (the source of truth, also
+   the full report to `reports/` in the scan folder: `<date>.json` (the source of truth, also
    `last-report.json`), `<date>.md` and `<date>.html` (one self-contained file that opens offline
    in any browser), all three in the same order: setup tips and coverage gaps, what changed,
    summary, upgrade plan, findings P1 to P4, accepted risk, unconfirmed, untagged devices, what the
@@ -152,11 +165,12 @@ One command does the whole scan, in this order:
 
 4. **Your calls** (every platform). For each version match whose vendor advisory
    text was fetched, the script runs the advisory's check commands on the saved output and writes the
-   vendor's full condition text and the exact lines to `<--out>/calls/to-judge.json`. When
-   matches wait, the summary opens with `"status": "judge"`: follow
-   `references/judging-calls.md` (write your calls to `<--out>/calls/calls.json`, then run the
-   same command with `--judged`). Report to the user only after that second pass. Saved calls
-   are reused by later runs while the advisory and the evidence are unchanged; an unattended
+   vendor's full condition text and the exact lines to `calls/to-judge.json` in the scan folder.
+   When matches wait, the summary opens with `"status": "judge"`: follow
+   `references/judging-calls.md` (write your calls to `calls/calls.json`, then run the
+   same command with `--judged`). Report to the user only after that second pass. The script
+   saves every call that passes its check (`calls/saved-calls.json`) and later runs reuse it while
+   the advisory's revision and the evidence are unchanged; an unattended
    run never waits: a match not judged yet is unconfirmed at its worst-case priority. Every
    unconfirmed call on this path says why (`reason`) and what closes it. Only Cisco IOS XE and
    FortiOS are lab-tested: elsewhere your not-affected call is held as unconfirmed with its proof
@@ -169,11 +183,19 @@ Python 3.9+ with `pyyaml`. No other packages (`--refresh-snapshot` uses network-
 
 ## Unattended runs
 
-`run --unattended` asks nothing and never waits for input: a stale snapshot is refreshed by
+A scheduled scan is this same script with `run --unattended`, needing no AI harness on that
+machine. It asks nothing and never waits for input: a stale snapshot is refreshed by
 network-snapshot (with no terminal attached), a failed refresh or advisory fetch is noted and the
-scan goes on with the saved data, and the report opens with what changed since the last run. It
-never writes a tag or a profile change. Only set it up when the user asks for a scheduled scan;
-they add it to their own scheduler (you may show them the line, never install it yourself):
+scan goes on with the saved data. It refreshes the advisories, matches versions, sets priorities
+and reuses the saved calls; a new match (or one whose advisory or evidence changed) is unconfirmed,
+not judged yet, at its worst-case priority until the skill runs in a harness, which judges it.
+The report opens with what changed since the last run, new matches not judged yet included. It
+never writes a tag or a profile change, and never asks where the scan folder is: with none chosen
+yet it uses the default next to the snapshot repo (Scan folder).
+
+When the user asks how to schedule the scan, show them the exact line for their system, with the
+skill folder and their snapshot repo filled in. Create the scheduled task only if they then ask
+you to; never on your own:
 
 - Linux or macOS cron, every day at 06:00:
   `0 6 * * * python3 <skill folder>/scripts/vulnscan.py run --unattended --repo ~/network-snapshots`
@@ -183,8 +205,8 @@ they add it to their own scheduler (you may show them the line, never install it
 Passwords must be readable with no one logged in: an environment variable
 `NETOPS_SECRET_<NAME>` or a vault `credentials: command:` (plugin README, Credentials), since an OS
 keychain may be locked for a scheduled job. A device whose password can't be found shows up as a
-coverage gap, never as a prompt. To read a scheduled run's results, open `last-report.json` and
-start with `changes`.
+coverage gap, never as a prompt. To read a scheduled run's results, open
+`reports/last-report.json` in the scan folder and start with `changes`.
 
 ## Share a report or file a wrong call
 

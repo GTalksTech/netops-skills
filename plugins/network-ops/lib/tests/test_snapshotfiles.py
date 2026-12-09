@@ -20,8 +20,8 @@ def test_slug_is_the_saved_file_name(cmd, file):
 
 
 def test_both_skills_use_the_one_slug():
-    """network-snapshot writes the files and network-vuln-scan finds them by the same name: one
-    function in lib, not a copy in each skill (ADR 0001)."""
+    """network-snapshot writes the files, and network-vuln-scan and network-diagram (lib/topology)
+    find them by the same name: one function in lib, not a copy in each skill (ADR 0001)."""
     import importlib.util
     skills = Path(__file__).resolve().parents[2] / "skills"
     for script in (skills / "network-snapshot" / "scripts" / "snapshot.py",
@@ -34,6 +34,8 @@ def test_both_skills_use_the_one_slug():
         finally:
             sys.path.remove(str(script.parent))
         assert mod.slug is snapshotfiles.slug, script
+    import topology
+    assert topology.snapshotfiles is snapshotfiles
 
 
 def test_api_collector_files(tmp_path):

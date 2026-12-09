@@ -15,7 +15,17 @@ use; that is fetched at run time. Recorded vendor responses live only in tests. 
 need a person to read advisories: the scripts and the model running the skill do that work.
 (Garrett, 2026-12-05: conditions.yaml had grown to 41 hand-mapped advisories.)
 
+## Versions
+
+Bump only the last number (0.3.1 to 0.3.2) for a fix or a small feature. A middle-number bump
+(0.3 to 0.4) is Garrett's call, never Claude's. (Learned 2026-11-28: a small first-run setting
+was shipped as 0.4.0.)
+
 ## Tests
+
+Run tests with `py -m pytest plugins` from the repo root; the root `pytest.ini` keeps
+`plugins/conftest.py` (per-test settings and home) loaded from any folder. (Learned 2026-11-30: a
+run from `plugins/network-ops` skipped it and a test wrote the real `%APPDATA%\netops\config.yaml`.)
 
 Tests that use dated fixtures pin the clock; never let a time window read the real date. (Learned
 2026-12-05: three FortiGate log tests failed once their 2026-11-27 samples aged out of a 7-day window.)

@@ -92,6 +92,7 @@ import workbook  # noqa: E402  (the Excel workbook, or its CSV fallback)
 import lookup  # noqa: E402  (one finding from the last report, for follow-up questions)
 import devicefacts  # noqa: E402  (after pluginlib, which puts it on the path)
 import snapshotfiles  # noqa: E402  (where network-snapshot saves what its API collectors read)
+import snapshotrepo  # noqa: E402  (which snapshot repo: --repo, --network, else the one chosen on first use)
 
 SETTINGS = HERE.parent / "settings"
 SNAPSHOT_SCRIPT = HERE.parent.parent / "network-snapshot" / "scripts" / "snapshot.py"
@@ -954,7 +955,9 @@ def main():
     ap = argparse.ArgumentParser(description="Read-only vulnerability scan from snapshot files.")
     ap.add_argument("action", choices=["fetch", "run", "tag", "profile", "finding"])
     ap.add_argument("--id", help="finding: the CVE (or event finding) ID to print from the last report")
-    ap.add_argument("--repo", default="~/network-snapshots", help="network-snapshot repo")
+    ap.add_argument("--repo", help="network-snapshot repo; default: the snapshot repo chosen on first use "
+                                   "(lib/snapshotrepo, the same one network-snapshot uses)")
+    ap.add_argument("--network", help="use this network's snapshot repo from the network-ops settings file")
     ap.add_argument("--out", help="the scan folder for this run only (advisory cache, saved calls, reports, "
                                   "history); default: the one chosen on the first run (scanfolder.py)")
     ap.add_argument("--scan-folder", help="run, fetch: the user's answer to the first-run question: keep this "
@@ -990,6 +993,13 @@ def main():
                          help="run: the user said no to the missing-output question: those calls stay unconfirmed")
     args = ap.parse_args()
     args.no_cves = False
+    if args.action != "profile" and not (args.action == "finding" and args.out):
+        try:            # the snapshot repo network-snapshot uses (ADR 0003); the scan folder sits beside it
+            loc = snapshotrepo.resolve(repo=args.repo, network=args.network)
+        except snapshotrepo.RepoError as e:
+            snapshotrepo.fail(e)
+        snapshotrepo.announce(loc)
+        args.repo = str(loc["path"])
     if args.scan_folder and (args.out or args.unattended or args.action not in ("fetch", "run")):
         ap.error("--scan-folder is the user's answer to the first-run question: only on an interactive run or "
                  "fetch, and never with --out")

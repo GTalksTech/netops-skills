@@ -249,6 +249,27 @@ def test_without_out_the_files_and_the_lookup_use_the_scan_folder(net, monkeypat
     assert Path(out["report"]) == folder / "reports" / "last-report.json" and out["matches"]
 
 
+def test_no_repo_flag_uses_the_snapshot_repo_chosen_on_first_use(net, monkeypatch, capsys, no_openpyxl):
+    """No --repo: the scan reads the snapshot repo network-snapshot uses (lib/snapshotrepo, ADR 0003),
+    names it on stderr, and its scan folder sits beside that repo."""
+    import snapshotrepo
+    snapshotrepo.set_repo(net.repo, "lab")
+    folder = net.repo.parent / "security"
+    shutil.copytree(net.out, folder)
+    monkeypatch.setattr(sys, "argv", ["vulnscan.py", "run", "--offline", "--unattended"])
+    assert vulnscan.main() == 0
+    cap = capsys.readouterr()
+    assert Path(json.loads(cap.out)["report_html"]).parent == folder / "reports"
+    assert f"Snapshot repo: {net.repo} (network: lab)" in cap.err
+
+
+def test_no_snapshot_repo_set_up_stops_with_the_shared_error(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["vulnscan.py", "run", "--offline", "--unattended"])
+    with pytest.raises(SystemExit) as e:
+        vulnscan.main()
+    assert e.value.code == 3 and json.loads(capsys.readouterr().err)["error"] == "no_snapshot_repo"
+
+
 def test_an_id_not_in_the_report_says_so(net, monkeypatch, capsys, no_openpyxl):
     run(net, monkeypatch, capsys)
     code, out = lookup(net, monkeypatch, capsys, "--id", "CVE-1999-0001")

@@ -16,6 +16,7 @@ body:
         - network-health-check
         - network-push
         - network-vuln-scan
+        - network-diagram
         - Not sure
     validations:
       required: true

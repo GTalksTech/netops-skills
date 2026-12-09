@@ -7,8 +7,10 @@ description: Read-only vulnerability scan of routers, switches and firewalls fro
 
 You run a bundled script, then explain its report. The script never touches a device. It reads:
 
-1. **The snapshot repo** that network-snapshot keeps (default `~/network-snapshots`): each
-   device's saved config and version output.
+1. **The snapshot repo** that network-snapshot keeps (the one chosen on first use, or
+   `--network NAME` / `--repo PATH`; the run prints `Snapshot repo: <path> (network: <name>)`):
+   each device's saved config and version output. With none set up yet the run exits with
+   `"error": "no_snapshot_repo"`: follow network-snapshot's first-time setup, then run again.
 2. **A local advisory cache** (`advisories/` in the scan folder, below) built from public
    sources: CVE.org, NVD, CISA KEV, FIRST EPSS, Palo Alto's advisory JSON.
 3. **Firewall threat logs.** A FortiGate with an API entry in the inventory has its IPS log read
@@ -157,7 +159,7 @@ for one run only.
 ## Run
 
 ```
-python <skill folder>/scripts/vulnscan.py run [--repo ~/network-snapshots] [--events FILE ...] [--site S | --device D]
+python <skill folder>/scripts/vulnscan.py run [--network NAME | --repo PATH] [--events FILE ...] [--site S | --device D]
 ```
 
 One command does the whole scan, in this order:
@@ -232,14 +234,15 @@ never writes a tag or a profile change, never runs a missing-output command (the
 their calls), and never asks where the scan folder is: with none chosen
 yet it uses the default next to the snapshot repo (Scan folder).
 
-When the user asks how to schedule the scan, show them the exact line for their system, with the
-skill folder and their snapshot repo filled in. Create the scheduled task only if they then ask
+A scheduled run never prompts, so it names its snapshot repo: `--network NAME` or `--repo PATH`,
+never the default, which can change. When the user asks how to schedule the scan, show them the
+exact line for their system, with the skill folder and their network filled in. Create the scheduled task only if they then ask
 you to; never on your own:
 
 - Linux or macOS cron, every day at 06:00:
-  `0 6 * * * python3 <skill folder>/scripts/vulnscan.py run --unattended --repo ~/network-snapshots`
+  `0 6 * * * python3 <skill folder>/scripts/vulnscan.py run --unattended --network NAME`
 - Windows Task Scheduler: `schtasks /Create /SC DAILY /ST 06:00 /TN network-vuln-scan /TR
-  "py <skill folder>\scripts\vulnscan.py run --unattended --repo %USERPROFILE%\network-snapshots"`
+  "py <skill folder>\scripts\vulnscan.py run --unattended --network NAME"`
 
 Passwords must be readable with no one logged in: an environment variable
 `NETOPS_SECRET_<NAME>` or a vault `credentials: command:` (plugin README, Credentials), since an OS

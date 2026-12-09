@@ -6,6 +6,8 @@
 # or set NETOPS_SECRET_<NAME>, or have a vault CLI print them (plugin README, Credentials):
 # credentials:
 #   command: bw get password {name}
+# Optional tag read by every skill (network-diagram suggests it, writes it only with your approval):
+#   role: provider | edge | firewall | core | distribution | access   (what the device does)
 # Optional tags read by network-vuln-scan (it suggests them and sets them only with your approval):
 #   criticality: essential | support | minimal   (how much the business depends on the device)
 #   exposure: public | internal                  (overrides what the config shows)

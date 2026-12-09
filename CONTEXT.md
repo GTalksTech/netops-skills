@@ -29,6 +29,56 @@ Run successfully on a virtual image of the platform (CML, containerlab, vendor V
 **Tested**:
 Run successfully on real hardware of the platform.
 
+### Topology
+
+**Device role**:
+A device's job in the network design: provider (a device the organization doesn't run, such as the ISP router), edge, firewall, core, distribution or access. It also tells every skill whether a device is a firewall. Set in the inventory, or guessed from the device name and reported as a guess.
+_Avoid_: Tier, layer, asset criticality (how much the business depends on a device is a different thing)
+
+**Neighbor link**:
+A connection between two interfaces that a device reports through CDP or LLDP.
+_Avoid_: CDP link, discovered link
+
+**Subnet link**:
+A connection inferred because two interfaces share a point-to-point subnet, including tunnels; shown apart from neighbor links, never as their equal.
+_Avoid_: Inferred link, IP link, L3 link
+
+**Unlinked device**:
+An inventory device with no neighbor link or subnet link found; it is still drawn and reported, never dropped.
+_Avoid_: Orphan, missing device
+
+**Unknown neighbor**:
+A device that a neighbor link reports but the inventory does not list.
+_Avoid_: Unmanaged device, rogue device
+
+### Intent and state
+
+These follow the Network Automation Forum (NAF) framework's Intent and Observability blocks.
+
+**Network intent**:
+What the network should look like: configuration and operational expectations, as the engineers designed them (NAF: the intended or desired state).
+_Avoid_: Desired config, golden config (a golden config is one device's slice of intent)
+
+**Network state**:
+What the network looks like right now, as the devices report it (NAF: the actual state). network-snapshot collects it and keeps it in the snapshot repo.
+_Avoid_: Current config, live data
+
+**Source of truth**:
+Where network intent is kept and served through an API, such as NetBox; it may combine several data sources (NAF's Intent block). The skills never act as one.
+_Avoid_: Inventory, CMDB (as a synonym)
+
+**Drift**:
+A difference between network intent and network state, found by comparing the two.
+_Avoid_: Config change (a change can be intended)
+
+**Inventory**:
+The skills' working copy of part of network intent: the devices to connect to (`inventory.yaml`) and their device tags. Where a source of truth exists, the inventory is filled from it, never kept by hand in both places.
+_Avoid_: Source of truth, device database
+
+**Device tag**:
+A piece of intent about a device that no show command can reveal: device role, asset criticality, exposure. A skill may suggest one; only the engineer's approval writes it.
+_Avoid_: Label, attribute, per-skill setting
+
 ### Skills
 
 **Read-only skill**:
@@ -39,6 +89,10 @@ A skill that changes device config. Today only network-push.
 _Avoid_: Push skill (as a category)
 
 ### Snapshots
+
+**Snapshot repo**:
+The git repo that holds one network's snapshots and its inventory. There is one per network, kept outside project folders, and the engineer chooses where it lives the first time a skill needs it; every skill and scheduled run then uses the same one.
+_Avoid_: Snapshot folder, backup repo, project repo
 
 **Snapshot**:
 One run that reads every targeted device and records what it shows, committed to the snapshot repo as one change.

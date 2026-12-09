@@ -4,7 +4,7 @@
 #
 #   vendor:  the company that makes the platform (shown in reports).
 #   kind:    firewall | router_switch. Firewalls default to edge (internet-facing) exposure.
-#            An inventory entry can override it (kind: firewall on an SRX).
+#            An inventory role overrides it (role: firewall on an SRX; ADR 0002, lib/devicetags).
 #   version: snapshot file + regex. Group 1 (or the first group that matched) = software
 #            version. Optional model regex, read from model_file when it is set.
 #            Optional suffix: {regex, format, label}, a part of the release printed on a line of
@@ -60,7 +60,7 @@ paloalto_panos:
 
 juniper_junos:
   vendor: Juniper
-  kind: router_switch          # an SRX is a firewall: set kind: firewall on it in the inventory
+  kind: router_switch          # an SRX is a firewall: set role: firewall on it in the inventory
   version:
     file: show-version.txt
     regex: '^Junos:\s*(\S+)'
@@ -123,8 +123,9 @@ hp_procurve:
   config: {file: show-running-config.txt, parser: none}
 
 aruba_os:
-  # ArubaOS 8 / AOS 10 controllers, gateways and Instant APs: "ArubaOS (MODEL: 7205), Version
-  # 8.10.0.12". Written from HPE docs, not yet read from a device.
+  # ArubaOS 8 / AOS 10 controllers, gateways and Instant APs. Example line:
+  #   ArubaOS (MODEL: 7205), Version 8.10.0.12
+  # Written from HPE docs, not yet read from a device.
   vendor: HPE Aruba Networking
   kind: router_switch
   version:
@@ -134,9 +135,9 @@ aruba_os:
   config: {file: show-running-config.txt, parser: none}
 
 sonicwall_sonicos:
-  # SonicOS 7/8 'show version' (firmware-version "SonicOS 7.0.1-5035"), or SonicOS 6.5
-  # 'Firmware Version: SonicOS Enhanced 6.5.4.4-44n'. Written from SonicWall docs, not yet read
-  # from a device.
+  # SonicOS 7/8 'show version' (firmware-version "SonicOS 7.0.1-5035"), or SonicOS 6.5, whose
+  # firmware line reads "SonicOS Enhanced" then the version, such as version 6.5.4.4-44n.
+  # Written from SonicWall docs, not yet read from a device.
   vendor: SonicWall
   kind: firewall
   version:

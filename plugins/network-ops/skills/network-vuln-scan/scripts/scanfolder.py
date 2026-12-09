@@ -153,11 +153,12 @@ def settle(args, interactive):
     """Set args.out to this run's scan folder and say where it came from. Returns the first-run
     question when there is one to ask (an interactive run, no folder chosen yet, the default holding
     no scan data), else None. Sets args.scan_folder_info: {path, chosen_by, notes}. Raises
-    FolderError for a folder that cannot be used."""
-    repo = Path(args.repo).expanduser()
-    inv_path = repo / "inventory.yaml"
+    FolderError for a folder that cannot be used. args.repo may be None only with args.out ('finding
+    --out' reads a report and needs no snapshot repo)."""
+    repo = Path(args.repo).expanduser() if args.repo else None
+    inv_path = repo / "inventory.yaml" if repo else None
     try:
-        inventory = yaml.safe_load(inv_path.read_text(encoding="utf-8")) or {}
+        inventory = (yaml.safe_load(inv_path.read_text(encoding="utf-8")) or {}) if inv_path else {}
     except (OSError, yaml.YAMLError):
         inventory = {}          # the run itself says what is wrong with the inventory
     notes = []
@@ -170,7 +171,8 @@ def settle(args, interactive):
         folder, how = configured(inventory), "inventory (vuln_scan: scan_folder)"
     else:
         folder, how = default(repo), "default, next to the snapshot repo"
-    notes += check(folder, repo)        # refuses a folder inside the snapshot repo
+    if repo is not None:
+        notes += check(folder, repo)    # refuses a folder inside the snapshot repo
     if how.startswith("default") and interactive and not has_data(folder):
         return question(folder, repo)
     if answer:

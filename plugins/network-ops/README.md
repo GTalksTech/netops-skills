@@ -9,6 +9,7 @@ you get every skill, including the ones that ship with future videos.
 | network-push | Puts an approved change on the network: shows every switch command in the approval prompt, pushes one device at a time (descriptions can batch) with a separate change account, stops on errors, logs what it sent |
 | network-health-check | Is the network healthy right now: whole network, one site or one device. Read-only; findings worst first with evidence and fix, then what checked out healthy |
 | network-vuln-scan | Read-only vulnerability scan from your snapshots: CVEs on the versions you run, whether the affected feature faces the internet, and what to patch first (preview) |
+| network-diagram | Editable draw.io diagram from your snapshots and/or a spreadsheet of links: physical, subnet and VLAN pages, including the firewalls and tunnels CDP/LLDP can't see, spanning-tree roots and blocked ports, and OSPF/EIGRP/BGP adjacencies. Read-only; kept in git next to the snapshots |
 
 ## network-snapshot
 
@@ -55,6 +56,58 @@ That's the upgrade, not your network. The run after it is quiet again.
 
 Video: https://youtu.be/njerxFIa974 (How to Use Claude Code as a Network Engineer). Built and tested on the
 G Talks Tech lab v2 (Cisco IOS-XE campus, branch and ISP routers, plus a FortiGate).
+
+## network-diagram
+
+Draws your network from the show output network-snapshot already saved: one draw.io file with a
+page per layer (Physical L1, Subnets L3, VLANs L2), opened in app.diagrams.net with nothing to
+install. Links come from CDP and LLDP, from two interfaces sharing a /30 or /31 (that's how a
+firewall or a GRE tunnel shows up when it doesn't speak CDP/LLDP: drawn dashed, so you can see what
+discovery missed), and from a spreadsheet you give it (`device, port, port, device`). Run it after
+the daily snapshot and the diagram in git is never older than the last snapshot.
+
+```
+python skills/network-diagram/scripts/diagram.py run          # uses your snapshot repo
+python skills/network-diagram/scripts/diagram.py run --links links.csv --out ./diagram   # spreadsheet only
+python skills/network-diagram/scripts/diagram.py run --open   # then show it
+```
+
+The spreadsheet needs a column for each end's device and port. Common header names work
+(`hostname`, `local interface`, `remote hostname`, `remote port`, `neighbor`, `a-end`, `z-end`);
+with no header row it must be exactly `device,port,port,device`. A sheet it can't map stops with
+the headers it found and the layout it takes, and nothing is drawn. Ask Claude to convert any
+other sheet: it writes a new CSV in that layout and shows you the column mapping first.
+
+`--open` shows the finished diagram: in draw.io Desktop if it's installed, else in your browser at
+app.diagrams.net, with the diagram packed into the link after `#` (browsers never send that part
+to the server, so the diagram stays on your machine). A diagram too big for a link isn't opened:
+use File > Open from > Device, or install draw.io Desktop. Nothing opens without `--open`; the
+skill asks first, and scheduled runs never use it.
+
+Every run also writes `network-diagram-preview.svg`, the Physical page as one picture, and the
+skill shows it right in the chat, so you see the result before opening anything.
+
+The **VLANs page** marks each VLAN's spanning-tree root bridge (an orange switch, "root: VLANs 10,
+30" under its name) and every blocked port: an orange ALT/BKP tag on the link end that blocks, and
+"BLK Et0/2 10,30" under the switch. Per-VLAN roots (PVST+, rapid-PVST+) and MST instances are both
+read; hover a link for each port's role and state per VLAN. The **Subnets page** puts each OSPF,
+EIGRP and BGP adjacency on the subnet it forms over ("OSPF area 0", "eBGP 65010-64500"), outlined
+in the protocol's colour, or red with its state when it isn't up (OSPF not FULL/2WAY, BGP not
+Established). BGP between loopbacks gets its own dotted line. Hover a link on the Physical page and
+you see the routing over it too, not only the /30. Route tables and static routes are never drawn
+(each device's hover gives its static-route count). This is network state, as the devices reported
+it when the snapshot ran.
+
+Where it's read: spanning tree on Cisco IOS/IOS-XE; OSPF on Cisco IOS/IOS-XE and FortiGate; BGP on
+Cisco IOS/IOS-XE and FortiGate; EIGRP on Cisco IOS/IOS-XE. Lab-tested on the lab v2 network (IOL
+rapid-PVST+, OSPF area 0, eBGP to the ISP, FortiGate-VM OSPF); EIGRP and FortiGate BGP peers are
+written from the vendors' documented output and untested. A switch with VLANs but no spanning
+tree it can read, or a router whose config runs a protocol with no neighbor output saved, is listed
+as a coverage gap and labelled "STP: not read": never guessed from its neighbors.
+
+Devices are placed by their **role** (`provider`, `edge`, `firewall`, `core`, `distribution`,
+`access`): an optional `role:` in `inventory.yaml`, else guessed from the name and listed for you
+to confirm. The same role tag is shared by every network-ops skill (docs/adr/0002).
 
 ## network-health-check
 
@@ -140,10 +193,27 @@ unattended too, see [network-vuln-scan, Fully automatic](#fully-automatic-option
 
 1. **A read-only account on every device.** See the table below. The skill never configures
    anything, but a read-only account means it can't, even by mistake.
-2. **An inventory.** Copy `skills/network-snapshot/inventory.example.yaml` to
-   `~/network-snapshots/inventory.yaml` and list your devices: name, IP or hostname, site, and
+2. **A snapshot repo.** One git repo per network holds its snapshots, kept outside your project
+   folders: the network outlives any project, and its configs are too sensitive for a project
+   repo that may be public. The first time you run a skill, Claude asks where to keep it
+   (`~/network-snapshots` is a good choice) and saves your answer. Or set it yourself:
+
+   ```
+   python skills/network-snapshot/scripts/snapshot.py --set-repo ~/network-snapshots
+   ```
+
+   Every skill and every scheduled run uses it from then on, and each run prints
+   `Snapshot repo: <path> (network: <name>)` so you always know where the files went. Move it
+   later with `--set-repo PATH --replace`. More than one network: add `--network NAME` when you
+   set each one, then pick one per run with `--network NAME`, or put a `.netops.yaml` holding
+   `network: NAME` in a project folder (it holds no data, so it's safe to commit). The settings
+   live in `%APPDATA%\netops\config.yaml` on Windows and `~/.config/netops/config.yaml`
+   elsewhere (`NETOPS_CONFIG` overrides). Upgrading from 0.3 with snapshots in
+   `~/network-snapshots`: the first run finds them, saves that folder and says so.
+3. **An inventory.** Copy `skills/network-snapshot/inventory.example.yaml` to
+   `inventory.yaml` in your snapshot repo and list your devices: name, IP or hostname, site, and
    device type. Or just ask Claude to build it from your device list.
-3. **Passwords.** The simplest home is your OS credential store (Windows Credential Manager,
+4. **Passwords.** The simplest home is your OS credential store (Windows Credential Manager,
    macOS Keychain, or Linux Secret Service). Run this yourself, once per username:
 
    ```
@@ -203,8 +273,11 @@ Ask Claude: "take a network snapshot", "snapshot the branch1 site", "what change
 since yesterday?" Or run a snapshot before a change window and another after it, and ask Claude
 what changed between the two.
 
-Snapshots live in `~/network-snapshots`, one folder per site and device, one file per command,
-one git commit per run. It's a normal git repo, so `git log` is your change history.
+Snapshots live in the snapshot repo you chose on first use (the `Snapshot repo:` line of every
+run names it), one folder per site and device, one file per command, one git commit per run.
+It's a normal git repo, so `git log` is your change history. A scheduled run should name its
+network or folder (`--network NAME` or `--repo PATH`), so changing your default later can't move
+it.
 
 ## Vendors
 

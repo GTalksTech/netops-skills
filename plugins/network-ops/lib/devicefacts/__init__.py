@@ -17,6 +17,8 @@ from pathlib import Path
 
 import yaml
 
+import devicetags
+
 # fmc: FTD facts from FMC records; fortigate_api: which FortiGates have their IPS log read
 from . import asa, fmc, fortigate_api, fortios, ios, junos, panos  # noqa: F401
 from .facts import OFF, ON, STATES, UNKNOWN, all_unknown, proof  # noqa: F401  (public names)
@@ -59,7 +61,7 @@ def read_device(dev, repo, platforms):
         out["notes"].append(f"no settings for device_type '{p}': not read")
         return out
     out["vendor"] = pcfg["vendor"]
-    out["kind"] = dev.get("kind", pcfg["kind"])
+    out["kind"] = devicetags.kind_of(dev, pcfg["kind"])   # role firewall -> firewall (ADR 0002)
     if pcfg.get("source") == fmc.SOURCE:
         out["notes"].append(f"{p} versions are read from FMC (the inventory's fmc: entries, devicefacts.fmc), "
                             "not from a snapshot: list the FMC under fmc:, not the device under devices:")

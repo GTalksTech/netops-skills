@@ -260,7 +260,7 @@ def test_fmc_records_become_device_facts_with_proof_and_tags():
 
 
 # ---------- FortiOS at full depth (issue #34): off is proven by the lines that rule it out ----------
-LAB_FGT = LIB.parent / "skills" / "network-vuln-scan" / "tests" / "fixtures" / "lab-v2" / "fw-01" / "show.txt"
+LAB_FGT = LIB / "tests" / "fixtures" / "lab-v2" / "fw-01" / "show.txt"
 
 
 def test_fortios_lab_features_and_the_lines_that_decide_them():

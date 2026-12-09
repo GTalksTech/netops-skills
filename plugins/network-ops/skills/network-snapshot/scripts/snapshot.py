@@ -12,8 +12,9 @@
 #               Also runs the read-only REST API collectors (api_collectors.py): FTD versions
 #               from each FMC under the inventory's fmc: (committed), and the IPS log of each
 #               FortiGate with an api_credential (kept outside git), GET only.
-# Usage:        python snapshot.py --inventory inventory.yaml [--site S | --device D]
-#                                  [--no-state] [--full] [--health]
+# Usage:        python snapshot.py [--repo PATH | --network NAME] [--site S | --device D]
+#                                  [--no-state] [--full] [--health] [--inventory FILE]
+#               python snapshot.py --set-repo PATH [--network NAME] [--replace]
 #               python snapshot.py --set-credential <username>
 #               python snapshot.py --check-profiles
 #               python snapshot.py --run-commands FILE   (only the read commands a skill asked for,
@@ -28,6 +29,9 @@
 #               Passwords come from the shared credential lookup (lib/credentials):
 #               an environment variable, the inventory's credentials command, then the
 #               OS credential store. Never from files or arguments; never printed.
+#               The snapshot repo comes from the shared resolver (lib/snapshotrepo): no
+#               repo set up exits 3 with {"error": "no_snapshot_repo"} on stderr; every
+#               run prints "Snapshot repo: <path> (network: <name>)" on stderr.
 # ============================================================
 import argparse
 import datetime as dt
@@ -47,6 +51,7 @@ import pluginlib  # noqa: F401  (puts plugins/network-ops/lib on sys.path)
 import api_collectors
 import credentials
 import hosttable
+import snapshotrepo
 from snapshotfiles import slug  # the file each command's output is saved to
 # the read-only rule, shared with the skills that ask this script to run a command
 from snapshotfiles import check_command
@@ -207,7 +212,7 @@ def collect(dev, prof, password, health=False, state=False, full=False):
     result = {"files": {}, "health": {}, "state": {}, "unsupported": [], "unsupported_health": [],
               "unsupported_state": [], "no_data": [], "no_data_state": [], "skipped_by_when": [],
               "command_errors": [], "uptime": None, "reload_reason": None, "privilege": None,
-              "vrfs": [], "invalid_vrfs": [], "outputs": []}
+              "vrfs": [], "invalid_vrfs": [], "vrfs_read": False, "outputs": []}
     started = time.monotonic()
     conn = connect(prof, params)
     cache = {}
@@ -280,6 +285,7 @@ def collect(dev, prof, password, health=False, state=False, full=False):
         if prof.get("vrfs"):
             vrf_out = send(prof["vrfs"]["cmd"], 90) or ""
             names = [] if is_unsupported(vrf_out, prof) else prof["vrfs"]["_rx"].findall(vrf_out)
+            result["vrfs_read"] = bool(vrf_out) and not is_unsupported(vrf_out, prof)
             result["vrfs"], result["invalid_vrfs"] = valid_vrfs(list(dict.fromkeys(names)))
         run_list(prof["commands"], "files", True)
         lists = ([(prof["state_commands"], "state")] if state else []) + \
@@ -291,6 +297,30 @@ def collect(dev, prof, password, health=False, state=False, full=False):
         conn.disconnect()
     result["run"] = {"seconds": round(time.monotonic() - started, 1), "commands_sent": len(cache)}
     return result
+
+
+def retired(folder, prof, vrfs, vrfs_read):
+    """Committed files in a device's folder that no command in its profile makes any more: a
+    command dropped or renamed in an upgrade, or a '{vrf}' file for a VRF the device no longer
+    has. A file a current command could still make is kept even when this run didn't write it
+    (rejected, timed out, skipped by when:, --full only), and every '{vrf}' file is kept when
+    this run could not read the device's VRFs."""
+    plain, templates = set(), []
+    for c in prof["commands"]:
+        if "{vrf}" in c["cmd"]:
+            pat = re.escape(slug(c["cmd"].replace("{vrf}", "VRFSLOT"))).replace("vrfslot", "(.+)")
+            templates.append(re.compile(pat + "$"))
+        else:
+            plain.add(slug(c["cmd"]))
+    live = {slug(c["cmd"].replace("{vrf}", v)) for c in prof["commands"] if "{vrf}" in c["cmd"] for v in vrfs}
+    out = []
+    for f in sorted(folder.glob("*.txt")):
+        if f.name in plain or f.name in live:
+            continue
+        if not vrfs_read and any(t.match(f.name) for t in templates):
+            continue
+        out.append(f)
+    return out
 
 
 def cred_key(dev):
@@ -333,7 +363,9 @@ def git(repo, *args, check=True):
 
 
 def run(args):
-    repo = Path(args.repo).expanduser()
+    loc = snapshotrepo.resolve(repo=args.repo, network=getattr(args, "network", None))
+    snapshotrepo.announce(loc)
+    repo = loc["path"]
     inv_path = Path(args.inventory) if args.inventory else repo / "inventory.yaml"
     if not inv_path.exists():
         sys.exit(f"no inventory at {inv_path}: copy inventory.example.yaml there and edit it")
@@ -395,12 +427,17 @@ def run(args):
                 results[d["name"]] = (d, res)
 
     reboots, recent, unsupported, health, cmd_errors = [], [], {}, {}, {}
-    state, no_data, privilege, skipped, timing = {}, {}, {}, {}, {}
+    state, no_data, privilege, skipped, timing, removed = {}, {}, {}, {}, {}, {}
     for name, (d, res) in results.items():
         folder = repo / d.get("site", "unassigned") / name
         folder.mkdir(parents=True, exist_ok=True)
         for fname, text in res["files"].items():
             (folder / fname).write_text(text, encoding="utf-8", newline="\n")
+        old = retired(folder, profiles[d["device_type"]], res["vrfs"], res["vrfs_read"])
+        for f in old:  # its command is gone from the profile: a file left behind would go stale
+            f.unlink()
+        if old:
+            removed[name] = [f.name for f in old]
         if res["unsupported"]:
             unsupported[name] = res["unsupported"]
         if res["command_errors"]:
@@ -464,7 +501,7 @@ def run(args):
         if len(parts) >= 3:
             by_device.setdefault(parts[1], []).append(f"{status} {parts[2]}")
     report = {
-        "taken": stamp, "target": target, "repo": str(repo), "commit": commit,
+        "taken": stamp, "target": target, **snapshotrepo.report_fields(loc), "commit": commit,
         "first_snapshot": commit is not None and git(repo, "rev-list", "--count", "HEAD").strip() == "1",
         "devices_ok": sorted(results), "failures": failures, "reboots": reboots,
         "up_less_than_24h": recent,
@@ -474,6 +511,7 @@ def run(args):
         "skipped_by_when": skipped,
         "privilege": {n: p for n, p in privilege.items() if p is not None},
         "command_errors": cmd_errors,
+        "retired_files": removed,
         "run": timing,
     }
     if do_state:
@@ -509,7 +547,9 @@ def run_asked(args):
     and again right before it is sent; a refused one is listed, never sent. The output is saved
     in each device's folder like a profile command's and committed. Prints a JSON report, also
     kept in .snapshot/last-asked-report.json. The full snapshot report is left as it was."""
-    repo = Path(args.repo).expanduser()
+    loc = snapshotrepo.resolve(repo=args.repo, network=getattr(args, "network", None))
+    snapshotrepo.announce(loc)
+    repo = loc["path"]
     inv_path = Path(args.inventory) if args.inventory else repo / "inventory.yaml"
     if not inv_path.exists():
         sys.exit(f"no inventory at {inv_path}")
@@ -580,7 +620,7 @@ def run_asked(args):
                 "commit", "-q", "-m", f"snapshot {stamp} asked commands: {sum(map(len, saved.values()))} saved on "
                 f"{len(saved)} device(s)")
             commit = git(repo, "rev-parse", "--short", "HEAD").strip()
-    report = {"kind": "asked-commands", "taken": dt.datetime.now().isoformat(timespec="seconds"), "repo": str(repo),
+    report = {"kind": "asked-commands", "taken": dt.datetime.now().isoformat(timespec="seconds"), **snapshotrepo.report_fields(loc),
               "commit": commit, "saved": saved, "refused": refused, "rejected": rejected,
               "command_errors": errors, "failures": failures}
     state_dir = repo / ".snapshot"
@@ -593,7 +633,13 @@ def run_asked(args):
 def main():
     ap = argparse.ArgumentParser(description="Read-only multi-vendor network snapshot to git.")
     ap.add_argument("--inventory", help="inventory file (default: inventory.yaml inside the snapshot repo)")
-    ap.add_argument("--repo", default="~/network-snapshots", help="git repo that holds the snapshots")
+    ap.add_argument("--repo", help="the snapshot repo (git) for this run; default: the one chosen on first use")
+    ap.add_argument("--network", help="use this network's snapshot repo from the settings file; "
+                                      "with --set-repo, the network to save it under")
+    ap.add_argument("--set-repo", metavar="PATH",
+                    help="save PATH as the snapshot repo (of --network NAME, else the default network) and exit")
+    ap.add_argument("--replace", action="store_true",
+                    help="with --set-repo: allow moving a network that already points to another folder")
     ap.add_argument("--site")
     ap.add_argument("--device")
     ap.add_argument("--workers", type=int, default=8)
@@ -616,6 +662,18 @@ def main():
         credentials.store(args.set_credential, pw)
         print(f"stored: service '{credentials.SERVICE}', user '{args.set_credential}'")
         return
+    if args.set_repo:
+        try:
+            out = snapshotrepo.set_repo(args.set_repo, args.network, args.replace)
+        except snapshotrepo.RepoError as e:
+            snapshotrepo.fail(e)
+        made = " (folder created)" if out["created"] else ""
+        print(f"Snapshot repo for network '{out['network']}': {out['path']}{made}")
+        if out["replaced"]:
+            print(f"Replaced: network '{out['network']}' was {out['replaced']} (that folder is left as it is)")
+        print(f"Saved in {out['settings']}. Default network: {out['default']}. "
+              "Runs that pass no --repo or --network use the default.")
+        return
     if args.check_profiles:
         for p in sorted(PLATFORMS.glob("*.yaml")):
             try:
@@ -625,10 +683,13 @@ def main():
             except Exception as e:
                 print(f"REFUSED {p.stem}: {e}")
         return
-    if args.run_commands:
-        run_asked(args)
-        return
-    run(args)
+    try:
+        if args.run_commands:
+            run_asked(args)
+            return
+        run(args)
+    except snapshotrepo.RepoError as e:
+        snapshotrepo.fail(e)
 
 
 if __name__ == "__main__":

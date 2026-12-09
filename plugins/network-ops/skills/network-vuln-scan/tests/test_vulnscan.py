@@ -113,7 +113,7 @@ def _feat(state, internet=False):
             "evidence": [], "detail": ""}
 
 
-PCFG = {"features": {"smart_install": "smart install", "http_server": "web ui"}}
+PCFG = {"features": {"smart_install": {"match": "smart install"}, "http_server": {"match": "web ui"}}}
 DEV = {"internet_facing": True, "exposure_reason": "public IP on Gi0/0"}
 
 

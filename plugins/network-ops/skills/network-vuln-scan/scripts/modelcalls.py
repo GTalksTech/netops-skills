@@ -14,8 +14,13 @@
 #               and the workaround all come from the advisory fetched for this run. Which platforms
 #               are on this path is a platform setting (calls: model in settings/platforms.yaml).
 #               A call that is missing, was made on other evidence, or fails the check is never
-#               counted: the match keeps the call it had (applicability.py) and is listed again
-#               in to-judge.json with what was wrong.
+#               counted and never dropped (issue #58): the match is unconfirmed at its worst-case
+#               priority, with one reason and what closes it (reason), and is listed again in
+#               to-judge.json with what was wrong. The four reasons on this path: not judged by
+#               the model yet, the saved output lacks what the condition needs, the advisory source
+#               could not be fetched, the proof could not be verified (the glossary's fifth, a
+#               not-affected call on a platform that is not lab-tested, comes with issue #60).
+#               What the model said without a verified source is shown as a lead, never counted.
 # ============================================================
 import hashlib
 import json
@@ -32,12 +37,23 @@ from devicefacts.mask import mask
 FOLDER = "calls"
 TO_JUDGE, CALLS = "to-judge.json", "calls.json"
 WAITING, STALE, REJECTED, ACCEPTED = "waiting", "stale", "rejected", "accepted"
+UNFETCHED, LEAD_ONLY = "source not fetched", "lead only"    # the script could not fetch the advisory text
+# Why a call is unconfirmed: one reason per call (reason.code), each with what closes it.
+NOT_JUDGED, OUTPUT_MISSING, SOURCE_UNFETCHED, PROOF_UNVERIFIED = ("not judged", "output missing",
+                                                                  "source not fetched", "proof not verified")
+REASONS = (NOT_JUDGED, OUTPUT_MISSING, SOURCE_UNFETCHED, PROOF_UNVERIFIED)
+LEAD_UNVERIFIED = "the model's reasoning, with no verified source"
+LEAD_UNSETTLED = "the model's reasoning: the saved output does not settle the vendor's condition"
+LEADS = (AFFECTED, NOT_AFFECTED)
+UNSETTLED = "version match; the vendor's condition is not settled (ADR 0002)"
 STATUSES = (AFFECTED, UNCONFIRMED, NOT_AFFECTED)
 BASIS = "model call on the vendor's advisory text; every quote checked word for word by the script (ADR 0002)"
 MIN_QUOTE_WORDS = 4     # a vendor quote shorter than this proves nothing ("is enabled")
 _SENTENCE_END = ".!?:"
 HOW = ("For each entry of to_judge: read its advisory's condition text (advisories, by the entry's advisory id) "
        "with the entry's evidence, then add one call to the calls file, as references/judging-calls.md says. "
+       "An entry with 'fetch' has no advisory text: the script could not fetch it. Open fetch.url with your web "
+       "fetch and add a call with source_url; the script cannot check it, so it is shown as a lead only. "
        "Then run the same command again with --judged added.")
 HOW_AGAIN = ("These calls failed the quote check (rejected_calls, each with its problems). Correct each once in the "
              "calls file, then run the same command with --judged again. That pass ends the run: a call rejected "
@@ -50,9 +66,16 @@ def _squeeze(text):
 
 def on_path(pcfg, rec):
     """Whether this match is judged on the run-time path: the platform (for this device's OS) is
-    set to it, and the advisory's own condition text reached the cache."""
-    adv = rec.get("advisory") or {}
-    return (pcfg or {}).get("calls") == "model" and bool((adv.get("condition") or {}).get("text"))
+    set to it, and the advisory's own condition text reached the cache or the fetch says it did
+    not (advisory_unread, advisories.fetch). A record cached before the fetch kept either has
+    neither: it keeps the table path's call until the next fetch reads it again, which an online
+    run does first (advisories.fetch, fresh). The table path itself goes with issue #61."""
+    return (pcfg or {}).get("calls") == "model" and (has_text(rec) or bool(rec.get("advisory_unread")))
+
+
+def has_text(rec):
+    """Whether the vendor's own condition text reached this cache record (advisories.fetch)."""
+    return bool((((rec or {}).get("advisory") or {}).get("condition") or {}).get("text"))
 
 
 def paths(out_dir):
@@ -188,6 +211,8 @@ def check(call, req, adv, folder, cache=None):
                                 "name the command or quote its lines")
     if status == UNCONFIRMED and not _squeeze(call.get("reasoning")):
         problems.append("an unconfirmed call must say in reasoning what is missing")
+    if call.get("lead") is not None and (status != UNCONFIRMED or call["lead"] not in LEADS):
+        problems.append(f"lead is only for an unconfirmed call and is one of: {', '.join(LEADS)}")
     return problems, {"vendor": src, "lines": lines, "commands": commands, "no_condition": no_condition}
 
 
@@ -235,11 +260,72 @@ def accepted_call(call, req, adv, parts, pcfg, named=()):
     out = {"status": status, "named": list(named), "proof": proof,
            "links": {"cve": CVE_RECORD.format(req["cve"]), "advisory": adv.get("url")}}
     if status == UNCONFIRMED:
-        out.update({"unknown": [], "conditions": (adv.get("condition") or {}).get("text"),
-                    "workaround": _squeeze((adv.get("workaround") or {}).get("text"))
-                    or "see the workarounds section of the advisory",
-                    "check_commands": [c["command"] for c in adv.get("check_commands") or []]})
+        out.update({**by_hand(adv), "reason": reason(OUTPUT_MISSING, req),
+                    **lead(call.get("lead"), call.get("reasoning"), LEAD_UNSETTLED)})
     return out
+
+
+def by_hand(adv, rec=None):
+    """What every unconfirmed call carries to settle it by hand: the vendor's condition, its
+    workaround and its check commands. adv: None when the advisory text could not be fetched."""
+    adv, rec = adv or {}, rec or {}
+    return {"unknown": [],
+            "conditions": (adv.get("condition") or {}).get("text") or rec.get("configurations")
+            or "see the vulnerable products section of the advisory",
+            "workaround": _squeeze((adv.get("workaround") or {}).get("text")) or rec.get("workarounds")
+            or "see the workarounds section of the advisory",
+            "check_commands": [c["command"] for c in adv.get("check_commands") or []]}
+
+
+def _quoted(commands):
+    """Commands as the reader types them, each in quotes."""
+    return ", ".join(f"'{c}'" for c in commands)
+
+
+def reason(code, req, detail=None, url=None):
+    """Why a call is unconfirmed and what closes it: {code, text, closes}. One reason per call.
+    output missing also has commands: the vendor's check commands the snapshot holds no output of.
+    detail (the fetch error, the check's problems) can quote saved lines: its secrets are hidden."""
+    detail = mask(detail) if detail else None
+    checks = [r["command"] for r in req.get("evidence") or []]
+    hand = (f"until then, check {req['device']} by hand with {_quoted(checks)}" if checks else
+            f"until then, compare {req['device']} with the vulnerable products section of the vendor advisory")
+    if code == NOT_JUDGED:
+        return {"code": code, "text": "not judged by the model yet" + (f": {detail}" if detail else ""),
+                "closes": "run the scan in an AI harness without --unattended: the model reads the vendor's "
+                          f"condition with the evidence the script gathered and makes the call; {hand}"}
+    if code == OUTPUT_MISSING:
+        missing = [r["command"] for r in req.get("evidence") or [] if r["status"] == evidence.MISSING]
+        return {"code": code, "text": "the saved output lacks what the condition needs", "commands": missing,
+                "closes": (f"add {_quoted(missing)} to the snapshot (network-snapshot, after the user approves "
+                           "it) and run the scan again" if missing else
+                           "get the output the model's reasoning names into the snapshot and run the scan again")
+                + f"; {hand}"}
+    if code == SOURCE_UNFETCHED:
+        return {"code": code, "text": "the advisory source could not be fetched" + (f" ({detail})" if detail else ""),
+                "closes": "run the scan again once the script can read the vendor's advisory text"
+                          + (f" ({url})" if url else "") + f"; {hand}"}
+    return {"code": code, "text": "the proof could not be verified" + (f": {detail}" if detail else ""),
+            "closes": "run the scan again in an AI harness: the model judges it again and copies each quote word "
+                      f"for word from the advisory text and the saved files; {hand}"}
+
+
+def lead(call, reasoning, basis):
+    """The lead fields of an unconfirmed call: what the model's reasoning suggests (lead: affected
+    or not affected, None when it suggests neither), the reasoning itself and what it rests on.
+    Never counted as the call. {} when the model said nothing."""
+    reasoning = mask(_squeeze(reasoning)) or None
+    call = call if call in LEADS else None
+    return {"lead": call, "lead_reasoning": reasoning, "lead_basis": basis} if call or reasoning else {}
+
+
+def unconfirmed_call(req, rec, adv, links, why, lead_fields=None):
+    """The scan's call entry for a match on the run-time path with no accepted call: unconfirmed,
+    with its one reason (why: reason()) and, when the model said something, its lead."""
+    return {"status": UNCONFIRMED, "named": [], "links": links, **by_hand(adv, rec), "reason": why,
+            **(lead_fields or {}),
+            "proof": {"version": req["version"]["text"], "version_match": req["version"]["match"],
+                      "condition": f"unconfirmed: {why['text']}", "basis": UNSETTLED, "lines": []}}
 
 
 class Session:
@@ -250,18 +336,21 @@ class Session:
         self.repo = Path(repo)
         self.to_judge_path, self.calls_path = paths(out_dir)
         self.saved, self.problems = load_calls(self.calls_path)
-        self.advisories, self.requests, self.accepted = {}, [], 0
+        self.advisories, self.requests, self.accepted, self.leads = {}, [], 0, 0
         self._files = {}
 
-    def request(self, hit, dev, pcfg):
-        """The evidence for one match: the advisory's check commands run on the device's saved files."""
+    def request(self, hit, dev, pcfg, url=None):
+        """The evidence for one match: the advisory's check commands run on the device's saved
+        files. Without the advisory text (url: where the vendor publishes it): no evidence, and
+        the ID is of the CVE, that URL and the version line."""
         rec = hit["record"]
-        adv = rec["advisory"]
+        adv = rec["advisory"] if has_text(rec) else {"id": None, "url": url}
         folder = self.repo / str(dev.get("site")) / str(dev["name"])
         config = (pcfg.get("config") or {}).get("file")
         results = [evidence.run(c["command"], folder, config, self._files) for c in adv.get("check_commands") or []]
+        ident = adv if adv["id"] else {"id": f"{rec['id']} {url}"}
         return {"cve": rec["id"], "device": dev["name"], "title": rec.get("title"), "advisory": adv["id"],
-                "evidence_id": evidence_id(adv, dev.get("version_evidence"), results),
+                "evidence_id": evidence_id(ident, dev.get("version_evidence"), results),
                 "version": {"text": dev.get("version_evidence"), "matched_by": hit["matched_by"],
                             "match": f"{dev.get('version')} is listed as affected ({hit['matched_by']})"},
                 "folder": str(folder), "evidence": results}, folder
@@ -269,12 +358,15 @@ class Session:
     def decide(self, hit, dev, pcfg, call):
         """The call for one version match. call: what the table path decided (applicability.call).
         Off the run-time path: that call, untouched. On it: the model's call when one was made on
-        this evidence and passes the check; else the table path's call with 'model_call' saying
-        why the model's is not used (waiting, stale or rejected)."""
+        this evidence and passes the check; else unconfirmed, with the one reason why and what
+        closes it, 'model_call' saying where the model's call stands (waiting, stale, rejected,
+        source not fetched, lead only) and, when the model said something, its lead."""
         pcfg = advisories.for_device(pcfg, dev)
         rec = hit["record"]
         if not on_path(pcfg, rec):
             return call
+        if not has_text(rec):
+            return self._unfetched(hit, dev, pcfg, call)
         adv = rec["advisory"]
         req, folder = self.request(hit, dev, pcfg)
         self.advisories[adv["id"]] = adv
@@ -289,29 +381,69 @@ class Session:
             state = REJECTED if problems else ACCEPTED
         if state == ACCEPTED:
             self.accepted += 1
-            return {**accepted_call(saved, req, adv, parts, pcfg, exposure_features(rec, dev, pcfg)),
-                    "model_call": {"state": ACCEPTED}}
+            # an unconfirmed call is scored on the device's own exposure: the worst case
+            named = [] if saved["status"] == UNCONFIRMED else exposure_features(rec, dev, pcfg)
+            return {**accepted_call(saved, req, adv, parts, pcfg, named), "model_call": {"state": ACCEPTED}}
         note = {"state": state, **({"problems": problems} if problems else {})}
+        links = {"cve": CVE_RECORD.format(rec["id"]), "advisory": adv.get("url") or call["links"]["advisory"]}
         if state == REJECTED:
+            # Never dropped, never counted (ADR 0002): what the model said is a lead with no
+            # verified source. Its not affected never takes the CVE off the list.
             note.update(status=saved.get("status"), reasoning=_squeeze(saved.get("reasoning")) or None)
+            why = reason(PROOF_UNVERIFIED, req, "; ".join(problems))
+            said = lead(saved.get("lead") if saved.get("status") == UNCONFIRMED else saved.get("status"),
+                        saved.get("reasoning"), LEAD_UNVERIFIED)
+        else:
+            why = reason(NOT_JUDGED, req, "the advisory or the saved output changed since the model's call"
+                         if state == STALE else None)
+            said = {}
         self.requests.append({**req, **note})
-        if state == REJECTED and call["status"] == NOT_AFFECTED and saved.get("status") != NOT_AFFECTED:
-            # The model read the advisory another way and its proof did not check out: the table
-            # path's not affected no longer stands on its own. Unconfirmed, the model's call a lead.
-            call = {**call, "status": UNCONFIRMED, "lead": saved.get("status") if saved.get("status") in STATUSES
-                    else None, "unknown": [], "conditions": (adv.get("condition") or {}).get("text"),
-                    "workaround": _squeeze((adv.get("workaround") or {}).get("text"))
-                    or "see the workarounds section of the advisory",
-                    "check_commands": [c["command"] for c in adv.get("check_commands") or []],
-                    "proof": {**call["proof"], "condition": "the model's call on the vendor's advisory could not be "
-                              f"verified ({'; '.join(problems)}); before it: {call['proof']['condition']}"}}
-        return {**call, "model_call": note}
+        return {**unconfirmed_call(req, rec, adv, links, why, said), "model_call": note}
+
+    def _unfetched(self, hit, dev, pcfg, call):
+        """A match whose advisory text the script could not fetch: handed to the model's web fetch
+        (a to-judge entry with 'fetch'). The script cannot check a quote from a page it never
+        read, so the model's call is only ever a lead; with no call from the model either, the
+        source is a coverage gap (reason.gap)."""
+        rec = hit["record"]
+        url = call["links"]["advisory"]
+        req, _ = self.request(hit, dev, pcfg, url)
+        saved = self.saved.get((rec["id"].upper(), dev["name"]))
+        problems = []
+        if saved is not None:
+            problems = [p for p, bad in (
+                ("its evidence_id is not this entry's: read the advisory again",
+                 saved.get("evidence_id") != req["evidence_id"]),
+                (f"status is not one of: {', '.join(STATUSES)}", saved.get("status") not in STATUSES),
+                ("it must say in reasoning what the advisory says and what the saved output shows",
+                 not _squeeze(saved.get("reasoning"))),
+                ("it must give the https page it read (source_url)",
+                 not str(saved.get("source_url") or "").startswith("https://"))) if bad]
+        unread = rec["advisory_unread"]
+        why = reason(SOURCE_UNFETCHED, req, unread, url)
+        if saved is not None and not problems:
+            self.leads += 1
+            note = {"state": LEAD_ONLY, "status": saved["status"], "source_url": saved["source_url"]}
+            said = lead(saved["status"], saved["reasoning"], LEAD_UNVERIFIED)
+            why["gap"] = False
+        else:
+            note = {"state": UNFETCHED, **({"problems": problems} if problems else {})}
+            said = {}
+            why["gap"] = True       # neither the script nor the model read the source: a coverage gap
+            self.requests.append({**req, **note, "fetch": {
+                "url": url, "why": unread,
+                "how": "Open url with your web fetch and read the advisory's vulnerable products text. Add a "
+                       "call with cve, device, evidence_id, status, reasoning and source_url (the page you "
+                       "read). The script cannot check it: it is shown as a lead on an unconfirmed call. If "
+                       "you cannot open the page, add no call: the source is then a coverage gap."}})
+        return {**unconfirmed_call(req, rec, None, call["links"], why, said), "model_call": note}
 
     def summary(self):
         """What the report says about the run-time path: how many calls were accepted and how many
         matches wait, with the calls the check refused and why."""
         by = {s: sum(1 for r in self.requests if r["state"] == s) for s in (WAITING, STALE, REJECTED)}
-        return {"accepted": self.accepted, **by, "to_judge": len(self.requests),
+        by["unfetched"] = sum(1 for r in self.requests if r["state"] == UNFETCHED)
+        return {"accepted": self.accepted, **by, "leads_only": self.leads, "to_judge": len(self.requests),
                 "rejected_calls": [{k: r.get(k) for k in ("cve", "device", "status", "problems")}
                                    for r in self.requests if r["state"] == REJECTED],
                 "to_judge_file": str(self.to_judge_path), "calls_file": str(self.calls_path),
@@ -319,7 +451,7 @@ class Session:
 
     def document(self):
         """to-judge.json: the advisories (each once) and one entry per match waiting for a call."""
-        used = {r["advisory"] for r in self.requests}
+        used = {r["advisory"] for r in self.requests if r["advisory"]}
         return {"version": 1, "how": HOW, "calls_file": str(self.calls_path),
                 "advisories": {a: self.advisories[a] for a in sorted(used)}, "to_judge": self.requests}
 

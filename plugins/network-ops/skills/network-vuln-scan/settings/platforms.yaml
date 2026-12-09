@@ -38,9 +38,10 @@
 #   calls:       model = the run-time path (ADR 0002, scripts/modelcalls.py): for a match whose
 #                vendor advisory text was fetched, the script runs the advisory's check commands
 #                on the saved output and the model running the skill makes the call, accepted
-#                only when every quote checks out word for word. Until the model has judged a
-#                match, the depth setting above decides it. table (or not set): depth alone
-#                decides, from conditions.yaml.
+#                only when every quote checks out word for word. A match with no accepted call
+#                is unconfirmed, with its reason and what closes it (issue #58); a match whose
+#                advisory text could not be fetched is handed to the model's web fetch, for a lead
+#                only. table (or not set): depth alone decides, from conditions.yaml.
 #   by_os:       settings that differ by the OS the device runs, where one profile covers two
 #                (cisco_ios: IOS XE and classic IOS). Keyed by the device facts' os (read from
 #                show version, lib/devicefacts/platforms.yaml); scripts/advisories.for_device.

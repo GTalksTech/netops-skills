@@ -17,14 +17,15 @@ import modelcalls  # noqa: E402
 AFFECTED, UNCONFIRMED, NOT_AFFECTED = modelcalls.AFFECTED, modelcalls.UNCONFIRMED, modelcalls.NOT_AFFECTED
 
 
-def vendor_sentence(adv):
+def vendor_sentence(adv, keys=("condition", "workaround")):
     """A whole sentence of at least four words from the advisory's condition (else workaround) text,
-    one the quote check accepts."""
-    for key in ("condition", "workaround"):
+    one the quote check accepts. keys: the fields to look in, in order."""
+    for key in keys:
         for line in str(((adv or {}).get(key) or {}).get("text") or "").split("\n"):
             line = " ".join(line.split())
             for s in [line] + re.split(r"(?<=[.!?:])\s+", line):
-                if modelcalls.quote_source(s, adv):
+                got = modelcalls.quote_source(s, adv)
+                if got and got["field"] == key:
                     return s
     raise ValueError(f"no quotable sentence in advisory {(adv or {}).get('id')}")
 
@@ -83,7 +84,46 @@ def judge_all(repo, out_dir, decisions=None, **scope):
     args = type("A", (), {"repo": str(repo), "out": str(out_dir), "site": scope.get("site"),
                           "device": scope.get("device"), "events": None, "bucket_minutes": 60, "no_cves": False})()
     vulnscan.build(args)
-    return judge(args.to_judge, out_dir, SAMPLE if decisions is None else decisions, default=UNCONFIRMED)
+    path = judge(args.to_judge, out_dir, SAMPLE if decisions is None else decisions, default=UNCONFIRMED)
+    vulnscan.build(args)        # the upgrade targets now stand: their upgrade-path pages are asked for
+    fix_options(args.to_judge, out_dir, vulnscan._today())
+    return path
+
+
+def trade_off_for(ask, adv, workaround=True):
+    """One trade-off entry for one to_write entry (references/judging-calls.md, Fix options).
+    workaround: whether the advisory's workaround text gives a workaround (else the vendor says none)."""
+    out = {"cve": ask["cve"], "text_id": ask["text_id"],
+           "fixed_release": {"trade_off": "fake model: removes the flaw; needs a reload in a maintenance window",
+                             "quote": vendor_sentence(adv)}}
+    if ask["has_workaround_text"]:
+        q = vendor_sentence(adv, ("workaround",))
+        out["workaround"] = ({"exists": True, "kind": "workaround", "quote": q,
+                              "trade_off": "fake model: closes the attack path but turns the feature off"}
+                             if workaround else {"exists": False, "quote": q})
+    return out
+
+
+def fix_options(doc, out_dir, today, workarounds=None):
+    """Write <out>/calls/trade-offs.json and upgrade-paths.json for every fix-options entry waiting in
+    doc: a trade-off per CVE (workarounds: {cve: False} where the vendor says there is none) and,
+    per upgrade move, 'not stated' read today from the vendor page asked about."""
+    fo = doc.get("fix_options") or {}
+    folder = Path(out_dir) / modelcalls.FOLDER
+    folder.mkdir(parents=True, exist_ok=True)
+    asks = (fo.get("trade_offs") or {}).get("to_write") or []
+    entries = [trade_off_for(a, doc["advisories"][a["advisory"]], (workarounds or {}).get(a["cve"], True))
+               for a in asks]
+    paths = [{"platform": a["platform"], "from": a["from"], "to": a["to"], "path": "not stated",
+              "source_url": a["vendor_page"], "read": today.isoformat()}
+             for a in (fo.get("upgrade_paths") or {}).get("to_read") or []]
+    for name, new in (("trade-offs.json", entries), ("upgrade-paths.json", paths)):
+        f = folder / name
+        try:
+            old = json.loads(f.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            old = []
+        f.write_text(json.dumps(old + new, indent=1), encoding="utf-8")
 
 
 def judge(doc, out_dir, decisions, default=None):

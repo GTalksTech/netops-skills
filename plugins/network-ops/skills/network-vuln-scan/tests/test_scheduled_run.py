@@ -7,16 +7,19 @@
 # Seam: the 'run' command (argv in; the printed JSON, the report and the scan folder out), on the
 # small IOS XE network of modelcalls_lab. Offline (the advisory refresh is a stand-in); the clock
 # is pinned.
+import datetime as dt
 import json
 import sys
 
 import pytest
 import yaml
 
+import fake_model
 import modelcalls_lab as lab
 from modelcalls_lab import CONFIG, SNMP, WEBUI, WEBUI_2
 
-import scanfolder  # noqa: E402  (on the path through modelcalls_lab)
+import fixoptions  # noqa: E402  (on the path through modelcalls_lab)
+import scanfolder  # noqa: E402
 import vulnscan  # noqa: E402
 
 
@@ -159,18 +162,56 @@ def test_a_script_only_run_then_a_harness_run_then_the_script_reuses_its_calls(t
     assert first["changes"]["lines"][1].startswith("New matches not judged yet (10)")
     for ext in ("md", "html"):
         assert any((out / "reports").glob(f"*.{ext}"))
-    # 2. the skill in a harness: it waits for the model, the model judges, --judged checks
+    # 2. the skill in a harness: it waits for the model, the model judges and writes the fix
+    #    options (issue #63), --judged checks; a --judged pass may wait once more for fix options
     second = run(repo, monkeypatch, capsys, out=out)
     assert second["status"] == "judge" and second["model_calls"]["to_judge"] == 10
     lab.write_calls(out, lab.recorded_calls())
-    judged = run(repo, monkeypatch, capsys, "--judged", out=out)
-    assert "status" not in judged and judged["model_calls"]["accepted"] == 10
-    # 3. the next scheduled run reuses those calls: nothing waits
-    (out / "calls" / "calls.json").unlink()
+    got = second
+    for _ in range(2):
+        fake_model.fix_options(lab.load(got["model_calls"]["to_judge_file"]), out, lab.NOW.date())
+        got = run(repo, monkeypatch, capsys, "--judged", out=out)
+        if "status" not in got:
+            break
+    assert "status" not in got and got["model_calls"]["accepted"] == 10
+    judged = report(out)["model_calls"]
+    assert judged["trade_offs_accepted"] > 0 and judged["trade_offs_to_write"] == 0
+    # 3. the next scheduled run reuses the calls, the trade-offs and the upgrade-path reads, even with
+    #    the model's files gone: nothing waits
+    for name in ("calls.json", "trade-offs.json", "upgrade-paths.json"):
+        (out / "calls" / name).unlink(missing_ok=True)
     third = run(repo, monkeypatch, capsys, "--unattended", out=out)
     assert third["model_calls"]["accepted"] == 10 and third["model_calls"]["waiting"] == 0
+    mc = report(out)["model_calls"]
+    assert (mc["trade_offs_accepted"], mc["trade_offs_to_write"], mc["upgrade_paths_to_read"]) == (
+        judged["trade_offs_accepted"], 0, 0)
     assert lab.entry(report(out), WEBUI, "rtr-01")[0] == "findings"
     assert not third["changes"].get("not_judged")
+    # a later harness run has nothing to ask either
+    assert "status" not in run(repo, monkeypatch, capsys, out=out)
+
+
+def test_the_models_upgrade_path_reads_are_saved_and_reused(tmp_path):
+    """Issue #63's upgrade-path reads are saved by the script like the calls and the support dates,
+    reused until they are too old, and never written over a saved file that cannot be read."""
+    read = {"platform": "Cisco IOS XE", "from": "17.09.04", "to": "17.09.06", "path": "direct",
+            "quote": "Upgrades within a release train are supported directly.",
+            "source_url": "https://www.example.com/upgrade-guide", "read": "2026-12-01"}
+    calls = tmp_path / "calls"
+    calls.mkdir()
+    (calls / fixoptions.PATHS_FILE).write_text(json.dumps([read]), encoding="utf-8")
+    today = lab.NOW.date()
+    fixoptions.UpgradePaths(tmp_path, today)
+    (calls / fixoptions.PATHS_FILE).unlink()
+    again = fixoptions.UpgradePaths(tmp_path, today)
+    assert list(again.saved) == [("Cisco IOS XE", "17.09.04", "17.09.06")] and again.problems == []
+    later = today + dt.timedelta(days=fixoptions.MODEL_MAX_AGE_DAYS + 7)
+    assert fixoptions.UpgradePaths(tmp_path, later).saved == {}
+    (calls / fixoptions.SAVED_PATHS).write_text("{not json", encoding="utf-8")
+    (calls / fixoptions.PATHS_FILE).write_text(json.dumps([read]), encoding="utf-8")
+    bad = fixoptions.UpgradePaths(tmp_path, today)
+    assert any("saved upgrade-paths" in p for p in bad.problems)
+    assert (calls / fixoptions.SAVED_PATHS).read_text(encoding="utf-8") == "{not json"
 
 
 # ---------- the scan folder ----------

@@ -66,6 +66,7 @@ import changes  # noqa: E402
 import coverage  # noqa: E402
 import events as events_mod  # noqa: E402
 import fgt_logs  # noqa: E402  (the FortiGate IPS log network-snapshot saved)
+import fixoptions  # noqa: E402  (fix options with the model's cited trade-offs, the upgrade-path note)
 import freshness  # noqa: E402
 import modelcalls  # noqa: E402  (the run-time path: evidence, the model's calls and their check)
 import pluginlib  # noqa: E402,F401  (puts the network-ops lib on the path)
@@ -557,11 +558,12 @@ def support_warning(d, look, platforms):
     return support.warning(d, look.device(d, pc, advisories.platform_label(pc, d)))
 
 
-def upgrade_plan(findings, facts, platforms, ranking="priority", today=None, look=None):
+def upgrade_plan(findings, facts, platforms, ranking="priority", today=None, look=None, paths=None):
     """Per device: how many CVEs, how many in KEV, the worst priority (or deadline) among them, and
     one upgrade target: the release that fixes every affected CVE on it (versions.upgrade_target),
     with the per-CVE fixed releases as proof, the workaround of each CVE no fixed release covers,
-    and the warning when the running release no longer receives security fixes."""
+    the warning when the running release no longer receives security fixes and, with paths
+    (fixoptions.UpgradePaths), the note on a step upgrade or hotfix for the move (issue #63)."""
     field, order = ("deadline", scoring.ORDER) if ranking == "deadline" else ("priority", scoring.PRIORITIES)
     look = look or support.Lookup(None, today or _today())
     rollup = []
@@ -596,6 +598,7 @@ def upgrade_plan(findings, facts, platforms, ranking="priority", today=None, loo
                                              "advisory": (cves[c].get("links") or {}).get("advisory")}
                                             for c in t["no_fix"]],
                        "end_of_security_support": support_warning(d, look, platforms),
+                       "upgrade_path": paths.note(pc, label, d["name"], d["version"], t["target"]) if paths else None,
                        "check_fixed_release": platforms[d["platform"]].get("psirt")})
     rollup.sort(key=lambda r: (order.index(r["worst"]), -r["kev"], -r["cves"]))
     return rollup
@@ -650,6 +653,10 @@ def build(args):
     notes += accepted_risk.problems(exceptions)
     findings = by_priority(findings)    # a CVE at P1 on one device and P2 on two is listed under each
     findings.sort(key=lambda f: (*scoring.sort_key(f), f["id"]))
+    # each CVE finding's fix options, with the model's cited trade-offs (issue #63)
+    trade = fixoptions.TradeOffs(out_dir)
+    fixoptions.attach([findings, unconfirmed], (cache or {}).get("records"), trade)
+    trade.save()        # the trade-offs that passed the check, for later runs (issue #65)
     findings, hygiene = fleet.split_tiers(findings, checks)
     unique = fleet.unique(findings)
     count = lambda fs: fleet.counts(fs, "priority", scoring.PRIORITIES)  # noqa: E731
@@ -661,13 +668,20 @@ def build(args):
     notes += look.problems
     if look.document():     # vendor pages for the model to read, in the same to-judge.json
         args.to_judge["end_of_support"] = look.document()
+    paths = fixoptions.UpgradePaths(out_dir, today)
+    plan = upgrade_plan(findings, facts, platforms, today=today, look=look, paths=paths)
+    notes += trade.problems + paths.problems
+    if trade.document() or paths.document():    # trade-offs to write and upgrade-path pages to read
+        args.to_judge["advisories"] = {**args.to_judge.get("advisories", {}), **trade.advisories}
+        args.to_judge["fix_options"] = {k: v for k, v in (("trade_offs", trade.document()),
+                                                           ("upgrade_paths", paths.document())) if v}
     rep = {"kind": "vuln-scan", "ranking": "priority", "generated": generated,
            "repo": str(repo), "snapshot": snapshot_info(repo),
            "advisory_cache": {"fetched": cache["fetched"], "kev_version": cache["kev_version"],
                               "age_days": coverage.cache_age_days(cache)} if cache else None,
            "devices": [{k: v for k, v in d.items() if k != "findings"} for d in facts],
            "counts": count(findings), "counts_unique": count(unique),
-           "upgrade_plan": upgrade_plan(findings, facts, platforms, today=today, look=look),
+           "upgrade_plan": plan,
            "end_of_security_support": support_warnings,
            "findings": findings, "findings_unique": unique, "unconfirmed": unconfirmed,
            "not_affected": not_affected, "not_affected_by_version": by_version, "hygiene": hygiene,
@@ -676,7 +690,8 @@ def build(args):
            "fmc": fmc, "events": _ev_light(ev_summary), "fortigate_logs": fgt_rows, "notes": notes,
            "untagged": tags.untagged(facts),
            "model_calls": {**judge.summary(), "end_of_support_to_read": len(look.asks),
-                           "end_of_support_file": str(look.path) if look.path else None},
+                           "end_of_support_file": str(look.path) if look.path else None,
+                           **trade.summary(), **paths.summary()},
            "lab_tested": lab_tested_section(facts, platforms, judge.held),
            "setup_tips": coverage.setup_tips(facts, cache),
            "coverage": coverage_report(facts, devices, unconfirmed, cache, platforms, repo, out_dir, generated,
@@ -1110,9 +1125,14 @@ def scan(args):
     # the run: --judged, an unattended run, or a run with nothing to judge.
     # A --judged pass with rejected calls waits once more, for the model to correct them once.
     attempt = int(first.get("judged_passes") or 0) + 1 if judged else 0
-    waiting = bool(mc["to_judge"] or mc["end_of_support_to_read"]) and not args.unattended and \
-        (not judged or (bool(mc["rejected"]) and attempt < 2))
-    mc["pass"] = (changes.WAITING_PASS + ("the model's calls" if not judged else "the rejected calls, corrected once")
+    # Fix options (issue #63) can first be asked for on a --judged pass (an upgrade target needs the
+    # affected calls): that pass waits once more for them, like rejected calls.
+    fix = bool(mc["trade_offs_to_write"] or mc["upgrade_paths_to_read"])
+    waiting = bool(mc["to_judge"] or mc["end_of_support_to_read"] or fix) and not args.unattended and \
+        (not judged or (bool(mc["rejected"] or fix) and attempt < 2))
+    mc["pass"] = (changes.WAITING_PASS + ("the model's calls" if not judged else
+                                          "the rejected calls, corrected once" if mc["rejected"] else
+                                          "the fix options' trade-offs and upgrade paths")
                   if waiting else "final")
     out, stamp = write_reports(rep, checks, args.out, history=not waiting)
     modelcalls.write(args.to_judge, args.out, {"snapshot_freshness": fr, "advisories": [refreshed, err],
@@ -1124,10 +1144,19 @@ def scan(args):
         lead = {"status": "judge", "model_calls": {**{k: mc[k] for k in ("to_judge", "to_judge_file", "calls_file",
                                                                          "end_of_support_to_read")},
                                                    **({"rejected_calls": mc["rejected_calls"],
-                                                       "how": modelcalls.HOW_AGAIN} if judged else
+                                                       "how": modelcalls.HOW_AGAIN} if judged and mc["rejected"] else
+                                                      {} if judged or not mc["to_judge"] else
                                                       {"how": modelcalls.HOW}),
                                                    **({"end_of_support_how": support.HOW}
-                                                      if mc["end_of_support_to_read"] else {})}, **lead}
+                                                      if mc["end_of_support_to_read"] else {}),
+                                                   **({"trade_offs_to_write": mc["trade_offs_to_write"],
+                                                       "trade_offs_how": fixoptions.TRADE_OFFS_HOW,
+                                                       **({"trade_offs_rejected": mc["trade_offs_rejected"]}
+                                                          if mc["trade_offs_rejected"] else {})}
+                                                      if mc["trade_offs_to_write"] else {}),
+                                                   **({"upgrade_paths_to_read": mc["upgrade_paths_to_read"],
+                                                       "upgrade_paths_how": fixoptions.PATHS_HOW}
+                                                      if mc["upgrade_paths_to_read"] else {})}, **lead}
     elif mc["to_judge"] or mc["accepted"] or mc["leads_only"] or mc["problems"]:
         lead = {**lead, "model_calls": {k: mc[k] for k in ("accepted", "waiting", "stale", "rejected", "unfetched",
                                                            "leads_only", "rejected_calls", "problems")}}

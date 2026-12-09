@@ -505,7 +505,7 @@ def test_fix_agent_job_cannot_write_and_the_pr_job_runs_no_model():
     assert set(on) == {"issues", "workflow_dispatch"} and on["issues"]["types"] == ["labeled"]
     assert wf["permissions"] == {}
     agent, verify, pr = wf["jobs"]["propose"], wf["jobs"]["verify"], wf["jobs"]["open-pr"]
-    assert agent["permissions"] == {"contents": "read", "issues": "read"}
+    assert agent["permissions"] == {"contents": "read", "issues": "read", "id-token": "write"}
     assert verify["permissions"] == {"contents": "read"}
     assert pr["permissions"] == {"contents": "write", "pull-requests": "write"}
     assert verify["needs"] == "propose" and pr["needs"] == ["propose", "verify"] and pinned(wf)
@@ -552,6 +552,31 @@ def test_fix_agent_only_starts_on_our_issues():
     wf, _ = load(FIX)
     cond = wf["jobs"]["propose"]["if"]
     assert sh.AGENT_LABEL in cond and sh.ISSUE_LABEL in cond and "workflow_dispatch" in cond
+
+
+FED_VARS = ("ANTHROPIC_FEDERATION_RULE_ID", "ANTHROPIC_ORGANIZATION_ID", "ANTHROPIC_SERVICE_ACCOUNT_ID",
+            "ANTHROPIC_WORKSPACE_ID")
+
+
+def test_fix_agent_signs_in_to_claude_by_federation_only_on_main():
+    text = FIX.read_text(encoding="utf-8")
+    wf, _ = load(FIX)
+    jobs = wf["jobs"]
+    assert "ANTHROPIC_API_KEY" not in text and "secrets." not in text     # no Anthropic key anywhere
+    # id-token: write only on the job that calls Claude
+    assert jobs["propose"]["permissions"]["id-token"] == "write"
+    assert all("id-token" not in json.dumps(j.get("permissions", {})) for n, j in jobs.items() if n != "propose")
+    step = next(s for s in jobs["propose"]["steps"] if "claude-code-action" in s.get("uses", ""))
+    assert "anthropic_api_key" not in step["with"]
+    for v in FED_VARS:
+        assert step["with"][v.lower()] == "${{ vars.%s }}" % v
+    brief = next(s for s in jobs["propose"]["steps"] if s.get("id") == "brief")
+    assert all(brief["env"][v] == "${{ vars.%s }}" % v for v in FED_VARS)
+    assert "Anthropic federation IDs missing" in brief["run"]
+    # off main: a plain notice, and the agent is skipped rather than failing
+    assert jobs["propose"]["if"].startswith("github.ref == 'refs/heads/main' &&")
+    assert jobs["main-only"]["if"] == "github.ref != 'refs/heads/main'"
+    assert "::notice" in jobs["main-only"]["steps"][0]["run"] and jobs["main-only"]["permissions"] == {}
 
 
 # ---------- the per-vendor source table ----------

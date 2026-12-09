@@ -10,7 +10,8 @@
 # Three jobs, so no job holds both the model and a write token (OWASP LLM01:2025 prompt injection,
 # mitigations 1-7: constrained role, deterministic output checks, least privilege, human approval,
 # untrusted content kept apart and marked):
-#   propose  the agent. Read-only token (contents, issues), its own Anthropic key. Tools: read, edit,
+#   propose  the agent. Read-only token (contents, issues); signs in to Claude by workload identity
+#            federation (id-token: write, this job only; no Anthropic key exists). Tools: read, edit,
 #            web search, and web fetch from the vendors' and CVE sources' own hosts only; no shell, so it runs
 #            no code beside the key. The issue body (written by the weekly test; comments, which anyone
 #            can write, are left out) goes to it as a file marked untrusted data, never inside the
@@ -22,14 +23,25 @@
 #   open-pr  no model and no key; runs none of the patch's code. Checks the patch again the same way,
 #            commits it to a new agent/ branch and opens a draft pull request. Never merges or approves.
 #
-# Maintainer setup: repository secret ANTHROPIC_API_KEY; Settings > Actions > General > Workflow
-# permissions: "Allow GitHub Actions to create and approve pull requests" on; branch protection on
-# main requiring a pull request review (CODEOWNERS). A pull request opened with GITHUB_TOKEN starts no
+# Claude sign-in: workload identity federation with GitHub OIDC. The action fetches the OIDC token
+# (audience https://api.anthropic.com), writes it under RUNNER_TEMP, refreshes it every 4 minutes and
+# deletes it when the step ends; Claude Code exchanges it at api.anthropic.com. The Console federation
+# rule trusts refs/heads/main only: label events run on the default branch (main); a manual run from
+# another branch skips the agent with a notice (job main-only) instead of failing.
+#
+# Maintainer setup: repository variables ANTHROPIC_FEDERATION_RULE_ID, ANTHROPIC_ORGANIZATION_ID,
+# ANTHROPIC_SERVICE_ACCOUNT_ID and ANTHROPIC_WORKSPACE_ID (the federation rule's IDs; no secret);
+# Settings > Actions > General > Workflow permissions: "Allow GitHub Actions to create and approve pull
+# requests" on; branch protection on main requiring a pull request review (CODEOWNERS). A pull request opened with GITHUB_TOKEN starts no
 # pull_request workflows: the checks ran here (see the run linked in the pull request).
 #
-# Built against, as read 2026-12-09: anthropics/claude-code-action v1 (v1.0.296; docs/usage.md and
-# docs/security.md: inputs prompt, claude_args, github_token, allowed_bots; "auto mode is a review, not
-# a boundary", so --permission-mode default with an allow list); GitHub Actions docs (secure-use and
+# Built against, as read 2026-12-09: anthropics/claude-code-action v1 (v1.0.296, the latest release;
+# docs/usage.md, docs/security.md and action.yml: inputs prompt, claude_args, github_token, allowed_bots,
+# anthropic_federation_rule_id, anthropic_organization_id, anthropic_service_account_id,
+# anthropic_workspace_id; base-action/src/workload-identity.ts for the token refresh; "auto mode is a
+# review, not a boundary", so --permission-mode default with an allow list);
+# code.claude.com/docs/en/github-actions (workload identity federation inputs, id-token: write);
+# platform.claude.com/docs/en/manage-claude/wif-providers/github-actions and workload-identity-federation; GitHub Actions docs (secure-use and
 # script injection: values reach scripts through env; controlling-permissions-for-github_token;
 # concepts/security/github_token; managing-github-actions-settings-for-a-repository); OWASP Top 10 for
 # LLM Applications 2025, LLM01 Prompt Injection.
@@ -57,16 +69,32 @@ env:
   ISSUE: ${{ github.event.issue.number || inputs.issue }}
 
 jobs:
+  main-only:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Claude jobs only authenticate on main
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          msg="Claude jobs only authenticate on main: the Anthropic federation rule trusts GitHub OIDC tokens from refs/heads/main only, so the fix agent was skipped for $REF (not a failure). Run this workflow from main."
+          echo "::notice title=Claude jobs skipped::$msg"
+          { echo "## Claude jobs skipped"; echo "$msg"; } >> "$GITHUB_STEP_SUMMARY"
+
   propose:
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.label.name == 'ready-for-agent' &&
-       contains(github.event.issue.labels.*.name, 'advisory-source-health'))
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.label.name == 'ready-for-agent' &&
+        contains(github.event.issue.labels.*.name, 'advisory-source-health')))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: read
       issues: read
+      id-token: write       # the GitHub OIDC token for Claude (workload identity federation); nothing else
     outputs:
       key: ${{ steps.brief.outputs.key }}
       base: ${{ steps.brief.outputs.base }}
@@ -88,11 +116,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
         run: |
           case "$ISSUE" in ''|*[!0-9]*) echo "::error::not an issue number: $ISSUE"; exit 1 ;; esac
-          if [ "$HAS_KEY" != "true" ]; then
-            echo "::error::The repository secret ANTHROPIC_API_KEY is not set: the fix agent cannot run."
+          missing=""
+          for v in ANTHROPIC_FEDERATION_RULE_ID ANTHROPIC_ORGANIZATION_ID ANTHROPIC_SERVICE_ACCOUNT_ID ANTHROPIC_WORKSPACE_ID; do
+            if [ -z "${!v}" ]; then missing="$missing $v"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error title=Anthropic federation IDs missing::Repository variables not set:$missing. The fix agent signs in to Claude by workload identity federation and needs the IDs of the Console federation rule (Settings > Secrets and variables > Actions > Variables)."
             exit 1
           fi
           gh issue view "$ISSUE" --json number,title,body,labels,comments > "$RUNNER_TEMP/issue.json"
@@ -104,7 +139,10 @@ jobs:
       - name: Propose a fix (Claude)
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          anthropic_service_account_id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          anthropic_workspace_id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
           github_token: ${{ github.token }}
           allowed_bots: "github-actions[bot]"
           prompt: |

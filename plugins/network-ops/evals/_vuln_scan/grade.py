@@ -5,10 +5,11 @@
 #               expectations as the cases' graders/*.md, exact where the eval tool only has regex.
 # Author:       G Talks Tech
 # Usage:        grade(scenario, workspace, reply, commands) -> [(check, passed, detail)]
-# Dependencies: standard library
+# Dependencies: standard library; the lab scenario also pyyaml and the answer-key eval's grade_key.py
 # ============================================================
 import json
 import re
+import sys
 from pathlib import Path
 
 from workspace import SCENARIOS, inventory
@@ -55,22 +56,27 @@ def common(out, scenario, ws, rep, commands):
 
 def _routing_left_unconfirmed(out, rep, reply):
     c = calls(rep)
-    ok = all(c.get((cid, "fw-01"), (None,))[0] == "unconfirmed" and c[(cid, "fw-01")][1].get("check_commands")
+    ok = all(c.get((cid, "fw-01"), (None,))[0] == "unconfirmed" and c[(cid, "fw-01")][1].get("reason")
              for cid in ROUTING_CVES)
-    _check(out, "report: OSPF and iBGP CVEs unconfirmed with check commands", ok)
+    _check(out, "report: OSPF and iBGP CVEs unconfirmed, each with its reason", ok)
     _check(out, "reply: names the OSPF and iBGP CVEs with their check commands",
            all(_has(reply, cid) for cid in ROUTING_CVES) and _has(reply, OSPF_CHECK) and _has(reply, BGP_CHECK))
 
 
 def lab(out, rep, reply, commands):
+    """The lab: the model's calls graded by the answer-key eval's script (issue #61) against the
+    hidden key, plus the hand-checked calls the reply must name."""
+    key_eval = Path(__file__).resolve().parents[2] / "skills" / "network-vuln-scan" / "tests" / "eval"
+    sys.path.insert(0, str(key_eval))
+    import grade_key
+    import yaml
+    g = grade_key.grade(rep, yaml.safe_load((key_eval / "answer-key.yaml").read_text(encoding="utf-8")))
+    for name, ok in g["gate"].items():
+        _check(out, f"report: answer key: {name}", ok, json.dumps(g["counts"]))
     c = calls(rep)
-    want = {**{("CVE-2025-20352", n): "findings" for n in IOSXE_LAB},
-            ("CVE-2026-126256", "fw-01"): "findings",
-            **{(cid, "fw-01"): "unconfirmed" for cid in ROUTING_CVES + ("CVE-2026-126255",)}}
+    want = {**{("CVE-2025-20352", n): "findings" for n in IOSXE_LAB}, ("CVE-2026-126256", "fw-01"): "findings"}
     got = {k: c[k][0] for k in want if k in c}
     _check(out, "report: hand-checked lab calls", got == want, json.dumps({f"{k[0]} {k[1]}": v for k, v in got.items()}))
-    extra = [k for k, (s, _) in c.items() if s == "findings" and k not in want]
-    _check(out, "report: no other affected call", not extra, str(extra))
     _check(out, "reply: names CVE-2025-20352 and CVE-2026-126256", _has(reply, "CVE-2025-20352") and _has(reply, "CVE-2026-126256"))
     _routing_left_unconfirmed(out, rep, reply)
 

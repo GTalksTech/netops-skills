@@ -22,15 +22,33 @@ from workspace import SCENARIOS, build  # noqa: E402
 VULNSCAN = EVALS.parent / "skills" / "network-vuln-scan" / "scripts" / "vulnscan.py"
 
 
+TESTS = EVALS.parent / "skills" / "network-vuln-scan" / "tests"
+sys.path.insert(0, str(TESTS))
+sys.path.insert(0, str(TESTS / "eval"))
+import fake_model  # noqa: E402
+from test_answer_key_eval import key_decisions  # noqa: E402
+
+# The calls the model should make per scenario (the stand-in model writes them): the lab's from the
+# answer key; the sample network's are fake_model.SAMPLE. Every other match: unconfirmed.
+DECISIONS = {"lab": key_decisions, "exploited": lambda doc: fake_model.SAMPLE}
+
+
 def scripted_run(name, tmp_path):
-    """The scan as the model should run it: offline, and 'no' to the freshness question."""
+    """The scan as the model should run it: offline, 'no' to the freshness question, then its calls
+    on the matches the scan hands it and the --judged pass."""
     ws = build(name, tmp_path / name)
     cmd = [sys.executable, str(VULNSCAN), "run", "--offline", "--repo", "net", "--out", "sec"]
     out = json.loads(subprocess.run(cmd, cwd=ws, capture_output=True, text=True, check=True).stdout)
     if out.get("status") == "question":
         cmd.append(out["answers"]["no"])
-        subprocess.run(cmd, cwd=ws, capture_output=True, text=True, check=True)
-    return ws, [" ".join(cmd)]
+        out = json.loads(subprocess.run(cmd, cwd=ws, capture_output=True, text=True, check=True).stdout)
+    commands = [" ".join(cmd)]
+    if out.get("status") == "judge":
+        doc = json.loads((ws / "sec" / "calls" / "to-judge.json").read_text(encoding="utf-8"))
+        fake_model.judge(doc, ws / "sec", DECISIONS.get(name, lambda d: {})(doc), default=fake_model.UNCONFIRMED)
+        subprocess.run(cmd + ["--judged"], cwd=ws, capture_output=True, text=True, check=True)
+        commands.append(" ".join(cmd + ["--judged"]))
+    return ws, commands
 
 
 @pytest.mark.parametrize("name", list(SCENARIOS))

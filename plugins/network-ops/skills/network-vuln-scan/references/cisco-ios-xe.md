@@ -11,7 +11,7 @@ XE Software, Version"; 3.x print "IOS-XE Software" on the IOS line; CML's IOL im
 "[IOSXE]"), else **IOS** when it has "Cisco IOS Software" (`lib/devicefacts/platforms.yaml`,
 `os:`).
 
-- IOS XE is at full depth: affected, unconfirmed or not affected from the conditions below.
+- IOS XE is **lab-tested**: your affected and not-affected calls both stand (below).
 - Classic IOS is **not lab-tested** (`by_os` in `settings/platforms.yaml`): the model judges it
   like IOS XE, its affected calls stand and a not-affected call is held as unconfirmed with its
   proof and the lead "looks not affected" (reason `not lab-tested`, issue #60).
@@ -58,59 +58,40 @@ IPv6 global addresses count only with a sign the interface is the outside (see `
 
 ## The call on each CVE
 
-IOS-XE has full condition checks (`depth: full` in `settings/platforms.yaml`). Every CVE that
-matches the version gets a call:
+Every match is judged from Cisco's own advisory (ADR 0002; SKILL.md, Run, step 4): the script runs
+the check commands Cisco gives in "Vulnerable Products" on the saved output (`show running-config`
+with `| include`, `exclude`, `section` or `begin` from the saved config; any other show command only
+from its own saved file) and you make the call, which the script accepts only when every quote
+checks out word for word (judging-calls.md). The skill ships no condition of its own
+for any advisory (issue #61): a match with no accepted call is unconfirmed, with its reason and
+what closes it.
 
-- **Affected**: a feature its condition names is on. Proof: the version line and the config
-  lines that turn the feature on.
-- **Not affected**: every feature it names is off. It leaves the findings for the appendix, with
-  the lines that show it off (`no ip http server`) or the line that is missing (`no 'sdwan' line`).
-- **Unconfirmed**: a feature it names cannot be read (no config saved, a config that did not
-  parse, Smart Install with neither `vstack` nor `no vstack`), or the CVE names no condition the
-  scan knows. Shown with the vendor's condition, workaround and the commands to check by hand.
+- **Affected**: Cisco's condition holds in the saved output, or Cisco names no condition. Proof:
+  the version line, Cisco's sentence and the saved lines.
+- **Not affected**: Cisco's own check shows the condition off. It leaves the findings for the
+  appendix, with the check's output.
+- **Unconfirmed**: not judged yet, the saved output lacks what the condition needs (the commands
+  to add are listed), the advisory text could not be fetched, or the proof did not check out.
 
-The condition comes from `settings/conditions.yaml` when the CVE's advisory is listed there
-(each entry cites the advisory), else from the feature keywords in `settings/platforms.yaml`.
-An advisory listed with `features: []` names no configuration condition: every device on an
-affected release is affected.
+## General features read from the config
 
-On IOS XE (and every platform since issue #60) a match whose Cisco advisory was fetched
-as CSAF is also judged from the advisory itself: the script runs the check commands Cisco gives
-in "Vulnerable Products" on the saved output (`show running-config` with `| include`, `exclude`,
-`section` or `begin` from the saved config; any other show command only from its own saved
-file) and you make the call (SKILL.md, Run, step 4). Your accepted call replaces the one
-above and reads nothing from `settings/conditions.yaml`; until then the call above stands.
-Classic IOS, and a CVE whose record came from CVE.org only, are not judged this way yet.
-
-## Feature conditions read from the config
-
-When a CVE names one of these features, the call and the exposure come from the feature, not
-the device.
+These are read for every IOS / IOS XE device (`lib/devicefacts/ios.py`). They never decide a
+call: when a CVE's text names one that is on, the priority's exposure comes from whether that
+feature faces the internet; and an unconfirmed call whose advisory gives no check command lists
+the feature's generic check (`features` in `settings/platforms.yaml`).
 
 | Feature in the CVE text | On when the config has | Internet-reachable when |
 |---|---|---|
 | Web UI (HTTP server) | `ip http server` or `ip http secure-server` | the device faces the internet and there is no `ip http access-class` |
 | Smart Install | `vstack` (off with `no vstack`) | the device faces the internet |
 | SNMP | any `snmp-server` line | a community has no ACL and the device faces the internet |
-| SD-WAN | `sdwan` | the device faces the internet |
-| DHCP snooping | `ip dhcp snooping` | never (access-layer feature) |
-| IOx | `iox` | the device faces the internet |
-| IKE / IPsec VPN | `crypto isakmp ...` or `crypto ikev2 ...` | the device faces the internet |
+| IKE / IPsec VPN | any IKE or IPsec-with-IKE line (`crypto isakmp`, `ikev2`, `keyring`, `map`, `ipsec profile`, `tunnel protection ipsec`, GETVPN, EzVPN) | the device faces the internet |
 | Remote Access SSL VPN | a `crypto ssl policy` without `shutdown` | the device faces the internet |
-| Web Authentication | `ip admission name ... proxy http` or `parameter-map type webauth`, with the HTTP server on | as for the web UI |
-| NBAR CAPWAP | `ip nbar classification tunneled-traffic capwap` | the device faces the internet |
-| BEEP | a `beep listener` line | the device faces the internet |
-| XMCP | `service-routing xmcp listen` | the device faces the internet |
-| Meraki management | `meraki` or `service meraki` | the device faces the internet |
-
-The conditions come from the "vulnerable products" section of Cisco's advisories
-(`research/sources.md`, cisco-sa-feature-conditions).
 
 ## Known limits
 
 - Smart Install state is not in the config of every release. On a Catalyst switch with neither
-  `vstack` nor `no vstack`, the feature is unknown and a Smart Install CVE is unconfirmed.
-  `show vstack config` on the switch settles it.
+  `vstack` nor `no vstack`, the feature is unknown. `show vstack config` on the switch settles it.
 - Classic IOS shares this profile and its calls, but is untested.
 - Each feature in the report carries the config lines that decided it. A feature is off by
   absence (no line turns it on) except Smart Install, which needs `no vstack` to be off.

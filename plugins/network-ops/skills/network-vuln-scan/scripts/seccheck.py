@@ -129,6 +129,7 @@ def build(args):
     if not args.no_cves and cache is None:
         notes.append("no advisory cache: run 'vulnscan.py fetch' first. CVE matching skipped.")
     findings, cve_groups = vulnscan.cve_findings(facts, platforms, cache, attacked, notes,
+                                                 vulnscan.modelcalls.Session(repo, out_dir),
                                                  ranking="deadline")
 
     # ---------- config findings ----------

@@ -1,8 +1,8 @@
 # Tests for version matching on the other Cisco platforms (issue #27): classic IOS, NX-OS, ASA,
 # IOS XR and ISE are matched against Cisco's sources (Cisco CSAF, then CVE.org; openVuln with the
-# user's key where Cisco's Software Checker covers the OS) and every match is unconfirmed, with
-# Cisco's condition, workaround and the commands to check it, until the platform has full depth.
-# IOS XE, which shares the cisco_ios profile with classic IOS, stays at full depth.
+# user's key where Cisco's Software Checker covers the OS). Every match is the model's to judge
+# (ADR 0002); on a platform that is not lab-tested its not-affected call is held as unconfirmed.
+# IOS XE, which shares the cisco_ios profile with classic IOS, is lab-tested.
 # Offline: Cisco CSAF and CVE.org responses are recorded in tests/fixtures/vendor-advisories
 # (fetched 2026-11-26; CSAF files saved under the advisory ID's last part for the Windows path limit).
 import json
@@ -51,12 +51,14 @@ def test_cisco_sources_are_settings_not_code_defaults():
         assert advisories.is_cisco(PLATFORMS[p]), p
 
 
-def test_depth_per_platform_and_per_os():
-    assert SETTINGS["cisco_ios"]["depth"] == "full"
-    assert advisories.for_device(PLATFORMS["cisco_ios"], {"os": "IOS XE"})["depth"] == "full"
-    assert advisories.for_device(PLATFORMS["cisco_ios"], {"os": "IOS"})["depth"] == "version"
+def test_lab_tested_per_platform_and_per_os():
+    """Issue #61: no depth setting is left (it chose the table path); profile_status says how far
+    the model's calls are proven."""
+    assert not [p for p, c in SETTINGS.items() if "depth" in c or "depth" in (c.get("by_os") or {}).get("IOS", {})]
+    assert advisories.lab_tested(advisories.for_device(PLATFORMS["cisco_ios"], {"os": "IOS XE"}))
+    assert not advisories.lab_tested(advisories.for_device(PLATFORMS["cisco_ios"], {"os": "IOS"}))
     for p in ("cisco_asa", "cisco_nxos", "cisco_xr", "cisco_ise"):
-        assert SETTINGS[p]["depth"] == "version", p
+        assert not advisories.lab_tested(advisories.for_device(PLATFORMS[p], {})), p
 
 
 # ---------- version matching on recorded advisories ----------

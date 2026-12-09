@@ -324,15 +324,13 @@ def scan(tmp_path, monkeypatch, key):
     monkeypatch.setattr(vulnscan, "_today", lambda: dt.date(2026, 12, 10))    # the recorded answers are dated
     # endoflife.date's recorded answers (issue #62): 17.9 is past its end of security support
     shutil.copytree(FX / "advisories" / "endoflife", tmp_path / "out" / "advisories" / "endoflife")
-    # These tests are about the sources (rating, first fixed, disagreements), not the calls. No model
-    # has judged this network, and an unjudged match is unconfirmed (issue #58), so the scan runs
-    # with IOS XE set to the table path (calls: table in settings/platforms.yaml) until issue #61.
-    platforms = vulnscan.load_platforms()
-    platforms["cisco_ios"] = {**platforms["cisco_ios"], "calls": "table"}
-    monkeypatch.setattr(vulnscan, "load_platforms", lambda: platforms)
+    # These tests are about the sources (rating, first fixed, disagreements), not the calls: the
+    # stand-in model makes the calls (fake_model.SAMPLE) between the two passes.
+    import fake_model
     args = type("A", (), {"repo": str(FX / "snapshots"), "out": str(tmp_path / "out"), "site": None, "device": None,
                           "events": None, "bucket_minutes": 60, "no_cves": False})()
-    rep = json.loads(json.dumps(vulnscan.build(args), default=str))
+    rep, _ = fake_model.scan_judged(args)
+    rep = json.loads(json.dumps(rep, default=str))
     return rep, vulnscan.report.markdown(rep, vulnscan.load_checks()), vulnscan.report.html_report(rep, vulnscan.load_checks())
 
 
@@ -406,7 +404,7 @@ def test_keyed_scan_upgrade_target_from_cisco_first_fixed(tmp_path, monkeypatch,
     assert r["end_of_security_support"]["train"] == "17.9"
     assert "- **hq-core-sw-01** (17.09.04a): upgrade to 17.12.6: fixes its 1 affected CVE. " \
            "Also fixes them all: 17.9.8, 17.15.4." in md
-    # ASA is at depth: version (issue #27): its calls are unconfirmed, so they set no upgrade target,
+    # ASA is left unjudged here: its calls are unconfirmed, so they set no upgrade target,
     # but the unconfirmed call still carries Cisco's first fixed release
     assert not [r for r in rep["upgrade_plan"] if r["device"] == "asa-01"]
     assert device(rep, "CVE-2024-20359", "asa-01")["fixed_releases"] == ["9.18.4.22"]

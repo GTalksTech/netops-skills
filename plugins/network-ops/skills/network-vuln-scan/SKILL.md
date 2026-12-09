@@ -72,8 +72,8 @@ An affected CVE the user decides to accept goes in `vuln-exceptions.yaml` in the
 next to `inventory.yaml` (format: `vuln-exceptions.example.yaml` in this folder):
 
 ```yaml
-- cve: CVE-2025-20352
-  device: hq-acc-sw-01        # or "*" for every device
+- cve: CVE-2099-0101
+  device: branch-sw-07        # or "*" for every device
   reason: SNMP only from the management subnet. Upgrade in the Q1 window.
   expires: 2027-02-01         # required
   owner: network team         # optional
@@ -206,7 +206,7 @@ Read `references/reading-results.md` before you write the summary for the user. 
 order to report in, what each JSON field means, and how to trace a score that looks wrong.
 
 Then, for each vendor in the inventory, read its reference file. It says which snapshot files
-the scan reads, which feature conditions it can confirm from the config, and what it cannot
+the scan reads, which general features it reads from the config, and what it cannot
 see. Mention those limits when they affect a finding.
 
 | Inventory `device_type` | Reference |

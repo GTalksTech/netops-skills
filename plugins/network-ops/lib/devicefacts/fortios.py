@@ -1,18 +1,18 @@
 # ============================================================
 # Script:       fortios.py
 # Purpose:      FortiGate (FortiOS) device facts from the saved "show" output: interfaces and
-#               zones (which face the internet and the lines that show it) and the features
-#               CVE conditions name (FortiManager access, the admin web UI, SSL VPN, OSPF, iBGP
-#               neighbors; GCP OS Login is never in the config, so always unknown).
+#               zones (which face the internet and the lines that show it) and the general
+#               features (the admin web UI, SSL VPN).
 # Author:       G Talks Tech
 # Notes:        Read-only text parsing. Multi-VDOM configs ("config global" + "config vdom /
-#               edit X") are flattened: see section().
+#               edit X") are flattened: see section(). General features only: never one invented
+#               for a single advisory (issue #61, ADR 0002).
 # ============================================================
 from .facts import feature, internet_evidence, new_facts, unknown
 from .net import is_public, looks_internet, mask_to_prefix
 from .parsers import fortios_tree
 
-FEATURES = ("fgfm", "admin_web", "sslvpn", "ospf", "ibgp", "gcp_os_login")
+FEATURES = ("admin_web", "sslvpn")
 
 
 def _scopes(tree):
@@ -50,47 +50,6 @@ def _hidden(facts, name, sect, what):
 def _access(itf):
     v6 = itf.get("allowaccess6") or []
     return f"{itf['name']}: set allowaccess {' '.join(itf['allowaccess4']) or '(none)'}" +         (f"; config ipv6: set ip6-allowaccess {' '.join(v6)}" if v6 else "")
-
-
-def _routing(facts, tree):
-    """OSPF (ospfd) and iBGP neighbors (bgpd). 'show' prints a router section only when the account
-    can see it: no section is unknown, never off."""
-    if not (has_section(tree, "router ospf") or has_section(tree, "router ospf6")):
-        _hidden(facts, "ospf", "router ospf", "routing")
-    else:
-        # OSPFv3 runs in the same daemon family: 'config router ospf6' counts too (review 2026-12-05)
-        found = [s for n in ("router ospf", "router ospf6") for s in sections(tree, n)]
-        on = [s for s in found if any(s.get(k) for k in ("area", "network", "ospf-interface", "ospf6-interface"))]
-        ospf = (on or found)[0]
-        parts = sorted({k for s in (on or found) for k in ("area", "network", "ospf-interface", "ospf6-interface")
-                        if s.get(k)})
-        prefixes = [_set("prefix", n["prefix"]) for n in (ospf.get("network") or {}).values()
-                    if isinstance(n, dict) and n.get("prefix")]
-        feature(facts, "ospf", bool(parts), False, None,
-                ["config router ospf"] + ([_set("router-id", ospf["router-id"])] if ospf.get("router-id") else [])
-                + prefixes,
-                "OSPF configured: " + ", ".join(parts) if parts else
-                "no area, network or ospf-interface under 'config router ospf'")
-    if not has_section(tree, "router bgp"):
-        _hidden(facts, "ibgp", "router bgp", "routing")
-    else:
-        internal, peers, bgp = [], [], {}
-        for s in sections(tree, "router bgp"):      # each VDOM has its own local AS
-            las = (s.get("as") or [""])[0]
-            ps = [(name, cfg) for k in ("neighbor", "neighbor-group") for name, cfg in (s.get(k) or {}).items()
-                  if isinstance(cfg, dict)]
-            ib = [(n, c) for n, c in ps if las not in ("", "0") and (c.get("remote-as") or [""])[0] == las]
-            peers += ps
-            internal += ib
-            if ib or not bgp:
-                bgp = s
-        local = (bgp.get("as") or [""])[0]
-        head = ["config router bgp"] + ([_set("as", bgp["as"])] if bgp.get("as") else [])
-        shown = [ln for n, c in (internal or peers)
-                 for ln in (f'edit "{n}"', _set("remote-as", c.get("remote-as") or []))]
-        feature(facts, "ibgp", bool(internal), False, None, head + shown,
-                f"iBGP neighbor in the local AS {local}: " + ", ".join(n for n, _ in internal) if internal else
-                f"no BGP neighbor or neighbor-group in the local AS {local or '(no set as)'}")
 
 
 def _set(key, values):
@@ -150,7 +109,6 @@ def read(text, dev=None):
                 f"{label} in an interface's allowaccess" if hit else
                 f"no interface allows {label} ({checked})" if allowing else "no interface has set allowaccess")
 
-    access_feature("fgfm", ("fgfm",), "fgfm")
     access_feature("admin_web", ("http", "https"), "http or https")
 
     if not has_section(tree, "vpn ssl settings"):
@@ -168,10 +126,6 @@ def read(text, dev=None):
                 "SSL VPN listens on " + ", ".join(src) if ssl_on else
                 "SSL VPN status disable" if ssl.get("status") == ["disable"] else
                 "no source-interface under 'config vpn ssl settings'")
-
-    _routing(facts, tree)
-    unknown(facts, "gcp_os_login", "GCP OS Login is set in the Google Cloud instance metadata (enable-oslogin), "
-                                   "not in the FortiGate config")
 
     facts["internet_facing"] = bool(internet_if)
     facts["exposure_reason"] = ("internet-facing: " + ", ".join(sorted(internet_if))) if internet_if \

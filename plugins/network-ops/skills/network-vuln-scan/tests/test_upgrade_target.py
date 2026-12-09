@@ -16,6 +16,7 @@ sys.path.insert(0, str(SKILL / "scripts"))
 import support  # noqa: E402
 import versions  # noqa: E402
 import vulnscan  # noqa: E402
+import fake_model  # noqa: E402
 
 FX = HERE / "fixtures"
 TODAY = dt.date(2026, 12, 10)
@@ -86,20 +87,25 @@ def test_fix_points_from_cve5_and_nvd():
 # ---------- the scan (fixture snapshots and the recorded advisory cache in, the report out) ----------
 @pytest.fixture
 def rep(tmp_path, monkeypatch):
-    """The sample network with Junos taken as proven (depth: full), so srx-01's J-Web calls stay
-    affected and its upgrade target shows the train rule. Junos sets no depth, which means
-    depth: version: those calls are unconfirmed in a real run and set no target."""
+    """The sample network with the model's calls (fake_model.SAMPLE), and srx-01's two J-Web CVEs
+    judged affected, so its upgrade target shows the train rule. CVE-2023-36845 was cached before
+    the scan kept the vendor's text: the test gives it Juniper's description as its text."""
     monkeypatch.setattr(vulnscan, "_today", lambda: TODAY)
-    plats = vulnscan.load_platforms()
-    # the model's recorded reads of vendor end-of-life pages (endoflife.date has no Junos or ASA)
+    # the model's recorded reads of vendor support-dates pages (endoflife.date has no Junos or ASA)
     (tmp_path / "calls").mkdir()
     shutil.copy(FX / "model-calls" / "support-dates-sample.json", tmp_path / "calls" / "support-dates.json")
-    monkeypatch.setattr(vulnscan, "load_platforms",
-                        lambda: {**plats, "juniper_junos": {**plats["juniper_junos"], "depth": "full"}})
     shutil.copytree(FX / "advisories", tmp_path / "advisories")
+    f = tmp_path / "advisories" / "cve" / "CVE-2023-36845.json"
+    r = json.loads(f.read_text(encoding="utf-8"))
+    r["advisory"] = {"id": "CVE-2023-36845", "url": None, "revision": r["published"], "updated": r["published"],
+                     "condition": {"text": r["description"], "source": "CVE.org record CVE-2023-36845", "url": None},
+                     "workaround": None, "check_commands": []}
+    f.write_text(json.dumps(r), encoding="utf-8")
     args = type("A", (), {"repo": str(FX / "snapshots"), "out": str(tmp_path), "site": None, "device": None,
                           "events": None, "bucket_minutes": 60, "no_cves": False})()
-    return json.loads(json.dumps(vulnscan.build(args), default=str))
+    srx = {("CVE-2023-36844", "srx-01"): "affected", ("CVE-2023-36845", "srx-01"): "affected"}
+    out, _ = fake_model.scan_judged(args, {**fake_model.SAMPLE, **srx})
+    return json.loads(json.dumps(out, default=str))
 
 
 def plan(rep):
@@ -121,7 +127,7 @@ def test_the_target_clears_every_affected_cve_on_the_device(rep):
                 assert cid in no_fix or versions.clears(r["upgrade_to"], x["fixed_releases"]), (name, cid)
                 assert not x["fixed_releases"] or cid in r["fixed_per_cve"]
             assert versions.cmp(r["upgrade_to"], r["version"]) > 0
-    # dell-sw-01's calls are unconfirmed (Dell OS10 is at depth: version): no target from them, but
+    # dell-sw-01's calls are unconfirmed (cached before the vendor text): no target from them, but
     # each call still carries its fixed releases, read from Dell's own range end
     assert "dell-sw-01" not in p
     dell = {f["id"]: x for f in rep["unconfirmed"] for x in f["devices"] if x["device"] == "dell-sw-01"}
@@ -147,11 +153,7 @@ def test_no_fix_shows_the_vendor_workaround(rep):
     (nf,) = r["no_fixed_release"]
     assert nf["cve"] == "CVE-2024-21762" and nf["workaround"].startswith("Workaround : disable SSL VPN")
     assert nf["advisory"] == "https://fortiguard.fortinet.com/psirt/FG-IR-24-015"
-    # a record with no workaround text points to the advisory's section, never to nothing
-    # (asa-01 showed this before issue #27 put ASA at depth: version; its calls are unconfirmed now
-    # and set no upgrade target, so hq-acc-sw-01 shows both cases)
     acc = {x["cve"]: x for x in plan(rep)["hq-acc-sw-01"]["no_fixed_release"]}
-    assert acc["CVE-2025-20162"]["workaround"] == "see the workarounds section of the advisory"
     assert acc["CVE-2025-20352"]["workaround"].startswith("There are no workarounds that address this "
                                                           "vulnerability. However, there is a mitigation.")
 

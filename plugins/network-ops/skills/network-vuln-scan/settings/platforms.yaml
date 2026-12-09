@@ -9,9 +9,15 @@
 #   cna_product: regex matched against "product" in the vendor's CVE records.
 #   nvd_keyword: exact phrase for NVD keyword search (catches CVEs NVD has not mapped to a CPE).
 #   kev:         regex on "vendorProject:product" in the CISA KEV feed.
-#   features:    feature -> regex on the CVE title and description. When a CVE names a feature,
-#                its exposure comes from whether that feature is on, and on an internet-facing
-#                interface, in this device config.
+#   features:    the general features only (web UI, SNMP, IKE, SSL VPN, Smart Install, other
+#                management access), never one invented for a single advisory (issue #61): the
+#                skill ships no per-CVE data (ADR 0002). Per feature:
+#                  match: regex on the CVE title and description. When a CVE names a feature that is
+#                         on, its exposure comes from whether it is on an internet-facing interface.
+#                  check: the generic commands that show the feature, listed on an unconfirmed call
+#                         whose advisory gives no check command of its own.
+#                  turn_off: the generic way to turn it off, listed when the advisory gives no workaround.
+#                The device-facts library (lib/devicefacts) reads whether each is on, where it can.
 #   psirt:       the vendor's advisory page, shown in the report as the place to confirm.
 #   advisory_ref: regex picking the vendor advisory among a CVE record's references (the
 #                advisory link on every call). Without it, the first https reference.
@@ -27,30 +33,12 @@
 #   openvuln_os: Cisco only: the OS type Cisco's openVuln API (the Software Checker's data) is asked
 #                with, when the user has a Cisco PSIRT key: ios_or_iosxe (ios or iosxe, told apart
 #                by the version), asa, ftd or nxos. The Software Checker covers neither IOS XR nor ISE.
-#   depth:       The table path only (a cached record that holds no advisory text and no word on
-#                why: cached before the scan kept the text, until issue #61 removes that path).
-#                full = every version match gets a proven call (affected, unconfirmed or not
-#                affected from the conditions in conditions.yaml and the device facts).
-#                version = every version match is unconfirmed until the platform has full depth,
-#                with the vendor's condition, workaround and the commands to check it by hand;
-#                what the saved config suggests is shown as a lead, never as the call. Only an
-#                advisory that names no condition at all (features: [] in conditions.yaml) is
-#                affected on version alone. No depth set means version (spec #16 story 16: an
-#                unproven platform is labeled unconfirmed); with no check command in
-#                conditions.yaml the report says to check against the vendor advisory.
-#   calls:       model (the default, every platform since issue #60) = the run-time path (ADR
-#                0002, scripts/modelcalls.py): for a match whose
-#                vendor advisory text was fetched, the script runs the advisory's check commands
-#                on the saved output (in the CLI of the platform's config parser: FortiOS show
-#                and grep for fortios, else IOS) and the model running the skill makes the call, accepted
-#                only when every quote checks out word for word. A match with no accepted call
-#                is unconfirmed, with its reason and what closes it (issue #58); a match whose
-#                advisory text could not be fetched is handed to the model's web fetch, for a lead
-#                only. table: depth alone decides, from conditions.yaml (tests only).
 #   profile_status: untested (the default) | lab-tested | tested (CONTEXT.md): how far the model's
 #                calls on this platform are proven. Off lab-tested and tested, a not-affected call
 #                is held as unconfirmed with its proof and the lead 'looks not affected' (issue
 #                #60); affected calls stand everywhere. The report lists the lab-tested platforms.
+#                Every version match on every platform is judged by the model running the skill
+#                from the vendor's advisory text (ADR 0002, scripts/modelcalls.py).
 #   label:       how the report names the platform (by_os can override it).
 #   by_os:       settings that differ by the OS the device runs, where one profile covers two
 #                (cisco_ios: IOS XE and classic IOS). Keyed by the device facts' os (read from
@@ -75,21 +63,26 @@ cisco_ios:
   nvd_keyword: 'Cisco IOS XE'
   kev: 'Cisco:IOS'
   features:
-    http_server: 'web ui|web user interface|http server|web-based (management|user)|webui|http api'
-    smart_install: 'smart install'
-    snmp: '\bsnmp\b'
-    sdwan: 'sd-wan|sdwan'
-    dhcp_snooping: 'dhcp snooping'
-    iox: '\biox\b'
-    ike: '\bike(v2)?\b|internet key exchange|ipsec vpn'
-    # Cisco names these in the CVE text; the advisory's "vulnerable products" section gives the
-    # config line that turns each on (research/sources.md, cisco-sa-feature-conditions).
-    ssl_vpn: 'web services|remote access ssl vpn|\bssl vpn\b'
-    webauth: 'web authentication|\bwebauth\b'
-    nbar_capwap: '\bnbar\b[\s\S]*\bcapwap\b|network-based application recognition[\s\S]*\bcapwap\b'
-    beep: '\bbeep\b|blocks extensible exchange protocol'
-    xmcp: '\bxmcp\b|extensible messaging client protocol'
-    meraki: '\bfor cisco meraki\b|meraki dashboard'
+    http_server:
+      match: 'web ui|web user interface|http server|web-based (management|user)|webui|http api'
+      check: ['show running-config | include ip http server|secure|active']
+      turn_off: 'Turn the web UI off (no ip http server, no ip http secure-server), or limit it to the management subnet with ip http access-class.'
+    smart_install:
+      match: 'smart install'
+      check: ['show vstack config']
+      turn_off: 'Turn Smart Install off with no vstack.'
+    snmp:
+      match: '\bsnmp\b'
+      check: ['show running-config | include snmp-server']
+      turn_off: 'Remove the snmp-server community and user lines that are not needed, and limit the rest with an ACL.'
+    ike:
+      match: '\bike(v2)?\b|internet key exchange|ipsec vpn'
+      check: ['show running-config | include crypto isakmp|crypto ikev2|crypto map']
+      turn_off: 'Remove the crypto isakmp, ikev2 and crypto map configuration where IPsec VPN is not used.'
+    ssl_vpn:
+      match: 'web services|remote access ssl vpn|\bssl vpn\b'
+      check: ['show running-config | section crypto ssl policy']
+      turn_off: 'Shut the crypto ssl policy down (shutdown) where Remote Access SSL VPN is not used.'
   psirt: https://sec.cloudapps.cisco.com/security/center/softwarechecker.x
   advisory_ref: 'cisco\.com/security/center/content/CiscoSecurityAdvisory/'
   advisory_source: cisco_csaf
@@ -99,13 +92,12 @@ cisco_ios:
     date: eol           # endoflife.date labels it "Security Support": Cisco's end of vulnerability/security support
     label: end of vulnerability/security support
     vendor_page: https://www.cisco.com/c/en/us/products/collateral/ios-nx-os-software/ios-xe-16/bulletin-c25-741178.html
-  depth: full         # IOS XE, proven on the lab devices
   label: Cisco IOS XE
   profile_status: lab-tested    # IOS XE 17.16, G Talks Tech lab v2 (CML); model calls from issue #57
   by_os:
     # Classic IOS shares this profile (and its config reader) but is not lab-tested: a
     # not-affected call on it is held (issue #60). The OS comes from show version.
-    IOS: {depth: version, checks: untested, profile_status: untested, label: Cisco IOS,
+    IOS: {checks: untested, profile_status: untested, label: Cisco IOS,
           end_of_support: {vendor_page: 'https://www.cisco.com/c/en/us/products/eos-eol-listing.html'}}
   checks: tested
 
@@ -116,15 +108,23 @@ cisco_asa:
   nvd_keyword: 'Adaptive Security Appliance'
   kev: 'Cisco:.*(ASA|Adaptive Security)'
   features:
-    webvpn: 'anyconnect|ssl ?vpn|webvpn|remote access vpn|clientless|vpn web server'
-    mgmt_http: 'asdm|web services interface|management interface|http management'
-    snmp: '\bsnmp\b'
+    webvpn:
+      match: 'anyconnect|ssl ?vpn|webvpn|remote access vpn|clientless|vpn web server'
+      check: ['show running-config webvpn', 'show running-config | include anyconnect|enable']
+      turn_off: 'Turn off AnyConnect / WebVPN on internet-facing interfaces (no enable <nameif> under webvpn) where it is not used.'
+    mgmt_http:
+      match: 'asdm|web services interface|management interface|http management'
+      check: ['show running-config http']
+      turn_off: 'Allow ASDM (http) only from trusted management hosts on the management interface, or no http server enable.'
+    snmp:
+      match: '\bsnmp\b'
+      check: ['show running-config snmp-server']
+      turn_off: 'Remove the snmp-server lines that are not needed and allow SNMP only from management hosts.'
   psirt: https://sec.cloudapps.cisco.com/security/center/softwarechecker.x
   advisory_ref: 'cisco\.com/security/center/content/CiscoSecurityAdvisory/'
   advisory_source: cisco_csaf
   openvuln_os: asa
   end_of_support: {vendor_page: 'https://www.cisco.com/c/en/us/products/eos-eol-listing.html'}
-  depth: version      # unconfirmed until condition checks are proven on a device (issue #27)
   checks: untested
 
 fortinet:
@@ -133,10 +133,14 @@ fortinet:
   nvd_keyword: 'FortiOS'
   kev: 'Fortinet:.*FortiOS|Fortinet:Multiple Products'
   features:
-    sslvpn: 'ssl.?vpn|sslvpnd'
-    fgfm: 'fgfm'
-    ospf: '\bospf'
-    admin_web: 'administrative interface|management interface|admin(istrative)? (gui|ui|web)|node\.?js websocket|https? (admin|management)'
+    sslvpn:
+      match: 'ssl.?vpn|sslvpnd'
+      check: ['show vpn ssl settings']
+      turn_off: 'Turn SSL VPN off where it is not used.'
+    admin_web:
+      match: 'administrative interface|management interface|admin(istrative)? (gui|ui|web)|https? (admin|management)'
+      check: ['show system interface | grep -f allowaccess']
+      turn_off: 'Remove http and https from allowaccess on internet-facing interfaces, or allow admin access only from trusted hosts or through a local-in policy.'
   psirt: https://www.fortiguard.com/psirt
   advisory_source: fortinet_csaf
   advisory_ref: 'fortiguard(\.fortinet)?\.com/psirt/FG-IR-'
@@ -145,7 +149,6 @@ fortinet:
     date: eoas          # endoflife.date labels it "End of Engineering Support": no more releases, so no more fixes
     label: end of engineering support
     vendor_page: https://support.fortinet.com/welcome/#/lifecycle
-  depth: full         # proven on the lab FortiGate (FortiOS 8.0.1), issue #34
   # the model judges each match from the FortiGuard advisory page's text, with FortiOS show and
   # grep checks run on the saved show.txt (issue #59)
   label: Fortinet FortiOS
@@ -159,8 +162,14 @@ paloalto_panos:
   nvd_keyword: 'PAN-OS'
   kev: 'Palo Alto Networks:PAN-OS'
   features:
-    globalprotect: 'globalprotect'
-    mgmt_web: 'management (web )?interface|management web'
+    globalprotect:
+      match: 'globalprotect'
+      check: ['show config running | match global-protect']
+      turn_off: 'Remove the GlobalProtect portal and gateway from interfaces where they are not used.'
+    mgmt_web:
+      match: 'management (web )?interface|management web'
+      check: ['show config running | match permitted-ip', 'show config running | match interface-management-profile']
+      turn_off: 'Allow management access only from trusted internal addresses: permitted-ip on the management interface and on every interface management profile that allows http or https.'
   psirt: https://security.paloaltonetworks.com
   advisory_source: paloalto_json
   advisory_ref: 'security\.paloaltonetworks\.com/(CVE|PAN-SA)-'
@@ -170,7 +179,6 @@ paloalto_panos:
     label: end of support
     vendor_page: https://www.paloaltonetworks.com/services/support/end-of-life-announcements/end-of-life-summary
     caveat: Palo Alto's Extended Support+ can carry security fixes past this date for some releases; see its End-of-Life Summary
-  depth: version      # stays at version match in version 1 (spec #16)
   checks: untested
 
 juniper_junos:
@@ -180,7 +188,10 @@ juniper_junos:
   nvd_keyword: 'Junos OS'
   kev: 'Juniper:Junos'
   features:
-    jweb: 'j-web'
+    jweb:
+      match: 'j-web'
+      check: ['show configuration system services | display set']
+      turn_off: 'Turn J-Web off (delete system services web-management) or limit it to trusted management addresses.'
   end_of_support: {vendor_page: 'https://support.juniper.net/support/eol/software/junos/'}
   psirt: https://supportportal.juniper.net/s/global-search/%40uri?language=en_US#sort=%40sfcec_community_publish_date_formula__c%20descending&f:ctype=[Security%20Advisories]
   checks: untested
@@ -202,16 +213,19 @@ cisco_nxos:
   nvd_keyword: 'Cisco NX-OS'
   kev: 'Cisco:NX-OS'
   features:
-    snmp: '\bsnmp\b'
-    nxapi: '\bnx-api\b'
-    cdp: 'cisco discovery protocol|\bcdp\b'
-    lldp: 'link layer discovery protocol|\blldp\b'
+    snmp:
+      match: '\bsnmp\b'
+      check: ['show running-config snmp']
+      turn_off: 'Remove the snmp-server lines that are not needed and allow SNMP only from management hosts.'
+    nxapi:
+      match: '\bnx-api\b'
+      check: ['show feature | include nxapi']
+      turn_off: 'Turn NX-API off (no feature nxapi) where it is not used.'
   psirt: https://sec.cloudapps.cisco.com/security/center/softwarechecker.x
   advisory_ref: 'cisco\.com/security/center/content/CiscoSecurityAdvisory/'
   advisory_source: cisco_csaf
   openvuln_os: nxos
   end_of_support: {vendor_page: 'https://www.cisco.com/c/en/us/products/eos-eol-listing.html'}
-  depth: version      # no config reader yet: every match unconfirmed (issue #27)
   checks: none
 
 cisco_xr:
@@ -224,13 +238,17 @@ cisco_xr:
   nvd_keyword: 'Cisco IOS XR'
   kev: 'Cisco:IOS XR'
   features:
-    snmp: '\bsnmp\b'
-    bgp_confed: 'bgp confederation'
-    ssh: '\bssh\b'
+    snmp:
+      match: '\bsnmp\b'
+      check: ['show running-config snmp-server']
+      turn_off: 'Remove the snmp-server lines that are not needed and allow SNMP only from management hosts.'
+    ssh:
+      match: '\bssh\b'
+      check: ['show running-config ssh']
+      turn_off: 'Allow SSH only from management addresses (an access list on the SSH server).'
   psirt: https://sec.cloudapps.cisco.com/security/center/publicationListing.x
   advisory_ref: 'cisco\.com/security/center/content/CiscoSecurityAdvisory/'
   advisory_source: cisco_csaf
-  depth: version      # no config reader yet: every match unconfirmed (issue #27)
   checks: none
 
 cisco_ftd:
@@ -246,15 +264,23 @@ cisco_ftd:
   nvd_keyword: 'Firepower Threat Defense'
   kev: 'Cisco:.*(Firepower Threat Defense|\bFTD\b)'
   features:
-    webvpn: 'anyconnect|secure client|ssl ?vpn|webvpn|remote access vpn|vpn web server'
-    mgmt_http: 'management (web )?interface|device manager|\bfdm\b'
-    snmp: '\bsnmp\b'
+    webvpn:
+      match: 'anyconnect|secure client|ssl ?vpn|webvpn|remote access vpn|vpn web server'
+      check: ['FMC: Devices > Remote Access (an RA VPN policy assigned to the device)', 'show running-config webvpn']
+      turn_off: 'Remove the Remote Access VPN policy from internet-facing interfaces where it is not used.'
+    mgmt_http:
+      match: 'management (web )?interface|device manager|\bfdm\b'
+      check: ['FMC: Devices > Platform Settings > HTTP Access', 'show running-config http']
+      turn_off: 'Allow HTTP access only from trusted management hosts (FMC Platform Settings > HTTP Access).'
+    snmp:
+      match: '\bsnmp\b'
+      check: ['FMC: Devices > Platform Settings > SNMP', 'show running-config snmp-server']
+      turn_off: 'Allow SNMP only from management hosts (FMC Platform Settings > SNMP), or turn it off.'
   psirt: https://sec.cloudapps.cisco.com/security/center/softwarechecker.x
   advisory_ref: 'cisco\.com/security/center/content/CiscoSecurityAdvisory/'
   advisory_source: cisco_csaf
   openvuln_os: ftd
   end_of_support: {vendor_page: 'https://www.cisco.com/c/en/us/products/eos-eol-listing.html'}
-  depth: version      # no config is read: every match unconfirmed (issue #30)
   checks: none
 
 cisco_ise:
@@ -268,12 +294,17 @@ cisco_ise:
   nvd_keyword: 'Cisco Identity Services Engine'
   kev: 'Cisco:Identity Services Engine'
   features:
-    mgmt_web: 'admin(istrative)? (portal|interface)|web-based management|management interface'
-    ers_api: '\bers\b|external restful services'
+    mgmt_web:
+      match: 'admin(istrative)? (portal|interface)|web-based management|management interface'
+      check: ['admin portal: Administration > System > Admin Access', 'show running-config']
+      turn_off: 'Allow admin portal access only from trusted management networks.'
+    ers_api:
+      match: '\bers\b|external restful services'
+      check: ['admin portal: Administration > System > Settings > API Settings (ERS read/write)']
+      turn_off: 'Turn the ERS API off where it is not used.'
   psirt: https://sec.cloudapps.cisco.com/security/center/publicationListing.x
   advisory_ref: 'cisco\.com/security/center/content/CiscoSecurityAdvisory/'
   advisory_source: cisco_csaf
-  depth: version      # no config reader yet: every match unconfirmed (issue #27)
   checks: none
 
 aruba_aoscx:
@@ -283,11 +314,13 @@ aruba_aoscx:
   nvd_keyword: 'AOS-CX'
   kev: '(Aruba|HPE).*:.*(AOS-CX|ArubaOS-CX)'
   features:
-    mgmt_web: 'web[- ]based management|web management interface|management interface|rest api'
+    mgmt_web:
+      match: 'web[- ]based management|web management interface|management interface|rest api'
+      check: ['show https-server', 'show running-config | include https-server|ssh server|rest']
+      turn_off: 'Restrict the CLI and web-based management interfaces to a dedicated management VLAN or limit them with firewall policies.'
   psirt: https://networkingsupport.hpe.com/notifications/security
   advisory_source: hpe_aruba_csaf
   advisory_ref: 'hpesb\w{2}\d{5}|ARUBA-PSA-\d{4}-\d{3,4}'
-  depth: version      # unconfirmed until condition checks are proven on a device (spec #16)
   checks: none
 
 dell_os10:
@@ -318,11 +351,13 @@ hp_procurve:
   nvd_keyword: 'ArubaOS-Switch'
   kev: '(HP|Aruba).*(ProCurve|ArubaOS-Switch)'
   features:
-    mgmt_web: 'web[- ]based management|web management interface|management interface'
+    mgmt_web:
+      match: 'web[- ]based management|web management interface|management interface'
+      check: ['show running-config | include web-management|ip authorized-managers']
+      turn_off: 'Restrict the CLI and web-based management interfaces to a dedicated management VLAN or limit them with ip authorized-managers.'
   psirt: https://networkingsupport.hpe.com/notifications/security
   advisory_source: hpe_aruba_csaf
   advisory_ref: 'hpesb\w{2}\d{5}|ARUBA-PSA-\d{4}-\d{3,4}'
-  depth: version      # unconfirmed until condition checks are proven on a device (spec #16)
   checks: none
 
 aruba_os:
@@ -336,11 +371,13 @@ aruba_os:
   nvd_keyword: 'ArubaOS'
   kev: '(Aruba|HPE).*:(ArubaOS|.*InstantOS)$'
   features:
-    mgmt_web: 'web[- ]based management|web management interface|management interface'
+    mgmt_web:
+      match: 'web[- ]based management|web management interface|management interface'
+      check: ['show web-server profile', 'show running-config | include web-server|mgmt-auth']
+      turn_off: 'Restrict the CLI and web-based management interfaces to a dedicated management VLAN or limit them with firewall policies.'
   psirt: https://networkingsupport.hpe.com/notifications/security
   advisory_source: hpe_aruba_csaf
   advisory_ref: 'hpesb\w{2}\d{5}|ARUBA-PSA-\d{4}-\d{3,4}'
-  depth: version      # unconfirmed until condition checks are proven on a device (spec #16)
   checks: none
 
 sonicwall_sonicos:
@@ -352,13 +389,18 @@ sonicwall_sonicos:
   nvd_keyword: 'SonicOS'
   kev: 'SonicWall:SonicOS'
   features:
-    sslvpn: 'ssl.?vpn'
-    mgmt_web: 'management (access|interface)|web management'
+    sslvpn:
+      match: 'ssl.?vpn'
+      check: ['web UI: Network > SSL VPN > Server Settings (SSL VPN status per zone)', 'show current-config (ssl-vpn section)']
+      turn_off: 'Limit SSL VPN access to trusted sources, or disable SSL VPN access from the internet.'
+    mgmt_web:
+      match: 'management (access|interface)|web management'
+      check: ['web UI: Network > System > Interfaces (HTTPS management per interface)', 'show current-config (interface management settings)']
+      turn_off: 'Restrict firewall management to trusted sources, or disable WAN management from the internet.'
   psirt: https://psirt.global.sonicwall.com/vuln-list
   end_of_support: {vendor_page: 'https://www.sonicwall.com/support/product-lifecycle-tables'}
   advisory_source: sonicwall_psirt
   advisory_ref: 'psirt\.global\.sonicwall\.com/vuln-detail/SNWLID-'
-  depth: version      # unconfirmed until condition checks are proven on a device (spec #16)
   checks: none
 
 huawei_vrp:

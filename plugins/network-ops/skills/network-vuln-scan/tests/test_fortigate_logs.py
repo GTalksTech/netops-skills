@@ -5,7 +5,7 @@
 # Offline. FortiGate answers: tests/fixtures/fortigate-api/recorded/ is RECORDED from the lab
 # FortiGate fw-01 (FortiOS 8.0.1, 2026-11-28; its IPS log was empty); .../built/ is BUILT from
 # Fortinet's log reference (make_fortigate_logs.py says what is made up). The CVE records are the
-# recorded advisory cache (fixtures/advisories, lab-v2/fortios-advisories).
+# recorded advisory cache (fixtures/advisories, eval-lab/advisories).
 import datetime as dt
 import json
 import shutil
@@ -25,6 +25,7 @@ import fgt_logs  # noqa: E402
 import fmc_api  # noqa: E402
 import report  # noqa: E402
 import vulnscan  # noqa: E402
+import fake_model  # noqa: E402
 
 FX = HERE / "fixtures"
 API = FX / "fortigate-api"
@@ -230,6 +231,7 @@ def net(tmp_path, monkeypatch):
                                                                 "is_stale": False}, None))
     monkeypatch.setattr(vulnscan.freshness, "age_text", lambda fr: "fresh")
     pin_clock(monkeypatch)
+    fake_model.judge_all(repo, out)     # the model's calls (fake_model.SAMPLE): CVE-2024-21762 affected on fw-01
     return type("Net", (), {"repo": repo, "out": out, "fake": fake})
 
 
@@ -340,11 +342,29 @@ def test_fortigate_without_api_credential_is_a_gap():
 def test_lab_fortigate_only_affected_cves_count(tmp_path, monkeypatch):
     """The lab FortiGate (8.0.1): an attempt at CVE-2026-126256 (affected) raises it to P1 as targeted;
     one at CVE-2026-126253 (unconfirmed: OSPF hidden from the snapshot account) is dropped and leaves
-    the unconfirmed call untargeted (built log entries; recorded advisories)."""
-    import test_fortios_calls as lab
+    the unconfirmed call untargeted (built log entries; the recorded eval cache; the model's calls
+    made by the stand-in model)."""
     monkeypatch.setenv("NETOPS_SECRET_FORTIGATE_API_FW_01", KEY)
     monkeypatch.setattr(fmc_api, "urllib_transport", FakeFGT("built/log-disk-ips-lab.json"))
     pin_clock(monkeypatch)
+
+    class lab:      # the lab FortiGate, its calls judged once per scan folder
+        @staticmethod
+        def scan(where):
+            repo, out = where / "repo", where / "out"
+            shutil.copytree(FX / "lab-v2" / "fw-01", repo / "lab" / "fw-01")
+            (repo / "inventory.yaml").write_text("defaults: {device_type: fortinet}\ndevices:\n"
+                                                 "  - {name: fw-01, site: lab}\n", encoding="utf-8")
+            shutil.copytree(FX / "eval-lab" / "advisories", out / "advisories")
+            args = type("A", (), {"repo": str(repo), "out": str(out), "site": None, "device": None, "events": None,
+                                  "bucket_minutes": 60, "no_cves": False})()
+            rep, _ = fake_model.scan_judged(args, {"CVE-2026-126256": "affected", "CVE-2026-126253": "unconfirmed"})
+            return json.loads(json.dumps(rep, default=str))
+
+        @staticmethod
+        def calls(rep):
+            return {f["id"]: (sec, x) for sec in ("findings", "unconfirmed", "not_affected") for f in rep[sec]
+                    if f.get("type", "cve") == "cve" for x in f["devices"]}
     before = lab.calls(lab.scan(tmp_path / "before"))
     assert before["CVE-2026-126256"][1]["priority"] != "P1"
 

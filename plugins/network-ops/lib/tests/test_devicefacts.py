@@ -268,12 +268,10 @@ def test_fortios_lab_features_and_the_lines_that_decide_them():
     f = fortios.read(LAB_FGT.read_text(encoding="utf-8"))["features"]
     access = ["port1: set allowaccess ping https ssh", "port2: set allowaccess ping",
               "port3: set allowaccess ping", "fortilink: set allowaccess ping fabric"]
-    # fgfm: no interface allows it; the proof is every allowaccess line in the config
-    assert f["fgfm"]["state"] == "off" and f["fgfm"]["evidence"] == access
-    assert f["fgfm"]["detail"] == "no interface allows fgfm (allowaccess on port1, port2, port3, fortilink)"
+    assert set(f) == {"admin_web", "sslvpn"}      # general features only (issue #61)
     # admin web: https on port1 (mgmt, 192.168.1.242/24), not on the WAN port
     assert f["admin_web"]["state"] == "on" and f["admin_web"]["internet"] is False
-    assert f["admin_web"]["evidence"] == ["port1: set allowaccess ping https ssh"]
+    assert f["admin_web"]["evidence"] == [access[0]]
     # SSL VPN: the section is there, with no source-interface: off, the section is the proof
     assert f["sslvpn"]["state"] == "off"
     assert f["sslvpn"]["evidence"] == ["config vpn ssl settings", "set banned-cipher SHA1 SHA256 SHA384",
@@ -294,47 +292,10 @@ def test_fortios_web_off_is_proven_by_the_allowaccess_lines():
 def test_fortios_no_allowaccess_anywhere_is_still_off_with_its_reason():
     f = fortios.read('config system interface\n edit "lan"\n  set ip 10.0.0.1 255.255.255.0\n next\nend\n'
                      'config vpn ssl settings\n set port 443\nend\n')["features"]
-    assert f["fgfm"]["state"] == "off" and f["fgfm"]["detail"] == "no interface has set allowaccess"
+    assert f["admin_web"]["state"] == "off" and f["admin_web"]["detail"] == "no interface has set allowaccess"
 
 
 FGT_IF = 'config system interface\n edit "port3"\n  set ip 10.0.0.13 255.255.255.252\n next\nend\n'
-
-
-def test_fortios_routing_sections_missing_are_unknown():
-    """The lab FortiGate peers OSPF with hq-dist-sw-01 and hq-edge-rtr-01, yet its saved show has no
-    'config router' section at all: absence there is never taken as OSPF or BGP off."""
-    f = fortios.read(LAB_FGT.read_text(encoding="utf-8"))["features"]
-    for name in ("ospf", "ibgp"):
-        assert f[name]["state"] == "unknown", name
-        assert "config router" in f[name]["detail"]
-    assert f["gcp_os_login"]["state"] == "unknown"
-    assert "Google Cloud" in f["gcp_os_login"]["detail"]
-
-
-def test_fortios_ospf_on_and_off():
-    on = fortios.read(FGT_IF + 'config router ospf\n set router-id 10.255.0.2\n config area\n  edit 0.0.0.0\n'
-                               '  next\n end\n config network\n  edit 1\n   set prefix 10.0.0.12 255.255.255.252\n'
-                               '  next\n end\nend\n')["features"]["ospf"]
-    assert on["state"] == "on" and on["internet"] is False
-    assert on["evidence"] == ["config router ospf", "set router-id 10.255.0.2", "set prefix 10.0.0.12 255.255.255.252"]
-    off = fortios.read(FGT_IF + 'config router ospf\nend\n')["features"]["ospf"]
-    assert off["state"] == "off" and off["evidence"] == ["config router ospf"]
-    assert off["detail"] == "no area, network or ospf-interface under 'config router ospf'"
-
-
-def test_fortios_ibgp_is_a_neighbor_in_the_local_as():
-    bgp = ('config router bgp\n set as 65010\n config neighbor\n  edit "10.0.0.14"\n   set remote-as {}\n'
-           '  next\n end\nend\n')
-    on = fortios.read(FGT_IF + bgp.format(65010))["features"]["ibgp"]
-    assert on["state"] == "on" and on["evidence"] == ["config router bgp", "set as 65010", 'edit "10.0.0.14"',
-                                                      "set remote-as 65010"]
-    off = fortios.read(FGT_IF + bgp.format(64500))["features"]["ibgp"]
-    assert off["state"] == "off" and off["detail"] == "no BGP neighbor or neighbor-group in the local AS 65010"
-    assert off["evidence"] == ["config router bgp", "set as 65010", 'edit "10.0.0.14"', "set remote-as 64500"]
-    group = ('config router bgp\n set as 65010\n config neighbor-group\n  edit "spokes"\n   set remote-as 65010\n'
-             '  next\n end\nend\n')
-    assert fortios.read(FGT_IF + group)["features"]["ibgp"]["state"] == "on"
-    assert fortios.read(FGT_IF + 'config router bgp\nend\n')["features"]["ibgp"]["state"] == "off"
 
 
 def test_fortios_ssl_vpn_section_missing_is_unknown_not_off():
@@ -345,48 +306,16 @@ def test_fortios_ssl_vpn_section_missing_is_unknown_not_off():
     assert "config vpn ssl settings" in f["sslvpn"]["detail"]
 
 
-# --- issue #50: IOS-XE conditions for the CVEs lab v2 left unconfirmed ---
+# --- general features only (issue #61): never one invented for a single advisory ---
+
+def test_only_general_features_are_read():
+    assert set(ios.FEATURES) == {"http_server", "snmp", "ike", "ssl_vpn", "smart_install"}
+    assert set(fortios.FEATURES) == {"admin_web", "sslvpn"}
+    assert set(ios.read(IOS_EDGE, {})["features"]) == set(ios.FEATURES)
+
 
 def _st(cfg, dev=None, name=None):
     return ios.read(IOS_EDGE + cfg, dev or {})["features"][name]["state"]
-
-
-def test_scp_server_on_only_with_cisco_line():
-    assert _st("", name="scp_server") == "off"
-    assert _st("ip scp server enable\n", name="scp_server") == "on"
-
-
-@pytest.mark.parametrize("line", [
-    "eap profile EAP-LOCAL\n method peap\n",
-    "radius-server local\n nas 10.0.0.1 key 0 x\n",
-    "radius server RADSEC\n address ipv4 10.0.0.5\n tls trustpoint client TP\n",
-    "radius server DRS\n address ipv4 10.0.0.6\n dtls port 2083\n",
-    "access-session attempt timer 10\n",
-    "policy-map type control subscriber DOT1X\n",
-    "telemetry ietf subscription 101\n encoding encode-kvgpb\n"])
-def test_tls_features_any_line_counts_as_on(line):
-    assert _st(line, name="tls_features") == "on"
-
-
-def test_tls_features_off_without_any_and_radius_without_tls_is_off():
-    assert _st("radius server PLAIN\n address ipv4 10.0.0.5 auth-port 1812\n", name="tls_features") == "off"
-
-
-@pytest.mark.parametrize("dev,state", [
-    ({"_model": "C9200L-24P-4G", "_model_evidence": "show-version.txt: cisco C9200L-24P-4G (ARM64) processor"}, "on"),
-    ({"_model": "ISR4331/K9", "_model_evidence": "show-version.txt: cisco ISR4331/K9 (1RU) processor"}, "on"),
-    ({"_model": "C9300-48P", "_model_evidence": "show-version.txt: cisco C9300-48P (X86) processor"}, "off"),
-    ({"_model": "C8000V", "_model_evidence": "show-version.txt: cisco C8000V (VXE) processor"}, "off"),
-    ({"_version_evidence": "show-version.txt: Cisco IOS Software [IOSXE], Linux Software "
-                           "(X86_64BI_LINUX-ADVENTERPRISEK9-M), Version 17.16.1a"}, "off"),
-    ({}, "unknown")])
-def test_secure_boot_listed_hardware_only(dev, state):
-    assert _st("", dev, "secure_boot_hw") == state
-
-
-def test_start_maintenance_open_unless_cisco_workaround():
-    assert _st("", name="start_maintenance") == "unknown"
-    assert _st("privilege exec level 15 start maintenance\n", name="start_maintenance") == "off"
 
 
 # --- independent review 2026-12-05: inputs that used to read as off on a vulnerable device ---
@@ -412,12 +341,6 @@ def test_config_without_end_is_never_off():
     assert {x["state"] for x in f.values()} == {"unknown"}
 
 
-@pytest.mark.parametrize("cfg", ["gnxi\ngnxi secure-server\n",
-                                 "interface GigabitEthernet0/2\n access-session port-control auto\n"])
-def test_tls_features_gnxi_and_interface_access_session(cfg):
-    assert _st(cfg, name="tls_features") == "on"
-
-
 FGT_V6 = ('config system interface\n edit "wan1"\n  set ip 203.0.113.10 255.255.255.248\n  set role wan\n'
           '  set allowaccess ping\n  config ipv6\n   set ip6-address 2001:db8::1/64\n'
           '   set ip6-allowaccess https fgfm\n  end\n next\nend\n')
@@ -425,7 +348,7 @@ FGT_V6 = ('config system interface\n edit "wan1"\n  set ip 203.0.113.10 255.255.
 
 def test_fortios_ipv6_admin_access_counts():
     f = fortios.read(FGT_V6)["features"]
-    assert f["admin_web"]["state"] == "on" and f["fgfm"]["state"] == "on" and f["admin_web"]["internet"]
+    assert f["admin_web"]["state"] == "on" and f["admin_web"]["internet"]
     assert "set ip6-allowaccess https fgfm" in f["admin_web"]["evidence"][0]
 
 
@@ -436,19 +359,4 @@ def test_fortios_vdoms_are_read_apart():
                     'edit dmz\nconfig router bgp\n set as 65001\nend\n'
                     'config vpn ssl settings\n set status disable\nend\nnext\nend\n')
     f = fortios.read(cfg)["features"]
-    assert f["ibgp"]["state"] == "on" and f["sslvpn"]["state"] == "on"
-
-
-def test_fortios_ospf6_counts_as_ospf():
-    f = fortios.read(FGT_V6 + 'config router ospf6\n set router-id 10.255.0.2\n config area\n  edit 0.0.0.0\n'
-                              '  next\n end\nend\n')["features"]
-    assert f["ospf"]["state"] == "on"
-
-
-def test_lobby_admin_and_webui_piv():
-    assert _st("", name="lobby_admin") == "off"
-    assert _st("username lobby1 privilege 0 type lobby-admin secret 9 x\n", name="lobby_admin") == "on"
-    assert _st("", name="webui_piv") == "off"      # IOS_EDGE has ip http server, but no PIV line
-    assert _st("ip http secure-piv-based-auth\n", name="webui_piv") == "on"
-    no_http = IOS_EDGE.replace("ip http server\n", "") + "ip http secure-piv-based-auth\n"
-    assert ios.read(no_http, {})["features"]["webui_piv"]["state"] == "off"
+    assert f["sslvpn"]["state"] == "on"

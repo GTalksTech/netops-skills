@@ -1011,18 +1011,16 @@ OPENVULN_PAUSE = 2.1        # seconds between calls: Cisco allows 30 a minute pe
 # The two halves of the free openVuln app key, looked up through the shared credential lookup
 # (env NETOPS_SECRET_CISCO_PSIRT_CLIENT_ID / _SECRET, the configured command, the OS store).
 PSIRT_KEY = ("cisco-psirt-client-id", "cisco-psirt-client-secret")
-DEFAULT_DEPTH = "version"   # platforms.yaml depth when a platform sets none: unproven, so unconfirmed
 UNTESTED, LAB_TESTED = "untested", ("lab-tested", "tested")     # profile_status (CONTEXT.md)
 
 
 def for_device(pcfg, dev):
     """The platform settings for this device: the platform's, with what differs for the OS the device
     runs laid over them (by_os in platforms.yaml, keyed by the device facts' os). Classic IOS and
-    IOS XE share cisco_ios; classic IOS is at depth: version. A platform with no depth setting is at
-    depth: version: a match there is unconfirmed until its condition checks are proven (spec #16,
-    story 16)."""
+    IOS XE share cisco_ios; classic IOS is not lab-tested. A platform with no profile_status is
+    untested: a not-affected call there is held as unconfirmed (issue #60)."""
     over = ((pcfg or {}).get("by_os") or {}).get((dev or {}).get("os")) or {}
-    return {"depth": DEFAULT_DEPTH, "calls": "model", "profile_status": UNTESTED, **(pcfg or {}), **over}
+    return {"profile_status": UNTESTED, **(pcfg or {}), **over}
 
 
 def lab_tested(pcfg):
@@ -1252,8 +1250,8 @@ def from_cisco_csaf(csaf, cid, product_rx):
             "workarounds": _cisco_note(doc, "workarounds"),
             "title": mine.get("title") or doc.get("title"),
             "exploited": exploited_text(_cisco_note(doc, "exploitation and public announcements")),
-            # Cisco's text in full for the run-time path (ADR 0002); "configurations" above is the
-            # table path's short copy
+            # Cisco's text in full for the run-time path (ADR 0002); "configurations" above is a
+            # short copy for the report when the full text is missing
             "advisory": cisco_advisory(doc, aid, refs[0] if refs else None),
             "refs": refs}
 

@@ -1,6 +1,6 @@
 # Tests for FortiOS and PAN-OS version matching from each vendor's own machine-readable advisories
 # (issue #28): Fortinet PSIRT CSAF and Palo Alto's advisory JSON first, CVE.org as the fallback, and
-# every FortiOS and PAN-OS version match an unconfirmed call until the platform has full depth.
+# every match judged by the model (ADR 0002), held as unconfirmed when not affected off the lab.
 # Offline: every vendor and CVE.org response is recorded in tests/fixtures/vendor-advisories
 # (fetched 2026-11-26; the FortiGuard advisory pages are excerpts around the CSAF link).
 import json
@@ -246,35 +246,36 @@ def test_match_says_when_cve_org_disagrees():
     assert hits[0]["matched_by"] == "Palo Alto advisory JSON" and stats["disagree"] == []
 
 
-# ---------- the call at depth: version ----------
-def test_depth_version_call_rules():
-    import applicability
-    pcfg = {"depth": "version", "vendor": "Fortinet", "features": {"sslvpn": "ssl.?vpn"}}
-    rec = {"id": "CVE-2026-99010", "title": "Flaw in sslvpnd", "description": "", "refs": []}
-    off = {"version": "7.4.2", "features": {"sslvpn": {"state": "off", "detail": "no SSL VPN", "evidence": []}}}
-    conds = {"features": {"sslvpn": {"check": ["show vpn ssl settings"]}}, "by_cve": {}, "config_check": ["show"]}
-    c = applicability.call(rec, off, pcfg, conds, {"sslvpn": "SSL VPN"})
-    assert c["status"] == "unconfirmed" and c["lead"] == "not affected"
-    assert c["proof"]["condition"].endswith("SSL VPN looks off: no SSL VPN")
-    assert c["check_commands"] == ["show vpn ssl settings"]
-    # no feature named: the whole-config command, no lead
-    rec2 = {**rec, "title": "Flaw in something else"}
-    c = applicability.call(rec2, off, pcfg, conds, {})
-    assert c["status"] == "unconfirmed" and c["check_commands"] == ["show"]
-    assert "suggests" not in c["proof"]["condition"] and "lead" not in c
-    # the advisory names no condition at all: affected on version alone, even at depth: version
-    conds["by_cve"] = {rec2["id"]: {"id": "FG-IR-26-999", "features": [], "url": "https://x"}}
-    assert applicability.call(rec2, off, pcfg, conds, {})["status"] == "affected"
+# ---------- what an unconfirmed call carries to check by hand (issue #61) ----------
+def test_by_hand_takes_the_general_features_check_and_off_switch_only_when_the_advisory_has_none():
+    import modelcalls
+    pcfg = vulnscan.load_platforms()["fortinet"]
+    rec = {"id": "CVE-2026-99010", "title": "Heap overflow in sslvpnd", "description": "", "refs": []}
+    x = modelcalls.by_hand(None, rec, pcfg)
+    assert x["check_commands"] == ["show vpn ssl settings"]
+    assert x["workaround"] == "Turn SSL VPN off where it is not used."
+    assert set(x["by_hand_source"]) == {"check_commands", "workaround"}
+    # the advisory's own check and workaround always come first
+    adv = {"condition": {"text": "SSL VPN enabled."}, "workaround": {"text": "Disable SSL VPN."},
+           "check_commands": [{"command": "show vpn ssl settings | grep -f status"}]}
+    x = modelcalls.by_hand(adv, rec, pcfg)
+    assert x["check_commands"] == ["show vpn ssl settings | grep -f status"] and x["workaround"] == "Disable SSL VPN."
+    assert "by_hand_source" not in x
+    # no general feature named: nothing invented
+    x = modelcalls.by_hand(None, {**rec, "title": "Flaw in something else"}, pcfg)
+    assert x["check_commands"] == [] and x["workaround"] == "see the workarounds section of the advisory"
 
 
-# ---------- the scan: every FortiOS and PAN-OS match is unconfirmed (seam 1) ----------
+# ---------- the scan: the model's calls on FortiOS, PAN-OS left unjudged (seam 1) ----------
 @pytest.fixture(scope="module")
 def rep(tmp_path_factory):
+    import fake_model
     out = tmp_path_factory.mktemp("out")
     shutil.copytree(FX / "advisories", out / "advisories")
     args = type("A", (), {"repo": str(FX / "snapshots"), "out": str(out), "site": None, "device": None,
                           "events": None, "bucket_minutes": 60, "no_cves": False})()
-    return json.loads(json.dumps(vulnscan.build(args), default=str))
+    got, _ = fake_model.scan_judged(args)
+    return json.loads(json.dumps(got, default=str))
 
 
 def entries(rep, device):
@@ -288,34 +289,28 @@ def test_panos_matches_are_all_unconfirmed(rep):
     assert {sec for sec, _, _ in got} == {"unconfirmed"}, [(s, c) for s, c, _ in got]
     for _, cid, x in got:
         assert x["status"] == "unconfirmed"
-        # a cache from before the scan kept the vendor's text: the model has not judged it yet
-        # (the run-time path, issue #60: test_lab_tested.py)
-        assert x["proof"]["condition"].startswith("not judged yet"), (cid, x["proof"]["condition"])
+        # Palo Alto's own text is cached; the stand-in model leaves PAN-OS unjudged
+        assert x["reason"]["code"] == "not judged", (cid, x["reason"])
         assert "version match only" not in x["proof"]["condition"]
         assert x["check_commands"] and x["conditions"] and x["workaround"], cid
 
 
-def test_fortios_calls_at_full_depth_on_the_sample_firewall(rep):
-    """Issue #34: the sample fw-01 (FortiOS 7.4.2) matches two cached CVEs, each decided by its
-    vendor condition against show.txt, checked by hand:
+def test_fortios_calls_on_the_sample_firewall_are_the_models(rep):
+    """The sample fw-01 (FortiOS 7.4.2) matches two cached CVEs, judged from Fortinet's advisory
+    pages (fake_model.SAMPLE, checked by hand against show.txt):
     - CVE-2024-21762 (FG-IR-24-015, sslvpnd): 'config vpn ssl settings' has 'set source-interface
       "wan1"' and no 'set status disable': affected, and wan1 has 'set role wan'.
-    - CVE-2024-26010 (FG-IR-24-036, fgfmd): no interface has fgfm in its allowaccess (wan1 and
-      internal: ping https ssh; iot and servers: ping): not affected."""
+    - CVE-2024-26010 (FG-IR-24-036, fgfmd): no interface has fgfm in its allowaccess: not affected."""
     got = {cid: (sec, x) for sec, cid, x in entries(rep, "fw-01")}
     assert {cid: sec for cid, (sec, _) in got.items()} == {"CVE-2024-21762": "findings",
                                                          "CVE-2024-26010": "not_affected"}
     sec, x = got["CVE-2024-21762"]
     assert x["status"] == "affected" and x["matched_by"] == "Fortinet PSIRT CSAF FG-IR-24-015"
-    assert x["proof"]["condition"] == "SSL VPN is on: SSL VPN listens on wan1"
-    assert x["proof"]["lines"] == ["config vpn ssl settings", "set source-interface wan1"]
-    assert x["proof"]["basis"] == "vendor advisory condition (conditions.yaml)"
+    assert x["proof"]["basis"].startswith("model call") and x["model_call"] == {"state": "accepted"}
     assert x["inputs"]["publicly_exposed"] and x["priority"] == "P1" and "lead" not in x
     sec, x = got["CVE-2024-26010"]
     assert x["status"] == "not affected" and x["feature_off"] and "lead" not in x
-    assert x["proof"]["condition"].startswith("FortiManager access (fgfm) is off: no interface allows fgfm")
-    assert x["proof"]["lines"] == ["wan1: set allowaccess ping https ssh", "internal: set allowaccess ping https ssh",
-                                   "iot: set allowaccess ping", "servers: set allowaccess ping"]
+    assert x["proof"]["checks"][0]["command"] == "show system interface | grep -f allowaccess"
     f = next(f for f in rep["findings"] if f["id"] == "CVE-2024-21762")
     assert f["links"]["advisory"] == "https://fortiguard.fortinet.com/psirt/FG-IR-24-015"
 
@@ -323,8 +318,10 @@ def test_fortios_calls_at_full_depth_on_the_sample_firewall(rep):
 def test_panos_unconfirmed_call_has_vendor_condition_and_check_commands(rep):
     x = next(x for _, cid, x in entries(rep, "pa-fw-01") if cid == "CVE-2024-3400")
     assert x["matched_by"] == "Palo Alto advisory JSON"
-    assert x["conditions"].startswith("This issue is applicable only to PAN-OS 10.2")
+    assert x["conditions"].startswith("A command injection as a result of arbitrary file creation")
+    # Palo Alto gives no check command: the general feature its text names gives its generic one
     assert x["check_commands"] == ["show config running | match global-protect"]
+    assert x["by_hand_source"] == {"check_commands": "the general feature checks the CVE text names (settings/platforms.yaml)"}
     assert x["workaround"].startswith("Recommended Mitigation")
     f = next(f for f in rep["unconfirmed"] if f["id"] == "CVE-2024-3400")
     assert f["links"]["advisory"] == "https://security.paloaltonetworks.com/CVE-2024-3400"

@@ -82,35 +82,37 @@ import re  # noqa: E402
 import shutil  # noqa: E402
 
 import vulnscan  # noqa: E402
+import fake_model  # noqa: E402
 
 FX = HERE / "fixtures"
 EVENTS = [str(p) for p in sorted((FX / "events").iterdir())]
 
-# The sample network (fixtures/snapshots + the recorded advisory cache), each affected device call
-# worked out by hand from its inputs (exposure from the config, CISA KEV, Vulnrichment):
+# The sample network (fixtures/snapshots + the recorded advisory cache), the model's calls made by
+# the stand-in model (fake_model.SAMPLE), each priority worked out by hand from its inputs (exposure
+# from the config, CISA KEV, Vulnrichment):
 SAMPLE = {
     "P1": [("CVE-2023-20198", "hq-edge-rtr-01"), ("CVE-2023-20273", "hq-edge-rtr-01"),
-           # FortiOS at full depth (issue #34): SSL VPN listens on wan1, in CISA KEV
+           # SSL VPN listens on wan1, in CISA KEV
            ("CVE-2024-21762", "fw-01"),
            ("CVE-2025-20352", "hq-edge-rtr-01")],
     # in CISA KEV, internal: SNMP with an ACL on the switches
     "P2": [("CVE-2025-20352", "hq-core-sw-01"), ("CVE-2025-20352", "hq-acc-sw-01")],
-    # internal total control
-    "P3": [("CVE-2025-20162", "hq-acc-sw-01")],
+    "P3": [],
     "P4": [],
 }
-# PAN-OS (issue #28) and ArubaOS-Switch (issue #29) calls are unconfirmed until full depth, ranked by
-# the priority they would have if confirmed: the same as when they were affected findings. FortiOS
-# has full depth (issue #34): CVE-2024-26010 on fw-01 (no fgfm in any allowaccess) is not affected.
-# Cisco ASA is at depth: version (issue #27): its calls keep the priority they had as findings (the
-# ASA P2 is an ASA flaw needing local access). Junos, Dell OS10 and EXOS set no depth, which means
-# depth: version (spec #16 story 16): their calls are unconfirmed at the priority they had as findings.
+# The matches the stand-in model leaves unjudged (PAN-OS, ASA, ArubaOS-Switch) or whose cached record
+# predates the vendor text (Junos, Dell OS10, EXOS, CVE-2025-20162) are unconfirmed, ranked by the
+# priority they would have if confirmed (the ASA P2 is an ASA flaw needing local access).
+# CVE-2024-26010 on fw-01 (no fgfm in any allowaccess) is not affected.
 SAMPLE_UNCONFIRMED = {
     "P1": [("CVE-2024-0012", "pa-fw-01"), ("CVE-2024-3400", "pa-fw-01"), ("CVE-2024-9474", "pa-fw-01"),
            ("CVE-2025-20333", "asa-01"), ("CVE-2024-20353", "asa-01"), ("CVE-2025-20362", "asa-01"),
            ("CVE-2023-36844", "srx-01"), ("CVE-2023-36845", "srx-01")],
-    "P2": [("CVE-2024-20359", "asa-01")],
-    "P3": [("CVE-2023-43119", "exos-sw-01"), ("CVE-2026-63695", "dell-sw-01"), ("CVE-2024-38486", "dell-sw-01")],
+    # CVE-2025-20162 (DHCP snooping) and -20196 (IOx): cached before the vendor text, so at their
+    # worst case on every IOS XE device: P2 on the internet-facing router, P3 on the switches
+    "P2": [("CVE-2024-20359", "asa-01"), ("CVE-2025-20162", "hq-edge-rtr-01"), ("CVE-2025-20196", "hq-edge-rtr-01")],
+    "P3": [("CVE-2023-43119", "exos-sw-01"), ("CVE-2026-63695", "dell-sw-01"), ("CVE-2024-38486", "dell-sw-01"),
+           ("CVE-2025-20162", "hq-acc-sw-01"), ("CVE-2025-20162", "hq-core-sw-01"), ("CVE-2025-20196", "hq-core-sw-01")],
     "P4": [("CVE-2023-39267", "hp-sw-01"), ("CVE-2024-37125", "dell-sw-01")],
 }
 
@@ -124,7 +126,8 @@ def scan(tmp_path, events=None, epss=None):
         idx_path.write_text(json.dumps(idx), encoding="utf-8")
     args = type("A", (), {"repo": str(FX / "snapshots"), "out": str(tmp_path), "site": None, "device": None,
                           "events": events, "bucket_minutes": 60, "no_cves": False})()
-    return json.loads(json.dumps(vulnscan.build(args), sort_keys=True, default=str))
+    rep, _ = fake_model.scan_judged(args)
+    return json.loads(json.dumps(rep, sort_keys=True, default=str))
 
 
 def by_priority(rep, section="findings"):
@@ -172,7 +175,7 @@ def test_a_cve_is_filed_under_each_devices_own_priority(tmp_path, events):
     for p in scoring.PRIORITIES:
         n = rep["counts_unique"][p]
         assert (f"### {p}," in found) == bool(n) and (not n or re.search(rf"^### {p},.*\({n}\)$", found, re.M)), p
-    p2 = found[found.index("### P2,"):found.index("### P3,")]
+    p2 = found[found.index("### P2,"):].split("\n### ", 1)[0]
     assert "CVE-2025-20352" in p2 and "hq-core-sw-01" in p2 and "hq-edge-rtr-01" not in p2
 
 
@@ -240,7 +243,7 @@ def test_an_event_at_a_cve_no_device_here_has_is_never_p1():
 def test_report_shows_the_drivers_of_each_priority(tmp_path):
     rep = scan(tmp_path)
     md = vulnscan.report.markdown(rep, vulnscan.load_checks())
-    # an unconfirmed call (Cisco ASA at depth: version, issue #27) shows the drivers of the priority
+    # an unconfirmed call (Cisco ASA, left unjudged here) shows the drivers of the priority
     # it would have if confirmed
     line = next(x for x in md.splitlines() if x.startswith("- **CVE-2024-20359**"))
     assert "If confirmed: P2" in line

@@ -19,7 +19,7 @@ because those skills will reuse the same method.
 - Asset criticality
 - How the priorities line up with BOD 26-04 Table 1
 - The score inside a priority
-- Checked against the lab
+- Checked on the fixtures
 - Parked config checks: CISA BOD 26-04, Table 1
 - House rules (our judgment, not CISA's)
 - Passes, not applicable, not visible (config checks)
@@ -220,45 +220,23 @@ its volume.
 are listed by EPSS percentile, highest first (`epss_percentile` on each finding). EPSS can't move
 a finding to another priority or change its score.
 
-## Checked against the lab
+## Checked on the fixtures
 
-Run 2026-11-26 on the saved fixtures (recorded advisory cache fetched 2026-11-07). These results
-are pinned in `tests/test_priority.py` and `tests/test_calls.py`.
+The rules above are checked on the saved fixtures, not stated here per device. The sample
+network's priorities (with and without event exports) are pinned in `tests/test_priority.py`, with
+the calls a model makes there (`tests/fake_model.py`, checked by hand against each saved config).
+The model's calls on the lab are graded by the answer-key eval (`tests/eval/`). The skill's own
+files state no call on any device: what a CVE does on a device is the scan's output, never its
+documentation (issue #61).
 
-**Lab v2** (sanitized output from the CML lab, IOS-XE 17.16.1a): CVE-2025-20352 (SNMP, in CISA
-KEV) is P2 on hq-edge-rtr-01, hq-dist-sw-01 and hq-acc-sw-01: actively exploited, but every SNMP
-community has an ACL, so not reachable from the internet. CVE-2025-20221 (SD-WAN) is not affected
-on all three. The lab FortiGate (FortiOS 8.0.1, issue #34, `tests/test_fortios_calls.py`):
-CVE-2026-126256 (kernel, no condition) is affected; CVE-2026-126253 (OSPF), -126254 (iBGP) and
--126255 (GCP OS Login) are unconfirmed: the saved `show` has no routing section (most likely
-hidden from the snapshot account) and OS Login is not in the config (references/fortinet.md).
-
-**Sample network** (tests/fixtures/snapshots, 12 devices). Every device call by priority; those
-marked (u) are unconfirmed (a platform at depth: version, or with no depth set: PAN-OS, ASA,
-ArubaOS-Switch, Junos, Dell OS10, EXOS), ranked by the priority they would have if confirmed.
-Affected: 4 P1, 2 P2 and 1 P3 device calls; the summary counts 4 P1, 1 P2 (CVE-2025-20352 on
-the two switches; on hq-edge-rtr-01 it is one of the P1s) and 1 P3 problem without events.
-
-- P1: every CVE in CISA KEV on an internet-facing feature: CVE-2024-3400, -0012 and -9474 on
-  pa-fw-01 (u) (GlobalProtect, management web interface), CVE-2023-20198 and -20273 on
-  hq-edge-rtr-01 (web UI), CVE-2023-36844 and -36845 on srx-01 (u) (J-Web), CVE-2025-20333, -20362
-  and CVE-2024-20353 on asa-01 (u) (AnyConnect), CVE-2024-21762 on fw-01, CVE-2025-20352 on
-  hq-edge-rtr-01 (SNMP with no ACL). With the event exports, CVE-2023-20198 and CVE-2024-3400 are
-  also targeted (score 100, top of P1), and their EV-TARGETS-VULNERABLE findings are P1.
-- P2: CVE-2025-20352 on hq-core-sw-01 and hq-acc-sw-01 (KEV, SNMP behind an ACL), CVE-2024-20359
-  on asa-01 (u) (KEV, local attack vector). With events, the RDP signature that was allowed
-  (EV-NOT-BLOCKED: public source, critical) is P2.
-- P3: internal total-control CVEs on exos-sw-01 (u), dell-sw-01 (u, two) and hq-acc-sw-01.
-  CVE-2024-26010 on fw-01 is not affected since FortiOS full depth (issue #34): no interface
-  allows fgfm. With events, the source spike (every event
-  blocked, house rule 6) is P3.
-- P4: CVE-2024-37125 on dell-sw-01 (u) and CVE-2023-39267 on hp-sw-01 (u) (internal, partial impact).
-
-Compared with the deadline the same inputs got under BOD 26-04 Table 1 (the run before this
-change): no actively exploited, internet-reachable call is below P1. Three calls rank differently
-from the obvious pairing, each one of the differences above: CVE-2024-38486 on dell-sw-01 (P3, was next upgrade: internal total
-control), CVE-2024-37125 on dell-sw-01 (P4, was 60 days: internal, partial) and, with events, the
-allowed RDP signature (P2, was 3 days: not tied to an exploited CVE).
+What the check showed, in general terms:
+- No actively exploited, internet-reachable call ranks below P1; a targeted CVE tops P1.
+- The same CVE ranks per device: P1 where its feature faces the internet with no ACL, P2 where
+  the feature is behind an ACL.
+- An unconfirmed call ranks at the priority it would have if confirmed (its worst case).
+- Compared with the deadline the same inputs got under BOD 26-04 Table 1: internal total-control
+  calls move from "next upgrade" to P3, internal partial-impact ones to P4, and an allowed
+  critical signature not tied to an exploited CVE from 3 days to P2.
 
 ## Parked config checks: CISA BOD 26-04, Table 1
 

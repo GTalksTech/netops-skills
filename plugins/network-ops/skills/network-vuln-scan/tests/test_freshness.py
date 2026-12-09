@@ -21,6 +21,7 @@ HERE = Path(__file__).resolve().parent
 SKILL = HERE.parent
 sys.path.insert(0, str(SKILL / "scripts"))
 import vulnscan  # noqa: E402
+import fake_model  # noqa: E402
 
 FX = HERE / "fixtures"
 NAMES = [d["name"] for d in yaml.safe_load((FX / "snapshots" / "inventory.yaml").read_text(encoding="utf-8"))["devices"]]
@@ -48,6 +49,7 @@ def net(tmp_path, monkeypatch):
         calls["fetch"] += 1
         raise RuntimeError("https://www.cisa.gov/...: URLError: no internet (after 4 tries)")
     monkeypatch.setattr(vulnscan.advisories, "fetch", offline)
+    fake_model.judge_all(repo, out)     # the model's calls are saved: nothing waits for the model
     return type("Net", (), {"repo": repo, "out": out, "calls": calls, "tmp": tmp_path})
 
 

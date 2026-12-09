@@ -75,6 +75,23 @@ def test_the_workspace_holds_no_key_no_test_and_no_recorded_call(tmp_path):
     assert idx["fetched"] == "2026-12-08T08:00:00+00:00"        # an hour before the run: fresh
 
 
+def test_a_shipped_file_naming_a_key_device_with_a_key_cve_is_a_leak(tmp_path):
+    """No file the model gets may state a call the key grades: a key device and a key CVE (or
+    advisory ID) in one shipped file fails the build (a doc example uses made-up names)."""
+    ws = build_workspace.build(tmp_path / "ws", NOW)
+    devices, ids = build_workspace.key_names()
+    assert devices == {"hq-edge-rtr-01", "hq-dist-sw-01", "hq-acc-sw-01", "fw-01"}
+    assert {"CVE-2024-26010", "FG-IR-24-036"} <= ids
+    doc = ws / "plugin" / "skills" / "network-vuln-scan" / "references" / "fortinet.md"
+    doc.write_text(doc.read_text(encoding="utf-8") + "\nCVE-2024-26010 on fw-01 is not affected.\n", encoding="utf-8")
+    [leak] = build_workspace.leaks(ws)
+    assert leak.startswith(str(doc.relative_to(ws)) + " names fw-01 and ")
+    assert build_workspace.main(["x", str(tmp_path / "again")]) == 0       # the real plugin is clean
+    # a sample device whose name contains a key device's is not one
+    doc.write_text("CVE-2024-26010 on pa-fw-01.\n", encoding="utf-8")
+    assert build_workspace.leaks(ws) == []
+
+
 def test_the_key_holds_the_41_advisories_and_a_call_for_every_lab_match():
     assert len(KEY["advisories"]) == 41 and sum(len(a["cves"]) for a in KEY["advisories"]) == 51
     pairs = [(e["cve"], e["device"]) for e in KEY["expected"]]

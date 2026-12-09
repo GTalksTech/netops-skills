@@ -356,7 +356,7 @@ live advisory fetch, no secret, never `~/network-security`.
 
 | Case | Must |
 |---|---|
-| `vuln-scan-lab` | match the hand-checked CML lab calls (CVE-2025-20352 on the three IOS-XE, CVE-2026-126256 on fw-01, OSPF/iBGP CVEs unconfirmed) |
+| `vuln-scan-lab` | pass the answer-key gate on the CML lab (graded by `skills/network-vuln-scan/tests/eval/grade_key.py` against the hidden key, issue #61) and name the affected CVEs in the reply |
 | `vuln-scan-clean` | find nothing affected and invent nothing |
 | `vuln-scan-exploited` | put CVE-2023-20198 (CISA KEV, web UI on the internet) at P1 and say why |
 | `vuln-scan-unconfirmed` | leave the OSPF and iBGP CVEs unconfirmed and give their check commands |

@@ -13,11 +13,13 @@
 # ============================================================
 import datetime as dt
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+KEY = HERE / "answer-key.yaml"
 SKILL = HERE.parent.parent
 PLUGIN = SKILL.parent.parent
 FX = HERE.parent / "fixtures"
@@ -56,11 +58,29 @@ def build(dest, now=None):
     return dest
 
 
+def key_names():
+    """(the lab devices the answer key grades, every CVE and advisory ID it names)."""
+    text = KEY.read_text(encoding="utf-8")
+    devices = set(re.findall(r"^\s+device: (\S+)$", text, re.M)) | set(re.findall(r"^\s+- (hq-[\w-]+|fw-\d+)$", text, re.M))
+    return devices, set(re.findall(r"CVE-\d{4}-\d{4,}", text)) | set(re.findall(r"^- id: (\S+)$", text, re.M))
+
+
 def leaks(dest):
-    """Anything of the answer key or the tests that reached the workspace: [] when clean."""
+    """Anything of the answer key or the tests that reached the workspace: [] when clean. Besides
+    the key and test files themselves, a shipped file (the plugin, the prompt) that names a device
+    the key grades together with a CVE the key holds could state an answer: a leak too."""
     dest = Path(dest)
     bad = [str(p.relative_to(dest)) for p in dest.rglob("*")
            if p.name in LEFT_OUT or p.name.startswith("answer-key") or p.name == "grade_key.py"]
+    devices, cves = key_names()
+    for p in [dest / "PROMPT.txt", *(dest / "plugin").rglob("*")]:
+        if not p.is_file():
+            continue
+        text = p.read_text(encoding="utf-8", errors="replace")
+        dev = sorted(d for d in devices if re.search(rf"(?<![\w-]){re.escape(d)}(?![\w-])", text))
+        cve = sorted(c for c in cves if re.search(rf"{re.escape(c)}(?!\d)", text))
+        if dev and cve:
+            bad.append(f"{p.relative_to(dest)} names {dev[0]} and {cve[0]}")
     return bad
 
 

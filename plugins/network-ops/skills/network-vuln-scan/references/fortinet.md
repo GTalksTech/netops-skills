@@ -75,10 +75,10 @@ affected by become `EV-TARGETS-VULNERABLE` at P1 with the log entries as evidenc
 Inventory fields on the `fortinet` device:
 
 ```yaml
-  - name: fw-01
+  - name: edge-fw-01
     host: 192.0.2.1
     device_type: fortinet
-    api_credential: fortigate-api-fw-01   # the stored REST API key's name (turns the read on)
+    api_credential: fortigate-api-edge-fw-01   # the stored REST API key's name (turns the read on)
     api_host: 192.0.2.1                   # optional: default host
     api_port: 443                         # optional: the admin HTTPS port (set system global admin-sport)
     ca_file: ~/certs/fw-ca.pem            # optional: the CA that signed the admin certificate
@@ -131,7 +131,7 @@ execute api-user generate-key vulnscan-ro
 
 `loggrp read` covers the log; `netgrp read` covers routing (`show router ...`, the OSPF and iBGP
 conditions). Then store the key under the inventory's `api_credential` name:
-`python snapshot.py --set-credential fortigate-api-fw-01` (or `NETOPS_SECRET_FORTIGATE_API_FW_01`).
+`python snapshot.py --set-credential fortigate-api-edge-fw-01` (or `NETOPS_SECRET_FORTIGATE_API_EDGE_FW_01`).
 
 Lessons from the lab setup, which failed the first time:
 

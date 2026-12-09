@@ -17,7 +17,10 @@
 #                                        [--write]   (only after the user approved the tag)
 #               python vulnscan.py profile --platform P --add-command "show ..."
 #                                        [--write]   (only after the user approved the command)
-# Dependencies: Python 3.9+, pyyaml. fetch needs HTTPS to the public sources above.
+#               python vulnscan.py finding --id CVE-ID [--device D] [--repo DIR] [--out DIR]   (one
+#                                        finding from the scan folder's last report, for a follow-up)
+# Dependencies: Python 3.9+, pyyaml; openpyxl optional (the Excel workbook; without it, a CSV).
+#               fetch needs HTTPS to the public sources above.
 # Author:       G Talks Tech
 # GitHub:       github.com/GTalksTech/netops-skills (plugins/network-ops)
 # Notes:        Never contacts a network device or its management API and never changes config.
@@ -38,7 +41,8 @@
 #               snapshot is older than the network's limit and runs network-snapshot's script only on
 #               yes or with --unattended (freshness.py); changes since the last run: changes.py.
 #               Accepted risk (<repo>/vuln-exceptions.yaml, required expiry): accepted_risk.py. The
-#               JSON report's keys follow the markdown and HTML section order (report.ordered).
+#               JSON report's keys follow the HTML section order (report.ordered). Every run writes
+#               the JSON, the HTML and the Excel workbook (workbook.py; a CSV without openpyxl).
 #               Every call is the model's (ADR 0002; issue #57, every platform since #60, the only
 #               path since #61: the skill ships no per-CVE data): 'run' gathers each match's
 #               evidence (the advisory's check commands
@@ -77,6 +81,8 @@ import scoring  # noqa: E402
 import support  # noqa: E402  (end of security support, looked up at run time)
 import tags  # noqa: E402
 import versions  # noqa: E402
+import workbook  # noqa: E402  (the Excel workbook, or its CSV fallback)
+import lookup  # noqa: E402  (one finding from the last report, for follow-up questions)
 import devicefacts  # noqa: E402  (after pluginlib, which puts it on the path)
 import snapshotfiles  # noqa: E402  (where network-snapshot saves what its API collectors read)
 
@@ -877,25 +883,27 @@ def credential_lookup(repo, log=print):
 
 def fetch(args, platforms):
     idx = refresh_advisories(args, platforms)
-    tips = coverage.psirt_tip(idx) if idx.get("cisco_psirt") else []     # Cisco gear in use
-    print(json.dumps({**({"setup_tips": tips} if tips else {}), "fetched": idx["fetched"], "kev_version": idx["kev_version"],
+    # The key tips are left to the scan this refresh is for: its report ends with them, and its
+    # summary shows each once (issue #64).
+    print(json.dumps({"fetched": idx["fetched"], "kev_version": idx["kev_version"],
                       "platforms": {p: len(v) for p, v in idx["platform_cves"].items()}}, indent=1))
 
 
 def write_reports(rep, checks, out_dir, history=True):
-    """The JSON, markdown and HTML reports. history=False (a run still waiting for the model's
-    calls): the coverage-gap history is left as the last finished run wrote it."""
+    """The JSON and HTML reports and the Excel workbook (a CSV without openpyxl), all from rep.
+    history=False (a run still waiting for the model's calls): the coverage-gap history is left
+    as the last finished run wrote it. Returns (folder, stamp, workbook.write's answer)."""
     out = Path(out_dir).expanduser() / "reports"
     out.mkdir(parents=True, exist_ok=True)
     stamp = dt.datetime.now().strftime("%Y-%m-%d-%H%M")
     data = json.dumps(report.ordered(rep), indent=1, default=str)    # keys in the report's section order
     (out / f"{stamp}.json").write_text(data, encoding="utf-8")
-    (out / f"{stamp}.md").write_text(report.markdown(rep, checks), encoding="utf-8")
     (out / f"{stamp}.html").write_text(report.html_report(rep, checks), encoding="utf-8")
     (out / "last-report.json").write_text(data, encoding="utf-8")
+    book = workbook.write(rep, out, stamp)
     if history and rep.get("coverage"):
         coverage.write_history(out_dir, rep["coverage"], rep["generated"], scope(rep["devices"], rep.get("fmc")))
-    return out, stamp
+    return out, stamp, book
 
 
 def tag(args, ap):
@@ -925,9 +933,20 @@ def profile(args, ap):
     return 0
 
 
+def finding(args, ap):
+    """Print one finding from the last report (every section it sits in), narrowed to --device:
+    what the model reads to answer a follow-up, instead of the whole report."""
+    if not args.id:
+        ap.error("finding needs --id CVE-ID")
+    out = lookup.finding(Path(args.out).expanduser() / "reports" / "last-report.json", args.id, args.device)
+    print(json.dumps(out, indent=1, default=str))
+    return 1 if out.get("error") else 0
+
+
 def main():
     ap = argparse.ArgumentParser(description="Read-only vulnerability scan from snapshot files.")
-    ap.add_argument("action", choices=["fetch", "run", "tag", "profile"])
+    ap.add_argument("action", choices=["fetch", "run", "tag", "profile", "finding"])
+    ap.add_argument("--id", help="finding: the CVE (or event finding) ID to print from the last report")
     ap.add_argument("--repo", default="~/network-snapshots", help="network-snapshot repo")
     ap.add_argument("--out", help="the scan folder for this run only (advisory cache, saved calls, reports, "
                                   "history); default: the one chosen on the first run (scanfolder.py)")
@@ -961,9 +980,9 @@ def main():
     if args.scan_folder and (args.out or args.unattended or args.action not in ("fetch", "run")):
         ap.error("--scan-folder is the user's answer to the first-run question: only on an interactive run or "
                  "fetch, and never with --out")
-    if args.action in ("fetch", "run"):
+    if args.action in ("fetch", "run", "finding"):     # finding reads the scan folder's last report: never asks
         try:
-            ask = scanfolder.settle(args, not (args.unattended or args.judged))
+            ask = scanfolder.settle(args, args.action != "finding" and not (args.unattended or args.judged))
         except scanfolder.FolderError as e:
             ap.exit(2, f"vulnscan.py {args.action}: {e}\n")
         if ask:
@@ -975,6 +994,8 @@ def main():
         return tag(args, ap)
     if args.action == "profile":
         return profile(args, ap)
+    if args.action == "finding":
+        return finding(args, ap)
     return scan(args)
 
 
@@ -1134,7 +1155,7 @@ def scan(args):
                                           "the rejected calls, corrected once" if mc["rejected"] else
                                           "the fix options' trade-offs and upgrade paths")
                   if waiting else "final")
-    out, stamp = write_reports(rep, checks, args.out, history=not waiting)
+    out, stamp, book = write_reports(rep, checks, args.out, history=not waiting)
     modelcalls.write(args.to_judge, args.out, {"snapshot_freshness": fr, "advisories": [refreshed, err],
                                                "judged_passes": attempt})
     if not waiting:
@@ -1160,12 +1181,13 @@ def scan(args):
     elif mc["to_judge"] or mc["accepted"] or mc["leads_only"] or mc["problems"]:
         lead = {**lead, "model_calls": {k: mc[k] for k in ("accepted", "waiting", "stale", "rejected", "unfetched",
                                                            "leads_only", "rejected_calls", "problems")}}
-    # setup tips first; unattended, after what changed (the order the report uses)
-    tips = {"setup_tips": rep["setup_tips"]} if rep.get("setup_tips") else {}
-    print(json.dumps({**lead, **tips, "report_json": str(out / f"{stamp}.json"), "report_md": str(out / f"{stamp}.md"),
-                      "report_html": str(out / f"{stamp}.html"), "mode": rep["mode"],
-                      "counts": rep["counts"], "counts_unique": rep["counts_unique"],
-                      "findings": len(rep["findings"]),
+    # A tip reaches the chat once, at the end of the pass that ends an interactive run; the
+    # report's closing section keeps listing it (issue #64).
+    tips = coverage.tips_once(args.out, rep.get("setup_tips") or []) if not (waiting or args.unattended) else []
+    print(json.dumps({**lead, "report_json": str(out / f"{stamp}.json"), "report_html": str(out / f"{stamp}.html"),
+                      f"report_{book['kind']}": str(book["path"]), **({"workbook": book["how"]} if "how" in book else {}),
+                      "mode": rep["mode"], "counts": rep["counts"], "counts_unique": rep["counts_unique"],
+                      "findings": len(rep["findings"]), "unconfirmed": len(rep["unconfirmed"]),
                       "top_actions": [f"{a['priority']}: {a['action']}" for a in rep["summary"]["top_actions"]],
                       "top": [{k: f.get(k) for k in ("priority", "score", "type", "id", "device", "title")}
                               for f in rep["findings"][:10]],
@@ -1190,7 +1212,7 @@ def scan(args):
                       "advisories": rep["advisory_cache"],
                       **({"scan_folder": rep["scan_folder"]["path"]} if rep.get("scan_folder") else {}),
                       **({} if args.unattended else {"changes": rep["changes"]["lines"]}),
-                      "notes": rep["notes"]}, indent=1, default=str))
+                      "notes": rep["notes"], **({"setup_tips": tips} if tips else {})}, indent=1, default=str))
     return 0
 
 

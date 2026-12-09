@@ -160,8 +160,9 @@ def test_a_script_only_run_then_a_harness_run_then_the_script_reuses_its_calls(t
     # even the first run leads with what waits for the model
     assert first["changes"]["lines"][0] == "First run: nothing to compare with yet."
     assert first["changes"]["lines"][1].startswith("New matches not judged yet (10)")
-    for ext in ("md", "html"):
-        assert any((out / "reports").glob(f"*.{ext}"))
+    for pattern in ("*.html", "*.json"):
+        assert any((out / "reports").glob(pattern))
+    assert any((out / "reports").glob("*.xlsx")) or any((out / "reports").glob("*.csv"))     # issue #64
     # 2. the skill in a harness: it waits for the model, the model judges and writes the fix
     #    options (issue #63), --judged checks; a --judged pass may wait once more for fix options
     second = run(repo, monkeypatch, capsys, out=out)

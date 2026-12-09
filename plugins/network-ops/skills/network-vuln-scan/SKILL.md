@@ -157,16 +157,19 @@ One command does the whole scan, in this order:
    takes several minutes (NVD allows 5 requests per 30 seconds without a key). If the user has an
    NVD API key, they can set `NVD_API_KEY` in their own shell. Never ask them for the key.
    With Cisco devices, a free Cisco PSIRT key makes Cisco matching exact and adds Cisco's own
-   severity rating and first fixed releases; without it, the run's `setup_tips` (printed first)
-   say what it adds and how to store it. Pass the tip on as written; never ask for the key or
-   handle it yourself: the user stores it (references/cisco-ios-xe.md).
+   severity rating and first fixed releases. Each optional key that would help (PSIRT, NVD) is
+   listed at the end of the report (Ways to improve this scan) and printed once, at the end of the
+   summary of the first run it applies to (`setup_tips`). Pass a printed tip on as written; never
+   ask for a key or handle it yourself: the user stores it (references/cisco-ios-xe.md).
    `fetch` alone (`vulnscan.py fetch [--repo DIR]`) refreshes the cache without scanning.
 3. **The scan** itself, which never touches a device. It prints a short JSON summary and writes
    the full report to `reports/` in the scan folder: `<date>.json` (the source of truth, also
-   `last-report.json`), `<date>.md` and `<date>.html` (one self-contained file that opens offline
-   in any browser), all three in the same order: setup tips and coverage gaps, what changed,
-   summary, upgrade plan, findings P1 to P4, accepted risk, unconfirmed, untagged devices, what the
-   scan could not see, and the not-affected appendix. It also reads network-snapshot's own report of its last run
+   `last-report.json`), `<date>.html` (one self-contained file that opens offline in any browser)
+   and `<date>.xlsx`, a workbook to attach to a ticket (`<date>.csv` without `openpyxl`; the
+   summary's `workbook` line says how to get the workbook). The HTML and JSON run in one order:
+   coverage gaps, what changed, summary, upgrade plan, findings P1 to P4, accepted risk,
+   unconfirmed, untagged devices, what the scan could not see, the not-affected appendix, and the
+   ways to improve the scan. It also reads network-snapshot's own report of its last run
    (`<repo>/.snapshot/last-report.json`) for devices it could not reach and commands they
    rejected. Each report also says what changed since the last run (`changes`).
 
@@ -189,7 +192,14 @@ One command does the whole scan, in this order:
    for each CVE's fix-option trade-offs and, once the upgrade targets stand, each move's
    upgrade-path page (`fix_options` in `to-judge.json`, same reference file).
 
-Python 3.9+ with `pyyaml`. No other packages (`--refresh-snapshot` uses network-snapshot's).
+Answer follow-up questions from the printed summary and one finding at a time:
+`vulnscan.py finding --id CVE-ID [--device NAME] [--repo DIR]` prints that CVE's calls from the
+scan folder's last report.
+Never load the whole report JSON into the conversation (references/reading-results.md).
+
+Python 3.9+ with `pyyaml` (`--refresh-snapshot` uses network-snapshot's packages). Optional:
+`openpyxl` for the Excel workbook; without it the run writes a CSV. Install it only if the user
+agrees.
 
 ## Unattended runs
 

@@ -27,6 +27,12 @@ FX = HERE / "fixtures"
 NAMES = [d["name"] for d in yaml.safe_load((FX / "snapshots" / "inventory.yaml").read_text(encoding="utf-8"))["devices"]]
 
 
+def last_markdown(net):
+    """The last run's report as text (a run writes JSON, HTML and a workbook: issue #64)."""
+    rep = json.loads((net.out / "reports" / "last-report.json").read_text(encoding="utf-8"))
+    return vulnscan.report.markdown(rep, vulnscan.load_checks())
+
+
 def ago(**kw):
     return (dt.datetime.now() - dt.timedelta(**kw)).strftime("%Y-%m-%d %H:%M")
 
@@ -219,7 +225,7 @@ def test_every_run_refreshes_the_advisories_and_offline_says_how_old_the_cache_i
     assert adv["refreshed"] is False and "no internet" in adv["refresh_error"] and adv["age_days"] >= 19
     note = next(n for n in out["notes"] if n.startswith("advisory refresh failed"))
     assert f"used the cache fetched 2026-11-07, {adv['age_days']} day(s) old" in note
-    md = next((net.out / "reports").glob("*.md")).read_text(encoding="utf-8")
+    md = last_markdown(net)
     assert f"fetched 2026-11-07 ({adv['age_days']} days old, not refreshed this run" in md
 
 
@@ -295,7 +301,7 @@ def test_unattended_leads_with_what_changed_since_the_last_run(net, monkeypatch,
     assert [{k: x[k] for k in ("id", "device", "from", "to")} for x in ch["priority_changed"]] == \
         [{"id": moved["id"], "device": moved_dev["device"], "from": "P4", "to": moved_dev["priority"]}]
     assert ch["versions"] == [{"device": "hq-edge-rtr-01", "from": "15.0(1)M", "to": edge_now}]
-    md = sorted((net.out / "reports").glob("*.md"))[-1].read_text(encoding="utf-8")
+    md = last_markdown(net)
     assert md.index("## Changed since the last run") < md.index("## Coverage gaps") < md.index("## Summary")
     assert "CVE-2000-0001" in md and "15.0(1)M" in md
     html = sorted((net.out / "reports").glob("*.html"))[-1].read_text(encoding="utf-8")
@@ -306,7 +312,7 @@ def test_an_interactive_report_keeps_the_coverage_gaps_first(net, monkeypatch, c
     snapshot_taken(net, ago(hours=1))
     run(net, monkeypatch, capsys)
     run(net, monkeypatch, capsys)
-    md = sorted((net.out / "reports").glob("*.md"))[-1].read_text(encoding="utf-8")
+    md = last_markdown(net)
     assert md.index("## Coverage gaps") < md.index("## Changed since the last run")
     assert "Nothing changed since the last run" in md
 

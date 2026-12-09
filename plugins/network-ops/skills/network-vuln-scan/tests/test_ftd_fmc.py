@@ -202,8 +202,8 @@ def test_ftd_versions_are_what_openvuln_would_be_asked_about(scanned):
 def test_the_reports_render_ftds_and_fmc_gaps(scanned, tmp_path):
     rep, _, _ = scanned
     import report
-    out, stamp = vulnscan.write_reports(rep, vulnscan.load_checks(), tmp_path)
-    md = (out / f"{stamp}.md").read_text(encoding="utf-8")
+    out, stamp, _ = vulnscan.write_reports(rep, vulnscan.load_checks(), tmp_path)
+    md = report.markdown(rep, vulnscan.load_checks())
     assert "hq-ftd-01" in md and "CVE-2024-20359" in md
     assert "hq-ftd-01" in report.html_report(rep, vulnscan.load_checks())
     hist = coverage.load_history(tmp_path)

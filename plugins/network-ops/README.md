@@ -367,8 +367,9 @@ OS10, Extreme EXOS and ArubaOS-Switch. For Huawei and Nokia it reports the versi
 vendor PSIRT, because their CVE records can't be matched automatically. Whether a CVE's feature
 is on is read from the config for IOS-XE (lab-tested), FortiOS (lab-tested), ASA, PAN-OS and
 Junos (untested). Reports land in the scan folder next to the snapshot repo, outside git
-(`~/network-security/reports/` by default; the first run asks). They describe your weak spots,
-so keep them private.
+(`~/network-security/reports/` by default; the first run asks): JSON, a self-contained HTML page
+and an Excel workbook to attach to a ticket (a CSV instead until you `pip install openpyxl`).
+They describe your weak spots, so keep them private.
 
 ### Optional keys
 

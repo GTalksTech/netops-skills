@@ -1,17 +1,18 @@
 # Tests for the affected / unconfirmed / not-affected call on every IOS-XE version match (issue #20),
-# at the scan-run seam (spec #16, seam 1): a snapshot folder and a recorded advisory cache in, the
-# report JSON (and the markdown and HTML rendered from it) out.
+# at the scan-run seam (spec #16, seam 1): a snapshot folder, a recorded advisory cache and the
+# model's calls in, the report JSON (and the markdown and HTML rendered from it) out. Since issue #61
+# every call is the model's (ADR 0002): these tests use the stand-in model (fake_model.py) where the
+# judgment itself is not their subject; the hand-checked lab calls are the eval's answer key.
 import json
 import shutil
 import sys
 from pathlib import Path
 
-import pytest
-
 HERE = Path(__file__).resolve().parent
 SKILL = HERE.parent
 sys.path.insert(0, str(SKILL / "scripts"))
 import vulnscan  # noqa: E402
+import fake_model  # noqa: E402
 
 FX = HERE / "fixtures"
 VERSION_1709 = ("Cisco IOS XE Software, Version 17.09.04\n"
@@ -34,9 +35,9 @@ end
 """
 
 
-def scan(tmp_path, devices, extra=()):
+def scan(tmp_path, devices, extra=(), judge=None):
     """devices: {name: {file name: text}}, all IOS-XE at site 'lab'; extra: CVE records added to the
-    recorded advisory cache for cisco_ios. Returns the report JSON."""
+    recorded advisory cache for cisco_ios; judge: the stand-in model's calls (run). Returns the report JSON."""
     repo = tmp_path / "repo"
     inv = ["defaults: {device_type: cisco_ios}", "devices:"]
     for name, files in devices.items():
@@ -53,9 +54,18 @@ def scan(tmp_path, devices, extra=()):
             (cache / "cve" / f"{rec['id']}.json").write_text(json.dumps(rec), encoding="utf-8")
             idx["platform_cves"]["cisco_ios"].append(rec["id"])
         (cache / "index.json").write_text(json.dumps(idx), encoding="utf-8")
-    args = type("A", (), {"repo": str(repo), "out": str(tmp_path / "out"), "site": None, "device": None,
+    return run(repo, tmp_path / "out", judge)
+
+
+def run(repo, out, judge=None):
+    """One scan; judge: {(cve, device) or cve: call} the stand-in model makes before a second pass."""
+    args = type("A", (), {"repo": str(repo), "out": str(out), "site": None, "device": None,
                           "events": None, "bucket_minutes": 60, "no_cves": False})()
-    return json.loads(json.dumps(vulnscan.build(args), default=str))
+    rep = vulnscan.build(args)
+    if judge:
+        fake_model.judge(args.to_judge, out, judge)
+        rep = vulnscan.build(args)
+    return json.loads(json.dumps(rep, default=str))
 
 
 def cve_ids(rep, section):
@@ -72,32 +82,34 @@ def calls(rep, cid):
     return out
 
 
-def test_condition_off_in_config_is_not_affected_and_only_in_the_appendix(tmp_path):
+def test_a_not_affected_call_is_only_in_the_appendix(tmp_path):
+    # CVE-2023-20198 and -20273 (web UI) match 17.09.04; the HTTP server is off and the model says so
     rep = scan(tmp_path, {"rtr-01": {"show-version.txt": VERSION_1709,
-                                     "show-running-config-view-full.txt": EDGE}})
-    # CVE-2023-20198 and -20273 (web UI) match 17.09.04, but the HTTP server is off.
+                                     "show-running-config-view-full.txt": EDGE}},
+               judge={"CVE-2023-20198": "not affected", "CVE-2023-20273": "not affected"})
     for cid in ("CVE-2023-20198", "CVE-2023-20273"):
         c = calls(rep, cid)
         assert list(c) == ["not_affected"], (cid, c)
         x = c["not_affected"][0]
-        assert x["status"] == "not affected"
-        assert "no ip http server" in x["proof"]["lines"] and "no ip http secure-server" in x["proof"]["lines"]
+        assert x["status"] == "not affected" and x["model_call"] == {"state": "accepted"}
         assert x["proof"]["version"] == "show-version.txt: Cisco IOS XE Software, Version 17.09.04"
+        assert x["proof"]["checks"][0]["command"] == "show running-config | include ip http server|secure|active"
     md = vulnscan.report.markdown(rep, vulnscan.load_checks())
     appendix = md.split("## Appendix: not affected", 1)[1]
-    assert "CVE-2023-20198" in appendix and "`no ip http server`" in appendix
+    assert "CVE-2023-20198" in appendix
     assert "CVE-2023-20198" not in md.split("## Appendix: not affected", 1)[0].split("## Findings", 1)[1]
 
 
-def test_condition_not_in_saved_output_is_unconfirmed_with_check_commands(tmp_path):
-    # The config file is missing: SNMP (CVE-2025-20352's condition) cannot be read.
+def test_a_match_the_model_has_not_judged_is_unconfirmed_with_the_vendors_check_commands(tmp_path):
+    # The config file is missing and no model ran: SNMP (CVE-2025-20352) waits for the model's call
     rep = scan(tmp_path, {"rtr-01": {"show-version.txt": VERSION_1709}})
     c = calls(rep, "CVE-2025-20352")
     assert list(c) == ["unconfirmed"], c
     x = c["unconfirmed"][0]
-    assert x["status"] == "unconfirmed" and x["unknown"] == ["snmp"]
-    assert x["check_commands"] == ["show running-config | include snmp-server"]
-    assert x["conditions"].startswith("SNMP is enabled")
+    assert x["status"] == "unconfirmed" and x["reason"]["code"] == "not judged"
+    # Cisco's own check commands, from its advisory (no per-CVE data in the skill: issue #61)
+    assert x["check_commands"][0] == "show running-config | include snmp-server community"
+    assert x["conditions"].startswith("This vulnerability affects Cisco devices if they are running")
     assert x["proof"]["version"].endswith("Version 17.09.04")
     # ranked by the priority it would have if confirmed: in CISA KEV on a device assumed internal
     # (no config, so no internet-facing interface is known): P2
@@ -105,13 +117,13 @@ def test_condition_not_in_saved_output_is_unconfirmed_with_check_commands(tmp_pa
     assert x["priority"] == "P2"
     md = vulnscan.report.markdown(rep, vulnscan.load_checks())
     unc = md.split("## Unconfirmed", 1)[1].split("\n## ", 1)[0]
-    assert "CVE-2025-20352" in unc and "`show running-config | include snmp-server`" in unc
-    assert "Vendor condition: SNMP is enabled" in unc and "If confirmed: P2" in unc
+    assert "CVE-2025-20352" in unc and "`show running-config | include snmp-server community`" in unc
+    assert "If confirmed: P2" in unc
     page = vulnscan.report.html_report(rep, vulnscan.load_checks())
-    assert "<code>show running-config | include snmp-server</code>" in page
+    assert "<code>show running-config | include snmp-server community</code>" in page
 
 
-def test_a_cve_with_no_condition_the_scan_reads_is_unconfirmed_on_ios_xe(tmp_path):
+def test_a_cve_cached_without_the_vendors_text_is_unconfirmed_until_it_is_read(tmp_path):
     rec = {"id": "CVE-2026-99001", "title": "A vulnerability in the frobnicator of Cisco IOS XE Software",
            "description": "A vulnerability in the frobnicator of Cisco IOS XE Software could allow a remote attacker "
                           "to reload the device.", "published": "2026-01-01",
@@ -126,46 +138,14 @@ def test_a_cve_with_no_condition_the_scan_reads_is_unconfirmed_on_ios_xe(tmp_pat
     c = calls(rep, "CVE-2026-99001")
     assert list(c) == ["unconfirmed"], c
     x = c["unconfirmed"][0]
-    assert x["check_commands"] and "vulnerable products" in x["proof"]["condition"]
+    # no vendor text in the cache and no table to fall back on (issue #61): the model's web fetch
+    # reads the advisory, for a lead only; until then a source not fetched, at its worst case
+    assert x["reason"]["code"] == "source not fetched" and x["check_commands"] == []
+    assert x["conditions"] == "see the vulnerable products section of the advisory"
     f = next(f for f in rep["unconfirmed"] if f["id"] == "CVE-2026-99001")
     assert f["links"] == {"cve": "https://www.cve.org/CVERecord?id=CVE-2026-99001",
                           "advisory": "https://sec.cloudapps.cisco.com/security/center/content/"
                                       "CiscoSecurityAdvisory/cisco-sa-frob-x"}
-
-
-LAB_IOSXE = ("hq-edge-rtr-01", "hq-dist-sw-01", "hq-acc-sw-01")
-
-
-def test_lab_iosxe_calls_checked_by_hand(tmp_path):
-    """The sanitized lab v2 IOS-XE output (IOS-XE 17.16.1a, CML), every call checked by hand
-    2026-11-26 against the saved configs:
-    - CVE-2025-20352 (SNMP, any version): each device has 'snmp-server community ... RO MGMT-ONLY',
-      so affected; the community has an ACL, so not internet-reachable.
-    - CVE-2025-20221 (IOS XE SD-WAN): no 'sdwan' line on any device (autonomous-mode images), so
-      not affected, appendix only.
-    No other cached IOS-XE CVE lists 17.16.1a (CVE-2023-20198 and CVE-2025-20162 stop before it)."""
-    devs = {n: {p.name: p.read_text(encoding="utf-8") for p in (FX / "lab-v2" / n).iterdir()} for n in LAB_IOSXE}
-    rep = scan(tmp_path, devs)
-    got = sorted((sec, f["id"], x["device"], x["status"]) for sec in ("findings", "unconfirmed", "not_affected")
-                 for f in rep[sec] for x in f["devices"])
-    assert got == sorted([("findings", "CVE-2025-20352", n, "affected") for n in LAB_IOSXE]
-                         + [("not_affected", "CVE-2025-20221", n, "not affected") for n in LAB_IOSXE])
-    for f in rep["findings"]:
-        for x in f["devices"]:
-            assert x["proof"]["lines"] == ["snmp-server community <hidden> RO MGMT-ONLY"]
-            assert x["proof"]["version"].endswith("Version 17.16.1a, RELEASE SOFTWARE (fc1)")
-            assert not x["inputs"]["publicly_exposed"]
-            # issue #21, checked against the lab: in CISA KEV, SNMP not internet-reachable -> P2
-            assert x["priority"] == "P2" and x["rule"] == "actively exploited, not reachable from the internet"
-    assert rep["counts"] == {"P1": 0, "P2": 1, "P3": 0, "P4": 0}
-    for f in rep["not_affected"]:
-        for x in f["devices"]:
-            assert x["proof"]["condition"] == "SD-WAN mode is off: no 'sdwan' line in the config"
-            # mapped from Cisco's advisory (conditions.yaml, cisco-sa-snmp-bypass-HHUVujdn): a keyword
-            # match alone no longer rules a CVE out (review 2026-12-05)
-            assert x["proof"]["basis"] == "vendor advisory condition (conditions.yaml)"
-    for f in rep["findings"]:
-        assert all(x["proof"]["basis"].startswith("vendor advisory condition") for x in f["devices"])
 
 
 def test_vendor_workaround_is_kept_from_the_cve_record():
@@ -179,7 +159,8 @@ def test_vendor_workaround_is_kept_from_the_cve_record():
 
 def test_every_call_has_clickable_cve_and_advisory_links(tmp_path):
     rep = scan(tmp_path, {"rtr-01": {"show-version.txt": VERSION_1709, "show-running-config-view-full.txt": EDGE},
-                          "rtr-02": {"show-version.txt": VERSION_1709}})
+                          "rtr-02": {"show-version.txt": VERSION_1709}},
+               judge={("CVE-2025-20352", "rtr-01"): "affected", ("CVE-2023-20198", "rtr-01"): "not affected"})
     md = vulnscan.report.markdown(rep, vulnscan.load_checks())
     page = vulnscan.report.html_report(rep, vulnscan.load_checks())
     seen = set()
@@ -274,41 +255,27 @@ def test_the_appendix_lists_every_cve_ruled_out_by_version_with_its_proof(tmp_pa
     assert "Ruled out by version" in page and "FortiOS: 7.2.0 to 7.2.1; 7.0.0 to 7.0.6" in page
 
 
-# ---------- a platform with no depth setting (spec #16 story 16) ----------
-def test_a_platform_with_no_depth_is_at_version_depth():
-    import advisories
-    plats = vulnscan.load_platforms()
-    unset = [p for p, c in plats.items() if "depth" not in c and c.get("cve_matching") != "manual"]
-    assert {"juniper_junos", "arista_eos", "dell_os10", "extreme_exos"} <= set(unset)
-    for p in unset:
-        assert advisories.for_device(plats[p], {})["depth"] == "version", p
-
-
-def test_version_matches_on_a_platform_with_no_depth_are_unconfirmed(tmp_path):
-    """Junos, Dell OS10 and EXOS set no depth: every match is unconfirmed, never affected on the
-    version alone, with the would-be priority, a lead where the config shows the feature, and the
-    vendor advisory to check against where the scan has no check command."""
+# ---------- platforms with no vendor source (spec #16 story 16) ----------
+def test_version_matches_on_a_cache_from_before_the_vendor_text_are_never_decided(tmp_path):
+    """Junos, Dell OS10 and EXOS: the shared cache predates the vendor text, and no table decides
+    in its place (issue #61): every match is unconfirmed, never affected or not affected on the
+    version alone, at its would-be priority, handed to the model's web fetch."""
     shutil.copytree(FX / "advisories", tmp_path / "advisories")
-    args = type("A", (), {"repo": str(FX / "snapshots"), "out": str(tmp_path), "site": None, "device": None,
-                          "events": None, "bucket_minutes": 60, "no_cves": False})()
-    rep = json.loads(json.dumps(vulnscan.build(args), default=str))
+    rep = run(FX / "snapshots", tmp_path)
     unset = {"srx-01", "dell-sw-01", "exos-sw-01"}
     assert not [x for f in rep["findings"] if f["type"] == "cve" for x in f["devices"] if x["device"] in unset]
     got = {(f["id"], x["device"]): x for f in rep["unconfirmed"] for x in f["devices"] if x["device"] in unset}
     assert {d for _, d in got} == unset
     for x in got.values():
-        # the shared cache predates the vendor text: not judged yet, never "version match only"
-        assert x["proof"]["condition"].startswith("not judged yet: the advisory cache holds no vendor advisory text")
+        assert x["reason"]["code"] in ("source not fetched", "not judged")
     srx = got[("CVE-2023-36845", "srx-01")]
-    assert srx["priority"] == "P1" and srx["lead"] == "affected" and "J-Web looks on" in srx["proof"]["condition"]
+    assert srx["priority"] == "P1" and srx["reason"]["code"] == "source not fetched"
     assert got[("CVE-2024-37125", "dell-sw-01")]["check_commands"] == []
     md = vulnscan.report.markdown(rep, vulnscan.load_checks())
     unc = md[md.index("## Unconfirmed"):]
     assert "  - Check: " + vulnscan.report.NO_CHECK in unc
     gaps = {g["key"]: g for g in rep["coverage"]["gaps"]}
-    # none of the three has check commands in conditions.yaml; dell-sw-01 and exos-sw-01 have no config
-    # reader either, so their CVEs sit under that gap (test_coverage.py)
-    assert "vendor advisory" in gaps["by_hand:version:srx-01"]["fix"]
+    # dell-sw-01 and exos-sw-01 have no config reader either, so their CVEs sit under that gap
     for n in ("dell-sw-01", "exos-sw-01"):
         assert "vendor advisory" in gaps[f"parser:{n}"]["fix"] and gaps[f"parser:{n}"]["cves"], n
-        assert f"by_hand:version:{n}" not in gaps
+    assert "advisories:unread:srx-01" in gaps

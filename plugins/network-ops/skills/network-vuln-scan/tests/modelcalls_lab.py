@@ -85,6 +85,9 @@ def network(tmp_path, devices=None, device_type="cisco_ios", recs=None):
     shutil.copytree(FX / "advisories", cache)
     idx = load(cache / "index.json")
     idx["fetched"] = "2026-12-08T08:00:00+00:00"
+    # only these records for the platform: the shared cache's were cached before the scan kept the
+    # vendor's text, so they would wait for the model's web fetch (test_model_calls covers that)
+    idx["platform_cves"][device_type] = []
     for rec in records() if recs is None else recs:
         (cache / "cve" / f"{rec['id']}.json").write_text(json.dumps(rec), encoding="utf-8")
         if rec["id"] not in idx["platform_cves"][device_type]:

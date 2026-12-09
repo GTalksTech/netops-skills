@@ -179,7 +179,7 @@ def test_only_ios_xe_and_fortios_are_lab_tested_and_every_platform_gets_model_ca
     for p in PLATFORMS:
         if p not in ("cisco_ios", "fortinet"):
             assert not advisories.lab_tested(cfg(p)), p
-        assert cfg(p)["calls"] == "model", p
+        assert "calls" not in cfg(p) and "depth" not in cfg(p), p      # one path: the model's (issue #61)
     assert advisories.platform_label(cfg("cisco_ios", "IOS")) == "Cisco IOS"
     assert advisories.platform_label(cfg("paloalto_panos")) == "Palo Alto PAN-OS"
     assert advisories.platform_label({"vendor": "Acme"}, platform="acme_os") == "Acme (acme_os)"

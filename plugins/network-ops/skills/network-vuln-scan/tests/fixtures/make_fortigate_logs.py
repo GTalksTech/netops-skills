@@ -15,7 +15,7 @@
 #     IDs are MADE UP (FortiGuard's encyclopedia sits behind a bot wall): no test relies on them.
 #   - The 'cve' field is NOT in the 16384 field table of the 7.6.2 reference; it stands for a CVE
 #     named anywhere in an entry (other FortiOS builds and FortiAnalyzer exports differ). The lab
-#     CVEs (CVE-2026-1262xx) are the lab's own advisories (lab-v2/fortios-advisories).
+#     CVEs (CVE-2026-1262xx) are the lab's own advisories (eval-lab/advisories).
 # Addresses: RFC 5737 for internet hosts, the fixture FortiGates' own interface addresses as targets.
 import datetime as dt
 import json

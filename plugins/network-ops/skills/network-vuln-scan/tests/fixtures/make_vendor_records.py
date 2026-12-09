@@ -34,8 +34,10 @@ def vendor_for(cid, org):
         return advisories.from_paloalto_json(load(pan))
     aid = advisories.fortinet_advisory_id(org)
     if aid:
+        html = REC / "fortinet" / f"{aid}.html"     # the advisory page: Fortinet's condition text
+        page = html.read_bytes().decode("utf-8", "replace") if html.exists() else None
         return advisories.from_fortinet_csaf(load(REC / "fortinet" / f"{aid}.csaf.json"), cid,
-                                             PLATFORMS["fortinet"]["cna_product"])
+                                             PLATFORMS["fortinet"]["cna_product"], page)
     aid = advisories.aruba_advisory_id(org)
     if aid:
         product = (org["containers"]["cna"].get("affected") or [{}])[0].get("product", "")
@@ -63,12 +65,16 @@ def main():
             continue
         org = load(f)
         vendor = vendor_for(cid, org)
-        if not vendor:
-            print(cid, "no recorded vendor data: left as it is")
-            continue
-        vendor.pop("record", None)
-        cached.write_text(json.dumps(advisories.trim(org, load(cached).get("cpe"), vendor)), encoding="utf-8")
-        print(cid, vendor["source"])
+        if vendor:
+            vendor.pop("record", None)
+        # where the vendor's condition text stands, as advisories.fetch keeps it (issue #58): the
+        # vendor's text, else the vendor's CVE.org record where sources.yaml lets it stand in
+        asked = [p["advisory_source"] for p in PLATFORMS.values() if p.get("advisory_source")
+                 and any(re.search(p["cna_product"], b.get("product", ""), re.I)
+                         for b in org["containers"]["cna"].get("affected") or [])][:1]
+        out = advisories.keep_text(advisories.trim(org, load(cached).get("cpe"), vendor), org, asked)
+        cached.write_text(json.dumps(out), encoding="utf-8")
+        print(cid, (vendor or {}).get("source", "CVE.org"), "text" if "advisory" in out else "no text")
 
 
 if __name__ == "__main__":

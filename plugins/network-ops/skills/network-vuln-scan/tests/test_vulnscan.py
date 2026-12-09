@@ -1,13 +1,8 @@
 # Tests for the network-vuln-scan run (seam 1 in the spec, issue #16): a fixture snapshot folder
-# and a recorded advisory cache in, the report JSON out.
-#
-# fixtures/cve-findings-before-rename.json is the CVE part of a full run on the same fixtures,
-# captured from network-security-check before it became network-vuln-scan (issue #17). The scan
-# must make the same device calls with the same scores; since issue #20 those whose feature was off
-# are "not affected" and leave the findings for the appendix.
+# and a recorded advisory cache in, the model's calls (the stand-in model, fake_model.py) between
+# the two passes, the report JSON out.
 import json
 import re
-from collections import Counter
 import shutil
 import sys
 from pathlib import Path
@@ -18,9 +13,9 @@ HERE = Path(__file__).resolve().parent
 SKILL = HERE.parent
 sys.path.insert(0, str(SKILL / "scripts"))
 import vulnscan  # noqa: E402
+import fake_model  # noqa: E402
 
 FX = HERE / "fixtures"
-BEFORE = json.loads((FX / "cve-findings-before-rename.json").read_text(encoding="utf-8"))
 EVENTS = [str(p) for p in sorted((FX / "events").iterdir())]
 
 
@@ -28,68 +23,31 @@ def scan(tmp_path, events=None):
     shutil.copytree(FX / "advisories", tmp_path / "advisories")
     args = type("A", (), {"repo": str(FX / "snapshots"), "out": str(tmp_path), "site": None, "device": None,
                           "events": events, "bucket_minutes": 60, "no_cves": False})()
-    return json.loads(json.dumps(vulnscan.build(args), sort_keys=True, default=str))
+    rep, _ = fake_model.scan_judged(args)
+    return json.loads(json.dumps(rep, sort_keys=True, default=str))
 
 
-# PAN-OS (issue #28) and ArubaOS-Switch (issue #29) are at depth: version: every match on them is
-# unconfirmed. FortiOS has full depth since issue #34: its calls are back to affected / not affected.
-# Cisco ASA is at depth: version since issue #27. Junos, Dell OS10 and EXOS set no depth, which means
-# depth: version (spec #16 story 16).
-VERSION_ONLY = {"pa-fw-01", "hp-sw-01", "asa-01", "srx-01", "dell-sw-01", "exos-sw-01"}
+# The model's calls on the sample network (the stand-in model, fake_model.SAMPLE): every other
+# match is unconfirmed. The table and its pinned capture from before the rename (issue #20) went
+# with issue #61: no call comes from the skill's own data.
+def affected(findings):
+    return sorted((f["id"], x["device"]) for f in findings if f["type"] == "cve" for x in f["devices"])
 
 
-def _answers(i):
-    """The decision inputs as the deadline model had them: since issue #21 attempts in your own logs
-    are 'targeted' instead of counting as known exploited."""
-    exploited = i.get("known_exploited", i.get("actively_exploited")) or i.get("targeted", False)
-    return json.dumps([i["publicly_exposed"], exploited, i["automatable"], i["technical_impact"]])
+SAMPLE_AFFECTED = sorted(k for k, v in fake_model.SAMPLE.items() if v == fake_model.AFFECTED)
+SAMPLE_NOT_AFFECTED = sorted(k for k, v in fake_model.SAMPLE.items() if v == fake_model.NOT_AFFECTED)
 
 
-def calls(findings, off=None, devices=None):
-    """(CVE, device, inputs) per device call, optionally only feature_off ones, and only on these
-    devices (default: every device but the version-only ones)."""
-    return sorted((f["id"], x["device"], _answers(x["inputs"]))
-                  for f in findings if f["type"] == "cve" for x in f["devices"]
-                  if (off is None or x["feature_off"] == off)
-                  and (x["device"] in devices if devices else x["device"] not in VERSION_ONLY))
-
-
-# Calls the capture had as affected that a vendor condition mapped since rules out. Issue #34:
-# CVE-2024-26010 (FG-IR-24-036) needs fgfm in an interface's allowaccess; fw-01 has none.
-RULED_OUT_SINCE = {("CVE-2024-26010", "fw-01")}
-
-
-def before_calls(label):
-    """The captured CVE findings, with RULED_OUT_SINCE marked feature_off."""
-    return [{**f, "devices": [{**x, "feature_off": x["feature_off"] or (f["id"], x["device"]) in RULED_OUT_SINCE}
-                              for x in f["devices"]]} for f in BEFORE[label]["cve_findings"]]
-
-
-@pytest.mark.parametrize("label,events", [("with_events", EVENTS), ("no_events", None)])
-def test_same_cve_calls_as_before_the_rename(tmp_path, label, events):
-    """Issue #20: every device call from before the rename is kept, now split by the call. Those whose
-    feature was off are not affected (appendix only), the rest stay affected with the same inputs
-    (issue #21 replaced the deadline and score with a priority: test_priority.py).
-    Issue #28: on PAN-OS and ArubaOS-Switch every call is unconfirmed; those whose saved config does
-    not suggest the feature is off keep their inputs (ranked as if confirmed).
-    Issue #34: FortiOS has full depth, so fw-01's calls are affected or not affected again; the one
-    change from the capture is RULED_OUT_SINCE."""
+@pytest.mark.parametrize("events", [EVENTS, None])
+def test_only_the_models_accepted_calls_are_affected_or_not_affected(tmp_path, events):
     rep = scan(tmp_path, events)
-    before = before_calls(label)
-    assert calls(rep["findings"]) == calls(before, off=False)
-    assert [(c[0], c[1]) for c in calls(rep["not_affected"])] == [(c[0], c[1]) for c in calls(before, off=True)]
-    assert calls(rep["unconfirmed"]) == []
-    assert not calls(rep["findings"], devices=VERSION_ONLY) and not calls(rep["not_affected"], devices=VERSION_ONLY)
-    assert [(c[0], c[1]) for c in calls(rep["unconfirmed"], devices=VERSION_ONLY)] == \
-        [(c[0], c[1]) for c in calls(before, devices=VERSION_ONLY)]
-    unproven_on = [{**f, "devices": [x for x in f["devices"] if x.get("lead") != "not affected"]}
-                   for f in rep["unconfirmed"]]
-    assert set(calls(unproven_on, devices=VERSION_ONLY)) <= set(calls(before, off=False, devices=VERSION_ONLY))
-    plan = {r["device"]: (r["cves"], r["kev"], r["worst"]) for r in rep["upgrade_plan"]}
-    ruled_out = Counter(d for _, d in RULED_OUT_SINCE)
-    old = {r["device"]: (r["cves"] - r["feature_off"] - ruled_out.get(r["device"], 0), r["kev"])
-           for r in BEFORE[label]["upgrade_plan"] if r["device"] not in VERSION_ONLY}
-    assert {d: v[:2] for d, v in plan.items()} == old
+    assert affected(rep["findings"]) == SAMPLE_AFFECTED
+    assert affected(rep["not_affected"]) == SAMPLE_NOT_AFFECTED
+    for sec in ("findings", "not_affected"):
+        for f in rep[sec]:
+            for x in f.get("devices") or []:
+                assert x["model_call"] == {"state": "accepted"}, (f["id"], x["device"])
+    assert all(x.get("reason") for f in rep["unconfirmed"] for x in f["devices"])
 
 
 def test_config_checks_are_not_run(tmp_path):
@@ -127,7 +85,7 @@ def test_parked_check_modules_are_never_called(tmp_path, monkeypatch):
                     (lifecycle, "apply"), (lifecycle, "evaluate")):
         monkeypatch.setattr(mod, fn, parked)
     rep = scan(tmp_path, EVENTS)
-    assert calls(rep["findings"]) == calls(before_calls("with_events"), off=False)
+    assert affected(rep["findings"]) == SAMPLE_AFFECTED
 
 
 def test_skill_md_is_a_short_table_of_contents():

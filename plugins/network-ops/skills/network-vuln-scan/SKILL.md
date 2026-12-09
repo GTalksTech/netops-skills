@@ -203,7 +203,7 @@ Read `references/reading-results.md` before you write the summary for the user. 
 order to report in, what each JSON field means, and how to trace a score that looks wrong.
 
 Then, for each vendor in the inventory, read its reference file. It says which snapshot files
-the scan reads, which feature conditions it can confirm from the config, and what it cannot
+the scan reads, which general features it reads from the config, and what it cannot
 see. Mention those limits when they affect a finding.
 
 | Inventory `device_type` | Reference |

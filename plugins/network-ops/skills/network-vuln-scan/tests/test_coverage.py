@@ -21,7 +21,6 @@ import coverage  # noqa: E402
 import vulnscan  # noqa: E402
 
 FX = HERE / "fixtures"
-FEATURE_LABELS = vulnscan.FEATURE_LABELS
 # a cache refreshed with the Cisco PSIRT key: no key gap among the gaps these tests look at
 PSIRT_USED = {"status": "used", "why": None}
 
@@ -129,7 +128,8 @@ def test_a_platform_with_no_config_reader_is_a_gap_at_the_top(tmp_path):
         assert "exposure: public" in gap["fix"] and "test report" in gap["fix"] and "by hand" in gap["fix"]
         assert plat in gap["fix"]
     assert not [k for k in g if k.startswith("parser:") and k.split(":")[1] in ("hq-edge-rtr-01", "srx-01")]
-    # where conditions.yaml has a check command, the fix names it; huawei's CVEs are matched by hand anyway
+    # where the advisory (or the general feature it names) gives a check command, the fix names it; huawei's
+    # CVEs are matched by hand anyway
     assert "'show running-config'" in g["parser:hp-sw-01"]["fix"] and g["parser:hp-sw-01"]["cves"]
     assert "Unconfirmed" not in g["parser:huawei-sw-01"]["fix"] and "test report" in g["parser:huawei-sw-01"]["fix"]
     md = (tmp_path / "out" / "reports" / "last-report.json").read_text(encoding="utf-8")
@@ -230,79 +230,46 @@ def test_an_old_report_without_coverage_still_renders(tmp_path):
 
 
 # ---------- conditions the saved output cannot show: profile proposals ----------
-def _facts(name, platform, feats, site="hq", notes=()):
+# Since issue #61 every unconfirmed call carries its reason (modelcalls.reason): a call whose
+# saved output lacks a check command the vendor's advisory gives names those commands.
+def _facts(name, platform, site="hq", notes=()):
     return {"name": name, "site": site, "platform": platform, "version": "17.9.4", "notes": list(notes),
-            "features": {f: {"state": "unknown", "internet": None, "evidence": [], "detail": d}
-                         for f, d in feats.items()}}
+            "features": {}}
 
 
-def _unconfirmed(cve, device, unknown, checks):
-    return {"id": cve, "devices": [{"device": device, "status": "unconfirmed", "unknown": unknown,
-                                    "check_commands": checks}]}
+def _unconfirmed(cve, device, missing):
+    return {"id": cve, "devices": [{"device": device, "status": "unconfirmed", "check_commands": missing,
+                                    "reason": {"code": "output missing", "commands": missing,
+                                               "text": "the saved output lacks what the condition needs",
+                                               "closes": "add them"}}]}
 
 
-def build_gaps(tmp_path, facts, unconfirmed, platforms=None):
-    from applicability import load_conditions
-    plats = platforms or vulnscan.load_platforms()
+def build_gaps(tmp_path, facts, unconfirmed, profiles=None):
     return coverage.gaps(facts, [{"name": d["name"]} for d in facts], unconfirmed,
                          {"fetched": "2999-01-01T00:00:00", "platform_cves": {"cisco_ios": [], "fortinet": []},
-                        "cisco_psirt": PSIRT_USED},
-                         plats, load_conditions(), None, tmp_path, FEATURE_LABELS)
+                          "cisco_psirt": PSIRT_USED},
+                         vulnscan.load_platforms(), None, tmp_path, profiles=profiles)
 
 
 def test_a_condition_unconfirmed_for_lack_of_a_show_command_gets_a_proposal(tmp_path):
-    facts = [_facts("sw-01", "cisco_ios", {"smart_install": "not in the config: needs 'show vstack config'"}),
-             _facts("sw-02", "cisco_ios", {"smart_install": "not in the config: needs 'show vstack config'"})]
-    unc = [_unconfirmed("CVE-2018-0171", "sw-01", ["smart_install"], ["show vstack config"]),
-           _unconfirmed("CVE-2018-0171", "sw-02", ["smart_install"], ["show vstack config"])]
+    facts = [_facts("sw-01", "cisco_ios"), _facts("sw-02", "cisco_ios")]
+    unc = [_unconfirmed("CVE-2018-0171", "sw-01", ["show vstack config"]),
+           _unconfirmed("CVE-2018-0171", "sw-02", ["show vstack config"])]
     gl = build_gaps(tmp_path, facts, unc)
-    g = {x["key"]: x for x in gl}["condition:sw-01:smart_install"]
+    g = {x["key"]: x for x in gl}["condition:sw-01:show-vstack-config.txt"]
     assert g["proposal"] == {"platform": "cisco_ios", "command": "show vstack config"}
     assert "until you approve" in g["fix"] and g["cves"] == ["CVE-2018-0171"]
     props = coverage.proposals(gl)
     assert len(props) == 1
     p = props[0]
-    assert p["devices"] == ["sw-01", "sw-02"] and p["features"] == ["smart_install"]
+    assert p["devices"] == ["sw-01", "sw-02"] and p["cves"] == ["CVE-2018-0171"]
     assert p["apply"].endswith("--write") and not p["show"].endswith("--write")
     assert 'vulnscan.py profile --platform cisco_ios --add-command "show vstack config"' == p["show"]
 
 
-def test_no_proposal_when_the_snapshot_already_saves_the_output(tmp_path):
-    # the IOS http_server check reads the running config, which the profile saves (view full);
-    # FortiOS sections are inside the full 'show' the profile saves
-    facts = [_facts("rtr-01", "cisco_ios", {"http_server": "config is odd"}),
-             _facts("fw-09", "fortinet", {"sslvpn": "not read"})]
-    unc = [_unconfirmed("CVE-2023-20198", "rtr-01", ["http_server"], []),
-           _unconfirmed("CVE-2024-21762", "fw-09", ["sslvpn"], [])]
-    plats = {k: {**v, "depth": "full"} for k, v in vulnscan.load_platforms().items()}
-    gl = {x["key"]: x for x in build_gaps(tmp_path, facts, unc, plats)}
-    for key in ("condition:rtr-01:http_server", "condition:fw-09:sslvpn"):
-        assert "proposal" not in gl[key] and "by hand" in gl[key]["fix"], gl[key]
-    assert coverage.proposals(list(gl.values())) == []
-
-
-def test_a_saved_output_the_scan_does_not_read_is_named_in_the_fix(tmp_path):
-    folder = tmp_path / "hq" / "sw-01"
-    folder.mkdir(parents=True)
-    (folder / "show-vstack-config.txt").write_text("Role: Client (SmartInstall disabled)\n", encoding="utf-8")
-    facts = [_facts("sw-01", "cisco_ios", {"smart_install": "not in the config"})]
-    unc = [_unconfirmed("CVE-2018-0171", "sw-01", ["smart_install"], ["show vstack config"])]
-    profiles = tmp_path / "profiles"
-    profiles.mkdir()
-    (profiles / "cisco_ios.yaml").write_text(
-        "commands:\n  - cmd: show running-config view full\n  - cmd: show vstack config\n", encoding="utf-8")
-    from applicability import load_conditions
-    gl = coverage.gaps(facts, [{"name": "sw-01"}], unc, {"fetched": "2999-01-01", "platform_cves": {"cisco_ios": []}, "cisco_psirt": PSIRT_USED},
-                       vulnscan.load_platforms(), load_conditions(), None, tmp_path, FEATURE_LABELS,
-                       profiles=profiles)
-    g = gl[0]
-    assert "proposal" not in g and "show-vstack-config.txt" in g["fix"] and "does not read it yet" in g["fix"]
-
-
 def test_a_nearly_empty_config_is_one_gap_that_holds_its_cves(tmp_path):
-    facts = [_facts("sw-01", "cisco_ios", {"smart_install": "config is nearly empty"},
-                    notes=["config is nearly empty: feature conditions not read"])]
-    unc = [_unconfirmed("CVE-2018-0171", "sw-01", ["smart_install"], ["show vstack config"])]
+    facts = [_facts("sw-01", "cisco_ios", notes=["config is nearly empty: feature conditions not read"])]
+    unc = [_unconfirmed("CVE-2018-0171", "sw-01", ["show vstack config"])]
     gl = build_gaps(tmp_path, facts, unc)
     assert [g["kind"] for g in gl] == ["output"]
     assert "privilege exec level" in gl[0]["fix"] and gl[0]["cves"] == ["CVE-2018-0171"]
@@ -316,16 +283,13 @@ def test_only_the_config_command_covers_a_shorter_check():
 
 
 def test_an_approved_command_not_yet_snapshotted_says_to_run_the_snapshot(tmp_path):
-    facts = [_facts("sw-01", "cisco_ios", {"smart_install": "not in the config"})]
-    unc = [_unconfirmed("CVE-2018-0171", "sw-01", ["smart_install"], ["show vstack config"])]
+    facts = [_facts("sw-01", "cisco_ios")]
+    unc = [_unconfirmed("CVE-2018-0171", "sw-01", ["show vstack config"])]
     profiles = tmp_path / "profiles"
     profiles.mkdir()
     (profiles / "cisco_ios.yaml").write_text(
         "commands:\n  - cmd: show running-config view full\n  - cmd: show vstack config\n", encoding="utf-8")
-    from applicability import load_conditions
-    gl = coverage.gaps(facts, [{"name": "sw-01"}], unc, {"fetched": "2999-01-01", "platform_cves": {"cisco_ios": []}, "cisco_psirt": PSIRT_USED},
-                       vulnscan.load_platforms(), load_conditions(), None, tmp_path, FEATURE_LABELS,
-                       profiles=profiles)
+    gl = build_gaps(tmp_path, facts, unc, profiles)
     assert "proposal" not in gl[0] and "run network-snapshot again for sw-01" in gl[0]["fix"]
 
 

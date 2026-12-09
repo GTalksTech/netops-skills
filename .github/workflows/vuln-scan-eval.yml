@@ -1,0 +1,173 @@
+# network-vuln-scan answer-key eval (issue #61, ADR 0002).
+# The whole skill runs on the lab snapshot with a recorded, offline advisory cache; a script grades
+# the report against the hidden answer key (the 41 advisories once hand-mapped in the skill).
+#   prepare  no model, no secret: builds the workspace (the plugin without any tests folder, the lab
+#            snapshot, the recorded cache) and uploads it. The key never leaves the repo checkout.
+#   run      the model, no checkout: it gets the workspace artifact only, so neither the key nor the
+#            git history is on the machine. A dedicated user runs the model; the firewall lets that
+#            user reach only the Claude API (Anthropic's published inbound ranges, no DNS), so the
+#            scan and the model have no internet.
+#   grade    no model, no secret: checks out the repo (the key) and grades the report with
+#            plugins/network-ops/skills/network-vuln-scan/tests/eval/grade_key.py.
+# Setup (maintainer only): create the environment "vuln-scan-eval" (Settings > Environments) and add
+# the secret ANTHROPIC_API_KEY to it; optionally restrict it with required reviewers. Optional
+# repository variables: VULN_SCAN_EVAL_MODEL (default opus), CLAUDE_CODE_VERSION (npm version of
+# @anthropic-ai/claude-code, default latest). Pull requests from forks skip the run (no secrets).
+# Anthropic API addresses: platform.claude.com/docs/en/api/ip-addresses, read 2026-12-09.
+# Built against the GitHub Actions docs as read 2026-11-27 (secure-use, environments, artifacts).
+name: Vuln scan answer-key eval
+
+on:
+  pull_request:
+    paths: ['plugins/network-ops/**', '.github/workflows/vuln-scan-eval.yml']
+  push:
+    branches: [main]
+    paths: ['plugins/network-ops/**', '.github/workflows/vuln-scan-eval.yml']
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: vuln-scan-eval-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  EVAL: plugins/network-ops/skills/network-vuln-scan/tests/eval
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Build the workspace (fails if a test or key file would go along)
+        run: python "$EVAL/build_workspace.py" "$RUNNER_TEMP/ws"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: eval-workspace
+          path: ${{ runner.temp }}/ws
+          include-hidden-files: true
+          retention-days: 3
+
+  run:
+    needs: prepare
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: vuln-scan-eval
+    permissions: {}
+    env:
+      MODEL: ${{ vars.VULN_SCAN_EVAL_MODEL || 'opus' }}
+      CLAUDE_CODE_VERSION: ${{ vars.CLAUDE_CODE_VERSION || 'latest' }}
+      WS: /opt/eval-ws
+    steps:
+      - name: The API key is set
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::Add the secret ANTHROPIC_API_KEY to the environment vuln-scan-eval (maintainer only)"
+            exit 1
+          fi
+      # no checkout: the answer key and the git history never reach this job
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: eval-workspace
+          path: ${{ runner.temp }}/ws
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Install PyYAML and Claude Code (before the network is closed)
+        run: |
+          python -m pip install "pyyaml==6.0.2"
+          npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
+      - name: A user for the model, its workspace, and a firewall that lets it reach only the Claude API
+        run: |
+          sudo useradd --create-home --shell /bin/bash evalrun
+          sudo cp -r "$RUNNER_TEMP/ws" "$WS"
+          sudo chown -R evalrun:evalrun "$WS"
+          api=$(getent ahostsv4 api.anthropic.com | awk 'NR==1{print $1}')
+          echo "$api api.anthropic.com" | sudo tee -a /etc/hosts
+          u="-m owner --uid-owner evalrun"
+          sudo iptables -A OUTPUT $u -p udp --dport 53 -j REJECT
+          sudo iptables -A OUTPUT $u -p tcp --dport 53 -j REJECT
+          sudo iptables -A OUTPUT $u -o lo -j ACCEPT
+          for net in 160.79.104.0/23 153.61.224.0/22; do
+            sudo iptables -A OUTPUT $u -d "$net" -p tcp --dport 443 -j ACCEPT
+          done
+          sudo iptables -A OUTPUT $u -j REJECT
+          sudo ip6tables -A OUTPUT $u -p udp --dport 53 -j REJECT
+          sudo ip6tables -A OUTPUT $u -p tcp --dport 53 -j REJECT
+          sudo ip6tables -A OUTPUT $u -o lo -j ACCEPT
+          sudo ip6tables -A OUTPUT $u -d 2607:6bc0::/48 -p tcp --dport 443 -j ACCEPT
+          sudo ip6tables -A OUTPUT $u -j REJECT
+      - name: The model's user has no internet, only the Claude API
+        run: |
+          if sudo -u evalrun env "PATH=$PATH" python -c "import urllib.request; urllib.request.urlopen('https://www.cve.org', timeout=10)"; then
+            echo "::error::the eval user reached the internet"; exit 1
+          fi
+          if sudo -u evalrun env "PATH=$PATH" python -c "import socket; socket.create_connection(('1.1.1.1', 443), timeout=10)"; then
+            echo "::error::the eval user reached an outside address"; exit 1
+          fi
+          sudo -u evalrun env "PATH=$PATH" python -c "import socket; socket.create_connection(('api.anthropic.com', 443), timeout=10)"
+      - name: Run the skill on the lab snapshot
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          cd "$WS"
+          sudo -u evalrun --preserve-env=ANTHROPIC_API_KEY env "PATH=$PATH" HOME=/home/evalrun \
+            DISABLE_TELEMETRY=1 DISABLE_ERROR_REPORTING=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
+            claude -p "$(cat PROMPT.txt)" --plugin-dir plugin --model "$MODEL" \
+              --output-format stream-json --verbose --permission-mode dontAsk \
+              --setting-sources local --strict-mcp-config --no-session-persistence \
+              --append-system-prompt "The shell runs only commands that start with python or python3. Call a script by its path in one command: no cd, no variable assignments, no && chains." \
+              --allowedTools Read Glob Grep Write Edit Skill "Bash(python *)" "Bash(python3 *)" \
+            > "$RUNNER_TEMP/trace.jsonl" || echo "::warning::claude exited with an error: the grade shows what was written"
+          mkdir -p "$RUNNER_TEMP/out"
+          cp "$RUNNER_TEMP/trace.jsonl" "$RUNNER_TEMP/out/"
+          sudo cp -r "$WS/sec/reports" "$WS/sec/calls" "$RUNNER_TEMP/out/" 2>/dev/null || true
+          sudo chown -R "$(id -u)" "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: eval-run
+          path: ${{ runner.temp }}/out
+          retention-days: 14
+
+  grade:
+    needs: run
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install PyYAML
+        run: python -m pip install "pyyaml==6.0.2"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: eval-run
+          path: ${{ runner.temp }}/run
+      - name: Grade the report against the answer key (no model)
+        run: |
+          set +e
+          python "$EVAL/grade_key.py" --report "$RUNNER_TEMP/run/reports/last-report.json" \
+            --json "$RUNNER_TEMP/grade.json" --markdown "$RUNNER_TEMP/grade.md"
+          code=$?
+          cat "$RUNNER_TEMP/grade.md" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null
+          exit $code

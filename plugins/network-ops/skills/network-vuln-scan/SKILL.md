@@ -150,7 +150,7 @@ One command does the whole scan, in this order:
    (`<repo>/.snapshot/last-report.json`) for devices it could not reach and commands they
    rejected. Each report also says what changed since the last run (`changes`).
 
-4. **Your calls** (Cisco IOS XE and FortiOS today). For each version match whose vendor advisory
+4. **Your calls** (every platform). For each version match whose vendor advisory
    text was fetched, the script runs the advisory's check commands on the saved output and writes the
    vendor's full condition text and the exact lines to `<--out>/calls/to-judge.json`. When
    matches wait, the summary opens with `"status": "judge"`: follow
@@ -158,7 +158,9 @@ One command does the whole scan, in this order:
    same command with `--judged`). Report to the user only after that second pass. Saved calls
    are reused by later runs while the advisory and the evidence are unchanged; an unattended
    run never waits: a match not judged yet is unconfirmed at its worst-case priority. Every
-   unconfirmed call on this path says why (`reason`) and what closes it.
+   unconfirmed call on this path says why (`reason`) and what closes it. Only Cisco IOS XE and
+   FortiOS are lab-tested: elsewhere your not-affected call is held as unconfirmed with its proof
+   (reason `not lab-tested`); say so and how to report a wrong call (`lab_tested` in the report).
 
 Python 3.9+ with `pyyaml`. No other packages (`--refresh-snapshot` uses network-snapshot's).
 
@@ -246,5 +248,6 @@ Other vendors (Check Point, SonicWall, Sophos, pfSense/OPNsense, Ubiquiti) are n
 yet. Say so if the inventory has them.
 
 How each finding gets its priority P1 to P4 and score (CISA BOD 26-04 and SSVC factors, NIST
-SP 800-30 bands, the house rules): `SCORING.md`. The source behind every input:
+SP 800-30 bands, the house rules): `SCORING.md`. Each vendor's advisory sources, in the order
+they are read and what each provides: `settings/sources.yaml`. The research behind them:
 `research/sources.md`.

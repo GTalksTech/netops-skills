@@ -17,14 +17,17 @@ Junos defaults to router/switch. Set `kind: firewall` on an SRX in the inventory
 faces the internet when it has a public IP or sits in a security zone named like an internet
 link (untrust, outside...).
 
-## Calls: unconfirmed until full depth
+## Calls: the model's, Junos not lab-tested
 
-Junos sets no `depth` in `settings/platforms.yaml`, which means depth: version: every version
-match is **unconfirmed**, ranked by the priority it would have if confirmed. What the config
-shows (J-Web below) is the call's **lead**, never the call. There are no check commands for Junos
-in `settings/conditions.yaml` yet: check each CVE against Juniper's advisory.
+The model running the skill judges every version match from Juniper's advisory text (Juniper's own
+CVE record at CVE.org: its description, configurations and workarounds, as `settings/sources.yaml`
+lists for a platform with no vendor feed) with the evidence the script gathers (`judging-calls.md`).
+Junos is not lab-tested, so an **affected** call stands and a **not affected** call is held as
+**unconfirmed** (reason `not lab-tested`) with its proof and the lead "looks not affected". Until
+the model has judged a match it is unconfirmed (not judged yet). Unconfirmed calls are ranked by the
+priority they would have if confirmed (issue #60).
 
-## Feature conditions read from the config (leads only)
+## Feature conditions read from the config (exposure)
 
 | Feature in the CVE text | On when the config has | Internet-reachable when |
 |---|---|---|

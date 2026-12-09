@@ -1004,6 +1004,36 @@ def untagged_items(rep):
     return out
 
 
+LAB_HEAD = "Lab-tested platforms"
+
+
+def lab_tested_lines(rep):
+    """The lab-tested section as plain sentences (issue #60): where the model's calls are proven,
+    which platforms of this run are not and what that means for their calls, and how to report a
+    wrong call. [] for a report without it (the parked config check)."""
+    lt = rep.get("lab_tested")
+    if not lt:
+        return []
+    out = ["The model's calls are lab-tested on: " + (", ".join(lt["platforms"]) or "no platform yet") + "."]
+    if lt["not_lab_tested"]:
+        out.append("Not lab-tested yet, in this run: " + "; ".join(
+            f"{x['platform']} ({', '.join(x['devices'])})" for x in lt["not_lab_tested"]) + ". The model judges "
+            "these too: an affected call stands, a not-affected call is held under Unconfirmed with its proof and "
+            f"the lead 'looks not affected' ({lt['held']} held this run).")
+    out.append("If a call looks wrong on any platform, report it: " + lt["report_wrong_call"] + ".")
+    return out
+
+
+def _md_lab_tested(rep):
+    lines = lab_tested_lines(rep)
+    return [f"## {LAB_HEAD}\n"] + [f"- {mask(t)}" for t in lines] + [""] if lines else []
+
+
+def _html_lab_tested(rep):
+    lines = lab_tested_lines(rep)
+    return [f"<h2>{LAB_HEAD}</h2><ul>" + "".join(f"<li>{_e(mask(t))}</li>" for t in lines) + "</ul>"] if lines else []
+
+
 def _md_untagged(rep):
     if "untagged" not in rep:          # a report from before tags (or the parked seccheck.py)
         return []
@@ -1275,7 +1305,7 @@ def _not_seen(rep, checks):
 # (story 54); untagged devices (story 28) and what the scan could not see come before the
 # not-affected appendix, which stays last.
 SCAN_SECTIONS = ("setup_tips", "coverage", "changes", "summary", "upgrade_plan", "findings", "accepted_risk",
-                 "unconfirmed", "untagged", "notes", "not_affected")
+                 "unconfirmed", "lab_tested", "untagged", "notes", "not_affected")
 # The parked config check (seccheck.py) keeps its own layout, with its config-only sections.
 PARKED_SECTIONS = ("setup_tips", "coverage", "changes", "summary", "upgrade_plan", "posture", "findings",
                    "unconfirmed", "untagged", "hygiene", "accepted_risk", "good", "notes", "not_affected",
@@ -1561,6 +1591,7 @@ MD_SECTIONS = {
     "coverage": lambda r, c: _md_gaps(r), "summary": _md_summary, "upgrade_plan": lambda r, c: _md_upgrade(r),
     "posture": _md_posture, "findings": _md_findings, "accepted_risk": lambda r, c: _md_accepted(r),
     "unconfirmed": lambda r, c: _md_calls(r, "unconfirmed"), "untagged": lambda r, c: _md_untagged(r),
+    "lab_tested": lambda r, c: _md_lab_tested(r),
     "hygiene": _md_hygiene, "good": _md_good, "notes": _md_not_seen,
     "not_affected": lambda r, c: _md_calls(r, "not_affected"), "controls": _md_controls,
 }
@@ -1793,6 +1824,7 @@ HTML_SECTIONS = {
     "posture": lambda r, c: [] if _scan_only(r) else _html_posture(r["posture"]), "findings": _html_findings,
     "accepted_risk": lambda r, c: _html_accepted(r), "unconfirmed": lambda r, c: _html_calls(r, "unconfirmed"),
     "untagged": lambda r, c: _html_untagged(r), "hygiene": _html_hygiene, "good": _html_good,
+    "lab_tested": lambda r, c: _html_lab_tested(r),
     "notes": _html_not_seen, "not_affected": lambda r, c: _html_calls(r, "not_affected"), "controls": _html_controls,
 }
 

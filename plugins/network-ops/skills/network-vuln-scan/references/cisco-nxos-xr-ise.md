@@ -3,12 +3,16 @@
 Profile status for this scan: **untested** (written from Cisco docs, run on sample `show version`
 output and recorded advisories only). No config reader for any of them yet.
 
-All three are at **depth: version** (issue #27): every CVE that matches the version is
-**unconfirmed**, with Cisco's "Vulnerable Products" text as the condition, the workaround, and
-the commands to check it by hand (`settings/conditions.yaml`). Only an advisory Cisco says applies
-"regardless of device configuration", mapped with `features: []`, is affected on version alone
-(today: ISE's cisco-sa-ise-unauth-rce-ZAd2GnJ6, CVE-2025-20281 and CVE-2025-20337). Classic IOS
-is at the same depth: see `cisco-ios-xe.md`.
+The model running the skill judges every version match from Cisco's advisory text (the CSAF's
+"Vulnerable Products" text, its check commands and workarounds, whole) with the evidence the script
+gathers (`judging-calls.md`). None of the three is lab-tested, so an **affected** call stands
+and a **not affected** call is held as **unconfirmed** (reason `not lab-tested`) with its proof and
+the lead "looks not affected". Until the model has judged a match it is unconfirmed (not judged
+yet). Unconfirmed calls are ranked by the priority they would have if confirmed (issue #60).
+
+With no config reader, a condition needs the check command's own saved output; an advisory Cisco
+says applies "regardless of device configuration" is affected on version alone once the model reads
+that (`no_condition`). Classic IOS is not lab-tested either: see `cisco-ios-xe.md`.
 
 Exposure: no config reader, so each device is **assumed internal** unless the inventory says
 `exposure: public`. Tell the user to tag internet-facing devices.

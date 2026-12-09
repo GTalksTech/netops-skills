@@ -400,9 +400,9 @@ def gaps(facts, devices, unconfirmed, cache, platforms, conds, snap, repo, label
                 _reason_gap(out, n, p, f["id"], x, saved_for(p), config_of(p))
                 continue
             if pcfg.get("depth") == "version":
-                g = out.add(f"by_hand:version:{n}", "by_hand", [n], f"{pcfg.get('vendor', p)} condition checks are "
-                            f"not proven on real devices yet: CVEs on {n} stay unconfirmed on the version match",
-                            "", commands=[])
+                g = out.add(f"by_hand:version:{n}", "by_hand", [n], f"the advisory cache holds no vendor advisory "
+                            f"text for these CVEs on {n} (cached before the scan kept it): the model has not judged "
+                            "them; run the scan online to fetch it", "", commands=[])
                 g["commands"] = list(dict.fromkeys(g["commands"] + checks))
                 g["fix"] = ("check each CVE's condition by hand (listed under Unconfirmed): " +
                             ", ".join(f"'{c}'" for c in g["commands"])) if g["commands"] else \
@@ -430,7 +430,8 @@ def _reason_gap(out, n, p, cid, x, saved, config_cmd):
     """The coverage gap behind one unconfirmed call of the run-time path, by its reason. The
     saved output lacks a check command: one gap per command, with the profile proposal that would
     save it. The advisory source that neither the script nor the model's web fetch could read:
-    one gap per device. Not judged yet and proof not verified are not gaps: the run had the data."""
+    one gap per device. Not judged yet, proof not verified and not lab-tested are not gaps: the run
+    had the data."""
     why = x["reason"]
     if why["code"] == "source not fetched" and why.get("gap"):
         g = out.add(f"advisories:unread:{n}", "advisories", [n], f"the vendor advisory of these CVEs on {n} could "

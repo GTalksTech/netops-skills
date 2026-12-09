@@ -26,13 +26,13 @@ NAMES = [d["name"] for d in yaml.safe_load((FX / "snapshots" / "inventory.yaml")
 # Each section's heading in the markdown and HTML reports and its key in the JSON report.
 SECTIONS = {"changes": "Changed since the last run", "setup_tips": "Setup tips", "coverage": "Coverage gaps",
             "summary": "Summary", "upgrade_plan": "Upgrade plan", "findings": "Findings by priority",
-            "accepted_risk": "Accepted risk", "unconfirmed": "Unconfirmed", "untagged": "Untagged devices",
+            "accepted_risk": "Accepted risk", "unconfirmed": "Unconfirmed", "lab_tested": "Lab-tested platforms", "untagged": "Untagged devices",
             "notes": "What the scan could not see", "not_affected": "Appendix: not affected"}
 # The agreed order (story 52). Accepted risk sits right after the findings it was taken from,
 # untagged devices and the scan's limits before the appendix. Interactive runs give what changed
 # after the coverage gaps; unattended runs lead with it (story 56).
 INTERACTIVE = ["setup_tips", "coverage", "changes", "summary", "upgrade_plan", "findings", "accepted_risk",
-               "unconfirmed", "untagged", "notes", "not_affected"]
+               "unconfirmed", "lab_tested", "untagged", "notes", "not_affected"]
 UNATTENDED = ["changes"] + [s for s in INTERACTIVE if s != "changes"]
 
 # An affected call that is the only P3 finding in the sample network (dell-sw-01's CVEs, the example

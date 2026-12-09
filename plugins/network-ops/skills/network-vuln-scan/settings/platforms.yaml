@@ -27,7 +27,9 @@
 #   openvuln_os: Cisco only: the OS type Cisco's openVuln API (the Software Checker's data) is asked
 #                with, when the user has a Cisco PSIRT key: ios_or_iosxe (ios or iosxe, told apart
 #                by the version), asa, ftd or nxos. The Software Checker covers neither IOS XR nor ISE.
-#   depth:       full = every version match gets a proven call (affected, unconfirmed or not
+#   depth:       The table path only (a cached record that holds no advisory text and no word on
+#                why: cached before the scan kept the text, until issue #61 removes that path).
+#                full = every version match gets a proven call (affected, unconfirmed or not
 #                affected from the conditions in conditions.yaml and the device facts).
 #                version = every version match is unconfirmed until the platform has full depth,
 #                with the vendor's condition, workaround and the commands to check it by hand;
@@ -36,14 +38,20 @@
 #                affected on version alone. No depth set means version (spec #16 story 16: an
 #                unproven platform is labeled unconfirmed); with no check command in
 #                conditions.yaml the report says to check against the vendor advisory.
-#   calls:       model = the run-time path (ADR 0002, scripts/modelcalls.py): for a match whose
+#   calls:       model (the default, every platform since issue #60) = the run-time path (ADR
+#                0002, scripts/modelcalls.py): for a match whose
 #                vendor advisory text was fetched, the script runs the advisory's check commands
 #                on the saved output (in the CLI of the platform's config parser: FortiOS show
 #                and grep for fortios, else IOS) and the model running the skill makes the call, accepted
 #                only when every quote checks out word for word. A match with no accepted call
 #                is unconfirmed, with its reason and what closes it (issue #58); a match whose
 #                advisory text could not be fetched is handed to the model's web fetch, for a lead
-#                only. table (or not set): depth alone decides, from conditions.yaml.
+#                only. table: depth alone decides, from conditions.yaml (tests only).
+#   profile_status: untested (the default) | lab-tested | tested (CONTEXT.md): how far the model's
+#                calls on this platform are proven. Off lab-tested and tested, a not-affected call
+#                is held as unconfirmed with its proof and the lead 'looks not affected' (issue
+#                #60); affected calls stand everywhere. The report lists the lab-tested platforms.
+#   label:       how the report names the platform (by_os can override it).
 #   by_os:       settings that differ by the OS the device runs, where one profile covers two
 #                (cisco_ios: IOS XE and classic IOS). Keyed by the device facts' os (read from
 #                show version, lib/devicefacts/platforms.yaml); scripts/advisories.for_device.
@@ -78,14 +86,16 @@ cisco_ios:
   advisory_source: cisco_csaf
   openvuln_os: ios_or_iosxe
   depth: full         # IOS XE, proven on the lab devices
-  calls: model        # IOS XE: the model judges each match from Cisco's advisory text (issue #57)
+  label: Cisco IOS XE
+  profile_status: lab-tested    # IOS XE 17.16, G Talks Tech lab v2 (CML); model calls from issue #57
   by_os:
-    # Classic IOS shares this profile (and its config reader) but its conditions are not proven
-    # on a device: every match is unconfirmed (issue #27). The OS comes from show version.
-    IOS: {depth: version, checks: untested, calls: table}
+    # Classic IOS shares this profile (and its config reader) but is not lab-tested: a
+    # not-affected call on it is held (issue #60). The OS comes from show version.
+    IOS: {depth: version, checks: untested, profile_status: untested, label: Cisco IOS}
   checks: tested
 
 cisco_asa:
+  label: Cisco ASA
   cpe: ['cisco:adaptive_security_appliance_software']
   cna_product: 'Adaptive Security Appliance'
   nvd_keyword: 'Adaptive Security Appliance'
@@ -117,10 +127,12 @@ fortinet:
   depth: full         # proven on the lab FortiGate (FortiOS 8.0.1), issue #34
   # the model judges each match from the FortiGuard advisory page's text, with FortiOS show and
   # grep checks run on the saved show.txt (issue #59)
-  calls: model
+  label: Fortinet FortiOS
+  profile_status: lab-tested    # FortiOS 8.0.1, G Talks Tech lab v2 (CML)
   checks: tested
 
 paloalto_panos:
+  label: Palo Alto PAN-OS
   cpe: ['paloaltonetworks:pan-os']
   cna_product: '^PAN-OS$'
   nvd_keyword: 'PAN-OS'
@@ -135,6 +147,7 @@ paloalto_panos:
   checks: untested
 
 juniper_junos:
+  label: Juniper Junos
   cpe: ['juniper:junos']
   cna_product: '^Junos OS$'
   nvd_keyword: 'Junos OS'
@@ -145,6 +158,7 @@ juniper_junos:
   checks: untested
 
 arista_eos:
+  label: Arista EOS
   cpe: ['arista:eos']
   cna_product: '^EOS$'
   nvd_keyword: 'Arista EOS'
@@ -153,6 +167,7 @@ arista_eos:
   checks: none
 
 cisco_nxos:
+  label: Cisco NX-OS
   cpe: ['cisco:nx-os']
   cna_product: 'NX-OS'
   nvd_keyword: 'Cisco NX-OS'
@@ -170,6 +185,7 @@ cisco_nxos:
   checks: none
 
 cisco_xr:
+  label: Cisco IOS XR
   # IOS XR (no network-snapshot profile yet). Cisco's CSAF for IOS XR names the product only, so
   # the releases come from CVE.org and Cisco's condition and workaround text from the CSAF.
   cpe: ['cisco:ios_xr']
@@ -187,6 +203,7 @@ cisco_xr:
   checks: none
 
 cisco_ftd:
+  label: Cisco FTD
   # Secure Firewall Threat Defense (FTD), read from its Firewall Management Center (the
   # inventory's fmc: entries, scripts/fmc_api.py): FMC's device records give the version, there is
   # no snapshot and no config. Cisco's CSAF names the family 'Cisco Secure Firewall Threat
@@ -209,6 +226,7 @@ cisco_ftd:
   checks: none
 
 cisco_ise:
+  label: Cisco ISE
   # Identity Services Engine (no network-snapshot profile yet). Versions read as Cisco writes
   # them, '3.3 Patch 2'. Its CSAF names the product only, as for IOS XR. NVD files ISE as an
   # application (cpe:2.3:a).
@@ -226,6 +244,7 @@ cisco_ise:
   checks: none
 
 aruba_aoscx:
+  label: HPE Aruba AOS-CX
   cpe: ['arubanetworks:arubaos-cx', 'hpe:arubaos-cx']
   cna_product: 'AOS-CX|ArubaOS-CX'
   nvd_keyword: 'AOS-CX'
@@ -239,6 +258,7 @@ aruba_aoscx:
   checks: none
 
 dell_os10:
+  label: Dell SmartFabric OS10
   cpe: ['dell:smartfabric_os10']
   cna_product: 'SmartFabric OS10'
   nvd_keyword: 'SmartFabric OS10'
@@ -247,6 +267,7 @@ dell_os10:
   checks: none
 
 extreme_exos:
+  label: Extreme EXOS
   cpe: ['extremenetworks:extremexos', 'extremenetworks:exos']
   cna_product: 'EXOS|ExtremeXOS|Switch Engine'
   nvd_keyword: 'ExtremeXOS'
@@ -255,6 +276,7 @@ extreme_exos:
   checks: none
 
 hp_procurve:
+  label: HPE Aruba AOS-S
   # ArubaOS-Switch. HPE's older CVE records write versions as prose ("K.16.02.0033 and below"),
   # so the HPE Aruba CSAF comes first; its ranges keep the hardware trains
   # ("KB/WC/YA.16.11.0012"), which the scan splits off and matches against the device's train.
@@ -271,6 +293,7 @@ hp_procurve:
   checks: none
 
 aruba_os:
+  label: HPE Aruba ArubaOS
   # HPE Aruba wireless: ArubaOS 8 and AOS 10 Mobility Conductors, Controllers and Gateways, and
   # Instant APs. HPE names the product "ArubaOS (AOS)" for controllers and APs alike, so a
   # controller can match an AP-only CVE: the call is unconfirmed, with the advisory's own
@@ -288,6 +311,7 @@ aruba_os:
   checks: none
 
 sonicwall_sonicos:
+  label: SonicWall SonicOS
   # SonicWall firewalls (Gen5 to Gen8). SonicWall's CVE.org records write versions as prose
   # ("7.0.1-5035 and older versions"), read as a range within that major version.
   cpe: ['sonicwall:sonicos']
@@ -304,6 +328,7 @@ sonicwall_sonicos:
   checks: none
 
 huawei_vrp:
+  label: Huawei VRP
   # Huawei's CVE records list models and releases as free text, so there is no reliable
   # automatic match. The report shows the version and points to Huawei's PSIRT (CSAF feed:
   # https://securitybulletin.huawei.com/.well-known/csaf/provider-metadata.json).
@@ -314,6 +339,7 @@ huawei_vrp:
   checks: none
 
 nokia_sros:
+  label: Nokia SR OS
   # Nokia's CVE records say things like "All supported releases prior to Release 24".
   cve_matching: manual
   cpe: []

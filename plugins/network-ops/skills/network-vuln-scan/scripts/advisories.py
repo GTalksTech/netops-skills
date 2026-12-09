@@ -11,6 +11,8 @@
 #               condition and workaround text), HPE Aruba Networking CSAF, SonicWall's
 #               PSIRT JSON and Cisco CSAF. For Cisco with the user's free PSIRT key, Cisco's
 #               openVuln API comes first (issue #23). CVE.org is the fallback for all of them.
+#               settings/sources.yaml lists every source, its URL and what it provides, in the
+#               order read; the script takes its URLs from there (issue #60).
 # Author:       G Talks Tech
 # Notes:        Public data only. Queries name a product (e.g. "FortiOS") or a CVE or advisory ID,
 #               never a device or address. One exception, only with the user's Cisco PSIRT key:
@@ -33,29 +35,68 @@ from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from pathlib import Path
 
+import yaml
+
 import versions
 
 UA = "Mozilla/5.0 (compatible; netops-skills network-vuln-scan)"
-KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
-EPSS_URL = "https://api.first.org/data/v1/epss?cve="
-NVD_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
-CVE_URL = "https://cveawg.mitre.org/api/cve/"
-PAN_URL = "https://security.paloaltonetworks.com/json/"
-FORTINET_RSS = "https://www.fortiguard.com/rss/ir.xml"
-FORTINET_ADVISORY = "https://fortiguard.fortinet.com/psirt/"
+SETTINGS = Path(__file__).resolve().parent.parent / "settings"
+CVE_ORG = "CVE.org"
+FALLBACK = "cve_org"    # the sources.yaml entry of a platform with no vendor source
+
+
+def load_sources():
+    """settings/sources.yaml: {advisory_source: {vendor, sources: [{id, name, kind, url, provides}]}},
+    each vendor's sources in the order the scan reads them."""
+    return yaml.safe_load((SETTINGS / "sources.yaml").read_text(encoding="utf-8")) or {}
+
+
+SOURCES = load_sources()
+
+
+def source(entry, sid):
+    """One source (settings/sources.yaml) of one entry (an advisory_source name, cve_org or
+    common) by its id. A missing one is a broken settings file, said plainly."""
+    got = next((s for s in (SOURCES.get(entry) or {}).get("sources") or [] if s.get("id") == sid), None)
+    if got is None:
+        raise ValueError(f"settings/sources.yaml has no source '{sid}' under '{entry}'")
+    return got
+
+
+def condition_from_cve_org(advisory_sources):
+    """Whether the vendor's own CVE record at CVE.org stands in for its condition text when the
+    vendor's source gave none: so for every vendor whose sources.yaml fallback lists condition.
+    Cisco's and Fortinet's do not (their CVE records carry no condition): the advisory is then
+    handed to the model's web fetch. vendor_sources: the advisory_source names asked for a CVE,
+    [] for a platform with no vendor source."""
+    return all("condition" in source(s, FALLBACK)["provides"] for s in advisory_sources or [FALLBACK])
+
+
+KEV_URL = source("common", "kev")["url"]
+EPSS_URL = source("common", "epss")["url"]
+NVD_URL = source("common", "nvd")["url"]
+CVE_URL = source("common", "cve_org")["url"]
+CVE_RECORD = source("common", "cve_org")["record_url"]
+PAN_URL = source("paloalto_json", "json")["url"]
+PAN_ADVISORY = source("paloalto_json", "json")["advisory_url"]
+PAN_NAME = source("paloalto_json", "json")["name"]
+FORTINET_RSS = source("fortinet_csaf", "rss")["url"]
+FORTINET_ADVISORY = source("fortinet_csaf", "page")["url"]
 # CSAF files are only ever fetched from Fortinet's file store, whatever a page or feed links to.
-FORTINET_CSAF = re.compile(r"https://filestore\.fortinet\.com/fortiguard/psirt/csaf_[\w.-]+\.json")
+FORTINET_CSAF = re.compile(re.escape(source("fortinet_csaf", "csaf")["url"]) + r"csaf_[\w.-]+\.json")
 FG_IR = re.compile(r"FG-IR-\d{2}-\d{2,}", re.I)
-ARUBA_CSAF = "https://csaf.arubanetworking.hpe.com/"     # index.txt and YYYY/*.json; no provider-metadata
-SNWL_API = "https://psirtapi.global.sonicwall.com/api/v1/"
-SNWL_LIST = SNWL_API + "vulnsummary/?srch="
-SNWL_DETAIL = SNWL_API + "vulndetail/?advisory_id="
-SNWL_ADVISORY = "https://psirt.global.sonicwall.com/vuln-detail/"
+ARUBA_CSAF = source("hpe_aruba_csaf", "csaf")["url"]     # index.txt and YYYY/*.json; no provider-metadata
+ARUBA_NAME = source("hpe_aruba_csaf", "csaf")["name"]
+ARUBA_INDEX = source("hpe_aruba_csaf", "index")["url"]
+SNWL_LIST = source("sonicwall_psirt", "list")["url"]
+SNWL_API = source("sonicwall_psirt", "detail")["api_url"]
+SNWL_DETAIL = source("sonicwall_psirt", "detail")["url"]
+SNWL_ADVISORY = source("sonicwall_psirt", "detail")["advisory_url"]
+SNWL_NAME = source("sonicwall_psirt", "detail")["name"]
 EXPLOITED = re.compile(r"aware of (?:[\w-]+ ){0,8}exploit|actively exploited|exploited in the wild|"
                        r"confirmed that (?:this|these) vulnerabilit(?:y|ies) (?:has|have) been exploited|"
                        r"(?:limited|malicious|active) exploitation|attempts? to exploit .* in the wild", re.I)
 NOT_EXPLOITED = re.compile(r"\bnot (?:aware|seen|observed)\b|\bno (?:known|evidence|reports?)\b|\bunaware\b", re.I)
-CVE_ORG = "CVE.org"
 
 
 def http_get(url, headers=None, tries=4):
@@ -177,11 +218,61 @@ def from_paloalto_json(pan):
             break
     work = " ".join(w.get("value", "") for w in cna.get("workarounds", []))
     texts = [d.get("value", "") for d in cna.get("descriptions", [])] + [e.get("value", "") for e in cna.get("exploits", [])]
-    return {"source": "Palo Alto advisory JSON", "affected": affected, "cvss": _cvss([cna]), "severity": sev,
+    return {"source": PAN_NAME, "affected": affected, "cvss": _cvss([cna]), "severity": sev,
             "configurations": " ".join(c.get("value", "") for c in cna.get("configurations", [])),
             "workarounds": work, "sig_ids": _sig_ids(work), "title": cna.get("title"),
             "exploited": exploited_text(*texts),
-            "refs": [r["url"] for r in cna.get("references", []) if "url" in r], "record": pan}
+            "refs": [r["url"] for r in cna.get("references", []) if "url" in r], "record": pan,
+            "advisory": paloalto_advisory(pan)}
+
+
+PAN_EXPOSURE = "Required Configuration for Exposure"     # how Palo Alto's page heads its configurations
+
+
+def _values(cna, key):
+    """The text of one CVE 5 field (descriptions, configurations, workarounds), every entry kept,
+    each with its hard-wrapped lines joined (_reflow)."""
+    return "\n\n".join(t for x in cna.get(key) or [] for t in [_reflow(x.get("value"))] if t)
+
+
+def paloalto_advisory(pan):
+    """What the run-time path (ADR 0002) reads from Palo Alto's advisory JSON, each field with
+    where it came from: the condition (the description and the "Required Configuration for
+    Exposure" text, whole), the workaround (whole) and any show command the text gives. None when
+    the record has neither description nor configuration."""
+    cid = ((pan or {}).get("cveMetadata") or {}).get("cveId")
+    return cve5_advisory(pan, f"{PAN_NAME} {cid}", PAN_ADVISORY + str(cid), PAN_EXPOSURE)
+
+
+def advisory_fields(aid, url, revision, updated, cond, workaround):
+    """The advisory record of the run-time path (ADR 0002), the one shape every vendor's adapter
+    gives: its condition and workaround ({text, source, url}, or None) and the show commands they
+    name. url: the vendor advisory, None when the text is the CVE record's."""
+    return {"id": aid, "url": url, "revision": revision or None, "updated": updated or None,
+            "condition": cond, "workaround": workaround, "check_commands": text_commands(cond, workaround)}
+
+
+def text_field(text, source_name, url):
+    """One field of the vendor's text, whole, with where it came from; None when empty."""
+    return {"text": _advisory_text(text), "source": source_name, "url": url} if text else None
+
+
+def cve5_advisory(record, src, url, heading, field_url=None):
+    """The advisory of a CVE 5 record (Palo Alto's JSON, a CVE.org record): the description, then
+    the configurations under heading (the condition), the workarounds, each field whole with the
+    fields it came from. None when the record has neither description nor configuration."""
+    cna = ((record or {}).get("containers") or {}).get("cna") or {}
+    meta = (record or {}).get("cveMetadata") or {}
+    desc, conf, work = (_values(cna, k) for k in ("descriptions", "configurations", "workarounds"))
+    if not meta.get("cveId") or not (desc or conf):
+        return None
+    names = [k for k, t in (("descriptions", desc), ("configurations", conf)) if t]
+    at = field_url or url
+    cond = text_field("\n\n".join(t for t in (desc, f"{heading}\n{conf}" if conf else "") if t),
+                      f"{src}, field{'s' if len(names) > 1 else ''} {', '.join(names)}", at)
+    updated = str(meta.get("dateUpdated") or "")
+    return advisory_fields(meta["cveId"], url, updated, updated[:10],
+                           cond, text_field(work, f"{src}, field workarounds", at))
 
 
 def fortinet_versions(expr):
@@ -638,7 +729,8 @@ def from_aruba_csaf(csaf, cid, product_rx):
                        or (n.get("title") or "").lower() == "details")
     work = [r.get("details", "") for r in mine.get("remediations", []) if r.get("category") in ("workaround", "mitigation")]
     refs = [r["url"] for r in doc.get("references", []) if re.search(aid, r.get("url", ""), re.I)] if aid else []
-    return {"source": f"HPE Aruba Networking CSAF {aid}", "affected": affected,
+    return {"source": f"{ARUBA_NAME} {aid}", "affected": affected,
+            "advisory": aruba_advisory(csaf, cid, aid, refs[0] if refs else None),
             "cvss": {"version": score.get("version"), "score": score.get("baseScore"),
                      "vector": score.get("vectorString"), "severity": score.get("baseSeverity")} if score else None,
             "severity": {"rating": rating.strip().capitalize(), "source": f"HPE Aruba Networking {aid}"}
@@ -651,6 +743,40 @@ def from_aruba_csaf(csaf, cid, product_rx):
 
 
 ARUBA_ID = re.compile(r"ARUBA-PSA-\d{4}-\d{3,4}|HPESB[A-Z]{2}\d{5}", re.I)
+ARUBA_CONDITION = ("affected products", "unaffected products")     # the advisory's notes read with the details
+
+
+def aruba_advisory(csaf, cid, aid, url):
+    """What the run-time path (ADR 0002) reads from one HPE Aruba Networking CSAF for one CVE, each
+    field with where it came from: the condition (the CVE's Details, then the advisory's Affected
+    and Unaffected Products notes, whole), the workaround (the CVE's workaround and mitigation
+    remediations, whole) and any show command the text gives. HPE hard-wraps its text: a line
+    break inside a sentence is joined (_reflow). None when the CSAF has no text for the CVE."""
+    doc = csaf.get("document") or {}
+    vulns = [v for v in csaf.get("vulnerabilities") or [] if v.get("cve") == cid]
+    details = [_reflow(n.get("text")) for v in vulns for n in v.get("notes") or []
+               if n.get("category") == "description" or (n.get("title") or "").lower() == "details"]
+    parts, names = [], []
+    if any(details):
+        parts.append("\n".join(dict.fromkeys(d for d in details if d)))
+        names.append(f"{cid} Details")
+    for title in ARUBA_CONDITION:
+        note = next((n for n in doc.get("notes") or [] if (n.get("title") or "").lower() == title), None)
+        text = _reflow((note or {}).get("text"))
+        if text:
+            parts.append(f"{note['title']}\n{text}")
+            names.append(note["title"])
+    if not parts:
+        return None
+    src = f"{ARUBA_NAME} {aid or cid}"
+    work = list(dict.fromkeys(t for v in vulns for r in v.get("remediations") or []
+                              if r.get("category") in ("workaround", "mitigation")
+                              for t in [_reflow(r.get("details"))] if t))
+    track = doc.get("tracking") or {}
+    updated = str(track.get("current_release_date") or "")[:10]
+    return advisory_fields(aid or cid, url, f"{track.get('version') or ''} {updated}".strip(), updated,
+                           text_field("\n\n".join(parts), f"{src}, {', '.join(names)}", url),
+                           text_field("\n\n".join(work), f"{src}, {cid} workaround", url))
 
 
 def aruba_advisory_id(record):
@@ -680,7 +806,7 @@ class _Aruba:
 
     def _index(self, _):
         try:
-            body = http_get(ARUBA_CSAF + "index.txt")
+            body = http_get(ARUBA_INDEX)
             return body.decode("utf-8", "replace") if body else ""
         except (OSError, RuntimeError) as e:
             self.log(f"HPE Aruba CSAF index.txt unreadable ({e}); HPE CVEs use CVE.org this run")
@@ -798,16 +924,44 @@ def from_sonicwall(detail, cid):
     # summary, so that CVE's rating is read off SonicWall's own score (CVSS qualitative scale)
     impact = (detail.get("impact") or "").replace("_", " ")
     rating = cvss["severity"].capitalize() if score and cvss else impact.capitalize() if impact and impact != "not defined" else None
-    return {"source": f"SonicWall PSIRT {aid}",
+    return {"source": f"{SNWL_NAME} {aid}",
             "affected": [{"product": "SonicOS", "versions": entries, "defaultStatus": "unaffected"}],
-            "cvss": cvss, "severity": {"rating": rating, "source": f"SonicWall PSIRT {aid}"} if rating else None,
+            "cvss": cvss, "severity": {"rating": rating, "source": f"{SNWL_NAME} {aid}"} if rating else None,
             "configurations": _squash(" ".join(s for s in re.split(r"(?<=\.)\s+", mine or summary)
                                                if re.search(r"\bonly\b|\bif (?:enabled|in use)\b", s, re.I)), 400),
             "workarounds": _text(detail.get("workaround")),
             # a multi-CVE advisory's title covers them all: CVE.org's own title is kept instead
             "title": detail.get("title") if mine is summary else None,
             "exploited": exploited_text(mine or summary),
-            "refs": [SNWL_ADVISORY + aid]}
+            "refs": [SNWL_ADVISORY + aid],
+            "advisory": sonicwall_advisory(detail, aid)}
+
+
+def _html_lines(html_text):
+    """An HTML fragment as text, one paragraph, list item or table row per line: the line breaks
+    of the source (SonicWall writes \\r\\n inside sentences) are spaces, the page's own block tags
+    are the line ends."""
+    t = re.sub(r"\s+", " ", html_text or "")
+    t = re.sub(r"<br\s*/?>|</?(?:p|li|ul|ol|div|tr|table|tbody|h\d|blockquote)\b[^>]*>", "\n", t, flags=re.I)
+    t = re.sub(r"</t[dh]>", " ", t, flags=re.I)
+    t = _html.unescape(re.sub(r"<[^>]+>", "", t))
+    return "\n".join(ln for ln in (" ".join(x.split()) for x in t.split("\n")) if ln)
+
+
+def sonicwall_advisory(detail, aid):
+    """What the run-time path (ADR 0002) reads from one SonicWall PSIRT advisory detail, each field
+    with where it came from: the condition (the whole summary; an advisory that covers several CVEs
+    numbers a part for each, and the model reads its CVE's part) and the workaround, both whole,
+    and any show command the text gives. None when the summary is empty."""
+    text = _html_lines(detail.get("summary"))
+    if not text:
+        return None
+    url, src = SNWL_ADVISORY + aid, f"{SNWL_NAME} {aid}"
+    many = len(CVE_ID.findall(detail.get("cve") or "")) > 1
+    updated = str(detail.get("last_updated_when") or detail.get("updated_when") or "")
+    return advisory_fields(aid, url, updated, updated[:10],
+                           text_field(text, f"{src}, summary" + (" (one numbered part per CVE)" if many else ""), url),
+                           text_field(_html_lines(detail.get("workaround")), f"{src}, workaround", url))
 
 
 def sonicwall_advisory_ids(summary_list):
@@ -848,19 +1002,17 @@ class _SonicWall:
 # Security Impact Rating: SIR is only in openVuln). www.cisco.com/.well-known/csaf answers plain
 # clients with 403, so each advisory's CSAF is read from sec.cloudapps.cisco.com, where Cisco's
 # own advisory pages and openVuln's csafUrl point.
-CISCO_CSAF = "https://sec.cloudapps.cisco.com/security/center/contentjson/CiscoSecurityAdvisory/{id}/csaf/{id}.json"
-CISCO_ADVISORY = "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/"
-# the vendor sources whose adapter yields the advisory text (ADR 0002)
-TEXT_SOURCES = ("cisco_csaf", "fortinet_csaf")
+CISCO_CSAF = source("cisco_csaf", "csaf")["url"]
+CISCO_ADVISORY = source("cisco_csaf", "csaf")["advisory_url"]
 CISCO_ID = re.compile(r"CiscoSecurityAdvisory/(cisco-sa-[\w-]+)")
-OPENVULN_TOKEN = "https://id.cisco.com/oauth2/default/v1/token"
-OPENVULN_API = "https://apix.cisco.com/security/advisories/v2/"
+OPENVULN_TOKEN = source("cisco_csaf", "openvuln")["token_url"]
+OPENVULN_API = source("cisco_csaf", "openvuln")["url"]
 OPENVULN_PAUSE = 2.1        # seconds between calls: Cisco allows 30 a minute per app
 # The two halves of the free openVuln app key, looked up through the shared credential lookup
 # (env NETOPS_SECRET_CISCO_PSIRT_CLIENT_ID / _SECRET, the configured command, the OS store).
 PSIRT_KEY = ("cisco-psirt-client-id", "cisco-psirt-client-secret")
-SETTINGS = Path(__file__).resolve().parent.parent / "settings"
 DEFAULT_DEPTH = "version"   # platforms.yaml depth when a platform sets none: unproven, so unconfirmed
+UNTESTED, LAB_TESTED = "untested", ("lab-tested", "tested")     # profile_status (CONTEXT.md)
 
 
 def for_device(pcfg, dev):
@@ -870,7 +1022,20 @@ def for_device(pcfg, dev):
     depth: version: a match there is unconfirmed until its condition checks are proven (spec #16,
     story 16)."""
     over = ((pcfg or {}).get("by_os") or {}).get((dev or {}).get("os")) or {}
-    return {"depth": DEFAULT_DEPTH, **(pcfg or {}), **over}
+    return {"depth": DEFAULT_DEPTH, "calls": "model", "profile_status": UNTESTED, **(pcfg or {}), **over}
+
+
+def lab_tested(pcfg):
+    """Whether the platform's calls are proven on a lab or real device (profile_status in
+    settings/platforms.yaml): lab-tested or tested. Elsewhere a not-affected call is held (issue #60)."""
+    return (pcfg or {}).get("profile_status") in LAB_TESTED
+
+
+def platform_label(pcfg, dev=None, platform=None):
+    """How the report names a platform: its label in settings/platforms.yaml (after by_os, so
+    classic IOS is "Cisco IOS"), else the vendor with the platform's profile name."""
+    pcfg = pcfg or {}
+    return pcfg.get("label") or f"{pcfg.get('vendor') or 'the vendor'} ({platform or (dev or {}).get('platform')})"
 
 
 def is_cisco(pcfg):
@@ -886,7 +1051,6 @@ def asks_openvuln(pcfg):
 def openvuln_platforms():
     """The device types Cisco's openVuln API is asked about with the user's PSIRT key
     (openvuln_os in settings/platforms.yaml)."""
-    import yaml
     raw = yaml.safe_load((SETTINGS / "platforms.yaml").read_text(encoding="utf-8")) or {}
     return {p for p, c in raw.items() if asks_openvuln(c)}
 
@@ -951,6 +1115,62 @@ def cisco_check_commands(text):
         cmd = cmd.strip()       # spaces inside a filter's pattern are part of it
         if cmd not in out:
             out.append(cmd)
+    return out
+
+
+_LIST_ITEM = re.compile(r"\s*(?:[-*\u2022]|\d+[.)]|[a-z][.)])\s")
+
+
+def _reflow(text):
+    """Vendor text whose lines are hard-wrapped (HPE's CSAF, some CVE records) with each sentence
+    whole on one line: a line that does not end a sentence and is followed by a line that is not a
+    list item is joined to it, so a quote can be checked as whole sentences of one paragraph. Blank
+    lines and list items stay as written."""
+    out = []
+    for line in str(text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        if out and out[-1].strip() and line.strip() and out[-1].rstrip()[-1] not in ".!?:" \
+                and not _LIST_ITEM.match(line):
+            out[-1] = out[-1].rstrip() + " " + line.strip()
+        else:
+            out.append(line)
+    return _advisory_text("\n".join(out))
+
+
+def text_commands(*fields):
+    """The show commands a vendor's text gives to check a device (at a device prompt, or named in a
+    sentence: cisco_check_commands), condition first, each once, with the field it came from."""
+    out = []
+    for f in fields:
+        for c in cisco_check_commands((f or {}).get("text")):
+            if c not in [x["command"] for x in out]:
+                out.append({"command": c, "source": f["source"], "url": f.get("url")})
+    return out
+
+
+def cve_org_advisory(record):
+    """What the run-time path (ADR 0002) reads from the vendor's own CVE record at CVE.org, when the
+    platform has no vendor source or the vendor's source gave no text (settings/sources.yaml):
+    the description and the configurations the vendor wrote (the condition), its workarounds and
+    any show command they give, each with where it came from. None when the record has no text."""
+    cid = ((record or {}).get("cveMetadata") or {}).get("cveId")
+    # url None: the vendor advisory link stays the one the CVE record's references give
+    return cve5_advisory(record, f"{CVE_ORG} record {cid}", None, "Configurations",
+                         CVE_RECORD.format(cve=cid))
+
+
+def keep_text(out, record, asked=(), unread=None, failed=()):
+    """Make sure a cache record says where the vendor's condition text stands for the run-time
+    path: 'advisory' (the vendor source's text, else the vendor's CVE.org record where sources.yaml
+    lets CVE.org stand in), or 'advisory_unread' with why it could not be read: the model's web
+    fetch then reads it, for a lead only (issue #58). asked: the advisory_source names asked."""
+    if "advisory" in out:
+        return out
+    adv = cve_org_advisory(record) if condition_from_cve_org(asked) else None
+    if adv:
+        out["advisory"] = adv
+    else:
+        out["advisory_unread"] = unread or (failed[0] if failed else None) or \
+            f"{asked[0] if asked else CVE_ORG} gave no advisory text for {out.get('id')}"
     return out
 
 
@@ -1326,10 +1546,7 @@ def fetch(platforms, used, out_dir, only=None, max_age_days=30, log=print, versi
     lock = threading.Lock()
     cutoff = time.time() - max_age_days * 86400
 
-    def text_sources(cid):
-        return [s for s, _ in vendor_for.get(cid, []) if s in TEXT_SOURCES]
-
-    def fresh(f, cid):
+    def fresh(f):
         if not f.exists() or f.stat().st_mtime <= cutoff:
             return False
         try:
@@ -1337,23 +1554,24 @@ def fetch(platforms, used, out_dir, only=None, max_age_days=30, log=print, versi
         except (ValueError, UnicodeDecodeError):
             return False
         # a record cached before the advisory text was kept is fetched once more for it
-        return not rec.get("vendor_retry") and not (text_sources(cid) and "advisory" not in rec
-                                                    and "advisory_unread" not in rec)
+        return not rec.get("vendor_retry") and ("advisory" in rec or "advisory_unread" in rec)
 
     def get_one(cid):
         f = rec_dir / f"{cid}.json"
-        if fresh(f, cid):
+        if fresh(f):
             return
         rec = http_json(CVE_URL + cid)
         if rec and rec.get("cveMetadata", {}).get("state") != "PUBLISHED":
             return      # rejected or reserved
-        vendor, failed = None, []
+        vendor, failed, owners = None, [], []      # owners: the sources that failed or answered for it
         for source, pcfg in vendor_for.get(cid, []):
             try:
                 vendor = _vendor(source, cid, rec, pcfg, ctx)
             except (OSError, RuntimeError, ValueError, ET.ParseError) as e:
                 failed.append(f"{source} {cid}: {e}"[:200])
+                owners.append(source)
             if vendor:
+                owners.append(source)
                 break
         own = (vendor or {}).pop("record", None)
         unread = (vendor or {}).pop("advisory_unread", None)    # the vendor's data was read, its text was not
@@ -1370,12 +1588,8 @@ def fetch(platforms, used, out_dir, only=None, max_age_days=30, log=print, versi
         out = trim(rec, nvd_cpe.get(cid), vendor)
         if (failed and not vendor) or unread:
             out["vendor_retry"] = True      # the next fetch asks the vendor again
-        asked = text_sources(cid)
-        if asked and "advisory" not in out:
-            # The vendor's condition text did not reach the record: the run-time path hands the
-            # advisory to the model's web fetch, and its call is a lead only (issue #58).
-            out["advisory_unread"] = unread or next((e for e in failed if e.startswith(tuple(asked))),
-                                                    f"{asked[0]} gave no advisory text for {cid}")
+        # a source that had no advisory for the CVE (another vendor's) does not decide the fallback
+        keep_text(out, rec, owners or [s for s, _ in vendor_for.get(cid, [])], unread, failed)
         f.write_text(json.dumps(out), encoding="utf-8")
 
     log(f"CVE.org: {len(wanted)} records (cached ones younger than {max_age_days} days are kept) ...")

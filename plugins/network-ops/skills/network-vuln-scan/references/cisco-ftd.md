@@ -4,11 +4,16 @@ Profile status for this scan: **untested**. The FMC reader was written from Cisc
 REST API documentation and tested on synthetic answers built from it, not yet against a real FMC
 (issue #30). Ask the user for a test report after a first run.
 
-**Depth: version.** No FTD config is read, so every CVE that matches an FTD's version is
-**unconfirmed**, with Cisco's "Vulnerable Products" text, the workaround and where to check it:
-in FMC (Devices > Remote Access, Devices > Platform Settings) or on the FTD CLI
-(`show running-config webvpn`, `show running-config http`). Unconfirmed calls are ranked by the
-priority they would have if confirmed.
+The model running the skill judges every version match from Cisco's advisory text (the CSAF's
+"Vulnerable Products" text and workarounds, whole) with the evidence the script gathers
+(`judging-calls.md`). FTD is not lab-tested, so an **affected** call stands and a **not affected**
+call is held as **unconfirmed** (reason `not lab-tested`) with its proof and the lead "looks not
+affected". Until the model has judged a match it is unconfirmed (not judged yet). Unconfirmed calls
+are ranked by the priority they would have if confirmed (issue #60).
+
+No FTD config is read, so a call that needs the configuration stays unconfirmed (output missing);
+check it in FMC (Devices > Remote Access, Devices > Platform Settings) or on the FTD CLI (`show
+running-config webvpn`, `show running-config http`).
 
 ## How FTDs get into the scan
 
@@ -85,4 +90,4 @@ Software"), CVE IDs found through NVD (`a:cisco:firepower_threat_defense`, an ap
 
 - FTD managed by its own device manager (FDM) or by Security Cloud Control, with no FMC.
 - FMC's own software (its version is saved, but not matched to advisories yet).
-- FTD configuration and feature conditions: version depth only.
+- FTD configuration: not read, so the model can confirm only a condition-free advisory.

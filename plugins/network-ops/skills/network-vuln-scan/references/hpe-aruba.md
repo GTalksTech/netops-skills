@@ -26,10 +26,16 @@ version output only).
   `matched_by` says "release train not listed: HPE presumes End of Maintenance releases affected".
   A newer, unlisted train is not.
 
-## Calls: unconfirmed until full depth
+## Calls: the model's, not lab-tested
 
-All three are at `depth: version`. Every version match is **unconfirmed**, with HPE's condition,
-workaround and the commands to check by hand (`settings/conditions.yaml`):
+The model running the skill judges every version match from HPE's advisory text (the CSAF's Details
+for the CVE, its Affected and Unaffected Products notes and its workaround, whole, with hard-wrapped
+lines joined) with the evidence the script gathers (`judging-calls.md`). None of the three is lab-tested, so an **affected** call stands and a **not affected** call is held as **unconfirmed**
+(reason `not lab-tested`) with its proof and the lead "looks not affected". Until the model has
+judged a match it is unconfirmed (not judged yet). Unconfirmed calls are ranked by the priority they
+would have if confirmed (issue #60).
+
+To check a call by hand:
 
 | Condition | AOS-CX | ArubaOS-Switch | ArubaOS |
 |---|---|---|---|

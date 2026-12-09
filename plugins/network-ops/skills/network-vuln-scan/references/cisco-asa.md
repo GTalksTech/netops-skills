@@ -2,12 +2,12 @@
 
 Profile status for this scan: **untested** (written from vendor docs, run on sample configs only).
 
-**Depth: version** (issue #27): every CVE that matches the version is **unconfirmed** until ASA
-condition checks are proven on a device. Each call carries Cisco's "Vulnerable Products" text
-(from its CSAF) as the condition, the workaround, and the commands to check it by hand
-(`settings/conditions.yaml`). What the saved config suggests (the feature table below) is shown
-as a lead, never as the call. Unconfirmed calls are ranked by the priority they would have if
-confirmed.
+The model running the skill judges every version match from Cisco's advisory text (the CSAF's
+"Vulnerable Products" text, its check commands and workarounds, whole) with the evidence the script
+gathers (`judging-calls.md`). ASA is not lab-tested, so an **affected** call stands and a **not
+affected** call is held as **unconfirmed** (reason `not lab-tested`) with its proof and the lead
+"looks not affected". Until the model has judged a match it is unconfirmed (not judged yet).
+Unconfirmed calls are ranked by the priority they would have if confirmed (issue #60).
 
 ## What the scan reads
 
@@ -29,7 +29,7 @@ An interface faces the internet when its `nameif` has a public IP or reads like 
 link (outside, internet...). The `management` nameif and `management-only` interfaces never
 count.
 
-## Feature conditions read from the config (leads only at depth: version)
+## Feature conditions read from the config (exposure)
 
 | Feature in the CVE text | On when the config has | Internet-reachable when |
 |---|---|---|

@@ -194,22 +194,24 @@ EXPECT = {"ios-01": {"CVE-2025-20352"}, "nx-01": {"CVE-2024-20399"}, "asa-01": {
           "xr-01": {"CVE-2025-20115"}}
 
 
-def test_every_match_on_a_version_depth_cisco_platform_is_unconfirmed(rep):
+def test_every_match_on_every_cisco_platform_waits_for_the_models_call(rep):
+    # the model judges on every platform (issue #60): with no call yet, each match is unconfirmed
     for dev, cves in EXPECT.items():
         got = calls(rep, dev)
         assert set(got) == cves, (dev, sorted(got))
         for cid, (sec, x) in got.items():
             assert sec == "unconfirmed" and x["status"] == "unconfirmed", (dev, cid)
-            assert "not proven" in x["proof"]["condition"], (dev, cid)
-            assert x["conditions"] and x["workaround"] and x["check_commands"], (dev, cid)
+            assert x["reason"]["code"] == "not judged" and x["model_call"]["state"] == "waiting", (dev, cid)
+            assert "version match only" not in json.dumps(x), (dev, cid)
+            assert x["conditions"] and x["workaround"], (dev, cid)
 
 
-def test_classic_ios_is_unconfirmed_version_only_while_ios_xe_waits_for_the_models_call(rep):
+def test_classic_ios_and_ios_xe_both_wait_for_the_models_call(rep):
     _, ios = calls(rep, "ios-01")["CVE-2025-20352"]
     assert ios["matched_by"] == "Cisco CSAF cisco-sa-snmp-x4LPhte"
-    assert ios["proof"]["condition"].startswith("version match only: Cisco IOS condition checks are not proven")
-    assert "SNMP looks on" in ios["proof"]["condition"] and ios["lead"] == "affected"
-    assert ios["check_commands"] == ["show running-config | include snmp-server"]
+    assert ios["reason"]["code"] == "not judged" and ios["model_call"] == {"state": "waiting"}
+    assert ios["check_commands"] == ["show running-config | include snmp-server community",
+                                     "show running-config | include snmp-server group", "show snmp user"]
     sec, xe = calls(rep, "xe-01")["CVE-2025-20352"]
     # IOS XE is on the run-time path: until the model has judged the match it is unconfirmed (issue #58)
     assert sec == "unconfirmed" and xe["reason"]["code"] == "not judged" and "lead" not in xe
@@ -221,17 +223,16 @@ def test_unconfirmed_calls_carry_cisco_conditions_and_check_commands(rep):
     assert x["matched_by"] == "CVE.org (text from Cisco CSAF cisco-sa-iosxr-bgp-dos-O7stePhX)"
     assert "BGP confederation" in x["conditions"]
     assert x["workaround"].startswith("There is a workaround")
-    assert "show running-config router bgp | include confederation" in x["check_commands"]
+    assert "show running-config router bgp" in x["check_commands"]       # Cisco's own command, as Cisco writes it
     _, x = calls(rep, "nx-01")["CVE-2024-20399"]
     assert x["conditions"].startswith("At the time of publication, this vulnerability affected")
-    assert x["check_commands"] == ["show running-config"]
     _, x = calls(rep, "asa-01")["CVE-2024-20359"]
     assert x["conditions"].startswith("This vulnerability affects Cisco products if they are running")
 
 
-def test_ise_cve_with_no_condition_is_affected_on_version(rep):
-    # Cisco: "regardless of device configuration" (conditions.yaml features: []): version decides
+def test_ise_cve_with_no_condition_waits_for_the_models_call(rep):
+    # Cisco: "regardless of device configuration": the model reads that and calls it affected with
+    # no_condition (judging-calls.md); until it has, the match is unconfirmed at its worst case
     sec, x = calls(rep, "ise-01")["CVE-2025-20281"]
-    assert sec == "findings" and x["status"] == "affected"
+    assert sec == "unconfirmed" and x["reason"]["code"] == "not judged"
     assert x["version"] == "3.3 Patch 2"
-    assert x["proof"]["condition"].startswith("the advisory names no configuration condition")

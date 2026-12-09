@@ -1,7 +1,7 @@
 # Tests for AOS-CX, ArubaOS-Switch, ArubaOS 8/10 (Aruba wireless) and SonicOS version matching from
 # each vendor's own advisories (issue #29): HPE Aruba Networking CSAF and SonicWall's PSIRT JSON
-# first, CVE.org as the fallback, and every match an unconfirmed call until the platform has full
-# depth. Offline: every response is recorded in tests/fixtures/vendor-advisories (fetched
+# first, CVE.org as the fallback; every match waits for the model's call (issue #60, test_lab_tested.py)
+# Offline: every response is recorded in tests/fixtures/vendor-advisories (fetched
 # 2026-11-26; aruba/ files renamed to the advisory ID, sonicwall/list.json cut to the SonicOS
 # advisories).
 import json
@@ -348,27 +348,28 @@ EXPECT = {"cx-01": {"CVE-2026-73749"}, "aos-s-01": {"CVE-2026-76742"},
           "sw-fw-02": {"CVE-2024-53704", "CVE-2025-40601", "CVE-2026-19868"}}
 
 
-def test_every_match_is_unconfirmed_with_condition_workaround_and_check_commands(rep):
+def test_every_match_waits_for_the_models_call_with_the_vendor_text(rep):
+    # the model judges on every platform (issue #60): until it has, each match is unconfirmed
     for dev, cves in EXPECT.items():
         got = calls(rep, dev)
         assert set(got) == cves, (dev, sorted(got))
         for cid, (sec, x) in got.items():
             assert sec == "unconfirmed" and x["status"] == "unconfirmed", (dev, cid)
-            assert "not proven" in x["proof"]["condition"], (dev, cid)
+            assert x["reason"]["code"] == "not judged" and x["model_call"]["state"] == "waiting", (dev, cid)
+            assert "version match only" not in json.dumps(x), (dev, cid)
             assert x["matched_by"].startswith(("HPE Aruba Networking CSAF", "SonicWall PSIRT")), (dev, cid)
-            assert x["conditions"] and x["workaround"] and x["check_commands"], (dev, cid)
+            assert x["conditions"] and x["workaround"], (dev, cid)
 
 
-def test_unconfirmed_calls_name_the_vendor_condition(rep):
+def test_unconfirmed_calls_carry_the_vendor_condition_whole(rep):
     _, x = calls(rep, "sw-fw-02")["CVE-2025-40601"]
-    assert x["conditions"] == "The SonicOS SSLVPN interface or service is enabled."
-    assert x["check_commands"][0].startswith("web UI: Network > SSL VPN")
+    assert x["conditions"].startswith("A Stack-based buffer overflow vulnerability in the SonicOS SSLVPN service")
+    assert "NOTE: This vulnerability ONLY impacts the SonicOS SSLVPN interface or service if enabled on the " \
+           "firewall." in x["conditions"]
     assert x["workaround"].startswith("Until the below patches can be applied")
     _, x = calls(rep, "cx-01")["CVE-2026-73749"]
-    assert x["conditions"].startswith("These vulnerabilities affect the following HPE Networking AOS-CX versions")
-    assert x["check_commands"] == ["show running-config"]
-    _, x = calls(rep, "aos-s-01")["CVE-2026-76742"]
-    assert x["check_commands"] == ["show running-config | include web-management|ip authorized-managers"]
+    assert "Affected Products\nThese vulnerabilities affect the following HPE Networking AOS-CX versions" \
+        in x["conditions"]
     f = next(f for f in rep["unconfirmed"] if f["id"] == "CVE-2024-40766")
     assert f["links"]["advisory"] == "https://psirt.global.sonicwall.com/vuln-detail/SNWLID-2024-0015"
     f = next(f for f in rep["unconfirmed"] if f["id"] == "CVE-2026-73749")

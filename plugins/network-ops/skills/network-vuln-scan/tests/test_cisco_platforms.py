@@ -204,14 +204,16 @@ def test_every_match_on_a_version_depth_cisco_platform_is_unconfirmed(rep):
             assert x["conditions"] and x["workaround"] and x["check_commands"], (dev, cid)
 
 
-def test_classic_ios_is_unconfirmed_while_ios_xe_keeps_its_full_depth_call(rep):
+def test_classic_ios_is_unconfirmed_version_only_while_ios_xe_waits_for_the_models_call(rep):
     _, ios = calls(rep, "ios-01")["CVE-2025-20352"]
     assert ios["matched_by"] == "Cisco CSAF cisco-sa-snmp-x4LPhte"
     assert ios["proof"]["condition"].startswith("version match only: Cisco IOS condition checks are not proven")
     assert "SNMP looks on" in ios["proof"]["condition"] and ios["lead"] == "affected"
     assert ios["check_commands"] == ["show running-config | include snmp-server"]
     sec, xe = calls(rep, "xe-01")["CVE-2025-20352"]
-    assert sec == "findings" and xe["status"] == "affected" and "lead" not in xe
+    # IOS XE is on the run-time path: until the model has judged the match it is unconfirmed (issue #58)
+    assert sec == "unconfirmed" and xe["reason"]["code"] == "not judged" and "lead" not in xe
+    assert xe["model_call"] == {"state": "waiting"}
 
 
 def test_unconfirmed_calls_carry_cisco_conditions_and_check_commands(rep):

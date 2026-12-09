@@ -641,6 +641,7 @@ class _SonicWall:
 # own advisory pages and openVuln's csafUrl point.
 CISCO_CSAF = "https://sec.cloudapps.cisco.com/security/center/contentjson/CiscoSecurityAdvisory/{id}/csaf/{id}.json"
 CISCO_ADVISORY = "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/"
+TEXT_SOURCES = ("cisco_csaf",)    # the vendor sources whose adapter yields the advisory text (ADR 0002)
 CISCO_ID = re.compile(r"CiscoSecurityAdvisory/(cisco-sa-[\w-]+)")
 OPENVULN_TOKEN = "https://id.cisco.com/oauth2/default/v1/token"
 OPENVULN_API = "https://apix.cisco.com/security/advisories/v2/"
@@ -1145,6 +1146,12 @@ def fetch(platforms, used, out_dir, only=None, max_age_days=30, log=print, versi
         out = trim(rec, nvd_cpe.get(cid), vendor)
         if failed and not vendor:
             out["vendor_retry"] = True      # the next fetch asks the vendor again
+        asked = [s for s, _ in vendor_for.get(cid, []) if s in TEXT_SOURCES]
+        if asked and "advisory" not in out:
+            # The vendor's condition text did not reach the record: the run-time path hands the
+            # advisory to the model's web fetch, and its call is a lead only (issue #58).
+            out["advisory_unread"] = failed[0] if failed else \
+                f"{asked[0]} gave no advisory text for {cid}"
         f.write_text(json.dumps(out), encoding="utf-8")
 
     log(f"CVE.org: {len(wanted)} records (cached ones younger than {max_age_days} days are kept) ...")

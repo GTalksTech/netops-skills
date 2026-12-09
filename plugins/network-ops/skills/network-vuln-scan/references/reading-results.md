@@ -69,10 +69,11 @@ The per-device facts (`devices`) and the rest follow the appendix in the JSON.
    Then, if `accepted_risk` is not empty, one line: how many CVE calls are accepted and the
    nearest expiry; and each `exceptions` entry not applied (rejected, expired, unused) as the
    report words it.
-6. **Unconfirmed** (`unconfirmed`): CVEs that match the version but whose condition the saved
-   output cannot show. Name the top few by the priority they would have if confirmed, the
-   feature that is unknown, and the `check_commands` that settle it. Never call them affected
-   or not affected yourself.
+6. **Unconfirmed** (`unconfirmed`): CVEs that match the version with no proven call. Name the
+   top few by the priority they would have if confirmed, why each is unconfirmed and what
+   closes it (`reason.text`, `reason.closes`; else the feature that is unknown and the
+   `check_commands`). Give a `lead` as a lead ("looks not affected, not verified"), never as
+   the call. Never call them affected or not affected yourself.
 7. **Untagged devices** (`untagged`): name them. For each, show the suggested tag with its `why`
    and `evidence`, and ask the `ask` question where there is no suggestion. Offer to set the tags
    the user approves (SKILL.md, Tags); never choose a criticality for them.
@@ -140,8 +141,19 @@ without one, check `now` (`not affected`: the condition is off now).
   section it is from), `evidence` (saved lines, each with file and line), `checks` (the vendor's
   check commands the call rests on, with what each printed), `no_condition`, `reasoning` and
   `sources` (where each field came from). `model_call.state` on an entry: `accepted`, or why your
-  call is not used (`waiting`, `stale`, `rejected` with `problems`); the entry then carries the
-  script's own call. Top-level `model_calls` has the counts and the rejected calls.
+  call is not used (`waiting`, `stale`, `rejected` with `problems`, `source not fetched`,
+  `lead only`); the entry is then unconfirmed. Top-level `model_calls` has the counts and the
+  rejected calls.
+- An unconfirmed entry on that path (Cisco IOS XE today) has `reason`: `code`, `text` (one plain
+  sentence) and `closes` (what closes it). The four codes: `not judged` (no model has judged it
+  on this evidence: run the skill in a harness), `output missing` (the saved output lacks what
+  the condition needs; `reason.commands` are the check commands to add to the snapshot),
+  `source not fetched` (the script could not fetch the advisory) and `proof not verified` (your
+  call failed the quote check twice). It is ranked on the device's own exposure, the worst case.
+- `lead` on such an entry is what the reasoning suggests (`affected` or `not affected`), with
+  `lead_reasoning` and `lead_basis` ("the model's reasoning, with no verified source" after a
+  failed quote check or an unfetched source). A lead is never the call: a `not affected` lead
+  does not take the CVE off the list.
 - Unconfirmed entries also have `unknown` (the features the saved output cannot show),
   `conditions` (the vendor's condition), `workaround` and `check_commands`. Their priority and
   score are the ones they would have if confirmed.

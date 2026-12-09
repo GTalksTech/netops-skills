@@ -41,6 +41,8 @@
 #               run on the saved output), writes <out>/calls/to-judge.json and, when matches wait
 #               for the model's call, says so; the model writes <out>/calls/calls.json and runs
 #               the same command with --judged, which checks every quote (modelcalls.py).
+#               A match with no accepted call is unconfirmed with one reason, what closes it and,
+#               when the model said something, its lead (issue #58).
 # ============================================================
 import argparse
 import datetime as dt
@@ -446,6 +448,7 @@ def cve_findings(facts, platforms, cache, attacked, notes, ranking="priority", r
             off = c["status"] == applicability.NOT_AFFECTED
             epss = cache["epss"].get(cid, {})
             # Unconfirmed: scored as if the condition held (the priority it would have if confirmed).
+            # On the run-time path it names no feature: the device's own exposure, the worst case.
             s = score_cve(ranking, inputs, h["record"], epss, why, off, d.get("criticality"))
             g = cve_groups.setdefault(cid, {"type": "cve", "id": cid, "title": cve_title(h["record"], cache),
                                             "record": h["record"], "epss": epss, "links": c["links"],
@@ -1113,9 +1116,9 @@ def scan(args):
                                                    **({"rejected_calls": mc["rejected_calls"],
                                                        "how": modelcalls.HOW_AGAIN} if judged else
                                                       {"how": modelcalls.HOW})}, **lead}
-    elif mc["to_judge"] or mc["accepted"] or mc["problems"]:
-        lead = {**lead, "model_calls": {k: mc[k] for k in ("accepted", "waiting", "stale", "rejected",
-                                                           "rejected_calls", "problems")}}
+    elif mc["to_judge"] or mc["accepted"] or mc["leads_only"] or mc["problems"]:
+        lead = {**lead, "model_calls": {k: mc[k] for k in ("accepted", "waiting", "stale", "rejected", "unfetched",
+                                                           "leads_only", "rejected_calls", "problems")}}
     # setup tips first; unattended, after what changed (the order the report uses)
     tips = {"setup_tips": rep["setup_tips"]} if rep.get("setup_tips") else {}
     print(json.dumps({**lead, **tips, "report_json": str(out / f"{stamp}.json"), "report_md": str(out / f"{stamp}.md"),

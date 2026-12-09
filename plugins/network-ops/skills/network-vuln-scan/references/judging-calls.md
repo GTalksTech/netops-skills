@@ -21,9 +21,25 @@ Covers Cisco IOS XE today; other platforms keep the script's own call.
    report and does not refresh the snapshot or the advisories again.
 5. If that pass prints `"status": "judge"` again, some calls failed the check: read each one's
    `problems` in `model_calls.rejected_calls`, correct it once in the calls file and run with
-   `--judged` again. That pass ends the run. Tell the user about any call still rejected: it
-   could not be verified. An entry with `state: stale` was judged on older evidence: judge it
-   again.
+   `--judged` again. That pass ends the run. A call still rejected is not dropped: the match is
+   unconfirmed (reason `proof not verified`) at its worst-case priority, with your call and
+   reasoning shown as a lead with no verified source. Tell the user. An entry with
+   `state: stale` was judged on older evidence: judge it again.
+
+## An advisory the script could not fetch
+
+An entry with `fetch` (`state: source not fetched`) has no advisory text and no evidence: the
+script could not read the vendor's advisory (`fetch.why`).
+
+1. Open `fetch.url` with your web fetch and read its vulnerable products text. Read the saved
+   files in the entry's `folder` for the lines that text asks about.
+2. Add a call: `cve`, `device`, `evidence_id`, `status`, `reasoning` (what the advisory says and
+   what the saved output shows) and `source_url` (the page you read). `vendor_quote` is welcome.
+3. If you cannot open the page, add no call. The source is then a coverage gap.
+
+The script cannot check a quote from a page it never read, so this call is never counted: the
+match stays unconfirmed (reason `source not fetched`) and your status and reasoning are its
+lead. Say so when you report it.
 
 ## Which call
 
@@ -70,7 +86,9 @@ The IDs and the vendor sentence below are made up to show the shape.
 | `evidence` | Saved lines that decide the call: `file`, `line` and `text` copied from the entry's `evidence` (or from a file in `folder`). Keep `<hidden>` as shown. |
 | `commands` | Check commands from the entry whose output you rely on, copied whole. Only `status: ran` commands count. |
 | `no_condition` | `true` only when the vendor names no configuration condition. |
-| `reasoning` | One or two sentences. Required for `unconfirmed`. |
+| `reasoning` | One or two sentences. Required for `unconfirmed`: say which output is missing. |
+| `lead` | Optional, `unconfirmed` only: `affected` or `not affected`, what the evidence you have suggests. Shown beside the call, never counted. |
+| `source_url` | Only for an entry with `fetch`: the page you read. |
 
 What each status must rest on:
 
@@ -100,7 +118,8 @@ What each status must rest on:
 An accepted call is in the report with `proof.basis` starting "model call": `proof.vendor_quote`
 (the sentence and its source), `proof.evidence` and `proof.checks` (the lines, with file and
 line), `proof.reasoning` and `proof.sources` (where each field came from). Quote these when you
-explain the call. A match with no accepted call keeps the script's own call and carries
-`model_call.state`: `waiting`, `stale` or `rejected` (with `problems`). One exception: when the
-script's own call was not affected and your rejected call said otherwise, the match is
-unconfirmed, with your call as its `lead`.
+explain the call. A match with no accepted call is unconfirmed and carries `reason` (why, and
+what closes it) and `model_call.state`: `waiting`, `stale`, `rejected` (with `problems`),
+`source not fetched` or `lead only`. An `unconfirmed` call of yours that passed the check has
+reason `output missing`: the check commands with no saved output are in `reason.commands`, and
+the report proposes adding them to the snapshot.

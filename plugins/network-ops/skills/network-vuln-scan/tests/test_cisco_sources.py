@@ -165,6 +165,9 @@ def test_without_a_key_cisco_csaf_comes_first_and_cve_org_is_the_fallback(tmp_pa
         assert recs[cid]["source"].startswith("Cisco CSAF cisco-sa-"), cid
     # no CSAF recorded for the 2017 SNMP advisory (a 404): CVE.org, and no retry flag for a 404
     assert recs["CVE-2017-6742"]["source"] == "CVE.org" and "vendor_retry" not in recs["CVE-2017-6742"]
+    # Cisco has no CSAF for it: no advisory text either, said without asking again every run
+    assert recs["CVE-2017-6742"]["advisory_unread"] == "cisco_csaf gave no advisory text for CVE-2017-6742"
+    assert all("advisory_unread" not in recs[c] and recs[c]["advisory"]["condition"]["text"] for c in CSAF)
     assert idx["cisco_psirt"]["status"] == "no key" and idx["openvuln"] == {}
     assert not any(u.startswith(advisories.OPENVULN_API) for u in net.seen) and not net.posts
     # one CSAF per advisory, even when two CVEs share it
@@ -174,6 +177,9 @@ def test_without_a_key_cisco_csaf_comes_first_and_cve_org_is_the_fallback(tmp_pa
 def test_csaf_down_falls_back_to_cve_org_and_retries_next_time(tmp_path, monkeypatch, no_store):
     idx, recs = fetch(tmp_path, monkeypatch, FakeNet(down=("https://sec.cloudapps.cisco.com/",)), ["CVE-2023-20198"])
     assert recs["CVE-2023-20198"]["source"] == "CVE.org" and recs["CVE-2023-20198"]["vendor_retry"]
+    # the run-time path is told the advisory text did not arrive, and why (issue #58)
+    assert "advisory" not in recs["CVE-2023-20198"]
+    assert recs["CVE-2023-20198"]["advisory_unread"].startswith("cisco_csaf CVE-2023-20198: https://sec.cloudapps")
     _, recs = fetch(tmp_path, monkeypatch, FakeNet(), ["CVE-2023-20198"])
     assert recs["CVE-2023-20198"]["source"].startswith("Cisco CSAF")
 
@@ -314,6 +320,11 @@ def scan(tmp_path, monkeypatch, key):
     if key:
         with_key(monkeypatch)
     fetch(tmp_path, monkeypatch, FakeNet())
+    # These tests are about the sources (rating, first fixed, disagreements), not the calls. No model
+    # has judged this network, and an unjudged match is unconfirmed (issue #58), so the cache is read
+    # as one from before the advisory text was kept: the calls are the table path's until issue #61.
+    for f in (tmp_path / "out" / "advisories" / "cve").glob("*.json"):
+        f.write_text(json.dumps({k: v for k, v in load(f).items() if k != "advisory"}), encoding="utf-8")
     args = type("A", (), {"repo": str(FX / "snapshots"), "out": str(tmp_path / "out"), "site": None, "device": None,
                           "events": None, "bucket_minutes": 60, "no_cves": False})()
     rep = json.loads(json.dumps(vulnscan.build(args), default=str))

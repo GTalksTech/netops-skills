@@ -691,9 +691,10 @@ def cve_lines(cves, band, order, field="deadline"):
 
 # ---------- calls: proof, unconfirmed, not affected ----------
 CALL_INTRO = {
-    "unconfirmed": "These CVEs match the software version, but the saved output cannot show whether the "
-                   "vulnerable condition holds. Ranked by the priority each would have if confirmed: run the "
-                   "check commands on the device (or add them to the snapshot) to settle them.",
+    "unconfirmed": "These CVEs match the software version, but no call is proven yet. Each says why and what "
+                   "closes it. Ranked by the priority each would have if confirmed: run the check commands on "
+                   "the device (or add them to the snapshot) to settle them. A lead is what the reasoning "
+                   "suggests, never the call.",
     "not_affected": "Version matches ruled out: the vulnerable condition is off in the config. Each shows the "
                     "lines that decided it. A feature the saved output cannot show is never taken as off.",
 }
@@ -724,10 +725,25 @@ def call_items(rep, section):
                     "band": f[_field(rep)], "score": f["score"], "kev": bool(f.get("kev")),
                     "rule": _rule_text(f),
                     "per_device": [(x["device"], x["proof"]) for x in f["devices"]],
+                    "why": [t for x in f["devices"] for t in why_unconfirmed(x)],
                     "conditions": _clip(top.get("conditions"), 300), "workaround": _clip(top.get("workaround"), 300),
                     "check": list(dict.fromkeys(c for x in f["devices"] for c in x.get("check_commands") or [])),
                     "cve_link": lk.get("cve"), "advisory": lk.get("advisory"), "severity": severity_fact([f]),
                     "disagree": disagreement_texts(f, order), "first_fixed": first_fixed_texts(f["devices"])})
+    return out
+
+
+def why_unconfirmed(x):
+    """The lines under an unconfirmed call on one device: its reason with what closes it, and its
+    lead with what the lead rests on (a lead is never the call). [] when the entry carries neither."""
+    out, why = [], x.get("reason") or {}
+    if why:
+        out.append(mask(f"{x['device']}: why unconfirmed: {why['text']}. Closes it: {why['closes']}"))
+    if x.get("lead") or x.get("lead_reasoning"):
+        looks = f"looks {x['lead']}" if x.get("lead") else "no call suggested"
+        basis = f" ({x['lead_basis']})" if x.get("lead_basis") else ""
+        out.append(mask(f"{x['device']}: lead{basis}: {looks}"
+                        + (f": {_clip(x['lead_reasoning'], 400)}" if x.get("lead_reasoning") else "")))
     return out
 
 
@@ -835,6 +851,7 @@ def _md_calls(rep, section):
                      f"{SHORT[x['band']]} (score {x['score']}, {x['severity']}{', in CISA KEV' if x['kev'] else ''})"
                      + (f", because {x['rule']}" if x["rule"] else "") + f". {links}.")
             L += [_md_proof(d, p) for d, p in x["per_device"]]
+            L += [f"  - {t}" for t in x["why"]]
             L += [f"  - Vendor condition: {x['conditions']}", f"  - Workaround: {x['workaround']}",
                   "  - Check: " + (", ".join(f"`{c}`" for c in x["check"]) or NO_CHECK)]
             L += _md_extra(x)
@@ -871,6 +888,7 @@ def _html_calls(rep, section):
                  f"{_alink('vendor advisory', x['advisory'])}</li><li>Severity: {_e(x['severity'])}</li>")
         H += [_html_proof(d, p) for d, p in x["per_device"]]
         if unc:
+            H += [f"<li>{_e(t)}</li>" for t in x["why"]]
             H.append(f"<li>Vendor condition: {_e(x['conditions'])}</li><li>Workaround: {_e(x['workaround'])}</li>"
                      "<li>Check: " + (" ".join(f"<code>{_e(c)}</code>" for c in x["check"]) or _e(NO_CHECK))
                      + "</li>")

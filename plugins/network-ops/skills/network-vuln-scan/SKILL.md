@@ -157,7 +157,8 @@ One command does the whole scan, in this order:
    `references/judging-calls.md` (write your calls to `<--out>/calls/calls.json`, then run the
    same command with `--judged`). Report to the user only after that second pass. Saved calls
    are reused by later runs while the advisory and the evidence are unchanged; an unattended
-   run never waits and keeps the script's own call for a match not judged yet.
+   run never waits: a match not judged yet is unconfirmed at its worst-case priority. Every
+   unconfirmed call on this path says why (`reason`) and what closes it.
 
 Python 3.9+ with `pyyaml`. No other packages (`--refresh-snapshot` uses network-snapshot's).
 

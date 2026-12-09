@@ -396,6 +396,9 @@ def gaps(facts, devices, unconfirmed, cache, platforms, conds, snap, repo, label
                                                g["commands"], manual=pcfg.get("cve_matching") == "manual")
                 continue
             checks = list(x.get("check_commands") or [])
+            if x.get("reason"):     # the run-time path (ADR 0002): the call says why it is unconfirmed
+                _reason_gap(out, n, p, f["id"], x, saved_for(p), config_of(p))
+                continue
             if pcfg.get("depth") == "version":
                 g = out.add(f"by_hand:version:{n}", "by_hand", [n], f"{pcfg.get('vendor', p)} condition checks are "
                             f"not proven on real devices yet: CVEs on {n} stay unconfirmed on the version match",
@@ -421,6 +424,33 @@ def gaps(facts, devices, unconfirmed, cache, platforms, conds, snap, repo, label
             if k in out.by_key:
                 out.by_key[k]["hides_conditions"] = True
     return out.sorted()
+
+
+def _reason_gap(out, n, p, cid, x, saved, config_cmd):
+    """The coverage gap behind one unconfirmed call of the run-time path, by its reason. The
+    saved output lacks a check command: one gap per command, with the profile proposal that would
+    save it. The advisory source that neither the script nor the model's web fetch could read:
+    one gap per device. Not judged yet and proof not verified are not gaps: the run had the data."""
+    why = x["reason"]
+    if why["code"] == "source not fetched" and why.get("gap"):
+        g = out.add(f"advisories:unread:{n}", "advisories", [n], f"the vendor advisory of these CVEs on {n} could "
+                    f"not be fetched by the script or by the model's web fetch: {why['text']}", why["closes"])
+        out.cve(g["key"], cid)
+    elif why["code"] == "output missing":
+        for cmd in dict.fromkeys(base(c) for c in why.get("commands") or []):
+            key = f"condition:{n}:{slug(cmd)}"
+            propose = bool(saved) and not covered(cmd, saved, config_cmd)
+            out.add(key, "condition", [n], f"the snapshot of {n} has no saved output of '{cmd}', which the vendor "
+                    "advisory uses to check the condition",
+                    (f"add '{cmd}' to the network-snapshot profile {p} (proposed below: nothing changes until you "
+                     "approve it), then run network-snapshot" if propose else
+                     f"run network-snapshot again for {n} so '{cmd}' is saved") + f"; until then, run it on {n} by hand",
+                    **({"proposal": {"platform": p, "command": cmd}} if propose else {}))
+            out.cve(key, cid)
+        if not why.get("commands"):
+            g = out.add(f"condition:{n}:by-hand", "condition", [n], f"the saved output of {n} does not settle the "
+                        "vendor's condition for these CVEs", why["closes"])
+            out.cve(g["key"], cid)
 
 
 def _parser_what(n, d, dev, pcfg, p):

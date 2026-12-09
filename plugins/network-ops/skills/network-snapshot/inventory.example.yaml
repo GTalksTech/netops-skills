@@ -9,6 +9,11 @@
 # Optional tags read by network-vuln-scan (it suggests them and sets them only with your approval):
 #   criticality: essential | support | minimal   (how much the business depends on the device)
 #   exposure: public | internal                  (overrides what the config shows)
+# Optional REST API reads (GET only; references/coverage.md, REST API collectors):
+#   on a fortinet device, api_credential: <stored REST API key name> reads its IPS log
+#   fmc: (next to devices:) lists Firewall Management Centers whose FTD versions are read:
+# fmc:
+#   - {name: hq-fmc, host: fmc.example.net, site: hq, username: svc-netops-ro, credential: fmc-ro}
 defaults:
   username: claude-ro          # a read-only account (see README for each vendor)
   device_type: cisco_ios

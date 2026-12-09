@@ -69,8 +69,10 @@ The lab v2 FortiGate (FortiOS 8.0.1, CML) is part of the answer-key eval (issue 
 
 ## IPS log over the REST API (targeted CVEs)
 
-`run` reads each FortiGate's IPS log from its REST API, so attempts at a CVE a device here is
-affected by become `EV-TARGETS-VULNERABLE` at P1 with the log entries as evidence. No export.
+network-snapshot reads each FortiGate's IPS log from its REST API with every snapshot and keeps
+it in the snapshot repo; `run` reads it from there (the scan never calls the FortiGate), so
+attempts at a CVE a device here is affected by become `EV-TARGETS-VULNERABLE` at P1 with the log
+entries as evidence. No export.
 
 Inventory fields on the `fortinet` device:
 
@@ -87,22 +89,24 @@ Inventory fields on the `fortinet` device:
     api_vdom: root                        # optional: the VDOM whose log is read
 ```
 
-Without `api_log_source` the scan asks `/api/v2/monitor/system/status`: disk when
+Without `api_log_source` network-snapshot asks `/api/v2/monitor/system/status`: disk when
 `log_disk_status` is `available`, else memory.
 
-What the scan sends, all GET with `Authorization: Bearer <key>`:
+What network-snapshot sends (`scripts/fortigate_logs.py`), all GET with `Authorization: Bearer <key>`:
 `/api/v2/monitor/system/status`, then `/api/v2/log/<source>/ips?rows=1000&start=N&filter=_metadata.timestamp>=<epoch ms>`.
 The window starts at the FortiGate's own clock (`now`) of the last good read; the first read goes
 back 7 days. Answers come newest first, `start` is 0-based, `total_lines` counts the filtered rows;
 up to 50,000 rows a run (more: the report notes it). The key is read through the shared credential
-lookup and never printed, logged or saved; redirects are never followed.
+lookup and never printed, logged or saved; redirects are never followed. The rows of the last 30
+days, the read cursor, when it was read and the last error are kept outside git in
+`<repo>/.snapshot/api/<site>/<name>/fortigate-ips-log.json`.
 
 An entry counts when it names a CVE a device here is **affected** by (unconfirmed and not
 affected do not), through: a CVE ID anywhere in the entry; the FortiGuard IPS signature name
 Fortinet's advisory gives in its workaround (for example FG-IR-24-015 names the virtual patch
 `HTTP.Chunk.Length.Invalid` for CVE-2024-21762, matched to the log's `attack`); or a signature ID
-an advisory lists. Everything else is dropped. Matched entries are kept as evidence for 30 days in
-`<out>/history/fortigate-logs.json`, so the P1 stays while the attempts are recent. The evidence
+an advisory lists. Everything else is dropped from the report. network-snapshot keeps 30 days of
+the log, so the P1 stays while the attempts are recent. The evidence
 line: date, time and zone, FortiGate, `attack` (`attackid`), `srcip`, `dstip`, `action` (log ID
 16384 fields, FortiOS Log Message Reference). An `--events` export of the same log still works.
 
@@ -121,7 +125,7 @@ config system api-user
         config trusthost
             edit 1
                 set type ipv4-trusthost
-                set ipv4-trusthost <scan machine IP> 255.255.255.255
+                set ipv4-trusthost <network-snapshot machine IP> 255.255.255.255
             next
         end
     next
@@ -145,9 +149,10 @@ Lessons from the lab setup, which failed the first time:
   user that never saved.
 
 Coverage gaps (each with its fix): no `api_credential`; no stored key; not reachable or
-certificate not checked; 401 (wrong or replaced key, or the scan machine is not a trusted host);
-403 (the profile lacks `loggrp read`); no log where it was read (404, or FortiAnalyzer
-`ready: false`). An `--offline` run reads nothing and keeps these gaps open.
+certificate not checked; 401 (wrong or replaced key, or the network-snapshot machine is not a
+trusted host); 403 (the profile lacks `loggrp read`); no log where it was read (404, or
+FortiAnalyzer `ready: false`); never read. Each comes from network-snapshot's last read and stays
+open until a snapshot reads the log.
 
 ## Known limits
 
@@ -161,9 +166,8 @@ certificate not checked; 401 (wrong or replaced key, or the scan machine is not 
   names. Fortinet's log reference has no `cve` field for log ID 16384 (7.6.2), and FortiGuard's
   signature encyclopedia (attack ID to CVE) is not read, so an attempt on a signature no advisory
   names is not raised. Only the `ips` log is read (not `anomaly`, `virus` or other UTM logs).
-- An entry is matched once, when it is read: an attempt at a CVE the advisory cache did not list
-  yet is dropped, and the window moves past it. Refresh the advisories before the scan (every
-  `run` does, unless `--offline`).
+- An entry is matched on every `run` for the 30 days network-snapshot keeps it: an attempt at a
+  CVE the advisory cache lists later is still raised if it is that recent.
 - Giving an `--events` export of a FortiGate whose log is also read over the API counts the same
   attempts twice. Use one or the other per FortiGate.
 - The lab FortiGate's IPS log was empty when the API read was built (2026-11-28): the read is

@@ -12,8 +12,8 @@ You run a bundled script, then explain its report. The script never touches a de
 2. **A local advisory cache** (default `~/network-security/advisories`) built from public
    sources: CVE.org, NVD, CISA KEV, FIRST EPSS, Palo Alto's advisory JSON.
 3. **Firewall threat logs.** A FortiGate with an API entry in the inventory has its IPS log read
-   by `run` over its REST API, GET only, for the window since the last run (FortiGate IPS log,
-   below): no export needed. Exports the user gives you are still read (`--events`): PAN-OS
+   by network-snapshot over its REST API, GET only, and kept in the snapshot repo (FortiGate IPS
+   log, below): no export needed. Exports the user gives you are still read (`--events`): PAN-OS
    threat log CSV, FMC intrusion event CSV, FortiGate IPS logs, Suricata/OPNsense eve.json, most
    SIEM CSV exports. Attempts only raise CVEs a device here is affected by (P1, targeted).
 
@@ -26,9 +26,9 @@ security fixes.
 
 - Read-only. Never configure a device and never connect to one yourself (no SSH, API or MCP calls
   to devices). The only device access is network-snapshot's own read-only script, which `run`
-  starts itself after the user answers yes to its freshness question, or in unattended mode, and
-  `run`'s own read-only REST API reads: FMC for FTD versions (FMC and FTD, below) and a
-  FortiGate's IPS log (FortiGate IPS log, below).
+  starts itself after the user answers yes to its freshness question, or in unattended mode. It
+  also holds the REST API reads: FMC for FTD versions (FMC and FTD, below) and a FortiGate's IPS
+  log (FortiGate IPS log, below). `run` reads what it saved and contacts nothing.
 - When `run` prints `"status": "question"`, ask the user its `question` word for word, then run
   the same command again with the flag of their answer (`answers.yes` or `answers.no`). Never
   answer it for them, and never add `--refresh-snapshot` or `--unattended` on your own.
@@ -234,11 +234,11 @@ see. Mention those limits when they affect a finding.
 
 FTD firewalls are not snapshotted: list each Firewall Management Center under `fmc:` in
 `inventory.yaml` (name, host, site, username, optional credential; format in
-`references/cisco-ftd.md`). Every `run` (not `--offline`) asks each FMC for its FTD device
-records over the REST API, one token request then GETs only, with a dedicated read-only API user
-whose password is stored like a device password. Never ask the user for that password. The
-FTDs then appear as devices (`cisco_ftd`, every match unconfirmed); an FMC that could not be
-read is a coverage gap with its fix.
+`references/cisco-ftd.md`). Every network-snapshot run asks each FMC for its FTD device records
+over the REST API, one token request then GETs only, with a dedicated read-only API user whose
+password is stored like a device password, and commits them with the snapshot. Never ask the
+user for that password. `run` reads those records: the FTDs appear as devices (`cisco_ftd`,
+every match unconfirmed); an FMC network-snapshot could not read is a coverage gap with its fix.
 
 ### FortiGate IPS log
 
@@ -246,12 +246,12 @@ A `fortinet` device declares its REST API in `inventory.yaml` with `api_credenti
 stored REST API key's name in the shared credential lookup) and, when needed, `api_host`,
 `api_port`, `ca_file`, `verify_tls: false` (lab only), `api_log_source` (disk, memory,
 fortianalyzer, forticloud) and `api_vdom`. Setup, with the API user's read-only profile, is in
-`references/fortinet.md`. Every `run` (not `--offline`) reads the IPS log since the last good read
-(the first run: the last 7 days) and keeps only entries that name a CVE a device here is
-affected by, matched by a CVE in the entry or the IPS signature Fortinet's advisory names. Each
-becomes `EV-TARGETS-VULNERABLE` at P1 with its log entries (time, attack name and ID, source,
-target, action) as evidence; matched entries stay evidence for 30 days
-(`<--out>/history/fortigate-logs.json`). A FortiGate with no `api_credential`, no stored key, or an
+`references/fortinet.md`. Every network-snapshot run reads the IPS log since its last good read
+(the first: the last 7 days) and keeps 30 days of it in the snapshot repo, outside git. `run`
+keeps only the entries that name a CVE a device here is affected by, matched by a CVE in the
+entry or the IPS signature Fortinet's advisory names. Each becomes `EV-TARGETS-VULNERABLE` at
+P1 with its log entries (time, attack name and ID, source, target, action) as evidence, for as
+long as network-snapshot keeps them. A FortiGate with no `api_credential`, no stored key, or an
 API that refused or could not be reached is a coverage gap with its fix. Never ask the user for
 the key and never call the FortiGate API yourself.
 

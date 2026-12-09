@@ -9,6 +9,9 @@
 #               state (ARP, MAC tables, bindings; per VRF) outside git with the previous
 #               run beside it, and joins it into a host table (.snapshot/hosts.csv).
 #               Writes a JSON report: failures first, reboots, changed files, hosts.
+#               Also runs the read-only REST API collectors (api_collectors.py): FTD versions
+#               from each FMC under the inventory's fmc: (committed), and the IPS log of each
+#               FortiGate with an api_credential (kept outside git), GET only.
 # Usage:        python snapshot.py --inventory inventory.yaml [--site S | --device D]
 #                                  [--no-state] [--full] [--health]
 #               python snapshot.py --set-credential <username>
@@ -39,6 +42,7 @@ from pathlib import Path
 import yaml
 
 import pluginlib  # noqa: F401  (puts plugins/network-ops/lib on sys.path)
+import api_collectors
 import credentials
 import hosttable
 from snapshotfiles import slug  # the file each command's output is saved to
@@ -319,7 +323,9 @@ def run(args):
         devices = [d for d in devices if d.get("site") == args.site]
     if args.device:
         devices = [d for d in devices if d["name"] == args.device]
-    if not devices:
+    # the REST API collectors: FMCs (FTD versions) and FortiGate IPS logs (api_collectors.py)
+    fmcs, fgts, api_problems = api_collectors.targets(inv, devices, args.site, args.device)
+    if not devices and not fmcs:
         sys.exit("no devices match that target")
 
     repo.mkdir(parents=True, exist_ok=True)
@@ -418,6 +424,8 @@ def run(args):
         except Exception as e:
             hosts = {"error": f"host table not built: {type(e).__name__}: {e}"}
 
+    api = api_collectors.run(fmcs, fgts, repo, creds) if fmcs or fgts else None
+
     stamp = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
     target = f"site {args.site}" if args.site else f"device {args.device}" if args.device else "all"
     git(repo, "add", "-A")
@@ -452,6 +460,10 @@ def run(args):
         report["hosts"] = hosts
     if args.health:
         report["health"] = health
+    if api or api_problems:
+        report["api_failures"] = (api or {}).get("failures", [])
+        report["api"] = {"fmc": (api or {}).get("fmc", []), "fortigate_logs": (api or {}).get("fortigate_logs", []),
+                         "problems": api_problems}
     (state_dir / "last-report.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
     print(json.dumps(report, indent=1))
 

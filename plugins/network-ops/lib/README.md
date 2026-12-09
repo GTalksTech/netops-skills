@@ -10,9 +10,10 @@ One Python package per job, each a folder directly under `lib/`:
 
 | Package | What it does | Used by |
 |---|---|---|
-| `devicefacts/` | Device facts from saved snapshot files (and, for FTD, saved FMC device records): version, model, internet-facing interfaces, general features (web UI, SNMP, IKE, SSL VPN, Smart Install; never one invented for a single advisory) on / off / unknown, each with the lines that prove it | network-vuln-scan |
+| `devicefacts/` | Device facts from saved snapshot files (and, for FTD, saved FMC device records): version, model, internet-facing interfaces, general features (web UI, SNMP, IKE, SSL VPN, Smart Install; never one invented for a single advisory) on / off / unknown, each with the lines that prove it | network-vuln-scan (network-snapshot: the inventory's `fmc:` scope) |
 | `credentials/` | A device password by credential name: environment variable, then the inventory's command, then the OS credential store | network-snapshot, network-push |
-| `snapshotfiles/` | `slug(cmd)`: the file network-snapshot saves a show command's output to (`show running-config` → `show-running-config.txt`) | network-snapshot, network-vuln-scan |
+| `snapshotfiles/` | Where network-snapshot saves what it collects: `slug(cmd)`, the file a show command's output goes to (`show running-config` → `show-running-config.txt`); `fmc_records_path` and `api_state_path`, the files its REST API collectors write (FMC device records, committed; collector state and the FortiGate IPS log under `.snapshot/api/`); `read_json` | network-snapshot, network-vuln-scan |
+| `devicefacts/fortigate_api.py` | Which FortiGates have their IPS log read over the REST API: `entries(devices)` from the inventory (`api_credential` and its settings), with the problems of any left out | network-snapshot, network-vuln-scan |
 | `devicefacts/tables.py` | Rows from host and link tables: ARP, MAC table, trunks, CDP/LLDP, DHCP snooping and server bindings, FortiGate ARP and interface addresses; `norm_mac`, `short_if` | hosttable |
 | `hosttable/` | The host table: those rows joined into one row per address (ip, mac, vrf, vlan, device, port, kind, sources, note), CSV in and out, new and gone since the last run | network-snapshot |
 
@@ -77,19 +78,22 @@ and naming rules in `net.py` and `naming.yaml` (the interface names that mean "i
 ### FTD through FMC (`devicefacts.fmc`)
 
 Cisco FTD is managed through its Firewall Management Center, so its facts do not come from a
-snapshot folder. The inventory lists each FMC under `fmc:` (next to `devices:`, which
-network-snapshot reads; it ignores `fmc:`):
+snapshot folder. The inventory lists each FMC under `fmc:` (next to `devices:`; network-snapshot's
+SSH logins ignore it, its FMC collector reads it):
 
 ```python
 entries, problems = devicefacts.fmc.entries(inventory)     # [{name, host, site, username, ...}], [why left out]
+entries, problems = devicefacts.fmc.in_scope(inventory, site, device)   # the FMCs a run targets
 recs = devicefacts.fmc.read(entry, saved, platforms, inventory.get("defaults"))
 tags_entry = devicefacts.fmc.ftd_entry(entry, rec["name"], inventory.get("defaults"))
 ```
 
-`saved` is that FMC's device records as network-vuln-scan saved them from FMC's read-only REST
-API (`skills/network-vuln-scan/scripts/fmc_api.py`, to `<out>/fmc/<fmc name>.json`):
-`{fmc, collected, server_version, domains, tls, devices: [{id, name, domain, sw_version, model,
-model_number, ftd_mode}]}`. Each FTD gets a normal record (platform `cisco_ftd`, `version` from
+`saved` is that FMC's device records as network-snapshot's FMC collector read them from FMC's
+read-only REST API (`skills/network-snapshot/scripts/fmc_api.py`), committed to
+`<repo>/<site>/<fmc name>/fmc-device-records.json` (`snapshotfiles.fmc_records_path`):
+`{fmc, server_version, domains, tls, devices: [{id, name, domain, sw_version, model,
+model_number, ftd_mode}]}`, plus `collected`, the read time a caller takes from the collector's
+status file (`snapshotfiles.api_state_path(..., FMC_STATUS)`, field `read_at`). Each FTD gets a normal record (platform `cisco_ftd`, `version` from
 `sw_version` with the FMC and read time as its evidence, `model`), plus `source: fmc`,
 `managed_by`, `collected` and `domain`. There is no config: `features` is empty and exposure is
 the FTD's `exposure` tag (under the fmc entry's `ftd: {<name>: {criticality, exposure}}`), else

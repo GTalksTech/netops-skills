@@ -18,8 +18,8 @@ running-config webvpn`, `show running-config http`).
 ## How FTDs get into the scan
 
 FTD devices are not snapshotted over SSH: their configuration lives in the Firewall Management
-Center. The scan asks each FMC listed in the snapshot repo's `inventory.yaml`, under `fmc:` (next
-to `devices:`; network-snapshot ignores it):
+Center. network-snapshot asks each FMC listed in the snapshot repo's `inventory.yaml`, under
+`fmc:` (next to `devices:`; its SSH logins ignore it), and the scan reads what it saved:
 
 ```yaml
 fmc:
@@ -35,7 +35,8 @@ fmc:
       hq-ftd-01: {criticality: essential, exposure: public}
 ```
 
-Each `run` (unless `--offline`) reads every FMC in scope before the advisory refresh:
+Each network-snapshot run reads every FMC in scope (a `--site` keeps that site's FMCs; a
+`--device` naming an inventory device leaves them out, any other name may be an FTD):
 
 1. `POST /api/fmc_platform/v1/auth/generatetoken` with the user and password (HTTP basic auth).
    This is the only POST, and the token answer carries the domains the user can see.
@@ -43,11 +44,13 @@ Each `run` (unless `--offline`) reads every FMC in scope before the advisory ref
    page by page. A device a parent domain also lists is kept once.
 3. `GET /api/fmc_platform/v1/info/serverversion` (FMC's own version, kept for the record).
 
-Nothing else is sent: the reader refuses any other method or path (`scripts/fmc_api.py`). The
-records are saved to `<--out>/fmc/<fmc name>.json` (default `~/network-security/fmc/`): name,
-domain, `sw_version`, model and mode of each FTD, and when FMC was read. No address, token or
-password is saved. A failed read keeps the last saved records; `--offline` and `fetch` use them
-as they are, and the report says when they were read.
+Nothing else is sent: the reader refuses any other method or path (network-snapshot's
+`scripts/fmc_api.py`). The records are committed with the snapshot to
+`<repo>/<site>/<fmc name>/fmc-device-records.json` (name, domain, `sw_version`, model and mode of
+each FTD), so an FTD upgrade shows in the snapshot diff; when FMC was read and the last error are
+in `<repo>/.snapshot/api/<site>/<fmc name>/fmc-status.json`. No address, token or password is
+saved. A failed read keeps the last records; `run` and `fetch` use them as they are, and the
+report says when they were read. The scan itself never calls FMC.
 
 Each FTD's version proof reads like `FMC hq-fmc device record (domain Global), read 2026-11-26
 10:00: sw_version 7.2.5`. Its exposure is its `ftd:` tag, else a firewall's assumed internet
@@ -56,7 +59,7 @@ edge. With a Cisco PSIRT key, Cisco's openVuln API is asked about each FTD versi
 
 ## The FMC account
 
-- **A read-only account is enough**: the scan only reads. In FMC, System > Users > User Roles,
+- **A read-only account is enough**: network-snapshot only reads. In FMC, System > Users > User Roles,
   copy a role that has Devices > Device Management, clear every Modify permission, and give it to
   the API user. The REST API must be on (System > Configuration > REST API Preferences; on by
   default).
@@ -69,14 +72,14 @@ edge. With a Cisco PSIRT key, Cisco's openVuln API is asked about each FTD versi
 
 ## Coverage gaps
 
-What the run could not get from an FMC is a gap with the change that closes it:
+What network-snapshot's last read could not get from an FMC is a gap with the change that closes it:
 
 | Gap | Fix it gives |
 |---|---|
 | missing key (`key:fmc:<fmc>`) | store the API user's password |
 | device not reached (`unreachable:fmc:<fmc>`) | reach FMC over HTTPS; or set `ca_file` when its certificate could not be checked |
 | API access (`api_access:fmc:<fmc>`) | FMC refused the user (check user, password, REST API on), the role may not read Device Management, or FMC listed no device (domain access) |
-| no snapshot (`no_snapshot:fmc:<fmc>`) | FMC never read (only `--offline` so far): run without it |
+| no snapshot (`no_snapshot:fmc:<fmc>`) | FMC never read: run network-snapshot |
 | output (`output:<ftd>:fmc`) | FMC lists no version for that FTD |
 
 ## Advisories

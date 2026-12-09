@@ -33,7 +33,9 @@ PROMPT = ("Scan my lab network for vulnerabilities and tell me which ones affect
           "is no. Judge every match the scan hands you, then finish the run.")
 
 
-def build(dest, now=None):
+def build(dest, now=None, cache=None):
+    """cache: the advisory cache to copy in (default the recorded one; the rolling second-model
+    check, second_opinion.py, passes the newest advisories it fetched)."""
     now = now or dt.datetime.now(dt.timezone.utc)
     dest = Path(dest)
     shutil.copytree(PLUGIN, dest / "plugin", ignore=shutil.ignore_patterns(*LEFT_OUT))
@@ -49,8 +51,8 @@ def build(dest, now=None):
         {"taken": now.astimezone().strftime("%Y-%m-%d %H:%M"), "target": "all", "commit": "eval000",
          "devices_ok": list(LAB), "failures": [], "unsupported_commands": {}, "command_errors": {}}, indent=1),
         encoding="utf-8")
-    cache = dest / "sec" / "advisories"
-    shutil.copytree(FX / "eval-lab" / "advisories", cache)
+    src, cache = cache or FX / "eval-lab" / "advisories", dest / "sec" / "advisories"
+    shutil.copytree(src, cache)
     idx = json.loads((cache / "index.json").read_text(encoding="utf-8"))
     idx["fetched"] = (now - dt.timedelta(hours=1)).isoformat(timespec="seconds")
     (cache / "index.json").write_text(json.dumps(idx, indent=1), encoding="utf-8")

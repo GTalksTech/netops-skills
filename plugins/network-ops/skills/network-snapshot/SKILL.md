@@ -16,9 +16,13 @@ You run a bundled script that does all device access, then you explain the resul
    keeping this run and the one before.
 4. Joins ARP, MAC tables, CDP/LLDP and DHCP into a **host table**, `.snapshot/hosts.csv`, one row
    per address with the tables that showed it.
+5. Reads two REST APIs, GET only, when the inventory asks: FTD versions from each FMC under
+   `fmc:` (committed), and the IPS log of each FortiGate with an `api_credential` (kept outside
+   git). Details: [references/coverage.md](references/coverage.md), REST API collectors.
 
 Files in this skill's folder:
 - `scripts/snapshot.py`: the engine. `scripts/fortigate_guard.py`: the read-only FortiGate login.
+  `scripts/api_collectors.py` with `fmc_api.py` and `fortigate_logs.py`: the REST API reads.
 - `platforms/<device_type>.yaml`: one platform profile each, with its status (untested,
   lab-tested, tested).
 - `inventory.example.yaml`, `requirements.txt`.
@@ -71,7 +75,8 @@ to `<repo>/.snapshot/last-report.json`.
 ## Report to the user, in this order
 
 1. **Failures first**, with the likely fix. A FortiGate refused for paging or VDOMs is a failure
-   with a one-line fix the user makes; say it plainly.
+   with a one-line fix the user makes; say it plainly. Then `api_failures` (an FMC or FortiGate
+   API read that failed), each with its fix.
 2. **Reboots.**
 3. **What changed, per device**, from `git -C <repo> diff HEAD~1 HEAD -- <site>/<device>/`, in
    network terms, quoting the key lines.

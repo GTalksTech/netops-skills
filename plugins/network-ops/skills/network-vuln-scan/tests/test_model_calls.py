@@ -1,0 +1,453 @@
+# Tests for the run-time path of ADR 0002 on Cisco IOS XE (issue #57): the vendor's full advisory
+# text and check commands reach the scan, the script runs those commands on the saved snapshot
+# output and records the exact lines, the model's call is accepted only when every quote exists
+# word for word, and the accepted call shows in the report JSON with its proof and sources.
+# Seam 2 (advisory fetch): recorded vendor responses in, the cache record out.
+# Seam 1 (the scan run): a snapshot folder, a recorded advisory cache and recorded model calls in
+# (fixtures/model-calls), the report JSON out. Offline; the clock is pinned (modelcalls_lab.NOW).
+import json
+import sys
+
+import pytest
+
+import modelcalls_lab as lab
+from modelcalls_lab import NO_COND, SDWAN, SNMP, WEBUI, WEBUI_2, CONFIG
+
+import advisories  # noqa: E402  (on the path through modelcalls_lab)
+import applicability  # noqa: E402
+import evidence  # noqa: E402
+import vulnscan  # noqa: E402
+
+WEBUI_CMD = "show running-config | include ip http server|secure|active"
+WEBUI_SOURCE = "Cisco CSAF cisco-sa-iosxe-webui-privesc-j22SaA4z, section Vulnerable Products"
+
+
+@pytest.fixture(autouse=True)
+def clock(monkeypatch):
+    lab.pin_clock(monkeypatch)
+
+
+def judged(tmp_path, calls=None, **kw):
+    repo, out = lab.network(tmp_path, **kw)
+    lab.write_calls(out, lab.recorded_calls() if calls is None else calls)
+    return lab.build(repo, out)
+
+
+def recorded(cid, device):
+    return next(dict(c) for c in lab.recorded_calls() if c["cve"] == cid and c["device"] == device)
+
+
+# ---------- seam 2: the advisory text reaches the cache in full, with its sources ----------
+def test_cisco_condition_text_and_check_commands_reach_the_cache_uncut():
+    rec = next(r for r in lab.records() if r["id"] == WEBUI)
+    adv = rec["advisory"]
+    raw = next(n["text"] for n in lab.load(lab.REC / "cisco" / "j22SaA4z.json")["document"]["notes"]
+               if n["title"] == "Vulnerable Products")
+    assert len(raw) > 1300                                         # well past the old 400-character cut
+    assert adv["condition"]["text"].split() == raw.split()         # every word of Cisco's section
+    assert adv["condition"]["text"].endswith("these vulnerabilities are not exploitable over HTTPS.")
+    assert adv["condition"]["source"] == WEBUI_SOURCE
+    assert adv["check_commands"] == [{"command": WEBUI_CMD, "source": WEBUI_SOURCE, "url": adv["url"]}]
+    assert adv["workaround"]["text"].startswith("There are no workarounds that address these vulnerabilities.")
+    assert "access-list 75 deny   any" in adv["workaround"]["text"]     # the example config, spacing kept
+    assert adv["workaround"]["source"].endswith("section Workarounds")
+    assert adv["id"] == "cisco-sa-iosxe-webui-privesc-j22SaA4z" and adv["revision"] == "2.6.0"
+    assert adv["url"].endswith("/CiscoSecurityAdvisory/cisco-sa-iosxe-webui-privesc-j22SaA4z")
+
+
+def test_every_check_command_cisco_gives_is_found_once_in_its_order():
+    adv = next(r for r in lab.records() if r["id"] == SNMP)["advisory"]
+    assert [c["command"] for c in adv["check_commands"]] == [
+        "show running-config | include snmp-server community",
+        "show running-config | include snmp-server group", "show snmp user"]
+    # a command named only in a sentence, and one after a bare prompt
+    assert advisories.cisco_check_commands(
+        "use the show running-config | section router bgp EXEC CLI command. If\n# show ip bgp summary\nBGP") == [
+        "show running-config | section router bgp", "show ip bgp summary"]
+    assert advisories.cisco_check_commands("This vulnerability affects all releases.") == []
+
+
+# ---------- the vendor's check commands, run on the saved files ----------
+CFG = """hostname r1
+interface GigabitEthernet1
+ description uplink
+ ip address 10.0.0.1 255.255.255.0
+!
+router bgp 65001
+ neighbor 10.0.0.2 remote-as 65002
+ address-family ipv4
+  neighbor 10.0.0.2 activate
+!
+ip http server
+snmp-server community s3cret RO
+"""
+
+
+def folder(tmp_path, **files):
+    for name, text in {CONFIG: CFG, **files}.items():
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    return tmp_path
+
+
+def shown(res):
+    return [(x["line"], x["text"]) for x in res["lines"]]
+
+
+def test_show_running_config_filters_give_the_exact_lines_with_file_and_line(tmp_path):
+    f = folder(tmp_path)
+    inc = evidence.run("show running-config | include ip http server|secure|active", f, CONFIG)
+    assert (inc["status"], inc["file"], shown(inc)) == ("ran", CONFIG, [(11, "ip http server")])
+    sec = evidence.run("show running-config | section router bgp", f, CONFIG)
+    assert shown(sec) == [(6, "router bgp 65001"), (7, " neighbor 10.0.0.2 remote-as 65002"),
+                          (8, " address-family ipv4"), (9, "  neighbor 10.0.0.2 activate")]
+    beg = evidence.run("show run | begin ^ip http", f, CONFIG)
+    assert shown(beg) == [(11, "ip http server"), (12, "snmp-server community <hidden> RO")]     # secret hidden
+    exc = evidence.run("show running-config | exclude ^ |^!|snmp", f, CONFIG)
+    assert [t for _, t in shown(exc)] == ["hostname r1", "interface GigabitEthernet1", "router bgp 65001",
+                                          "ip http server"]
+    none = evidence.run("show running-config | include ip dhcp snooping", f, CONFIG)
+    assert (none["status"], none["matched"], none["lines"]) == ("ran", 0, [])
+
+
+def test_other_show_commands_are_answered_from_their_saved_output_only(tmp_path):
+    f = folder(tmp_path, **{"show-snmp-user.txt": "User name: monitor\nEngine ID: 8000\nGroup-name: v3group\n"})
+    got = evidence.run("show snmp user", f, CONFIG)
+    assert (got["file"], shown(got)[0]) == ("show-snmp-user.txt", (1, "User name: monitor"))
+    assert shown(evidence.run("show snmp user | include Group", f, CONFIG)) == [(3, "Group-name: v3group")]
+    missing = evidence.run("show vstack config", f, CONFIG)
+    assert missing["status"] == "no saved output" and missing["file"] == "show-vstack-config.txt"
+    assert missing["lines"] == []
+    # never answered from the plain config: these print what the saved config does not hold
+    assert evidence.run("show running-config all | include http", f, CONFIG)["status"] == "no saved output"
+    assert evidence.run("show running-config | count http", f, CONFIG)["status"] == "not supported"
+    assert evidence.run("show running-config | include (a+)+b", f, CONFIG)["status"] == "not supported"
+    assert evidence.run("copy running-config tftp:", f, CONFIG)["status"] == "not supported"
+
+
+def test_a_filter_pattern_is_read_as_ios_reads_it(tmp_path):
+    f = folder(tmp_path)
+    # the spaces inside a pattern are part of it: two spaces reach only the nested neighbor line
+    assert shown(evidence.run("show running-config | include ^  neighbor", f, CONFIG)) == [
+        (9, "  neighbor 10.0.0.2 activate")]
+    assert shown(evidence.run("show running-config | include ^ neighbor", f, CONFIG)) == [
+        (7, " neighbor 10.0.0.2 remote-as 65002")]
+    # '_' is a delimiter (here the end of the line), but a plain character inside [...]
+    assert shown(evidence.run("show running-config | include bgp 65001_", f, CONFIG)) == [(6, "router bgp 65001")]
+    assert evidence.run("show running-config | include bgp[_]65001", f, CONFIG)["lines"] == []
+
+
+def test_an_empty_or_cut_short_config_is_never_read_as_nothing_configured(tmp_path):
+    f = folder(tmp_path, **{CONFIG: "Building configuration...\n"})
+    got = evidence.run("show running-config | include snmp-server community", f, CONFIG)
+    assert got["status"] == "no saved output" and "nearly empty" in got["note"]
+
+
+# ---------- seam 1: the first pass gathers the evidence and waits for the model ----------
+def test_first_pass_lists_each_match_with_the_vendor_text_and_the_evidence(tmp_path):
+    repo, out = lab.network(tmp_path)
+    rep, doc = lab.build(repo, out)
+    assert rep["model_calls"]["waiting"] == rep["model_calls"]["to_judge"] == 10
+    assert rep["model_calls"]["accepted"] == 0
+    adv = doc["advisories"]["cisco-sa-iosxe-webui-privesc-j22SaA4z"]
+    assert adv["condition"]["text"].startswith("These vulnerabilities affect Cisco IOS XE Software if the web UI")
+    assert len(adv["condition"]["text"]) > 1300
+    req = next(r for r in doc["to_judge"] if (r["cve"], r["device"]) == (WEBUI, "rtr-01"))
+    assert req["version"]["text"] == "show-version.txt: Cisco IOS XE Software, Version 17.09.04"
+    assert req["evidence"] == [{"command": WEBUI_CMD, "status": "ran", "file": CONFIG, "matched": 2,
+                                "lines": [{"line": 8, "text": "ip http server"},
+                                          {"line": 9, "text": "ip http secure-server"}],
+                                "truncated": False, "note": None}]
+    snmp = next(r for r in doc["to_judge"] if (r["cve"], r["device"]) == (SNMP, "rtr-01"))
+    assert snmp["evidence"][0]["lines"] == [{"line": 12, "text": "snmp-server community <hidden> RO 99"}]
+    assert [e["status"] for e in snmp["evidence"]] == ["ran", "ran", "no saved output"]
+    # until the model has judged it, a match keeps the call it had and says it is waiting
+    sec, x = lab.entry(rep, WEBUI, "rtr-01")
+    assert sec == "findings" and x["model_call"] == {"state": "waiting"}
+
+
+# ---------- seam 1: recorded model calls, checked and shown with their proof ----------
+def test_recorded_affected_call_is_accepted_with_its_proof_and_sources(tmp_path):
+    rep, doc = judged(tmp_path)
+    assert rep["model_calls"]["accepted"] == 10 and doc["to_judge"] == []
+    sec, x = lab.entry(rep, WEBUI, "rtr-01")
+    assert sec == "findings" and x["status"] == "affected" and x["model_call"] == {"state": "accepted"}
+    p = x["proof"]
+    assert p["basis"].startswith("model call")
+    assert p["version"] == "show-version.txt: Cisco IOS XE Software, Version 17.09.04"
+    assert p["vendor_quote"] == {
+        "text": "These vulnerabilities affect Cisco IOS XE Software if the web UI feature is enabled.",
+        "field": "condition", "source": WEBUI_SOURCE,
+        "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/"
+               "cisco-sa-iosxe-webui-privesc-j22SaA4z"}
+    assert p["evidence"] == [{"file": CONFIG, "line": 8, "text": "ip http server"},
+                             {"file": CONFIG, "line": 9, "text": "ip http secure-server"}]
+    assert p["lines"] == ["ip http server", "ip http secure-server"]
+    assert p["reasoning"].startswith("Both ip http server and ip http secure-server")
+    assert p["advisory"]["id"] == "cisco-sa-iosxe-webui-privesc-j22SaA4z" and p["advisory"]["revision"] == "2.6.0"
+    assert p["sources"]["status"] == "the model running the skill"
+    assert p["sources"]["vendor_quote"] == WEBUI_SOURCE
+    assert p["sources"]["version_match"] == "Cisco CSAF cisco-sa-iosxe-webui-privesc-j22SaA4z"
+    assert set(p["sources"]) >= {"status", "reasoning", "version", "version_match", "vendor_quote", "evidence",
+                                 "checks"}
+    # in CISA KEV with the web UI on a device that faces the internet: P1, as before
+    assert x["priority"] == "P1" and x["inputs"]["publicly_exposed"]
+    f = next(f for f in rep["findings"] if f["id"] == WEBUI)
+    assert f["links"]["advisory"].endswith("cisco-sa-iosxe-webui-privesc-j22SaA4z")
+    md = vulnscan.report.markdown(rep, vulnscan.load_checks())
+    assert "These vulnerabilities affect Cisco IOS XE Software if the web UI feature is enabled." in md
+
+
+def test_recorded_not_affected_calls_rest_on_quoted_lines_or_on_empty_check_output(tmp_path):
+    rep, _ = judged(tmp_path)
+    sec, x = lab.entry(rep, WEBUI, "rtr-02")
+    assert sec == "not_affected" and x["status"] == "not affected" and x["priority"] == "P4"
+    assert x["proof"]["vendor_quote"]["text"] == ("If either command is present, the HTTP Server feature is "
+                                                  "enabled for the system.")
+    assert x["proof"]["evidence"] == [{"file": CONFIG, "line": 8, "text": "no ip http server"},
+                                      {"file": CONFIG, "line": 9, "text": "no ip http secure-server"}]
+    assert x["proof"]["checks"][0]["command"] == WEBUI_CMD and x["proof"]["checks"][0]["source"] == WEBUI_SOURCE
+    # nothing configured: the proof is the vendor's own check commands printing nothing
+    sec, x = lab.entry(rep, SNMP, "rtr-02")
+    assert sec == "not_affected" and x["proof"]["lines"] == []
+    assert [(c["command"], c["file"], c["matched"]) for c in x["proof"]["checks"]] == [
+        ("show running-config | include snmp-server community", CONFIG, 0),
+        ("show running-config | include snmp-server group", CONFIG, 0)]
+    assert "prints nothing" in x["proof"]["condition"]
+    # the affected and the not-affected device of one CVE sit in their own sections
+    assert lab.entry(rep, SNMP, "rtr-01")[0] == "findings"
+    assert WEBUI not in {f["id"] for f in rep["findings"] for d in f["devices"] if d["device"] == "rtr-02"}
+
+
+def test_an_advisory_that_names_no_condition_is_affected_on_version_with_the_vendor_sentence(tmp_path):
+    rep, _ = judged(tmp_path)
+    for dev in ("rtr-01", "rtr-02"):
+        sec, x = lab.entry(rep, NO_COND, dev)
+        assert sec == "findings" and x["status"] == "affected"
+        p = x["proof"]
+        assert p["no_condition"] is True and p["evidence"] == [] and p["checks"] == []
+        assert p["vendor_quote"]["text"].endswith("No specific configuration is required.")
+        assert p["vendor_quote"]["source"].endswith("section Vulnerable Products")
+        assert "17.09.04 is listed as affected" in p["version_match"]
+        assert "names no configuration condition" in p["condition"]
+
+
+def test_a_recorded_unconfirmed_call_stays_unconfirmed_with_the_models_reasoning(tmp_path):
+    rep, _ = judged(tmp_path)
+    sec, x = lab.entry(rep, SDWAN, "rtr-01")
+    assert sec == "unconfirmed" and x["status"] == "unconfirmed"
+    assert "Controller mode" in x["proof"]["reasoning"]
+    assert x["check_commands"][0] == "show running-config | include snmp-server community"
+    assert x["conditions"].startswith("Cisco IOS XE Software\nAt the time of publication")
+    assert lab.entry(rep, SDWAN, "rtr-02")[0] == "not_affected"
+
+
+def test_accepted_calls_read_no_per_cve_data_from_the_skill_settings(tmp_path, monkeypatch):
+    rep, _ = judged(tmp_path / "with")
+    monkeypatch.setattr(applicability, "load_conditions", lambda: {})      # settings/conditions.yaml gone
+    bare, _ = judged(tmp_path / "without")
+    assert bare["model_calls"]["accepted"] == 10
+    for cid in (WEBUI, WEBUI_2, SNMP, SDWAN, NO_COND):
+        for dev in ("rtr-01", "rtr-02"):
+            (s1, a), (s2, b) = lab.entry(rep, cid, dev), lab.entry(bare, cid, dev)
+            assert s1 == s2 and a["proof"] == b["proof"] and a["priority"] == b["priority"], (cid, dev)
+
+
+# ---------- the quote check ----------
+def rejected(tmp_path, cid, device, **change):
+    calls = [c for c in lab.recorded_calls() if (c["cve"], c["device"]) != (cid, device)]
+    rep, doc = judged(tmp_path, calls + [{**recorded(cid, device), **change}])
+    bad = [r for r in rep["model_calls"]["rejected_calls"]]
+    assert [(r["cve"], r["device"]) for r in bad] == [(cid, device)], rep["model_calls"]
+    again = next(r for r in doc["to_judge"] if (r["cve"], r["device"]) == (cid, device))
+    assert again["state"] == "rejected" and again["problems"] == bad[0]["problems"]
+    return rep, " ".join(bad[0]["problems"])
+
+
+def test_a_vendor_sentence_that_is_not_in_the_advisory_is_never_accepted(tmp_path):
+    rep, why = rejected(tmp_path, WEBUI, "rtr-02",
+                        vendor_quote="These vulnerabilities do not affect devices that have the web UI disabled.")
+    assert "not in the advisory's condition or workaround text word for word" in why
+    # the call the model wanted is not counted: the match keeps the call it had, marked rejected
+    sec, x = lab.entry(rep, WEBUI, "rtr-02")
+    assert x["model_call"]["state"] == "rejected" and x["model_call"]["status"] == "not affected"
+    assert not x["proof"]["basis"].startswith("model call")
+    assert rep["model_calls"]["accepted"] == 9
+
+
+def test_a_vendor_quote_must_be_whole_sentences(tmp_path):
+    # Cisco: "If SNMP is not enabled, the device is not affected by this vulnerability." A quote
+    # that drops the condition, or stops before the sentence ends, is not the vendor's sentence.
+    _, why = rejected(tmp_path / "a", SDWAN, "rtr-02", vendor_quote="the device is not affected by this vulnerability.")
+    assert "as a whole sentence" in why
+    _, why = rejected(tmp_path / "b", WEBUI, "rtr-01", vendor_quote="These vulnerabilities affect Cisco IOS XE Software")
+    assert "as a whole sentence" in why
+
+
+def test_a_not_affected_call_cannot_leave_out_what_a_check_command_printed(tmp_path):
+    # rtr-01 has an SNMP community. Naming only the command that printed nothing is not enough.
+    change = {"status": "not affected", "evidence": [], "commands": ["show running-config | include snmp-server group"]}
+    rep, why = rejected(tmp_path / "a", SNMP, "rtr-01", **change)
+    assert "'show running-config | include snmp-server community' printed lines this not-affected call does not " \
+           "account for" in why
+    assert lab.entry(rep, SNMP, "rtr-01")[0] == "findings"
+    # nor can it rest on a saved line alone, with none of the vendor's check commands
+    line = {"file": CONFIG, "line": 1, "text": "hostname rtr-02"}
+    _, why = rejected(tmp_path / "b", WEBUI, "rtr-02", evidence=[line], commands=[])
+    assert "must name at least one of the vendor's check commands" in why
+
+
+def test_a_rejected_call_never_leaves_a_not_affected_standing_against_it(tmp_path):
+    # the script's own call on rtr-02 is not affected; the model says affected, with a line that is not there
+    line = {"file": CONFIG, "line": 8, "text": "ip http server"}
+    rep, _ = rejected(tmp_path, WEBUI, "rtr-02", status="affected", evidence=[line], commands=[])
+    sec, x = lab.entry(rep, WEBUI, "rtr-02")
+    assert sec == "unconfirmed" and x["status"] == "unconfirmed" and x["lead"] == "affected"
+    assert x["proof"]["condition"].startswith("the model's call on the vendor's advisory could not be verified")
+    assert x["check_commands"] == [WEBUI_CMD] and x["priority"] != "P4"
+
+
+def test_a_config_line_that_is_not_in_the_saved_file_is_never_accepted(tmp_path):
+    # the device has 'ip http server' on line 8: a not-affected call quoting 'no ip http server'
+    line = {"file": CONFIG, "line": 8, "text": "no ip http server"}
+    rep, why = rejected(tmp_path, WEBUI, "rtr-01", status="not affected", evidence=[line], commands=[])
+    assert f"{CONFIG} line 8 does not read \"no ip http server\"" in why
+    sec, x = lab.entry(rep, WEBUI, "rtr-01")
+    assert sec == "findings" and x["status"] == "affected"       # still listed as affected
+    # the right text at the wrong line number, and a file outside the device's folder
+    _, why = rejected(tmp_path / "b", WEBUI, "rtr-01", evidence=[{"file": CONFIG, "line": 3, "text": "ip http server"}])
+    assert "line 3 does not read" in why
+    _, why = rejected(tmp_path / "c", WEBUI, "rtr-01",
+                      evidence=[{"file": "../rtr-02/" + CONFIG, "line": 8, "text": "no ip http server"}])
+    assert "no line 8 in a saved file named" in why
+
+
+def test_a_call_must_rest_on_what_its_status_needs(tmp_path):
+    _, why = rejected(tmp_path / "a", SNMP, "rtr-02", commands=[])
+    assert "a not-affected call must name at least one of the vendor's check commands the script ran" in why
+    _, why = rejected(tmp_path / "b", SNMP, "rtr-02", commands=["show snmp user"])
+    assert "gives no evidence" in why and "no saved output" in why
+    _, why = rejected(tmp_path / "c", SNMP, "rtr-02", commands=["show running-config | include snmp"])
+    assert "is not a check command the script ran" in why
+    _, why = rejected(tmp_path / "d", WEBUI, "rtr-01", evidence=[])
+    assert "an affected call on a condition must quote at least one saved line" in why
+    _, why = rejected(tmp_path / "e", SNMP, "rtr-02", status="clean")
+    assert "is not one of" in why
+    _, why = rejected(tmp_path / "f", SDWAN, "rtr-01", reasoning="")
+    assert "must say in reasoning what is missing" in why
+
+
+def test_a_call_made_on_other_evidence_is_not_used(tmp_path):
+    # the web UI was off when the model judged rtr-02; it has been turned on since
+    devices = {**lab.DEVICES, "rtr-02": {**lab.DEVICES["rtr-02"],
+                                         CONFIG: lab.WEB_OFF.replace("no ip http server", "ip http server")}}
+    rep, doc = judged(tmp_path, devices=devices)
+    sec, x = lab.entry(rep, WEBUI, "rtr-02")
+    assert x["model_call"]["state"] == "stale" and sec == "findings" and x["status"] == "affected"
+    again = next(r for r in doc["to_judge"] if (r["cve"], r["device"]) == (WEBUI, "rtr-02"))
+    assert again["state"] == "stale" and again["evidence"][0]["lines"][0] == {"line": 8, "text": "ip http server"}
+    assert lab.entry(rep, SNMP, "rtr-02")[1]["model_call"] == {"state": "accepted"}     # its evidence is unchanged
+
+
+def test_classic_ios_and_records_without_the_vendor_text_stay_off_this_path(tmp_path):
+    classic = {"rtr-01": {**lab.DEVICES["rtr-01"], "show-version.txt":
+                          "Cisco IOS Software, C2960X Software (C2960X-UNIVERSALK9-M), Version 15.2(4)E10\n"}}
+    rep, doc = judged(tmp_path / "ios", devices=classic)
+    assert rep["model_calls"]["to_judge"] == 0 and rep["model_calls"]["accepted"] == 0 and doc["to_judge"] == []
+    old = [{k: v for k, v in r.items() if k != "advisory"} for r in lab.records()]      # a cache from before
+    rep, doc = judged(tmp_path / "old", recs=old)
+    assert rep["model_calls"]["to_judge"] == 0 and rep["model_calls"]["accepted"] == 0
+    assert "model_call" not in lab.entry(rep, WEBUI, "rtr-01")[1]
+
+
+def test_an_unreadable_calls_file_is_said_and_uses_no_call(tmp_path):
+    repo, out = lab.network(tmp_path)
+    lab.write_calls(out, []).write_text("{not json", encoding="utf-8")
+    rep, _ = lab.build(repo, out)
+    assert rep["model_calls"]["accepted"] == 0 and rep["model_calls"]["waiting"] == 10
+    assert any("calls file" in n and "could not be read" in n for n in rep["notes"])
+
+
+# ---------- the run command: first pass, the model's calls, second pass ----------
+def run(repo, out, monkeypatch, capsys, *argv):
+    monkeypatch.setattr(sys, "argv", ["vulnscan.py", "run", "--repo", str(repo), "--out", str(out),
+                                      "--keep-snapshot", *argv])
+    monkeypatch.setattr(sys, "stdin", None)
+    assert vulnscan.main() == 0
+    return json.loads(capsys.readouterr().out)
+
+
+@pytest.fixture
+def fetched(monkeypatch):
+    """The advisory refresh stands in for the internet and counts how often it ran."""
+    n = {"fetch": 0}
+
+    def fetch(*a, **k):
+        n["fetch"] += 1
+        return {}
+    monkeypatch.setattr(vulnscan.advisories, "fetch", fetch)
+    return n
+
+
+def test_run_waits_for_the_models_calls_then_judged_checks_them(tmp_path, monkeypatch, capsys, fetched):
+    repo, out = lab.network(tmp_path)
+    first = run(repo, out, monkeypatch, capsys)
+    assert list(first)[0] == "status" and first["status"] == "judge"
+    assert first["model_calls"]["to_judge"] == 10 and "--judged" in first["model_calls"]["how"]
+    doc = lab.load(first["model_calls"]["to_judge_file"])
+    assert len(doc["to_judge"]) == 10 and "cisco-sa-snmp-x4LPhte" in doc["advisories"]
+    assert first["model_calls"]["calls_file"] == str(out / "calls" / "calls.json")
+    # the first pass writes its report but is not yet "the last run" the next one compares with
+    assert lab.load(out / "reports" / "last-report.json")["model_calls"]["pass"] == "waiting for the model's calls"
+    assert not (out / "history").exists()
+
+    lab.write_calls(out, lab.recorded_calls())          # what the model does between the passes
+    second = run(repo, out, monkeypatch, capsys, "--judged")
+    assert "status" not in second
+    assert second["model_calls"]["accepted"] == 10 and second["model_calls"]["rejected_calls"] == []
+    assert fetched["fetch"] == 1                         # the advisories were not refreshed again
+    assert second["changes"] == ["First run: nothing to compare with yet."]
+    rep = lab.load(out / "reports" / "last-report.json")
+    assert rep["model_calls"]["pass"] == "final" and rep["advisory_cache"]["refreshed"] is True
+    assert lab.entry(rep, WEBUI, "rtr-02")[0] == "not_affected"
+    assert lab.entry(rep, NO_COND, "rtr-01")[1]["proof"]["no_condition"] is True
+    assert (out / "history" / "last-calls.json").exists()
+    assert lab.load(out / "calls" / "to-judge.json")["to_judge"] == []
+
+    third = run(repo, out, monkeypatch, capsys)          # a later run reuses the calls: nothing to judge
+    assert "status" not in third and third["model_calls"]["accepted"] == 10
+    assert third["changes"][0].startswith("Nothing changed since the last run")
+
+
+def test_a_judged_pass_with_a_rejected_call_waits_once_for_its_correction(tmp_path, monkeypatch, capsys, fetched):
+    repo, out = lab.network(tmp_path)
+    run(repo, out, monkeypatch, capsys)
+    good = recorded(WEBUI, "rtr-02")
+    others = [c for c in lab.recorded_calls() if (c["cve"], c["device"]) != (WEBUI, "rtr-02")]
+    lab.write_calls(out, others + [{**good, "vendor_quote": "The web UI feature is disabled on this device."}])
+    second = run(repo, out, monkeypatch, capsys, "--judged")
+    assert second["status"] == "judge" and "Correct each once" in second["model_calls"]["how"]
+    assert [(r["cve"], r["device"]) for r in second["model_calls"]["rejected_calls"]] == [(WEBUI, "rtr-02")]
+    assert "word for word" in second["model_calls"]["rejected_calls"][0]["problems"][0]
+    assert not (out / "history").exists()               # still the same run
+    # corrected: the run ends with every call accepted
+    lab.write_calls(out, others + [good])
+    third = run(repo, out, monkeypatch, capsys, "--judged")
+    assert "status" not in third and third["model_calls"]["accepted"] == 10
+    assert third["changes"] == ["First run: nothing to compare with yet."] and fetched["fetch"] == 1
+    # not corrected: the second judged pass ends the run anyway and reports the call as it is
+    repo, out = lab.network(tmp_path / "again")
+    run(repo, out, monkeypatch, capsys)
+    lab.write_calls(out, others + [{**good, "vendor_quote": "The web UI feature is disabled on this device."}])
+    run(repo, out, monkeypatch, capsys, "--judged")
+    last = run(repo, out, monkeypatch, capsys, "--judged")
+    assert "status" not in last and last["model_calls"]["rejected"] == 1
+    assert (out / "history" / "last-calls.json").exists()
+
+
+def test_an_unattended_run_never_waits_and_keeps_the_scripts_own_calls(tmp_path, monkeypatch, capsys, fetched):
+    repo, out = lab.network(tmp_path)
+    got = run(repo, out, monkeypatch, capsys, "--unattended")
+    assert "status" not in got and got["model_calls"]["waiting"] == 10
+    assert (out / "history" / "last-calls.json").exists()
+    rep = lab.load(out / "reports" / "last-report.json")
+    assert rep["model_calls"]["pass"] == "final" and lab.entry(rep, WEBUI, "rtr-01")[1]["status"] == "affected"

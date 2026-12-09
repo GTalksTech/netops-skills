@@ -718,6 +718,56 @@ def _cisco_note(doc, title):
     return next((n.get("text", "") for n in doc.get("notes", []) if (n.get("title") or "").lower() == title), "")
 
 
+# Cisco shows a check command twice in its "Vulnerable Products" text: in a sentence ("use the
+# show running-config | include ip http CLI command") and as an example at a device prompt
+# ("Router# show running-config | include ip http").
+CISCO_PROMPT_CMD = re.compile(r"^[ \t]*[\w.:/()-]*[#>][ \t]*(show[ \t]+\S[^\r\n]*?)[ \t]*$", re.M)
+CISCO_PROSE_CMD = re.compile(r"\bthe (show[ \t]+[^\r\n]*?)[ \t]+(?:(?:privileged[ \t]+)?EXEC[ \t]+|CLI[ \t]+)*"
+                             r"commands?\b")
+
+
+def cisco_check_commands(text):
+    """The show commands a Cisco advisory gives to check a device, in the order it gives them,
+    each once, written as Cisco writes them (the output filter and its pattern kept whole)."""
+    found = [(m.start(1), m.group(1)) for m in CISCO_PROMPT_CMD.finditer(text or "")]
+    for m in CISCO_PROSE_CMD.finditer(text or ""):
+        pos = m.start(1)
+        for part in re.split(r"[ \t]+and[ \t]+(?=show[ \t])", m.group(1)):     # "the show A and show B commands"
+            found.append((pos, part))
+            pos += len(part) + 1
+    out = []
+    for _, cmd in sorted(found, key=lambda x: x[0]):
+        cmd = cmd.strip()       # spaces inside a filter's pattern are part of it
+        if cmd not in out:
+            out.append(cmd)
+    return out
+
+
+def _advisory_text(text):
+    """A vendor's text kept whole for the model to read and quote: line ends made plain, nothing cut."""
+    text = str(text or "").replace("\r\n", "\n").replace("\r", "\n")
+    return "\n".join(ln.rstrip() for ln in text.split("\n")).strip()
+
+
+def cisco_advisory(doc, aid, url):
+    """What the run-time path (ADR 0002) reads from one Cisco advisory, each field with the place
+    it came from: the condition (the whole "Vulnerable Products" text), the check commands Cisco
+    gives in it, and the whole workaround text. None when the advisory has no condition text."""
+    def field(title):
+        note = next((n for n in doc.get("notes", []) if (n.get("title") or "").lower() == title), None)
+        text = _advisory_text((note or {}).get("text"))
+        return {"text": text, "source": f"Cisco CSAF {aid}, section {note.get('title')}", "url": url} if text else None
+    cond = field("vulnerable products")
+    if not cond:
+        return None
+    track = doc.get("tracking") or {}
+    return {"id": aid, "url": url, "revision": track.get("version"),
+            "updated": str(track.get("current_release_date") or "")[:10], "condition": cond,
+            "check_commands": [{"command": c, "source": cond["source"], "url": url}
+                               for c in cisco_check_commands(cond["text"])],
+            "workaround": field("workarounds")}
+
+
 def _cisco_families(tree):
     """product_id -> product family for families that carry no release leaves (IOS XR, ISE: Cisco's
     CSAF names the product only and leaves the releases to its bug IDs and fixed-software text)."""
@@ -734,7 +784,8 @@ def from_cisco_csaf(csaf, cid, product_rx):
     product family. When the advisory names this platform's product with no releases (IOS XR, ISE),
     Cisco's text only, with "affected": None (the versions stay CVE.org's). None when the advisory
     does not name this platform's product, so the CVE falls back to CVE.org. No vendor severity:
-    the CSAF carries CVSS only (SIR comes from openVuln)."""
+    the CSAF carries CVSS only (SIR comes from openVuln). "advisory": Cisco's condition text, check
+    commands and workaround in full, each with its source (cisco_advisory)."""
     vulns = [v for v in csaf.get("vulnerabilities", []) if v.get("cve") == cid]
     if not vulns:
         return None
@@ -759,6 +810,7 @@ def from_cisco_csaf(csaf, cid, product_rx):
     mine = vulns[0]
     score = next((s["cvss_v3"] for s in mine.get("scores", []) if "cvss_v3" in s), None)
     self_ref = [r["url"] for r in doc.get("references", []) if r.get("category") == "self" and r.get("url")]
+    refs = self_ref or ([CISCO_ADVISORY + aid] if aid else [])
     return {"source": f"{CVE_ORG} (text from Cisco CSAF {aid})" if text_only else f"Cisco CSAF {aid}",
             "affected": None if text_only else
             [{"product": f, "versions": vs, "defaultStatus": "unaffected"} for f, vs in blocks.items()],
@@ -769,7 +821,10 @@ def from_cisco_csaf(csaf, cid, product_rx):
             "workarounds": _cisco_note(doc, "workarounds"),
             "title": mine.get("title") or doc.get("title"),
             "exploited": exploited_text(_cisco_note(doc, "exploitation and public announcements")),
-            "refs": self_ref or ([CISCO_ADVISORY + aid] if aid else [])}
+            # Cisco's text in full for the run-time path (ADR 0002); "configurations" above is the
+            # table path's short copy
+            "advisory": cisco_advisory(doc, aid, refs[0] if refs else None),
+            "refs": refs}
 
 
 class _Cisco:
@@ -989,6 +1044,8 @@ def trim(record, cpe=None, vendor=None):
         if vendor.get("exploited"):
             out["vendor_exploited"] = vendor["exploited"][:300]
         out["sig_ids"] = sorted(set(out["sig_ids"]) | set(vendor.get("sig_ids", [])))
+        if vendor.get("advisory"):      # the vendor's condition, check commands and workaround, uncut
+            out["advisory"] = vendor["advisory"]
     return out
 
 

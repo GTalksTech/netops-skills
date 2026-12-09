@@ -1,0 +1,101 @@
+{
+ "_about": "Recorded model calls (issue #57): written 2026-12-08 by Claude Opus 5.5 in Claude Code, following references/judging-calls.md on the to-judge.json that 'run' wrote for the two routers of tests/modelcalls_lab.py (rtr-01: web UI and SNMP on; rtr-02: both off). The advisories are the recorded Cisco CSAF files in fixtures/vendor-advisories/cisco, plus the built no-condition one. Each evidence_id is the one that run gave: the tests fail if the evidence the script gathers for these devices changes.",
+ "calls": [
+  {
+   "cve": "CVE-2023-20198", "device": "rtr-01", "evidence_id": "cb18b8b0e2df0693",
+   "status": "affected",
+   "vendor_quote": "These vulnerabilities affect Cisco IOS XE Software if the web UI feature is enabled.",
+   "evidence": [
+    {"file": "show-running-config-view-full.txt", "line": 8, "text": "ip http server"},
+    {"file": "show-running-config-view-full.txt", "line": 9, "text": "ip http secure-server"}
+   ],
+   "commands": [], "no_condition": false,
+   "reasoning": "Both ip http server and ip http secure-server are in the running config, so the web UI is enabled."
+  },
+  {
+   "cve": "CVE-2023-20273", "device": "rtr-01", "evidence_id": "cb18b8b0e2df0693",
+   "status": "affected",
+   "vendor_quote": "These vulnerabilities affect Cisco IOS XE Software if the web UI feature is enabled.",
+   "evidence": [
+    {"file": "show-running-config-view-full.txt", "line": 8, "text": "ip http server"},
+    {"file": "show-running-config-view-full.txt", "line": 9, "text": "ip http secure-server"}
+   ],
+   "commands": [], "no_condition": false,
+   "reasoning": "Both ip http server and ip http secure-server are in the running config, so the web UI is enabled."
+  },
+  {
+   "cve": "CVE-2025-20352", "device": "rtr-01", "evidence_id": "4d2217f5c48e5577",
+   "status": "affected",
+   "vendor_quote": "All devices that have SNMP enabled and have not explicitly excluded the affected object ID (OID) should be considered vulnerable.",
+   "evidence": [
+    {"file": "show-running-config-view-full.txt", "line": 12, "text": "snmp-server community <hidden> RO 99"}
+   ],
+   "commands": [], "no_condition": false,
+   "reasoning": "An SNMP community is configured, so SNMP is enabled, and the community line names no view that excludes the OID."
+  },
+  {
+   "cve": "CVE-2025-20221", "device": "rtr-01", "evidence_id": "960bb7d387161cf2",
+   "status": "unconfirmed",
+   "vendor_quote": "At the time of publication, this vulnerability affected universal Cisco IOS XE Software releases 17.2.1r and later that were running in Controller mode.",
+   "evidence": [
+    {"file": "show-running-config-view-full.txt", "line": 12, "text": "snmp-server community <hidden> RO 99"}
+   ],
+   "commands": [], "no_condition": false,
+   "reasoning": "SNMP is enabled, but the advisory limits this to devices running in Controller mode (SD-WAN), and neither a check command nor the saved output shows which mode the device runs in."
+  },
+  {
+   "cve": "CVE-2026-99057", "device": "rtr-01", "evidence_id": "dcd50d513a7ce039",
+   "status": "affected",
+   "vendor_quote": "This vulnerability affects Cisco devices if they are running a vulnerable release of Cisco IOS XE Software. No specific configuration is required.",
+   "evidence": [], "commands": [], "no_condition": true,
+   "reasoning": "The vendor names no configuration condition: the affected release decides."
+  },
+  {
+   "cve": "CVE-2023-20198", "device": "rtr-02", "evidence_id": "2484b51f05f01594",
+   "status": "not affected",
+   "vendor_quote": "If either command is present, the HTTP Server feature is enabled for the system.",
+   "evidence": [
+    {"file": "show-running-config-view-full.txt", "line": 8, "text": "no ip http server"},
+    {"file": "show-running-config-view-full.txt", "line": 9, "text": "no ip http secure-server"}
+   ],
+   "commands": ["show running-config | include ip http server|secure|active"], "no_condition": false,
+   "reasoning": "The check command prints only the two 'no' lines: neither ip http server nor ip http secure-server is present, so the web UI is off."
+  },
+  {
+   "cve": "CVE-2023-20273", "device": "rtr-02", "evidence_id": "2484b51f05f01594",
+   "status": "not affected",
+   "vendor_quote": "If either command is present, the HTTP Server feature is enabled for the system.",
+   "evidence": [
+    {"file": "show-running-config-view-full.txt", "line": 8, "text": "no ip http server"},
+    {"file": "show-running-config-view-full.txt", "line": 9, "text": "no ip http secure-server"}
+   ],
+   "commands": ["show running-config | include ip http server|secure|active"], "no_condition": false,
+   "reasoning": "The check command prints only the two 'no' lines: neither ip http server nor ip http secure-server is present, so the web UI is off."
+  },
+  {
+   "cve": "CVE-2025-20352", "device": "rtr-02", "evidence_id": "b9533abe210d9210",
+   "status": "not affected",
+   "vendor_quote": "All devices that have SNMP enabled and have not explicitly excluded the affected object ID (OID) should be considered vulnerable.",
+   "evidence": [],
+   "commands": ["show running-config | include snmp-server community", "show running-config | include snmp-server group"],
+   "no_condition": false,
+   "reasoning": "Neither command prints anything: no SNMP community and no SNMPv3 group, so SNMP is not enabled."
+  },
+  {
+   "cve": "CVE-2025-20221", "device": "rtr-02", "evidence_id": "154a79f33716ead5",
+   "status": "not affected",
+   "vendor_quote": "If SNMP is not enabled, the device is not affected by this vulnerability.",
+   "evidence": [],
+   "commands": ["show running-config | include snmp-server community", "show running-config | include snmp-server group"],
+   "no_condition": false,
+   "reasoning": "Neither command prints anything: no SNMP community and no SNMPv3 group, so SNMP is not enabled."
+  },
+  {
+   "cve": "CVE-2026-99057", "device": "rtr-02", "evidence_id": "dcd50d513a7ce039",
+   "status": "affected",
+   "vendor_quote": "This vulnerability affects Cisco devices if they are running a vulnerable release of Cisco IOS XE Software. No specific configuration is required.",
+   "evidence": [], "commands": [], "no_condition": true,
+   "reasoning": "The vendor names no configuration condition: the affected release decides."
+  }
+ ]
+}

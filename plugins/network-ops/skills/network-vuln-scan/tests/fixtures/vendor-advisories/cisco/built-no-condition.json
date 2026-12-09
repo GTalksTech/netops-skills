@@ -1,0 +1,54 @@
+{
+ "_about": "BUILT, not recorded: a Cisco CSAF 2.0 advisory and its CVE.org record in the shape of the recorded ones in this folder, for an IOS XE advisory that names no configuration condition (issue #57). The advisory ID and CVE ID are made up. The Vulnerable Products wording joins two sentences Cisco uses in recorded advisories: cisco-sa-snmp-x4LPhte ('affects Cisco devices if they are running a vulnerable release of ...') and cisco-sa-asaftd-persist-rce-FLsNXF4h ('No specific configuration is required.').",
+ "csaf": {
+  "document": {
+   "category": "csaf_security_advisory",
+   "csaf_version": "2.0",
+   "title": "Cisco IOS XE Software Frobnicator Denial of Service Vulnerability (built test advisory)",
+   "notes": [
+    {"category": "summary", "title": "Summary", "text": "A vulnerability in the frobnicator of Cisco IOS XE Software could allow an unauthenticated, remote attacker to cause an affected device to reload."},
+    {"category": "general", "title": "Vulnerable Products", "text": "This vulnerability affects Cisco devices if they are running a vulnerable release of Cisco IOS XE Software. No specific configuration is required.\r\n\r\nFor information about which Cisco software releases are vulnerable, see the Fixed Software [\"#fs\"] section of this advisory."},
+    {"category": "general", "title": "Workarounds", "text": "There are no workarounds that address this vulnerability."},
+    {"category": "general", "title": "Exploitation and Public Announcements", "text": "The Cisco PSIRT is not aware of any public announcements or malicious use of the vulnerability that is described in this advisory."}
+   ],
+   "references": [
+    {"category": "self", "summary": "Cisco IOS XE Software Frobnicator Denial of Service Vulnerability", "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iosxe-frob-dos-BuiLt057"}
+   ],
+   "tracking": {"id": "cisco-sa-iosxe-frob-dos-BuiLt057", "version": "1.0.0", "status": "final",
+                "initial_release_date": "2026-11-18T16:00:00+00:00", "current_release_date": "2026-11-18T16:00:00+00:00"}
+  },
+  "product_tree": {
+   "branches": [
+    {"category": "vendor", "name": "Cisco", "branches": [
+     {"category": "product_family", "name": "Cisco IOS XE Software", "branches": [
+      {"category": "product_version", "name": "17.9", "branches": [
+       {"category": "service_pack", "name": "17.9.4", "product": {"name": "Cisco IOS XE Software 17.9.4", "product_id": "CSAFPID-1"}},
+       {"category": "service_pack", "name": "17.9.4a", "product": {"name": "Cisco IOS XE Software 17.9.4a", "product_id": "CSAFPID-2"}}
+      ]}
+     ]}
+    ]}
+   ]
+  },
+  "vulnerabilities": [
+   {"cve": "CVE-2026-99057",
+    "title": "Cisco IOS XE Software Frobnicator Denial of Service Vulnerability",
+    "product_status": {"known_affected": ["CSAFPID-1", "CSAFPID-2"]},
+    "scores": [{"cvss_v3": {"version": "3.1", "baseScore": 8.6, "baseSeverity": "HIGH",
+                            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:N/I:N/A:H"},
+                "products": ["CSAFPID-1", "CSAFPID-2"]}]}
+  ]
+ },
+ "cveorg": {
+  "dataType": "CVE_RECORD",
+  "cveMetadata": {"cveId": "CVE-2026-99057", "state": "PUBLISHED", "datePublished": "2026-11-18T16:05:00.000Z"},
+  "containers": {"cna": {
+   "title": "Cisco IOS XE Software Frobnicator Denial of Service Vulnerability",
+   "descriptions": [{"lang": "en", "value": "A vulnerability in the frobnicator of Cisco IOS XE Software could allow an unauthenticated, remote attacker to cause an affected device to reload."}],
+   "affected": [{"vendor": "Cisco", "product": "Cisco IOS XE Software", "defaultStatus": "unknown",
+                 "versions": [{"version": "17.9.4", "status": "affected"}, {"version": "17.9.4a", "status": "affected"}]}],
+   "metrics": [{"cvssV3_1": {"version": "3.1", "baseScore": 8.6, "baseSeverity": "HIGH",
+                             "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:N/I:N/A:H"}}],
+   "references": [{"url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iosxe-frob-dos-BuiLt057", "name": "cisco-sa-iosxe-frob-dos-BuiLt057"}]
+  }}
+ }
+}

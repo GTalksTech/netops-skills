@@ -20,11 +20,12 @@ def test_slug_is_the_saved_file_name(cmd, file):
 
 
 def test_both_skills_use_the_one_slug():
-    """network-snapshot writes the files and network-diagram (lib/topology) finds them by the same
-    name: one function in lib, not a copy in each skill (ADR 0001)."""
+    """network-snapshot writes the files, and network-vuln-scan and network-diagram (lib/topology)
+    find them by the same name: one function in lib, not a copy in each skill (ADR 0001)."""
     import importlib.util
     skills = Path(__file__).resolve().parents[2] / "skills"
-    for script in (skills / "network-snapshot" / "scripts" / "snapshot.py",):
+    for script in (skills / "network-snapshot" / "scripts" / "snapshot.py",
+                   skills / "network-vuln-scan" / "scripts" / "coverage.py"):
         sys.path.insert(0, str(script.parent))
         try:
             spec = importlib.util.spec_from_file_location(f"_slug_check_{script.stem}", script)
@@ -35,3 +36,32 @@ def test_both_skills_use_the_one_slug():
         assert mod.slug is snapshotfiles.slug, script
     import topology
     assert topology.snapshotfiles is snapshotfiles
+
+
+def test_api_collector_files(tmp_path):
+    """network-snapshot's API collectors write here and network-vuln-scan reads here (issue #67):
+    the FMC device records committed beside the devices, collector state outside git."""
+    assert snapshotfiles.fmc_records_path(tmp_path, "hq", "hq-fmc") == tmp_path / "hq" / "hq-fmc" / "fmc-device-records.json"
+    assert snapshotfiles.fmc_records_path(tmp_path, None, "x").parent.parent.name == "unassigned"
+    log = snapshotfiles.api_state_path(tmp_path, "hq", "fw-01", snapshotfiles.FORTIGATE_IPS_LOG)
+    assert log == tmp_path / ".snapshot" / "api" / "hq" / "fw-01" / "fortigate-ips-log.json"
+    assert snapshotfiles.read_json(log) is None
+    log.parent.mkdir(parents=True)
+    log.write_text("[1]", encoding="utf-8")
+    assert snapshotfiles.read_json(log) is None         # not a mapping
+    log.write_text('{"rows": []}', encoding="utf-8")
+    assert snapshotfiles.read_json(log) == {"rows": []}
+
+
+@pytest.mark.parametrize("cmd", ["show snmp user", "get system status", "display version",
+                                 "show running-config | include snmp", "show configuration | display set"])
+def test_a_plain_read_passes_the_read_only_rule(cmd):
+    assert snapshotfiles.check_command(cmd) == cmd
+
+
+@pytest.mark.parametrize("cmd", ["copy running-config tftp:", "show run | redirect flash:x", "show run | tee x",
+                                 "show run | append x", "show clock; reload", "show ip route > x",
+                                 "show version\nreload", "", "sh run"])
+def test_anything_else_is_refused_by_the_read_only_rule(cmd):
+    with pytest.raises(ValueError):
+        snapshotfiles.check_command(cmd)

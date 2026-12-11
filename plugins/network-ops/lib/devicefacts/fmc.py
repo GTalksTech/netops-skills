@@ -7,11 +7,14 @@
 #               FMC's read-only REST API; never connects to anything itself.
 # Usage:        import devicefacts
 #               entries, problems = devicefacts.fmc.entries(inventory)
+#               entries, problems = devicefacts.fmc.in_scope(inventory, site, device)
 #               recs = devicefacts.fmc.read(entry, saved, platforms, inventory.get("defaults"))
 # Author:       G Talks Tech
-# Notes:        The saved records ({fmc, collected, domains, devices: [{id, name, domain,
-#               sw_version, model, model_number, ftd_mode}]}) are written by network-vuln-scan
-#               (scripts/fmc_api.py) to <out>/fmc/<fmc name>.json. See lib/README.md.
+# Notes:        The saved records ({fmc, server_version, domains, tls, devices: [{id, name, domain,
+#               sw_version, model, model_number, ftd_mode}]}) are written by network-snapshot's FMC
+#               collector (scripts/fmc_api.py) to <repo>/<site>/<fmc name>/fmc-device-records.json;
+#               when it read them ('collected') is in its status file (lib/snapshotfiles).
+#               See lib/README.md.
 # ============================================================
 PLATFORM = "cisco_ftd"
 SOURCE = "fmc"
@@ -49,6 +52,16 @@ def entries(inventory):
             e = {k: v for k, v in e.items() if k != "ftd"}
         out.append({"site": "unassigned", **e})
     return out, problems
+
+
+def in_scope(inventory, site=None, device=None):
+    """The FMC entries a run targets, and the problems with any left out. A --site keeps the FMCs of
+    that site; a --device that names an inventory device leaves every FMC out, any other name may
+    be an FTD, so the FMCs stay in. network-snapshot and network-vuln-scan scope FMCs the same way."""
+    out, problems = entries(inventory)
+    if device and any(isinstance(d, dict) and d.get("name") == device for d in (inventory or {}).get("devices") or []):
+        return [], problems
+    return [e for e in out if not site or e.get("site") == site], problems
 
 
 def ftd_entry(entry, name, defaults=None):

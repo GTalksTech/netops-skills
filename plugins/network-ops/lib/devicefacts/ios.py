@@ -2,11 +2,12 @@
 # Script:       ios.py
 # Purpose:      Cisco IOS / IOS-XE device facts from a saved running config: interfaces
 #               (IPv4 and IPv6, which face the internet and the lines that show it) and the
-#               features CVE conditions name, each on, off or unknown with its proof lines.
+#               general features (web UI, SNMP, IKE, SSL VPN, Smart Install), each on, off or unknown
+#               with its proof lines.
 # Author:       G Talks Tech
-# Notes:        Read-only text parsing. The feature conditions follow the "vulnerable products"
-#               config checks in Cisco's advisories (network-vuln-scan research/sources.md,
-#               cisco-sa-feature-conditions).
+# Notes:        Read-only text parsing. General features only: never one invented for a single
+#               advisory (issue #61, ADR 0004). Whether a CVE's condition holds is the model's
+#               call from the vendor's own check commands, run on the saved output.
 # ============================================================
 import ipaddress
 import re
@@ -16,8 +17,7 @@ from .ios_bgp import bgp_sessions
 from .net import is_public, looks_internet, mask_to_prefix
 from .parsers import ios_blocks
 
-FEATURES = ("http_server", "snmp", "dhcp_snooping", "iox", "ike", "sdwan", "ssl_vpn", "webauth", "nbar_capwap",
-            "beep", "xmcp", "meraki", "smart_install")
+FEATURES = ("http_server", "snmp", "ike", "ssl_vpn", "smart_install")
 SPARSE = 5      # a config with fewer top-level lines than this is not trusted
 
 
@@ -224,8 +224,16 @@ def read(text, dev):
         for f in FEATURES:
             unknown(facts, f, "config is nearly empty")
         return facts
+    if not re.search(r"^end\s*$", text, re.M):
+        # A config cut short (a dropped session, a prompt-like line) would turn every absent line
+        # into 'off': without IOS's closing 'end' no feature is read as off (review 2026-12-05).
+        facts["notes"].append("config has no closing 'end' line, so it may be cut short: feature conditions "
+                              "not read. Take the snapshot again.")
+        for f in FEATURES:
+            unknown(facts, f, "the saved config has no closing 'end' line (may be cut short)")
+        return facts
 
-    # --- features named in CVE conditions ---
+    # --- general features (never one invented for a single advisory) ---
     http, acl = http_lines(top)
     http_acl = bool(acl)
     feature(facts, "http_server", bool(http), internet and not http_acl, "ip http server" if http else None,
@@ -239,29 +247,13 @@ def read(text, dev):
             (open_comm or [c["line"] for c in communities] or snmp_lines),
             ("SNMP configured" + (f", {len(open_comm)} community line(s) with no ACL" if open_comm else ""))
             if snmp_lines else "no 'snmp-server' line")
-    _line(facts, "dhcp_snooping", top, lambda h: h == "ip dhcp snooping", False, "ip dhcp snooping")   # an access-layer feature
-    _line(facts, "iox", top, lambda h: h == "iox", internet, "iox")
-    _line(facts, "ike", top, lambda h: re.match(r"crypto (isakmp|ikev2) ", h), internet, "crypto isakmp / crypto ikev2")
-    _line(facts, "sdwan", top, lambda h: h == "sdwan" or h.startswith("sdwan "), internet, "sdwan")
+    _ike(facts, blocks, internet)
     ssl_policies = [(h, ch) for h, ch in blocks if h.startswith("crypto ssl policy ")]
     ssl_vpn = [h for h, ch in ssl_policies if "shutdown" not in ch]
     feature(facts, "ssl_vpn", bool(ssl_vpn), internet, ssl_vpn[0] if ssl_vpn else None,
             ssl_vpn or [f"{h}: shutdown" for h, _ in ssl_policies],
             "crypto ssl policy without shutdown" if ssl_vpn else
             "every crypto ssl policy is shut down" if ssl_policies else "no 'crypto ssl policy' line")
-    webauth = [h for h in top if re.match(r"ip admission name \S+ proxy http", h)
-               or h.startswith("parameter-map type webauth")]
-    feature(facts, "webauth", bool(http and webauth), internet and not http_acl, webauth[0] if webauth else None,
-            webauth + http if webauth else [],
-            "web authentication with the HTTP server on" if http and webauth else
-            "web authentication configured, but the HTTP server is off" if webauth else
-            "no 'ip admission name ... proxy http' or 'parameter-map type webauth' line")
-    _line(facts, "nbar_capwap", top, lambda h: h == "ip nbar classification tunneled-traffic capwap", internet,
-          "ip nbar classification tunneled-traffic capwap")
-    _line(facts, "beep", top, lambda h: "beep listener" in h, internet, "netconf beep listener", where=True)
-    _line(facts, "xmcp", top, lambda h: h.startswith("service-routing xmcp listen"), internet,
-          "service-routing xmcp listen")
-    _line(facts, "meraki", top, lambda h: re.match(r"(service )?meraki\b", h), internet, "service meraki")
     if "vstack" in top:
         feature(facts, "smart_install", True, internet, None, ["vstack"], "vstack is configured")
     elif "no vstack" in top:
@@ -275,8 +267,20 @@ def read(text, dev):
     return facts
 
 
-def _line(facts, name, top, match, internet, label, where=False):
-    """A feature that one top-level line turns on: on with that line, else off by absence."""
-    hits = [h for h in top if match(h)]
-    feature(facts, name, bool(hits), internet, hits[0] if hits and where else None, hits,
-            f"'{label}' is configured" if hits else f"no '{label}' line in the config")
+IKE_TOP = re.compile(r"crypto (isakmp|ikev2|keyring|gdoi|ipsec profile|ipsec client ezvpn)\b|"
+                     r"crypto map \S+ \d+ (ipsec-isakmp|gdoi)\b")
+
+
+def _ike(facts, blocks, internet):
+    """IKE is on with any IKE or IPsec-with-IKE line: default ISAKMP policies need no 'crypto
+    isakmp' line, so a keyring, crypto map, IPsec profile, tunnel protection, GETVPN or EzVPN
+    counts too (review 2026-12-05)."""
+    hits = [h for h, _ in blocks if IKE_TOP.match(h)]
+    hits += [f"{h}: {c}" for h, ch in blocks if h.startswith("interface ")
+             for c in ch if c.startswith("tunnel protection ipsec") or c.startswith("crypto map ")
+             or c.startswith("crypto ipsec client ezvpn")]
+    feature(facts, "ike", bool(hits), internet, None, hits,
+            "IKE / IPsec is configured" if hits else
+            "no crypto isakmp, ikev2, keyring, map, ipsec profile, gdoi, ezvpn or tunnel protection line")
+
+

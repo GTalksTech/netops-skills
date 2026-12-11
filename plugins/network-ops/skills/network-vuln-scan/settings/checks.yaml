@@ -1,0 +1,1193 @@
+# Check catalog. network-vuln-scan (vulnscan.py) uses only the EV-* event checks. Every
+# other check is a config check, PARKED for network-hardening-audit and
+# network-lifecycle-check (ADR 0001); only seccheck.py and its tests run them.
+# Every check names its source (the keys point at
+# research/sources.md) and the four BOD 26-04 inputs the score needs. "exposed" is NOT set
+# here: the engine works it out per finding from the device config (is the thing reachable
+# from a public network?).
+#
+#   known_exploited: true only when a tier-1 source documents attackers abusing exactly this
+#                    weakness on network devices. That source is listed first.
+#   automatable / total_control: SSVC meanings (BOD 26-04 points to the CISA/CERT SSVC
+#                    definitions). total = the attacker controls the device or what it guards.
+#   weight: 0..1, position inside the score band, ordering findings that share a deadline.
+#   plane: management | control | data | l2 | visibility | lifecycle. The part of the device
+#                    the check looks at, used to group results in the report.
+#   validated: lab-v2 = run on the real G Talks Tech lab (round 4 onward) and the result checked by
+#                    hand; fixture = tested only on sample configs in tests/fixtures.
+#   controls: NIST SP 800-53 Rev 5 control IDs the check gives evidence for (nist-800-53r5).
+#                    Kept to the 1-3 closest controls. A mapping, not a compliance claim.
+#   zt_pillar: CISA Zero Trust Maturity Model v2 pillar (cisa-ztmm-v2): networks, devices,
+#                    identity or visibility (the cross-cutting "visibility and analytics").
+#   tier: advisory (optional) = hygiene: fails are listed under "Hygiene notes", outside the
+#                    deadline counts and top actions (SCORING.md house rule 11). Default standard.
+#   suppressed_by: [CHECK] (optional) = when CHECK also fails on the same device, this fail folds
+#                    into CHECK's finding as "Also: ..." (house rule 12). One level, clear dependencies.
+#
+# Change a value only with a source. Add the source to research/sources.md first.
+
+# ---------- Cisco IOS / IOS-XE ----------
+IOS-HTTP-SERVER:
+  title: Web UI (ip http server / secure-server) is enabled
+  why: The IOS-XE web UI was the entry point for CVE-2023-20198, exploited at scale in 2023. Cisco's own fix guidance is to turn it off where it is not needed.
+  fix: "no ip http server / no ip http secure-server. If the web UI is needed, run HTTPS only (no ip http server, keep ip http secure-server) and limit it with ip http access-class to a management subnet; that combination passes with a note."
+  known_exploited: true
+  automatable: true
+  total_control: true
+  weight: 0.7
+  sources: [cisco-sa-iosxe-webui, stig-ios-http, cisa-kev]
+  plane: management
+  validated: lab-v2
+  controls: [CM-7, AC-17]
+  zt_pillar: devices
+IOS-TELNET:
+  title: Telnet allowed on VTY lines
+  why: Telnet sends the login and every command in clear text, so anyone on the path can read the password.
+  fix: transport input ssh on every line vty.
+  known_exploited: false
+  automatable: false
+  total_control: true
+  weight: 0.6
+  sources: [stig-ios-vty-acl, stig-iosxe-ndm-ssh, nsa-nisg]
+  plane: management
+  validated: lab-v2
+  controls: [AC-17, SC-8]
+  zt_pillar: devices
+IOS-SSH-V1:
+  title: SSH version 2 is not enforced
+  why: SSHv1 has known protocol weaknesses. Without "ip ssh version 2" the device can accept v1 clients.
+  fix: ip ssh version 2.
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.2
+  sources: [stig-iosxe-ndm-ssh, nsa-nisg]
+  plane: management
+  validated: lab-v2
+  controls: [AC-17, SC-8, SC-13]
+  zt_pillar: devices
+IOS-VTY-ACL:
+  title: VTY lines have no working inbound access-class
+  why: Without an inbound ACL any host that can route to the device can try to log in. 'access-class X out' filters outgoing sessions only, an access-class naming an undefined ACL lets every source in, and one that permits any source filters nothing. When the device has IPv6 addresses, the vty lines also need 'ipv6 access-class'.
+  fix: "access-class <mgmt-acl> in on every line vty (and ipv6 access-class <mgmt-acl6> in where IPv6 is configured), with the ACL defined and permitting only the management subnet."
+  known_exploited: false
+  automatable: true
+  total_control: false
+  weight: 0.5
+  sources: [stig-ios-vty-acl, nsa-nisg]
+  plane: management
+  validated: lab-v2
+  controls: [AC-17, SC-7]
+  zt_pillar: networks
+IOS-SNMP-COMMUNITY:
+  title: Weak SNMP community (default name, read-write, or no ACL)
+  why: Default or read-write v1/v2c communities let anyone who can reach UDP 161 read or change config. CISA and NCSC documented state actors using SNMP and Smart Install against Cisco devices (TA18-106A).
+  fix: Move to SNMPv3 authPriv. Until then, remove RW communities, use a long random community, and bind it to an ACL.
+  known_exploited: true
+  automatable: true
+  total_control: true
+  weight: 0.6
+  sources: [cisa-ta18-106a, stig-ios-snmp, nsa-nisg]
+  plane: management
+  validated: lab-v2
+  controls: [IA-5, AC-17, CM-7]
+  zt_pillar: devices
+IOS-PASSWORD-STORAGE:
+  title: Weak password storage (enable password, type 0, 4, 5 or 7, line passwords)
+  why: Type 0 is clear text, type 7 is reversible, type 5 is MD5, type 4 is a flawed SHA-256 scheme Cisco withdrew. A 'password' under line con, vty or aux can only be type 0 or 7. NSA recommends type 8 or 9.
+  fix: Use "enable algorithm-type scrypt secret" and "username X algorithm-type scrypt secret", remove line passwords in favor of login local or AAA. Then rotate the passwords.
+  known_exploited: false
+  automatable: false
+  total_control: true
+  weight: 0.4
+  sources: [nsa-nisg, nsa-cisco-password-types]
+  plane: management
+  validated: lab-v2
+  controls: [IA-5]
+  zt_pillar: identity
+IOS-SMART-INSTALL:
+  title: Smart Install (vstack) is enabled
+  why: Smart Install has no authentication. Attackers used it to pull and change configs (Cisco advisory, CISA TA18-106A).
+  fix: no vstack.
+  known_exploited: true
+  automatable: true
+  total_control: true
+  weight: 0.8
+  sources: [cisco-smart-install, cisa-ta18-106a]
+  plane: management
+  validated: lab-v2
+  controls: [CM-7]
+  zt_pillar: devices
+IOS-NO-REMOTE-LOG:
+  title: No remote syslog server
+  why: Logs kept only on the device are lost on reboot and can be wiped by an attacker. You also can't see an attack in progress.
+  fix: logging host <syslog-server>.
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.1
+  sources: [stig-ios-logging, nist-800-92]
+  plane: visibility
+  validated: lab-v2
+  controls: [AU-4, AU-9]
+  zt_pillar: visibility
+IOS-ROUTING-NO-AUTH:
+  title: Routing protocol neighbors without authentication
+  why: Without neighbor authentication, a device that can reach the routing protocol can form an adjacency and advertise false routes to pull traffic its way. For BGP, that is anyone who can reach TCP 179 on the neighbor address.
+  fix: "Authenticate every OSPF, EIGRP and BGP neighbor with a key chain, HMAC-SHA-256 where the release supports it: ip ospf authentication key-chain, authentication mode hmac-sha-256 (EIGRP named mode), and neighbor <ip> ao <key-chain> or neighbor <ip> password for BGP."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.4
+  sources: [stig-ios-rtr-auth, cisco-harden-ios]
+  plane: control
+  validated: lab-v2
+  controls: [IA-3, SC-8]
+  zt_pillar: networks
+IOS-ROUTING-WEAK-AUTH:
+  title: Routing protocol authentication uses MD5, or a key chain with no algorithm set
+  why: MD5 is not a FIPS 198-1 algorithm. DISA's router STIG asks for HMAC-SHA and records MD5-only authentication as a permanent finding. A key chain with no cryptographic-algorithm line leaves the algorithm to the default for that protocol. OSPF and EIGRP are graded here; BGP TCP MD5 (neighbor <ip> password) passes with a note, because TCP-AO needs the peer to support it and most ISPs offer only MD5.
+  fix: "Move to a key chain with cryptographic-algorithm hmac-sha-256 (OSPF: ip ospf authentication key-chain; EIGRP named mode: authentication mode hmac-sha-256; BGP: neighbor <ip> ao <tcp key chain> in place of neighbor <ip> password). Keep key lifetimes at 180 days or less."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.2
+  sources: [stig-ios-rtr-auth]
+  plane: control
+  validated: fixture
+  controls: [IA-3, SC-13]
+  zt_pillar: networks
+IOS-SEGMENT-ROUTED:
+  title: Segmented VLAN routes freely on this switch (no ACL on its SVI)
+  why: The VLAN's name says it is meant to be kept apart (IoT, cameras, guest, OT). It has a routed SVI with no inbound ACL, in the same VRF as user or server VLANs, so the switch routes between them and the firewall never sees that traffic.
+  fix: Move the gateway for that VLAN to the firewall, put it in its own VRF, or add an inbound ACL that permits only what it needs (DNS, NTP, its controller) and denies the internal ranges.
+  known_exploited: false
+  automatable: true
+  total_control: false
+  weight: 0.7
+  sources: [nsa-nisg-segmentation, nist-800-41]
+  plane: data
+  validated: fixture
+  controls: [SC-7, AC-4]
+  zt_pillar: networks
+
+IOS-EXEC-TIMEOUT:
+  title: Console or vty sessions stay open longer than 5 minutes idle (or never time out)
+  why: An idle session left logged in can be used by whoever reaches the terminal or the session next. DISA's STIG ends every management session after 5 minutes idle. A line with no exec-timeout line uses the IOS default of 10 minutes (Cisco Doc 13608), which is over that value; exec-timeout 0 0 never ends the session.
+  fix: exec-timeout 5 0 on line con 0 and every line vty.
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.15
+  sources: [stig-ios-exec-timeout, cisco-harden-ios]
+  plane: management
+  validated: lab-v2
+  controls: [AC-12, SC-10]
+  zt_pillar: identity
+IOS-LOGIN-BLOCK:
+  title: No login lockout (login block-for) for failed logins
+  why: Without a limit, password guessing against SSH runs as fast as the attacker likes. DISA's STIG asks for a lockout after three failed attempts. IOS has no lockout unless login block-for is configured.
+  fix: login block-for 900 attempts 3 within 120 (and login quiet-mode access-class <mgmt-acl> so the management subnet is not locked out).
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.25
+  sources: [stig-ios-login-block]
+  plane: management
+  validated: lab-v2
+  controls: [AC-7]
+  zt_pillar: identity
+IOS-AAA-CENTRAL:
+  title: Remote logins use local accounts only (no TACACS+ or RADIUS), or fewer than two AAA servers
+  why: Local accounts live on every device, so they are rarely rotated or removed when someone leaves, and logins are not logged centrally. DISA's STIG asks for at least two authentication servers with the local account as the last resort. IOS has no AAA server by default; with aaa new-model and no default login list, IOS checks local users only.
+  fix: "Define two TACACS+ or RADIUS servers in a server group, then aaa authentication login default group <group> local, and keep one local emergency account."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.2
+  sources: [stig-ios-aaa-servers, cisa-comms-hardening]
+  plane: management
+  validated: lab-v2
+  controls: [IA-2, AC-2]
+  zt_pillar: identity
+IOS-LOGIN-NONE:
+  title: The console line lets users in without authentication
+  why: The console's login method list is or ends in "none", or it has "no login". Anyone at the console gets a session without a password, at the line's privilege level. Without aaa new-model the IOS console default is no login at all, and with aaa new-model but no 'aaa authentication login default' list the console also logs in without checks (Cisco command reference). The STIG example applies an authenticating list to line con 0 as well as the vty lines. Vty lines are IOS-VTY-NO-LOGIN.
+  fix: "Apply a login list that authenticates (group <servers> local, or local) to line con 0, or define 'aaa authentication login default'. Remove 'none' from the method list and 'no login' from the line."
+  known_exploited: false
+  automatable: false
+  total_control: true
+  weight: 0.5
+  sources: [stig-ios-aaa-servers, cisa-comms-hardening, cisco-aaa-login-cr]
+  plane: management
+  validated: lab-v2
+  controls: [IA-2, AC-14]
+  zt_pillar: identity
+IOS-VTY-NO-LOGIN:
+  title: A vty line lets remote users in without authentication
+  why: The vty login method list is or ends in "none", or the line has "no login". Anyone who reaches the device over the network gets a session without a password, at the line's privilege level, and a script can do it with no user involved. On an internet-facing device with no inbound access-class on the line, that is anyone on the internet.
+  fix: "Apply a login list that authenticates (group <servers> local, or local) to every line vty, remove 'none' and 'no login', and add access-class <mgmt-acl> in."
+  known_exploited: false
+  automatable: true
+  total_control: true
+  weight: 0.8
+  sources: [stig-ios-aaa-servers, cisa-comms-hardening, cisco-aaa-login-cr]
+  plane: management
+  validated: fixture
+  controls: [IA-2, AC-14, AC-17]
+  zt_pillar: identity
+IOS-AAA-ACCOUNTING:
+  title: Admin commands are not recorded (no AAA command accounting, no archive log config)
+  why: Without a record of who changed what, an unauthorised or mistaken change can't be traced. DISA's STIG checks archive log config with logging enable; Cisco's hardening guide uses AAA command accounting to TACACS+. Neither is on by default.
+  fix: "archive / log config / logging enable / notify syslog contenttype plaintext / hidekeys, or aaa accounting commands 15 default start-stop group <tacacs-group> (plus exec accounting)."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.1
+  sources: [stig-ios-audit-admin, cisco-harden-aaa-acct]
+  plane: visibility
+  validated: lab-v2
+  controls: [AU-2, AU-12]
+  zt_pillar: visibility
+  suppressed_by: [IOS-AAA-CENTRAL]
+IOS-BANNER:
+  title: No login banner
+  why: A banner shown before login states that access is restricted and monitored, which supports legal action against misuse. DISA's STIG and Cisco's hardening guide both ask for one. IOS shows no banner by default.
+  fix: "banner login with a short notice (no device name, model or other detail)."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.05
+  sources: [stig-ios-banner, cisco-harden-banner]
+  plane: management
+  validated: lab-v2
+  controls: [AC-8]
+  zt_pillar: identity
+  tier: advisory
+IOS-NTP-AUTH:
+  title: NTP is not authenticated
+  why: An unauthenticated NTP source can be spoofed to shift the device clock, which breaks log correlation and certificate checks. DISA's STIG asks for ntp authenticate, a trusted key and a key on every server. IOS has no NTP authentication by default.
+  fix: "ntp authentication-key 1 hmac-sha2-256 <key> (md5 where the server supports nothing else), ntp authenticate, ntp trusted-key 1, and key 1 on every ntp server line."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.2
+  sources: [stig-ios-ntp-auth, rfc8633-ntp-bcp]
+  plane: management
+  validated: lab-v2
+  controls: [SC-45, AU-8]
+  zt_pillar: devices
+IOS-NTP-REDUNDANT:
+  title: Fewer than two NTP servers
+  why: With one source (or none) the clock drifts or follows a single bad server with nothing to compare against, and log timestamps stop lining up across devices. DISA's STIG asks for two; RFC 8633 recommends four. IOS has no NTP server by default.
+  fix: Add a second ntp server (ideally from a different source).
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.1
+  sources: [stig-ios-ntp-two, rfc8633-ntp-bcp]
+  plane: visibility
+  validated: lab-v2
+  controls: [SC-45(1), AU-8]
+  zt_pillar: visibility
+  tier: advisory
+IOS-LOG-DEPTH:
+  title: Remote syslog has one server only, or the trap level sends almost nothing
+  why: One syslog server is a single point of loss for the device's logs. DISA's STIG asks for at least two, and for logging trap at critical or a lower severity (informational, the IOS default when no logging trap line is shown, passes). 'no logging trap' or a trap level of emergencies or alerts sends almost nothing to the servers.
+  fix: Add a second logging host and remove any 'logging trap' line set to emergencies or alerts (logging trap informational).
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.1
+  sources: [stig-ios-logging, stig-ios-logging-level, cisco-harden-logging]
+  plane: visibility
+  validated: lab-v2
+  controls: [AU-9(2), AU-4]
+  zt_pillar: visibility
+  tier: advisory
+IOS-SNMP-V2C:
+  title: SNMP v1/v2c in use (community strings in clear text)
+  why: SNMP v1 and v2c send the community string, and every value read, in clear text, so anyone on the path can capture it; an ACL limits who can use the string, not who can read it. DISA's STIG and CISA's communications hardening guidance ask for SNMPv3 with authentication and privacy. IOS has no SNMP by default. Weak or read-write communities are scored separately (IOS-SNMP-COMMUNITY).
+  fix: Move pollers and trap hosts to SNMPv3 (snmp-server group <g> v3 priv, users with auth sha and priv aes), then remove the snmp-server community lines.
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.2
+  sources: [stig-ios-snmp, cisa-comms-hardening, cisa-ta18-106a]
+  plane: management
+  validated: lab-v2
+  controls: [SC-8, SC-13]
+  zt_pillar: devices
+IOS-NO-COPP:
+  title: No control plane policing (CoPP)
+  why: Without a service-policy under control-plane, every packet sent to the router itself (routing protocols, SSH, SNMP, ICMP, floods) reaches the CPU unfiltered and unlimited, so a flood can take down routing and management. DISA rates it CAT I for routers; RFC 6192 describes the policy. IOS has no CoPP policy by default. Scored as exposed only when the device has an internet-facing interface; on internal routers it is a maintenance item, and on switches with no routing and no internet interface it does not apply.
+  fix: "Build class-maps by importance (routing, management, monitoring, default), a policy-map that permits and rate-limits each, then control-plane / service-policy input <policy>. Start with conform/exceed counters, then tighten."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.35
+  sources: [stig-ios-copp, rfc6192-control-plane, cisco-harden-ios]
+  plane: control
+  validated: lab-v2
+  controls: [SC-5, SC-7]
+  zt_pillar: devices
+IOS-EDGE-IP-SERVICES:
+  title: Proxy ARP, ICMP redirects or unreachables on, or directed broadcast, on an external interface (IPv4 and IPv6)
+  why: IOS XE turns on proxy ARP, ICMP redirects and ICMP unreachables by default, so an external interface without "no ip ..." lines has them. Unreachables help remote mapping and add CPU load; directed broadcast enables smurf amplification. Proxy ARP and redirects only reach the device on the other end of the link. DISA asks for all four to be off on external interfaces. IPv6 on an IPv6 internet-facing interface has the same defaults (ICMPv6 redirects and unreachables on, per the Cisco IPv6 command reference), and with ipv6 unicast-routing the router sends router advertisements on it, which DISA asks to suppress on external interfaces. Exposed when IPv4 or IPv6 unreachables or directed broadcast are on (reachable from beyond the link). IPv6 parts validated on fixtures only (the lab is IPv4-only).
+  fix: "On each external interface: no ip proxy-arp, no ip redirects, no ip unreachables, no ip directed-broadcast. (A global ip icmp rate-limit unreachable is accepted instead of no ip unreachables.) With IPv6: no ipv6 redirects, no ipv6 unreachables, and ipv6 nd ra suppress all."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.15
+  sources: [stig-ios-redirects, stig-ios-unreachables, stig-ios-proxy-arp, stig-ios-directed-bcast, cisco-xe17-ipservices, cisco-harden-ios, stig-ios-ra-suppress, cisco-ipv6-cr-defaults]
+  plane: control
+  validated: lab-v2
+  controls: [CM-7, SC-7]
+  zt_pillar: networks
+IOS-EDGE-CDP-LLDP:
+  title: CDP or LLDP sent on an external interface
+  why: CDP and LLDP advertise the hostname, model, software version and addresses to whatever sits on the other end of the link, the ISP or anyone who taps it. Both are link-local (not routed), so this is never scored as internet-exposed. IOS-XE 17.16 ran CDP with no "cdp run" line in the lab; LLDP is off unless "lldp run". The CDP state is read from the saved show cdp neighbors output when it is there.
+  fix: "no cdp enable and no lldp transmit (plus no lldp receive) on each external interface, or no cdp run if CDP is not used anywhere."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.1
+  sources: [stig-ios-cdp-ext, stig-ios-lldp-ext, cisco-harden-ios]
+  plane: control
+  validated: lab-v2
+  controls: [CM-7, SC-7]
+  zt_pillar: networks
+  tier: advisory
+IOS-LEGACY-SERVICES:
+  title: Legacy services enabled (small servers, finger, BOOTP, PAD, source routing and similar)
+  why: DISA lists services that must not be in an IOS XE configuration (TCP/UDP small servers, finger, identd, BOOTP and DNS server, rcmd, PAD, service config, boot network). They are off by default on current IOS, so the check looks for the line. IP source routing is off by default from IOS XE 17.1.1 and on before it, so an older release without "no ip source-route" also fails. IPv6 type 0 routing header processing (ipv6 source-route) is off by default since IOS 12.4(15)T, so the line fails when present. Exposed when a listening service is on and an external interface has no inbound ACL (or one that permits ip any any).
+  fix: "Remove each line (no service tcp-small-servers, no ip finger, no ip bootp server, no service pad, no ipv6 source-route, ...). On releases before IOS XE 17.1.1 add no ip source-route."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.3
+  sources: [stig-ios-http, cisco-harden-ios, cisco-xe17-ipservices, cisco-ipv6-cr-defaults]
+  plane: control
+  validated: fixture
+  controls: [CM-7]
+  zt_pillar: devices
+IOS-EDGE-NO-ANTISPOOF:
+  title: No anti-spoofing on an external interface (no uRPF, no ACL dropping private sources)
+  why: BCP 38/84 ask every edge to drop inbound packets whose source address cannot be legitimate there. Without uRPF or an inbound ACL that denies private (RFC 1918) sources first, spoofed traffic enters the network and the edge can be used in reflection attacks. IOS XE has no uRPF by default. Strict uRPF or such an ACL passes. Loose uRPF alone does not, because it drops only sources with no route, and with a default route that is none of them; loose uRPF together with the ACL passes. IPv6 is graded the same way on IPv6 internet-facing interfaces (one finding, same fix); strict ipv6 uRPF, or an inbound ipv6 traffic-filter that denies ULA (fc00::/7) sources before any permit that could match them. Permits for ICMPv6 neighbor and router discovery are skipped (link-scoped). Link-local sources are not asked for (routers never forward them, RFC 6890) and documentation ranges are not, to match common.is_public. IPv6 parts validated on fixtures only.
+  fix: "ip verify unicast source reachable-via rx on a single-homed external interface (loose 'any' where routing is asymmetric), or an inbound ACL that denies 10/8, 172.16/12, 192.168/16 and your own prefixes as sources before any permit. IPv6: ipv6 verify unicast source reachable-via rx, or ipv6 traffic-filter <acl> in with deny ipv6 FC00::/7 any (and your own prefixes) before the permits, after the ICMPv6 neighbor discovery permits."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.45
+  sources: [rfc2827-bcp38, rfc3704-bcp84, rfc8704-bcp84, stig-ios-urpf, stig-ios-bogon-acl, rfc6890-special-purpose]
+  plane: data
+  validated: lab-v2
+  controls: [SC-7, SC-5]
+  zt_pillar: networks
+IOS-BGP-NO-POLICY:
+  title: eBGP neighbor with no inbound or no outbound route filter
+  why: RFC 8212 says routes from an eBGP peer must not be used, and none sent, without an explicit policy. With no inbound filter the router accepts whatever the peer sends (route leaks, hijacks); with no outbound filter it can leak every route it knows. Whether IOS XE applies RFC 8212 by default was not verified, so a missing filter is a finding on every release. Peer-groups and peer templates are resolved; iBGP is not graded. IPv6 neighbors are graded in each address family they are activated in (bgp default ipv4-unicast does not activate an IPv6 neighbor in IPv4). Exposed when the neighbor address is public.
+  fix: "neighbor <ip> prefix-list <in-list> in and neighbor <ip> prefix-list <out-list> out (or route-maps) on every eBGP neighbor."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.5
+  sources: [rfc8212-ebgp-policy, rfc7454-bgp-ops]
+  plane: control
+  validated: lab-v2
+  controls: [SC-7, AC-4]
+  zt_pillar: networks
+IOS-BGP-MAX-PREFIX:
+  title: eBGP neighbor with no maximum-prefix limit
+  why: Without a limit a peer that leaks a full table (or a mistake upstream) can fill the routing table and memory. DISA asks for maximum-prefix on each eBGP neighbor; RFC 7454 section 8 recommends it. IOS has no default limit.
+  fix: "neighbor <ip> maximum-prefix <n> <warning-%> [restart <min>], sized a little above what the peer normally sends."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.3
+  sources: [stig-ios-bgp-maxpfx, rfc7454-bgp-ops]
+  plane: control
+  validated: lab-v2
+  controls: [SC-5, SC-7]
+  zt_pillar: networks
+IOS-BGP-NO-GTSM:
+  title: Directly connected eBGP session without GTSM (ttl-security)
+  why: GTSM (RFC 5082) makes the router drop BGP packets that did not come from the next hop (TTL below 255), which stops remote spoofed TCP attacks on the session. RFC 7454 says to use it on directly connected peerings and DISA asks for it on every eBGP peer. Multihop sessions are not graded. IOS has no GTSM by default; both ends must turn it on together.
+  fix: "neighbor <ip> ttl-security hops 1 on both routers at the same time (it replaces ebgp-multihop)."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.2
+  sources: [stig-ios-bgp-gtsm, rfc5082-gtsm, rfc7454-bgp-ops]
+  plane: control
+  validated: lab-v2
+  controls: [SC-5, SC-7]
+  zt_pillar: networks
+IOS-BGP-INBOUND-PERMISSIVE:
+  title: Inbound eBGP prefix-list accepts bogons or prefixes longer than /24 (IPv4) or /48 (IPv6)
+  why: DISA asks the inbound filter from an internet peer to reject bogon space (private, loopback, link-local, CGNAT, multicast, reserved) and IPv4 prefixes longer than /24 (RFC 7454 6.1). For IPv6 (ipv6 prefix-list on an ipv6 address family) the bogons are the RFC 6890 blocks marked not global (loopback, unspecified, IPv4-mapped, discard, Teredo, benchmarking, ORCHID, ULA, link-local) plus multicast, and the length limit is /48 (RFC 7454 6.1.3); IPv6 validated on fixtures only. The check reads the prefix-list in order and fails only when it can show a route that the list permits. Exact one-prefix entries are not graded for length (a deliberate exception); private-address eBGP neighbors (MPLS VPN and similar) are not graded; route-maps are not read.
+  fix: "Add deny entries for the bogon ranges before the permits, and replace 'le 32' ranges with 'le 24' (IPv6: 'le 128' with 'le 48'), or list the long prefixes you really need one by one."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.35
+  sources: [stig-ios-bgp-bogons, rfc7454-bgp-ops, rfc7454-ipv6-filters, rfc6890-special-purpose]
+  plane: control
+  validated: lab-v2
+  controls: [SC-7, AC-4]
+  zt_pillar: networks
+IOS-L2-V6-FHS:
+  title: Access port in an IPv6 VLAN without RA Guard or DHCPv6 Guard
+  why: A host on an access port can send IPv6 router advertisements or DHCPv6 server replies and make itself the default gateway or DNS server for every host on the VLAN, then read or change their traffic. RFC 6105 RA Guard blocks router advertisements on ports that are not router-facing; DHCPv6 Guard does the same for DHCPv6 server messages. Both are off by default. Graded on active access ports whose VLAN has an SVI with IPv6 on this switch. A port passes when an RA Guard and a DHCPv6 Guard attach (per port, or per VLAN under vlan configuration) with a policy that is not device-role router / server or trusted-port. The guide states device-role defaults host and client. Validated on fixtures only.
+  fix: "ipv6 nd raguard policy HOSTS / device-role host, ipv6 dhcp guard policy CLIENTS / device-role client, then ipv6 nd raguard attach-policy HOSTS and ipv6 dhcp guard attach-policy CLIENTS on the access ports (or under vlan configuration <user VLANs>). Router-facing uplinks get a device-role router / server policy."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.25
+  sources: [rfc6105-ra-guard, cisco-xe17-ipv6-fhs]
+  plane: l2
+  validated: fixture
+  controls: [SC-7, SC-8]
+  zt_pillar: networks
+IOS-L2-V6-FHS-ADVISORY:
+  title: Access port without RA Guard or DHCPv6 Guard on a switch that routes IPv6
+  why: Same attack as IOS-L2-V6-FHS on access ports whose VLAN has no IPv6 SVI on this switch, on a switch with ipv6 unicast-routing or an IPv6 SVI elsewhere. Hosts run IPv6 by default, so a rogue router advertisement or DHCPv6 reply can still steer them, but the switch shows no IPv6 service on that VLAN (it may live on another router), so this is hygiene. Folds into IOS-L2-V6-FHS when both fail on the same switch (one fix). Validated on fixtures only.
+  fix: "Attach the same host-role RA Guard and client-role DHCPv6 Guard policies to these access ports or their VLANs."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.1
+  sources: [rfc6105-ra-guard, cisco-xe17-ipv6-fhs]
+  plane: l2
+  validated: fixture
+  controls: [SC-7, SC-8]
+  zt_pillar: networks
+  tier: advisory
+  suppressed_by: [IOS-L2-V6-FHS]
+IOS-L2-BPDUGUARD:
+  title: Access port without BPDU guard
+  why: An access port that accepts BPDUs lets a host or a rogue switch take part in spanning tree, become root and pull traffic its way or loop the network. DISA asks for BPDU guard on user-facing access ports; it is off by default. Per-port bpduguard enable passes, and so does the global portfast bpduguard default on a portfast port. Only access ports that are not shut down are graded.
+  fix: "spanning-tree portfast bpduguard default with spanning-tree portfast on each access port, or spanning-tree bpduguard enable per port."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.25
+  sources: [stig-l2-bpduguard]
+  plane: l2
+  validated: lab-v2
+  controls: [SC-5, SC-7]
+  zt_pillar: networks
+IOS-L2-DHCP-SNOOPING:
+  title: No DHCP snooping on the access VLANs
+  why: Without DHCP snooping any host on the VLAN can answer DHCP requests and hand out itself as the gateway or DNS server, which puts it in the path of the other hosts. DISA asks for it on user VLANs; it is off by default. The VLANs graded are the access VLANs of ports that are not shut down; VLANs named for servers, DMZ or printers are left out (the STIG marks them not applicable) and named in the detail. Trusted uplinks are not checked.
+  fix: "ip dhcp snooping, ip dhcp snooping vlan <user VLANs>, and ip dhcp snooping trust on the uplinks toward the DHCP server."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.3
+  sources: [stig-l2-dhcp-snoop]
+  plane: l2
+  validated: lab-v2
+  controls: [SC-7, AC-4]
+  zt_pillar: networks
+IOS-L2-DAI:
+  title: No Dynamic ARP Inspection on the access VLANs
+  why: Without DAI a host can send forged ARP replies and take over another host's or the gateway's address on the VLAN, then read or change its traffic. DISA asks for DAI on user VLANs; it is off by default and relies on the DHCP snooping table, so it is usually fixed together with DHCP snooping. Same VLAN selection as IOS-L2-DHCP-SNOOPING.
+  fix: "ip arp inspection vlan <user VLANs> (after DHCP snooping is on), and ip arp inspection trust on the uplinks."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.25
+  sources: [stig-l2-dai]
+  plane: l2
+  validated: lab-v2
+  controls: [SC-7, SC-8]
+  zt_pillar: networks
+  suppressed_by: [IOS-L2-DHCP-SNOOPING]
+IOS-L2-PORT-AUTH:
+  title: Access port with no port security, 802.1X or MAB
+  why: Any device plugged into the port gets on the VLAN. DISA asks for 802.1X (MAB for devices with no supplicant) on host-facing ports outside telecom rooms; port security limits the port to known MAC addresses. Weighted low because many networks control access another way (a NAC system, or ports only in locked rooms); record that as accepted risk. Graded on access ports that are not shut down.
+  fix: "authentication port-control auto with dot1x pae authenticator (and mab) on host ports, or switchport port-security with a maximum and a violation action."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.1
+  sources: [stig-l2-8021x]
+  plane: l2
+  validated: lab-v2
+  controls: [IA-3, AC-3]
+  zt_pillar: devices
+  tier: advisory
+IOS-L2-UNUSED-PORTS:
+  title: Unused switch port not shut down, in VLAN 1, or in a VLAN a trunk carries
+  why: An idle port that is up, or that sits in a VLAN the trunks carry, gives anyone who plugs in a working connection. DISA asks for unused ports to be shut down and placed in an unused VLAN that no trunk carries. Unused means shut down in the config, or notconnect / disabled in show interfaces status when the snapshot has it.
+  fix: "shutdown and switchport access vlan <parking VLAN> on each unused port, with the parking VLAN left off every trunk's allowed list."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.15
+  sources: [stig-l2-unused-ports]
+  plane: l2
+  validated: lab-v2
+  controls: [CM-7, AC-3]
+  zt_pillar: networks
+  tier: advisory
+IOS-L2-DTP:
+  title: DTP trunk negotiation is on
+  why: A port that negotiates trunking (dynamic auto or desirable, or a trunk without nonegotiate) lets a device that speaks DTP form a trunk and reach every VLAN on it (switch spoofing). DISA asks for static trunks with negotiation off and access ports set to access; it says DTP is on by default. The saved show interfaces switchport "Negotiation of Trunking" field is used when present; otherwise the config, with no switchport mode line read as dynamic.
+  fix: "switchport mode trunk with switchport nonegotiate on trunks, switchport mode access on every other switchport."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.2
+  sources: [stig-l2-dtp]
+  plane: l2
+  validated: lab-v2
+  controls: [CM-7, SC-7]
+  zt_pillar: networks
+IOS-L2-TRUNK-VLANS:
+  title: Trunk uses native VLAN 1 (or a user VLAN) untagged, or allows all VLANs
+  why: An untagged native VLAN that is also used for hosts allows double-tagging (VLAN hopping), and a trunk that allows every VLAN carries VLANs the far end does not need. DISA asks for a native VLAN other than 1 on every trunk and for VLAN 1 to be pruned. Native VLAN 1 still fails when VLAN 1 is not in the allowed list (the detail says so); a tagged native VLAN passes that part.
+  fix: "switchport trunk native vlan <unused VLAN> (or vlan dot1q tag native) and switchport trunk allowed vlan <only the VLANs needed>."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.1
+  sources: [stig-l2-native-vlan]
+  plane: l2
+  validated: lab-v2
+  controls: [SC-7, AC-4]
+  zt_pillar: networks
+  tier: advisory
+IOS-L2-VTP-AUTH:
+  title: VTP server or client mode without a VTP password
+  why: A switch in VTP server or client mode accepts VLAN database updates with a higher revision. Without a password a rogue or reused switch on a trunk can overwrite or delete the VLANs across the domain. Mode comes from show vtp status, else the vtp mode line, else server (no vtp line meant server on IOL IOS-XE 17.16.1a in lab v2). Transparent and off pass; DISA asks for a password in transparent mode too, and the detail says so. Without a vtp password line or show vtp password output the result is not-visible.
+  fix: "vtp mode transparent (or off) where VTP is not needed, else vtp password <secret> on every switch in the domain (VTP version 3 with a hidden password where supported)."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.2
+  sources: [stig-l2-vtp-auth]
+  plane: l2
+  validated: lab-v2
+  controls: [IA-3, CM-6]
+  zt_pillar: networks
+IOS-FHRP-NO-AUTH:
+  title: HSRP, VRRP or GLBP group without MD5 authentication
+  why: A host on the VLAN can send hello packets with a higher priority, become the active gateway and see or drop the VLAN's outbound traffic. HSRP, VRRP and GLBP are unauthenticated by default; Cisco's FHRP hardening guide asks for MD5 authentication. Clear-text authentication is graded as none, as for routing protocols, since the string is in every hello. No DISA STIG rule covers FHRP authentication, so the Cisco page is the source. VRRPv3 groups (vrrp N address-family) are noted, not graded.
+  fix: "standby <group> authentication md5 key-chain <chain> (or key-string), and the vrrp / glbp <group> authentication md5 equivalents, on every member of the group."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.3
+  sources: [cisco-harden-fhrp]
+  plane: l2
+  validated: lab-v2
+  controls: [IA-3, SC-8]
+  zt_pillar: networks
+
+IOS-SSH-CRYPTO:
+  title: SSH server offers weak algorithms or short keys (CBC, 3DES, SHA-1 MAC or key exchange, ssh-rsa, DH or RSA under 2048 bits)
+  why: "CBC ciphers in SSH allow partial plaintext recovery (CERT VU#958563); 3DES encryption is disallowed after 2023 and SHA-1 signatures (the ssh-rsa host key algorithm) are disallowed by NIST SP 800-131A Rev 2; DISA asks for FIPS-validated SHA-2 HMACs and approved ciphers on remote management sessions; RFC 9142 says SHA-1 key exchange SHOULD NOT be used (group14-sha1 only as a last resort); DH groups and RSA keys under 2048 bits give less than 112-bit strength. The saved 'show ip ssh' output decides (IOS-XE 17.16 defaults are strong); config lines decide only without it."
+  fix: "ip ssh server algorithm encryption aes256-gcm aes256-ctr aes128-ctr (no -cbc), ip ssh server algorithm mac hmac-sha2-256-etm@openssh.com hmac-sha2-512-etm@openssh.com, ip ssh server algorithm kex with no sha1 method, ip ssh server algorithm hostkey rsa-sha2-512 rsa-sha2-256, ip ssh dh min size 2048 (or higher), and an RSA key of 2048 bits or more (crypto key generate rsa modulus 3072 label <name>; ip ssh rsa keypair-name <name>). Or 'default ip ssh server algorithm ...' on IOS-XE 17.x to return to the strong defaults."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.3
+  sources: [stig-iosxe-ndm-hmac, stig-iosxe-ndm-ssh, nist-800-131a-r2, rfc9142-ssh-kex, cert-vu958563-ssh-cbc, cisco-iosxe-ssh-algorithms]
+  plane: management
+  validated: lab-v2
+  controls: [SC-8, SC-13, AC-17]
+  zt_pillar: devices
+IOS-MGMT-CLEARTEXT-XFER:
+  title: Configs or images moved over a clear-text protocol (TFTP, FTP, RCP, HTTP)
+  why: "TFTP, FTP, RCP and HTTP carry the file unencrypted and (TFTP) without authentication, so anyone on the path can read the config (with its hashes and keys) or swap the image. DISA's current IOS XE backup rule example uses SCP; NSA asks to replace clear-text management services. Flagged: archive path, boot system, copy commands in EEM applets or kron, and tftp-server. 'boot network' and 'service config' are graded under IOS-LEGACY-SERVICES."
+  fix: "Use SCP or SFTP: ip scp server enable where the device is the server, archive path scp://... or sftp://..., copy ... scp:. Remove tftp-server lines; boot from local flash."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.2
+  sources: [stig-ios-config-backup, nsa-nisg]
+  plane: management
+  validated: lab-v2
+  controls: [SC-8, CM-7]
+  zt_pillar: devices
+  tier: advisory
+  suppressed_by: [IOS-MGMT-CLEARTEXT-CRED]
+IOS-MGMT-CLEARTEXT-CRED:
+  title: Credential kept for clear-text file transfer (ip ftp password, ip http client password, user:password in a transfer URL)
+  why: "A password used by the FTP or HTTP client, or written into an ftp:// or http:// URL, crosses the network in clear text every time a backup or copy runs, and it is usually the password for the server that holds every device config."
+  fix: "Remove ip ftp password / ip http client password and passwords in URLs; move the transfer to SCP or SFTP with a dedicated account (key-based where possible), then change the exposed password on the file server."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.3
+  sources: [nsa-nisg, stig-ios-config-backup]
+  plane: management
+  validated: lab-v2
+  controls: [IA-5, SC-8]
+  zt_pillar: identity
+
+# ---------- FortiGate (FortiOS) ----------
+FGT-ANY-ANY:
+  title: Allow policy with any source, any destination and any service
+  why: A rule this broad turns the firewall into a router for that path. NIST 800-41 asks for deny by default and rules no wider than the need.
+  fix: Replace with rules for the real sources, destinations and services. Check the policy hit counts first to see what it carries.
+  known_exploited: false
+  automatable: true
+  total_control: true
+  weight: 0.8
+  sources: [stig-fortigate-fw, nist-800-41]
+  plane: data
+  validated: lab-v2
+  controls: [AC-4, SC-7]
+  zt_pillar: networks
+FGT-INBOUND-ANY-SERVICE:
+  title: Inbound allow from the internet with service ALL
+  why: Every port on the destination is reachable from the internet, not just the published service.
+  fix: Limit the service to the ports the server publishes.
+  known_exploited: false
+  automatable: true
+  total_control: true
+  weight: 0.7
+  sources: [nist-800-41, cisa-stopransomware]
+  plane: data
+  validated: lab-v2
+  controls: [SC-7, CM-7]
+  zt_pillar: networks
+FGT-MGMT-ON-WAN:
+  title: Administrative access (HTTPS/HTTP/SSH/Telnet/SNMP) on an internet-facing interface
+  why: CISA BOD 23-02 tells agencies to take network-device management interfaces off the internet. FortiOS admin-interface CVEs are regularly on the KEV list.
+  fix: Remove https/http/ssh/telnet/snmp from allowaccess on WAN interfaces. Manage from inside or over VPN. If it must stay, add trusted hosts and a local-in policy.
+  known_exploited: true
+  automatable: true
+  total_control: true
+  weight: 0.9
+  sources: [cisa-bod-23-02, fortinet-hardening, cisa-kev]
+  plane: management
+  validated: lab-v2
+  controls: [AC-17, SC-7]
+  zt_pillar: devices
+FGT-NO-LOG:
+  title: Allow policy with traffic logging disabled
+  why: If the rule does not log, you can't investigate what went through it.
+  fix: set logtraffic all (or utm) on the policy.
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.2
+  sources: [nist-800-41, nist-800-92]
+  plane: visibility
+  validated: lab-v2
+  controls: [AU-2, AU-12]
+  zt_pillar: visibility
+FGT-INBOUND-NO-IPS:
+  title: Inbound allow from the internet without an IPS sensor
+  why: Traffic to the published server is not inspected, so exploit attempts against it pass unseen.
+  fix: Attach an IPS sensor (and AV for file services) to the policy.
+  known_exploited: false
+  automatable: true
+  total_control: false
+  weight: 0.5
+  sources: [fortinet-hardening, nist-800-41]
+  plane: data
+  validated: lab-v2
+  controls: [SI-4, SC-7]
+  zt_pillar: networks
+FGT-VIP-RISKY:
+  title: Virtual IP publishes a risky service, or all ports, to the internet
+  why: RDP, SMB, Telnet, SSH and database ports facing the internet are a common ransomware entry point (CISA #StopRansomware Guide).
+  fix: Put the service behind VPN or ZTNA. If it has to be published, restrict source addresses and publish only the needed port.
+  known_exploited: true
+  automatable: true
+  total_control: true
+  weight: 0.8
+  sources: [cisa-stopransomware, nist-800-41]
+  plane: data
+  validated: fixture
+  controls: [SC-7, CM-7]
+  zt_pillar: networks
+FGT-ADMIN-NO-TRUSTHOST:
+  title: Administrator account with no trusted hosts
+  why: Without trusted hosts the account can log in from any address that reaches the admin interface.
+  fix: set trusthost1 <mgmt-subnet> on every admin, and add a local-in policy for the admin ports.
+  known_exploited: false
+  automatable: false
+  total_control: true
+  weight: 0.4
+  sources: [fortinet-trusthost, fortinet-hardening]
+  plane: management
+  validated: lab-v2
+  controls: [AC-17]
+  zt_pillar: identity
+FGT-SEGMENT:
+  title: Segmented network allowed into internal networks with any service
+  why: The interface or zone name says it is meant to be kept apart (IoT, cameras, guest, OT). This policy lets it reach internal networks on every port.
+  fix: Allow only what the devices need (their controller, DNS, NTP) and deny the internal ranges.
+  known_exploited: false
+  automatable: true
+  total_control: false
+  weight: 0.7
+  sources: [nsa-nisg-segmentation, nist-800-41]
+  plane: data
+  validated: fixture
+  controls: [SC-7, AC-4]
+  zt_pillar: networks
+# FortiGate hardening (R7, scripts/fgt_hardening.py). FortiOS "show" leaves out lines at their
+# default, so an absent line is graded as the default in the FortiOS 7.6.6 / 8.0.0 CLI reference.
+FGT-ADMIN-LOCKOUT:
+  title: Admin lockout is weaker than the STIG (threshold above 3 or lockout under 900 s)
+  why: "The lockout slows password guessing against admin logins. DISA FGFW-ND-000045 asks for lockout after 3 failures for 900 s. FortiOS defaults are threshold 3 (passes) and duration 60 s, so a FortiGate left at defaults fails on duration only: 3 guesses a minute instead of 3 per 15 minutes. Low weight for that reason; exposed only when admin access is on an internet-facing interface."
+  fix: "config system global: set admin-lockout-threshold 3, set admin-lockout-duration 900."
+  known_exploited: false
+  automatable: false
+  total_control: true
+  weight: 0.15
+  sources: [stig-fgt-lockout, fortinet-cli-global-80]
+  plane: management
+  validated: lab-v2
+  controls: [AC-7]
+  zt_pillar: identity
+FGT-ADMIN-TIMEOUT:
+  title: Idle admin sessions stay open longer than 10 minutes
+  why: "An unattended logged-in session can be used by whoever reaches the workstation. DISA FGFW-ND-000275 sets admintimeout to 10 minutes; Fortinet's best practice is under 10. The FortiOS default is 5 minutes, so only an explicit higher value fails."
+  fix: "config system global: set admintimeout 10 (or lower)."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.15
+  sources: [stig-fgt-timeout, fortinet-bp-76-admin, fortinet-cli-global-80]
+  plane: management
+  validated: lab-v2
+  controls: [AC-12, SC-10]
+  zt_pillar: identity
+FGT-WEAK-ADMIN-TLS:
+  title: Weak crypto allowed for admin access (strong-crypto off, TLS below 1.2 or SSH v1)
+  why: "Old TLS versions and weak ciphers let an attacker on the path downgrade and read the admin session. DISA FGFW-ND-000205 asks for TLS 1.2/1.3 only and SSH v1 off; Fortinet says keep strong-crypto on. FortiOS defaults (strong-crypto enable, admin TLS 1.2 and 1.3, ssl-min-proto-version TLSv1-2, admin-ssh-v1 disable) all pass, so only an explicit weakening fails."
+  fix: "config system global: set strong-crypto enable, set admin-https-ssl-versions tlsv1-2 tlsv1-3, set ssl-min-proto-version TLSv1-2, set admin-ssh-v1 disable."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.3
+  sources: [stig-fgt-tls, fortinet-bp-76-hardening, fortinet-cli-global-80]
+  plane: management
+  validated: lab-v2
+  controls: [SC-8, SC-13]
+  zt_pillar: devices
+FGT-ADMIN-CLEARTEXT:
+  title: Telnet or HTTP admin access on an internal interface
+  why: "Telnet sends the admin password in clear text. HTTP is redirected to HTTPS by default (admin-https-redirect enable), but the listener still answers and a man in the middle can strip the redirect. DISA FGFW-ND-000260/-000265 (CAT I) and Fortinet both say never allow HTTP or Telnet admin access. Internet-facing interfaces are reported by FGT-MGMT-ON-WAN instead, so nothing is counted twice."
+  fix: "Remove telnet and http from allowaccess (set allowaccess ping https ssh) on the interface."
+  known_exploited: false
+  automatable: false
+  total_control: true
+  weight: 0.3
+  sources: [stig-fgt-mgmt-proto, fortinet-hardening, fortinet-cli-global-80]
+  plane: management
+  validated: lab-v2
+  controls: [AC-17, SC-8]
+  zt_pillar: devices
+FGT-ADMIN-NO-2FA:
+  title: Local administrator logs in with a password only
+  why: "A stolen or guessed password is enough to take over the firewall. Fortinet's best practice is two-factor (FortiToken, email or SMS) for administrator logins. No DISA FortiGate rule covers it. Checked only when the whole admin list is visible: a read-only snapshot account sees only itself, which is reported as not-visible. Remote (RADIUS/LDAP/SAML) admins are skipped: their MFA lives on the server."
+  fix: "set two-factor fortitoken (or email/sms) on each local admin, or move admins to remote authentication with MFA and keep one local emergency account."
+  known_exploited: false
+  automatable: false
+  total_control: true
+  weight: 0.4
+  sources: [fortinet-bp-76-admin]
+  plane: management
+  validated: fixture
+  controls: [IA-2(1), IA-2(2)]
+  zt_pillar: identity
+FGT-PASSWORD-POLICY:
+  title: Admin password policy is off or allows passwords shorter than 15 characters
+  why: "DISA FGFW-ND-000220 and following ask for an enabled policy with a 15-character minimum. FortiOS defaults depend on the release: up to 7.6.4 the policy is off with an 8-character minimum; from 7.6.5 it is turned on at upgrade with a 12-character minimum. Both fall short of 15, so most FortiGates fail this at a low weight."
+  fix: "config system password-policy: set status enable, set apply-to admin-password, set minimum-length 15."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.1
+  sources: [stig-fgt-password, fortinet-cli-password-policy, fortinet-pwpolicy-765]
+  plane: management
+  validated: lab-v2
+  controls: [IA-5(1)]
+  zt_pillar: identity
+FGT-NO-REMOTE-LOG:
+  title: No remote log target (syslog, FortiAnalyzer or FortiCloud)
+  why: "Logs kept only on the firewall can be wiped by an attacker and are lost with the disk. DISA FGFW-ND-000295 (CAT I) asks for a syslog or FortiAnalyzer target with status enable. Every target is off by default (syslogd status default disable)."
+  fix: "config log syslogd setting (or log fortianalyzer setting): set status enable, set server <collector>."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.1
+  sources: [stig-fgt-remote-log, fortinet-cli-syslogd, nist-800-92]
+  plane: visibility
+  validated: lab-v2
+  controls: [AU-4, AU-9]
+  zt_pillar: visibility
+FGT-WAN-NO-LOCAL-IN:
+  title: Internet-facing interface answers extra services with no local-in policy
+  why: "Services such as fabric, fgfm, ftm, speed-test or probe-response on a WAN interface accept connections from any address unless a local-in policy limits them. Fortinet recommends local-in policies to restrict access to the FortiGate itself. Admin protocols on WAN are FGT-MGMT-ON-WAN; this check covers the rest, so nothing is counted twice."
+  fix: "Remove the service from allowaccess on the WAN interface, or add a config firewall local-in-policy for that interface that allows only the known peers."
+  known_exploited: false
+  automatable: true
+  total_control: false
+  weight: 0.2
+  sources: [fortinet-bp-76-hardening, fortinet-trusthost]
+  plane: management
+  validated: fixture
+  controls: [SC-7, CM-7]
+  zt_pillar: networks
+FGT-VIP-UNUSED:
+  title: Virtual IP not used by any policy
+  why: "A VIP with no policy passes no traffic, so the risk is small. It is left-over config that misleads the next review and can be published by mistake when a policy is added. NIST SP 800-41 asks for regular reviews that remove rules no longer needed. Not graded with central NAT on, where VIPs apply without a policy."
+  fix: Delete the VIP if the service is gone, or record why it stays.
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.05
+  sources: [nist-800-41-review]
+  plane: data
+  validated: fixture
+  controls: [CM-7]
+  zt_pillar: networks
+  tier: advisory
+FGT-AV-STALE:
+  title: Antivirus definitions are out of date while an AV profile is in use
+  why: "Virus definitions older than 30 days on the snapshot day mean updates have stopped (license or reachability), so new malware passes the AV profile. Same bar as FGT-IPS-STALE, which covers IPS and application definitions. Not applicable when no policy uses an AV profile."
+  fix: Check the FortiGuard AV license and "diagnose autoupdate status", then "execute update-now".
+  known_exploited: false
+  automatable: true
+  total_control: false
+  weight: 0.4
+  sources: [fortinet-hardening, nist-800-94]
+  plane: lifecycle
+  validated: fixture
+  controls: [SI-3]
+  zt_pillar: visibility
+
+FGT-ADMIN-SSH-CRYPTO:
+  title: Admin SSH allows weak algorithms (CBC, 3DES, RC4, SHA-1 or MD5 MAC, SHA-1 key exchange, ssh-rsa)
+  why: "FortiOS 8.0 defaults for ssh-enc-algo, ssh-kex-algo, ssh-mac-algo and ssh-hsk-algo are all strong, so only a 'set' that adds a weak algorithm fails. Weak means: CBC and RC4 ciphers (CERT VU#958563), 3DES and SHA-1 signatures (NIST SP 800-131A Rev 2), SHA-1 key exchange (RFC 9142), SHA-1/MD5 HMACs (DISA asks for SHA-2)."
+  fix: "config system ssh-config (7.4 and later; system global on 7.0.2-7.2): unset ssh-enc-algo, ssh-kex-algo, ssh-mac-algo and ssh-hsk-algo to return to the defaults, or set them to lists with no cbc, 3des, arcfour, sha1, md5 or ssh-rsa entry."
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.3
+  sources: [fortinet-cli-ssh-config-80, nist-800-131a-r2, rfc9142-ssh-kex, cert-vu958563-ssh-cbc]
+  plane: management
+  validated: lab-v2
+  controls: [SC-8, SC-13]
+  zt_pillar: devices
+
+# ---------- Palo Alto (PAN-OS) ----------
+PAN-ANY-ANY:
+  title: Allow rule with any source, any destination and any application/service
+  why: A rule this broad turns the firewall into a router for that path.
+  fix: Replace with rules for the real zones, addresses and App-IDs. Policy Optimizer shows what the rule carries.
+  known_exploited: false
+  automatable: true
+  total_control: true
+  weight: 0.8
+  sources: [stig-panw-alg, nist-800-41]
+  plane: data
+  validated: fixture
+  controls: [AC-4, SC-7]
+  zt_pillar: networks
+PAN-INBOUND-ANY-SERVICE:
+  title: Inbound allow from an internet zone with any application and any service
+  why: Every port and app on the destination is reachable from the internet.
+  fix: Limit the rule to the published App-ID and its default service.
+  known_exploited: false
+  automatable: true
+  total_control: true
+  weight: 0.7
+  sources: [stig-panw-alg, nist-800-41]
+  plane: data
+  validated: fixture
+  controls: [SC-7, CM-7]
+  zt_pillar: networks
+PAN-MGMT-ON-UNTRUST:
+  title: Interface management profile with HTTPS/HTTP/SSH/Telnet/SNMP on an internet-facing interface
+  why: CISA BOD 23-02 tells agencies to take management interfaces off the internet. Palo Alto says the same for PAN-OS management access.
+  fix: Remove the management profile from internet-facing interfaces (keep ping only if needed). Manage from the dedicated management port or inside.
+  known_exploited: true
+  automatable: true
+  total_control: true
+  weight: 0.9
+  sources: [cisa-bod-23-02, panw-mgmt-access, cisa-kev]
+  plane: management
+  validated: fixture
+  controls: [AC-17, SC-7]
+  zt_pillar: devices
+PAN-NO-LOG:
+  title: Allow rule with log at session end turned off
+  why: Without session logs you can't investigate what went through the rule.
+  fix: Enable log at session end and log forwarding.
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.2
+  sources: [nist-800-41, nist-800-92]
+  plane: visibility
+  validated: fixture
+  controls: [AU-2, AU-12]
+  zt_pillar: visibility
+PAN-INBOUND-NO-PROFILE:
+  title: Inbound allow from an internet zone without security profiles
+  why: Without a vulnerability protection profile, exploit attempts against the published server pass uninspected.
+  fix: Attach a security profile group (vulnerability, antivirus, anti-spyware at least).
+  known_exploited: false
+  automatable: true
+  total_control: false
+  weight: 0.5
+  sources: [panw-best-practice, nist-800-41]
+  plane: data
+  validated: fixture
+  controls: [SI-4, SC-7]
+  zt_pillar: networks
+PAN-NAT-RISKY:
+  title: Destination NAT publishes a risky service, or all ports, to the internet
+  why: RDP, SMB, Telnet, SSH and database ports facing the internet are a common ransomware entry point.
+  fix: Put the service behind VPN. If it must be published, restrict source addresses and the service.
+  known_exploited: true
+  automatable: true
+  total_control: true
+  weight: 0.8
+  sources: [cisa-stopransomware, nist-800-41]
+  plane: data
+  validated: fixture
+  controls: [SC-7, CM-7]
+  zt_pillar: networks
+PAN-SEGMENT:
+  title: Segmented zone allowed into internal zones with any application
+  why: The zone name says it is meant to be kept apart (IoT, cameras, guest, OT). This rule lets it reach internal zones with anything.
+  fix: Allow only the App-IDs the devices need and deny the rest.
+  known_exploited: false
+  automatable: true
+  total_control: false
+  weight: 0.7
+  sources: [nsa-nisg-segmentation, nist-800-41]
+  plane: data
+  validated: fixture
+  controls: [SC-7, AC-4]
+  zt_pillar: networks
+
+# ---------- Cisco ASA ----------
+ASA-ANY-ANY:
+  title: Interface ACL permits ip any any
+  why: A rule this broad turns the firewall into a router for that path. On the outside interface it opens the whole inside.
+  fix: Replace with entries for the real sources, destinations and ports. Check hit counts first.
+  known_exploited: false
+  automatable: true
+  total_control: true
+  weight: 0.8
+  sources: [nist-800-41]
+  plane: data
+  validated: fixture
+  controls: [AC-4, SC-7]
+  zt_pillar: networks
+ASA-MGMT-ON-OUTSIDE:
+  title: ASDM (http), SSH or Telnet management allowed on the outside interface
+  why: CISA BOD 23-02 tells agencies to take management interfaces off the internet. ASA web-services CVEs are on the KEV list.
+  fix: Remove http/ssh/telnet entries for outside interfaces. Manage from inside or over VPN.
+  known_exploited: true
+  automatable: true
+  total_control: true
+  weight: 0.9
+  sources: [cisa-bod-23-02, cisa-kev]
+  plane: management
+  validated: fixture
+  controls: [AC-17, SC-7]
+  zt_pillar: devices
+ASA-TELNET:
+  title: Telnet management is configured
+  why: Telnet sends the login in clear text.
+  fix: Remove the telnet lines and use SSH.
+  known_exploited: false
+  automatable: false
+  total_control: true
+  weight: 0.5
+  sources: [nsa-nisg]
+  plane: management
+  validated: fixture
+  controls: [AC-17, SC-8]
+  zt_pillar: devices
+ASA-NAT-RISKY:
+  title: Static NAT publishes a risky service, or all ports, to the internet
+  why: RDP, SMB, Telnet, SSH and database ports facing the internet are a common ransomware entry point.
+  fix: Put the service behind VPN. If it must be published, restrict sources in the outside ACL.
+  known_exploited: true
+  automatable: true
+  total_control: true
+  weight: 0.8
+  sources: [cisa-stopransomware, nist-800-41]
+  plane: data
+  validated: fixture
+  controls: [SC-7, CM-7]
+  zt_pillar: networks
+ASA-SNMP-COMMUNITY:
+  title: Default SNMP community (public/private)
+  why: A default community lets anyone who reaches UDP 161 read the device.
+  fix: Use SNMPv3, or at least a long random community limited to the poller's address.
+  known_exploited: true
+  automatable: true
+  total_control: false
+  weight: 0.5
+  sources: [cisa-ta18-106a, nsa-nisg]
+  plane: management
+  validated: fixture
+  controls: [IA-5, AC-17]
+  zt_pillar: devices
+ASA-NO-REMOTE-LOG:
+  title: No remote syslog server
+  why: Logs kept only on the device are lost on reboot and can be wiped by an attacker.
+  fix: logging host <interface> <syslog-server> and logging enable.
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.1
+  sources: [nist-800-92]
+  plane: visibility
+  validated: fixture
+  controls: [AU-4, AU-9]
+  zt_pillar: visibility
+
+# ---------- Juniper Junos ----------
+JUNOS-TELNET:
+  title: Telnet service is enabled
+  why: Telnet sends the login in clear text.
+  fix: delete system services telnet.
+  known_exploited: false
+  automatable: false
+  total_control: true
+  weight: 0.6
+  sources: [nsa-nisg]
+  plane: management
+  validated: fixture
+  controls: [AC-17, SC-8]
+  zt_pillar: devices
+JUNOS-HTTP:
+  title: J-Web over plain HTTP is enabled
+  why: The admin web UI over HTTP sends the login in clear text. J-Web CVEs have been exploited (KEV).
+  fix: delete system services web-management http. Keep https only if needed, bound to a management interface.
+  known_exploited: true
+  automatable: true
+  total_control: true
+  weight: 0.7
+  sources: [cisa-kev, nsa-nisg]
+  plane: management
+  validated: fixture
+  controls: [AC-17, SC-8]
+  zt_pillar: devices
+JUNOS-SNMP-COMMUNITY:
+  title: Default or read-write SNMP community
+  why: A default or read-write community lets anyone who reaches UDP 161 read or change the device.
+  fix: Use SNMPv3. Remove read-write communities and add a client list.
+  known_exploited: true
+  automatable: true
+  total_control: true
+  weight: 0.6
+  sources: [cisa-ta18-106a, nsa-nisg]
+  plane: management
+  validated: fixture
+  controls: [IA-5, AC-17]
+  zt_pillar: devices
+
+# ---------- Firewall events ----------
+EV-TARGETS-VULNERABLE:
+  title: Attacks seen against a CVE that one of your devices is vulnerable to
+  why: The IPS saw exploit attempts for a CVE that this check also matched to a device you run.
+  fix: Patch the device now and check it for compromise. Confirm the IPS blocks this signature.
+  known_exploited: true
+  automatable: true
+  total_control: true
+  weight: 0.9
+  sources: [cisa-bod-26-04, cisa-kev]
+  plane: visibility
+  validated: fixture
+  controls: [SI-4, SI-2]
+  zt_pillar: visibility
+EV-NOT-BLOCKED:
+  title: Critical or high IPS signature seen and allowed (not blocked)
+  why: The IPS saw the attack and let it through, usually because the signature or profile is set to alert only.
+  fix: Set the signature action to block or reset, or move the profile to block-on-critical/high.
+  known_exploited: false
+  automatable: true
+  total_control: true
+  weight: 0.7
+  sources: [nist-800-94]
+  plane: visibility
+  validated: fixture
+  controls: [SI-4]
+  zt_pillar: visibility
+EV-SPIKE-SIGNATURE:
+  title: Spike in events for one IPS signature
+  why: One signature jumped well above its own normal rate (modified z-score over 3.5, NIST/SEMATECH outlier test). That's often a new scan or exploit campaign.
+  fix: Look at the sources and targets in the spike window. Confirm the signature blocks, and patch anything it targets.
+  known_exploited: false
+  automatable: true
+  total_control: false
+  weight: 0.5
+  sources: [nist-sematech-outliers, nist-800-94]
+  plane: visibility
+  validated: fixture
+  controls: [SI-4]
+  zt_pillar: visibility
+EV-SPIKE-SOURCE:
+  title: Spike in events from one source address
+  why: One source jumped well above its own normal rate, or tried many different signatures. That's typical of a scanner or an attacker working through exploits.
+  fix: Block the source at the edge if it is external. If it is internal, treat the host as possibly compromised.
+  known_exploited: false
+  automatable: true
+  total_control: false
+  weight: 0.5
+  sources: [nist-sematech-outliers, nist-800-94]
+  plane: visibility
+  validated: fixture
+  controls: [SI-4]
+  zt_pillar: visibility
+
+# ---------- device status ----------
+FGT-IPS-STALE:
+  title: IPS signatures are out of date
+  why: The IPS database has not updated in over 30 days, usually because the FortiGuard license expired or the device can't reach FortiGuard. New exploits get through unseen.
+  fix: Check the FortiGuard license and "diagnose autoupdate status", then force an update ("execute update-now").
+  known_exploited: false
+  automatable: true
+  total_control: false
+  weight: 0.6
+  sources: [nist-800-94, fortinet-hardening]
+  plane: lifecycle
+  validated: lab-v2
+  controls: [SI-3, SI-4]
+  zt_pillar: visibility
+
+# ---------- Lifecycle ----------
+LIFECYCLE-EOS:
+  title: Software is past the vendor's end of security fixes
+  why: The vendor no longer ships security fixes for this release train, so every new CVE stays open for good. CISA BOD 26-02 orders agencies to move edge devices off end-of-support software immediately and reports widespread exploitation campaigns against end-of-support edge devices.
+  fix: Upgrade to a release train the vendor still supports (the detail names the dates and the vendor page). If the hardware cannot run a supported train, plan its replacement.
+  known_exploited: false
+  automatable: true
+  total_control: true
+  weight: 0.1
+  sources: [cisa-bod-26-02, cisco-xe-17-16-eol, panw-eol-summary, juniper-junos-eol, fortinet-csb-260330-1]
+  plane: lifecycle
+  validated: lab-v2
+  controls: [SA-22, SI-2]
+  zt_pillar: devices
+LIFECYCLE-SOON:
+  title: Software reaches the vendor's end of security fixes within 12 months
+  why: A planning item. BOD 26-02 asks for an inventory of edge devices that will reach end of support within the next 12 months, so the upgrade is scheduled before the fixes stop.
+  fix: Schedule the upgrade to a supported release train before the date in the detail.
+  known_exploited: false
+  automatable: false
+  total_control: false
+  weight: 0.3
+  sources: [cisa-bod-26-02]
+  plane: lifecycle
+  validated: fixture
+  controls: [SA-22]
+  zt_pillar: devices

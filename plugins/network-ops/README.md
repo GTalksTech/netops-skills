@@ -8,6 +8,7 @@ you get every skill, including the ones that ship with future videos.
 | network-snapshot | Read-only snapshot of every device, saved to git, with what changed since last time, plus ARP, MAC and DHCP tables and a host table of where each address sits |
 | network-push | Puts an approved change on the network: shows every switch command in the approval prompt, pushes one device at a time (descriptions can batch) with a separate change account, stops on errors, logs what it sent |
 | network-health-check | Is the network healthy right now: whole network, one site or one device. Read-only; findings worst first with evidence and fix, then what checked out healthy |
+| network-vuln-scan | Read-only vulnerability scan from your snapshots: CVEs on the versions you run, whether the affected feature faces the internet, and what to patch first (preview) |
 | network-diagram | Editable draw.io diagram from your snapshots and/or a spreadsheet of links: physical, subnet and VLAN pages, including the firewalls and tunnels CDP/LLDP can't see, spanning-tree roots and blocked ports, and OSPF/EIGRP/BGP adjacencies. Read-only; kept in git next to the snapshots |
 
 ## network-snapshot
@@ -159,6 +160,34 @@ In Claude Code:
 
 Then Python 3.9 or newer with the packages in `skills/network-snapshot/requirements.txt`
 (`pip install -r requirements.txt`), and git on your PATH.
+
+## Where the skills run
+
+The skills run Python scripts on the machine where the Claude Code session runs, so that machine
+needs Python, a route to your devices and the snapshot repo. (Claude Code docs, checked
+2026-12-09.)
+
+| Where | Runs the skills | Note |
+|---|---|---|
+| Claude Code CLI on Windows (PowerShell or CMD) | Yes | |
+| Claude Code CLI in WSL | Yes | Install Claude Code, Python and the plugin inside WSL. If `--set-credential` fails there, use an environment variable or a vault command ([Credentials](#credentials)) |
+| Claude Code CLI on macOS or Linux | Yes | |
+| Desktop app, Local session (macOS, Windows; Linux in beta) | Yes | Add the plugin from the **+** menu |
+| Desktop app, SSH session | Yes, on the remote machine | Python, the snapshot repo and passwords live on that machine |
+| Desktop app, WSL session | No | The desktop app doesn't load plugins there: use the CLI inside WSL |
+| VS Code extension | Yes | `/plugins` opens Manage plugins; it shares plugins with the CLI |
+| Cloud sessions (claude.ai/code, the desktop app's Cloud, mobile) | No | They run on Anthropic's servers, not on your network, and don't load plugins installed on your computer |
+| Claude chat (claude.ai, the Claude app's chat) | No | This is a Claude Code plugin |
+
+**Signing in.** Claude Code needs a Claude subscription (Pro, Max, Ultra, Team or Enterprise; the
+free plan has no Claude Code): run `claude` and sign in in the browser. Or a company Claude
+Console account or API key: sign in with the Console account, or set `ANTHROPIC_API_KEY` (the CLI
+and VS Code read it; the desktop app signs in with your Claude account). Amazon Bedrock, Google
+Cloud's Agent Platform and Microsoft Foundry work too.
+
+**Fully automatic, on a server (optional).** A scheduled vulnerability scan is a plain script that
+needs no AI. The one step that needs a model is network-vuln-scan judging new matches; to run that
+unattended too, see [network-vuln-scan, Fully automatic](#fully-automatic-optional).
 
 ## Set up (once)
 
@@ -386,6 +415,74 @@ read-only tool should not write config. FortiGates with VDOMs on are refused for
 - Nokia SR OS: a user profile that allows `show` only.
 - Cisco ASA: a user at a privilege level that has the show commands in the profile (ASA command
   authorization).
+
+## network-vuln-scan (preview)
+
+Works only from files: the configs and show output network-snapshot saved, a local cache of
+public advisory data, and firewall event exports you give it. It never logs in to a device.
+
+- **CVEs:** matches each device's software version against the vendor's own CVE records, then
+  checks CISA KEV, FIRST EPSS and whether the affected feature faces the internet.
+- **Events:** attacks on a CVE you are vulnerable to, critical hits that were not blocked, and
+  spikes per signature or per source.
+- **Priority:** P1 to P4 per finding from fixed rules: P1 means actively exploited (CISA KEV or
+  the vendor) and reachable from the internet, or targeted in your own logs. A 0-100 score orders
+  findings inside a priority; EPSS only breaks ties. The method is in
+  `skills/network-vuln-scan/SCORING.md`.
+
+```
+python skills/network-vuln-scan/scripts/vulnscan.py fetch
+python skills/network-vuln-scan/scripts/vulnscan.py run --events threat-log.csv
+```
+
+CVE matching covers Cisco IOS-XE, ASA, NX-OS, FortiOS, PAN-OS, Junos, Arista EOS, AOS-CX, Dell
+OS10, Extreme EXOS and ArubaOS-Switch. For Huawei and Nokia it reports the version and links the
+vendor PSIRT, because their CVE records can't be matched automatically. Whether a CVE's feature
+is on is read from the config for IOS-XE (lab-tested), FortiOS (lab-tested), ASA, PAN-OS and
+Junos (untested). Reports land in the scan folder next to the snapshot repo, outside git
+(`~/network-security/reports/` by default; the first run asks): JSON, a self-contained HTML page
+and an Excel workbook to attach to a ticket (a CSV instead until you `pip install openpyxl`).
+They describe your weak spots, so keep them private.
+
+### Optional keys
+
+The scan works without any key. Each of these makes it better, and the report's setup tips say
+when one would help.
+
+| Key | What it adds | Sign up | Where it goes |
+|---|---|---|---|
+| Cisco PSIRT openVuln API | For Cisco IOS, IOS XE, ASA, FTD and NX-OS: exact matching per release from the data behind Cisco's Software Checker, Cisco's severity rating (SIR) and the first fixed release. Only the OS type and version go to Cisco | [apiconsole.cisco.com](https://apiconsole.cisco.com), signed in with a Cisco.com account: My Apps & Keys, register a new app (type Service, grant Client Credentials, API "Cisco PSIRT openVuln API"), accept the terms, note the client ID and secret | Stored like a device password ([Credentials](#credentials)) as `cisco-psirt-client-id` and `cisco-psirt-client-secret`: `snapshot.py --set-credential cisco-psirt-client-id` (then the secret), or `NETOPS_SECRET_CISCO_PSIRT_CLIENT_ID` and `NETOPS_SECRET_CISCO_PSIRT_CLIENT_SECRET`, or the inventory's credentials command |
+| NVD API | A faster advisory fetch: NVD allows 50 requests per 30 seconds with a key, 5 without | [nvd.nist.gov/developers/request-an-api-key](https://nvd.nist.gov/developers/request-an-api-key): organization, email and type, accept the terms, then open the one-time link from nvd-noreply@nist.gov within seven days. The key is shown once | The environment variable `NVD_API_KEY` |
+
+### Fully automatic (optional)
+
+A scheduled scan (`vulnscan.py run --unattended`, see the skill's Unattended runs) needs no AI:
+new matches wait as unconfirmed until the skill judges them. To judge them unattended too, run
+Claude Code headless on the same server right after the scan, started in the scan folder. With a
+company `ANTHROPIC_API_KEY` in the job's environment (billed per use), or `CLAUDE_CODE_OAUTH_TOKEN`
+from `claude setup-token` on a subscription:
+
+```
+cd ~/network-security
+claude -p "Use the network-vuln-scan skill on ~/network-snapshots and judge every match that waits. The snapshot was just refreshed: if the run asks about its age, my answer is no." \
+  --permission-mode dontAsk \
+  --allowedTools Read Glob Grep Write Skill WebFetch "Bash(python *)" "Bash(python3 *)"
+```
+
+`dontAsk` denies anything not listed instead of waiting for a person. On Windows, allow
+`"Bash(py *)" "PowerShell(py *)"` as well. Details:
+[where-it-runs.md](skills/network-vuln-scan/references/where-it-runs.md).
+
+Configuration hardening and end-of-support checks used to be part of this skill (as
+network-security-check). They are parked in the skill folder, not run, until they return as
+their own skills, network-hardening-audit and network-lifecycle-check
+([ADR 0001](../../docs/adr/0001-split-security-skills-share-plugin-code.md)).
+
+### Release evals
+
+The release evals and the answer-key eval live in the repo's `evals/` folder, outside this plugin:
+Claude Code installs a plugin's whole folder, and the evals hold expected results. How to run them:
+`evals/release/README.md` in the [repo](https://github.com/GTalksTech/netops-skills).
 
 ## Safety
 

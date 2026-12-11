@@ -1,0 +1,50 @@
+{
+ "_about": "Recorded model calls (issue #59): written 2026-12-08 by Claude Opus 5.5 in Claude Code, following references/judging-calls.md on the to-judge.json that 'run' wrote for the two FortiGates of tests/test_fortios_model_calls.py (fw-01: fgfm on the internet port and SSL VPN on; fw-02: neither). The advisories are the recorded Fortinet CSAF files and FortiGuard advisory pages in fixtures/vendor-advisories/fortinet (FG-IR-24-036, FG-IR-24-015). Each evidence_id is the one that run gave: the tests fail if the evidence the script gathers for these devices changes.",
+ "calls": [
+  {
+   "cve": "CVE-2024-26010", "device": "fw-01", "evidence_id": "d5be727676ae1ca3",
+   "status": "affected",
+   "vendor_quote": "A stack-based overflow vulnerability [CWE-124] in FortiOS, FortiProxy, FortiPAM and FortiSwitchManager may allow a remote attacker to execute arbitrary code or command via crafted packets reaching the fgfmd daemon, under certain conditions which are outside the control of the attacker.",
+   "evidence": [
+    {"file": "show.txt", "line": 7, "text": "    edit \"wan1\""},
+    {"file": "show.txt", "line": 10, "text": "        set allowaccess ping fgfm"}
+   ],
+   "commands": ["show system interface | grep -f allowaccess"],
+   "no_condition": false,
+   "reasoning": "wan1 allows fgfm, so packets reach the fgfmd daemon: the access Fortinet's workaround removes from every interface is still there."
+  },
+  {
+   "cve": "CVE-2024-26010", "device": "fw-02", "evidence_id": "17a3de0b3f648105",
+   "status": "not affected",
+   "vendor_quote": "For each interface, remove the fgfm access, for example change :",
+   "evidence": [
+    {"file": "show.txt", "line": 10, "text": "        set allowaccess ping"},
+    {"file": "show.txt", "line": 17, "text": "        set allowaccess ping https ssh"}
+   ],
+   "commands": ["show system interface | grep -f allowaccess"],
+   "no_condition": false,
+   "reasoning": "The check prints an allowaccess line for every interface (unset is empty) and none has fgfm (wan1: ping; internal: ping https ssh): the device is as Fortinet's workaround leaves it, so no packet reaches fgfmd."
+  },
+  {
+   "cve": "CVE-2024-21762", "device": "fw-01", "evidence_id": "a55bc2cceb5b4354",
+   "status": "affected",
+   "vendor_quote": "Workaround : disable SSL VPN (disable webmode is NOT a valid workaround)",
+   "evidence": [
+    {"file": "show.txt", "line": 28, "text": "config vpn ssl settings"},
+    {"file": "show.txt", "line": 31, "text": "    set source-interface \"wan1\""}
+   ],
+   "commands": [],
+   "no_condition": false,
+   "reasoning": "The flaw is in sslvpnd and Fortinet's only workaround is to disable SSL VPN. SSL VPN is set up and listens on wan1, so it is not disabled."
+  },
+  {
+   "cve": "CVE-2024-21762", "device": "fw-02", "evidence_id": "a55bc2cceb5b4354",
+   "status": "unconfirmed",
+   "vendor_quote": "Workaround : disable SSL VPN (disable webmode is NOT a valid workaround)",
+   "evidence": [],
+   "commands": [],
+   "lead": "not affected",
+   "reasoning": "The saved show has no 'config vpn ssl settings' section, which suggests SSL VPN is off, but the advisory gives no check command and a section the snapshot account cannot see is absent too: the output of 'show vpn ssl settings' is needed."
+  }
+ ]
+}

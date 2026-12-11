@@ -19,7 +19,8 @@ import yaml
 
 import devicetags
 
-from . import asa, fmc, fortios, ios, junos, panos  # noqa: F401  (fmc: FTD facts from FMC records)
+# fmc: FTD facts from FMC records; fortigate_api: which FortiGates have their IPS log read
+from . import asa, fmc, fortigate_api, fortios, ios, junos, panos  # noqa: F401
 from .facts import OFF, ON, STATES, UNKNOWN, all_unknown, proof  # noqa: F401  (public names)
 
 HERE = Path(__file__).resolve().parent

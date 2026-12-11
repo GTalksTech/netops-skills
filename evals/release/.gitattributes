@@ -1,0 +1,4 @@
+# Eval cases run on Linux/macOS (claude plugin eval): a CRLF scaffold.sh breaks bash.
+*.sh   text eol=lf
+*.md   text eol=lf
+*.yaml text eol=lf

@@ -1,0 +1,783 @@
+{
+  "document": {
+    "aggregate_severity": {
+      "namespace": "https://www.first.org/cvss/v3.1/specification-document#Qualitative-Severity-Rating-Scale",
+      "text": "Critical"
+    },
+    "category": "csaf_security_advisory",
+    "csaf_version": "2.0",
+    "distribution": {
+      "tlp": {
+        "label": "WHITE",
+        "url": "https://www.first.org/tlp/"
+      }
+    },
+    "lang": "en-US",
+    "notes": [
+      {
+        "category": "summary",
+        "text": "HPE Networking has released patches for the HPE Networking AOS-Switch (AOS-S) that address multiple security vulnerabilities.",
+        "title": "Summary"
+      },
+      {
+        "category": "general",
+        "text": "These vulnerabilities affect the following HPE Networking AOS-Switch (AOS-S) software versions unless specifically noted otherwise in the details section:\n\nHPE Networking AOS-Switch (AOS-S)\n  - AOS-S 16.11.0031 and below",
+        "title": "Affected Products"
+      },
+      {
+        "category": "general",
+        "text": "Any other HPE Networking products and software versions not specifically listed above are not affected by these vulnerabilities.",
+        "title": "Unaffected Products"
+      },
+      {
+        "category": "other",
+        "text": "These vulnerabilities were generally discovered by internal security research at HPE Networking. HPE Networking is not aware of any public discussion or exploit code that targets the listed vulnerabilities as of the release date of this advisory. Customers are strongly urged to patch their instances due to the complexity, breadth, and impact of these vulnerabilities.",
+        "title": "Exploitation and Public Discussion"
+      },
+      {
+        "category": "general",
+        "text": "Complete information on reporting security vulnerabilities in HPE Networking products and obtaining assistance with security incidents is available at:\nhttps://support.hpe.com/hpesc/public/docDisplay?docLocale=en_US&docId=a00100637en_us\n \nFor reporting *NEW* HPE Networking security issues, email can be sent to networking-psirt(at)hpe.com. For sensitive information we encourage the use of PGP encryption. Our public keys can be found at:\nhttps://www.hpe.com/info/psrt-pgp-key",
+        "title": "HPE Networking SIRT Security Procedures"
+      },
+      {
+        "category": "legal_disclaimer",
+        "text": "(c) Copyright 2026 by Hewlett Packard Enterprise Development LP. This advisory may be redistributed freely after the release date given at the top of the text, provided that the redistributed copies are complete and unmodified, including all data and version information.",
+        "title": "Legal Disclaimer"
+      }
+    ],
+    "publisher": {
+      "category": "vendor",
+      "contact_details": "Email: networking-psirt(at)hpe.com - For further details please see http://www.hpe.com/support/security-response-policy",
+      "issuing_authority": "HPE Networking's Security Incident Response Team (SIRT) is responsible for receiving, tracking, managing, and disclosing vulnerabilities in HPE Aruba Networking products. The HPE Aruba Networking SIRT actively works with industry, non-profit, government organizations, and the security community when vulnerabilities are reported. A security vulnerability is defined as any weakness in a product that allows an attacker to compromise the confidentiality, integrity, or availability of a product, customer infrastructure, or IT system through an HPE Aruba Networking product in that environment.",
+      "name": "HPE Networking",
+      "namespace": "https://www.hpe.com/support/security-response-policy"
+    },
+    "references": [
+      {
+        "summary": "Original Advisory",
+        "url": "https://support.hpe.com/hpesc/public/docDisplay?docId=hpesbnw05156en_us&docLocale=en_US"
+      },
+      {
+        "summary": "HPE Networking Security Advisory Archive",
+        "url": "https://csaf.arubanetworking.hpe.com/"
+      },
+      {
+        "summary": "HPE Networking Product Security Incident Response Policy",
+        "url": "https://support.hpe.com/hpesc/public/docDisplay?docLocale=en_US&docId=a00100637en_us"
+      }
+    ],
+    "title": "Multiple Vulnerabilities in HPE Networking AOS-Switch (AOS-S)",
+    "tracking": {
+      "current_release_date": "2026-10-06T16:00:00.000Z",
+      "generator": {
+        "date": "2026-10-06T16:00:00.000Z",
+        "engine": {
+          "name": "Secvisogram",
+          "version": "2.5.37"
+        }
+      },
+      "id": "HPESBNW05156",
+      "initial_release_date": "2026-10-06T16:00:00.000Z",
+      "revision_history": [
+        {
+          "date": "2026-10-06T16:00:00.000Z",
+          "number": "1",
+          "summary": "Initial Publication"
+        }
+      ],
+      "status": "final",
+      "version": "1"
+    }
+  },
+  "product_tree": {
+    "branches": [
+      {
+        "branches": [
+          {
+            "branches": [
+              {
+                "category": "product_version",
+                "name": "AOS-S 16.11.0032",
+                "product": {
+                  "name": "HPE Networking AOS-Switch (AOS-S)",
+                  "product_id": "16.11.0032"
+                }
+              },
+              {
+                "category": "product_version_range",
+                "name": "vers:semver/>=16.11.0000|<=16.11.0031",
+                "product": {
+                  "name": "HPE Networking AOS-Switch (AOS-S)",
+                  "product_id": ">=16.11.0000|<=16.11.0031"
+                }
+              }
+            ],
+            "category": "product_name",
+            "name": "AOS-Switch (AOS-S)"
+          }
+        ],
+        "category": "vendor",
+        "name": "HPE Networking"
+      }
+    ]
+  },
+  "vulnerabilities": [
+    {
+      "acknowledgments": [
+        {
+          "organization": "HPE Networking"
+        }
+      ],
+      "cve": "CVE-2026-76742",
+      "notes": [
+        {
+          "category": "details",
+          "text": "Authentication bypass vulnerabilities exist in the web management interface of AOS-S. Successful exploitation could allow an unauthenticated remote attacker to gain unauthorized access to the affected system.",
+          "title": "Details"
+        },
+        {
+          "category": "other",
+          "text": "VULN-1429, VULN-1453",
+          "title": "Internal References"
+        }
+      ],
+      "product_status": {
+        "fixed": [
+          "16.11.0032"
+        ],
+        "known_affected": [
+          ">=16.11.0000|<=16.11.0031"
+        ]
+      },
+      "remediations": [
+        {
+          "category": "vendor_fix",
+          "date": "2026-10-06T16:00:00.000Z",
+          "details": "To address the vulnerabilities described in the Details Section, HPE Networking recommends upgrading the HPE Networking AOS-Switch (AOS-S) products to the following software versions (as applicable):\n\n  - AOS-S 16.11.0032 and above\n\nSoftware versions with resolution/fixes for the vulnerabilities covered above can be downloaded from the HPE Networking Support Portal at: https://networkingsupport.hpe.com\n\nNOTE: Product software versions that have reached End of Maintenance (EoM) are presumed to be affected by the vulnerabilities unless explicitly stated otherwise and are not covered by this security advisory. For deployments running software versions that are past End of Support (EoS), HPE Networking has not assessed exposure to the vulnerabilities referenced in this advisory. As a result, such installations should be considered potentially impacted by the listed CVE. Customers are strongly encouraged to upgrade to a supported software release to ensure proper evaluation and remediation.",
+          "product_ids": [
+            "16.11.0032"
+          ],
+          "url": "https://networkingsupport.hpe.com"
+        },
+        {
+          "category": "workaround",
+          "date": "2026-10-06T16:00:00.000Z",
+          "details": "To minimize the likelihood of an attacker exploiting these vulnerabilities, HPE Networking recommends that the CLI and web-based management interfaces be restricted to a dedicated layer 2 segment/VLAN and/or controlled by firewall policies at layer 3 and above along with accounting controls for tracking and logging user activities and resource usage.",
+          "product_ids": [
+            ">=16.11.0000|<=16.11.0031"
+          ]
+        }
+      ],
+      "scores": [
+        {
+          "cvss_v3": {
+            "attackComplexity": "LOW",
+            "attackVector": "NETWORK",
+            "availabilityImpact": "HIGH",
+            "baseScore": 9.8,
+            "baseSeverity": "CRITICAL",
+            "confidentialityImpact": "HIGH",
+            "environmentalScore": 9.8,
+            "environmentalSeverity": "CRITICAL",
+            "integrityImpact": "HIGH",
+            "privilegesRequired": "NONE",
+            "scope": "UNCHANGED",
+            "temporalScore": 9.8,
+            "temporalSeverity": "CRITICAL",
+            "userInteraction": "NONE",
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+            "version": "3.1"
+          },
+          "products": [
+            ">=16.11.0000|<=16.11.0031"
+          ]
+        }
+      ],
+      "title": "Authentication Bypass in the Web Management Interface of AOS-S"
+    },
+    {
+      "acknowledgments": [
+        {
+          "organization": "HPE Networking"
+        }
+      ],
+      "cve": "CVE-2026-76743",
+      "notes": [
+        {
+          "category": "details",
+          "text": "A vulnerability have been identified in the management interface of AOS-S that could potentially allow an unauthenticated remote attacker to circumvent existing authentication controls if certain preconditions outside of the attacker's control are met. Successful exploitation could allow an attacker to gain unauthorized access to the affected system.",
+          "title": "Details"
+        },
+        {
+          "category": "other",
+          "text": "VULN-1438",
+          "title": "Internal References"
+        }
+      ],
+      "product_status": {
+        "fixed": [
+          "16.11.0032"
+        ],
+        "known_affected": [
+          ">=16.11.0000|<=16.11.0031"
+        ]
+      },
+      "remediations": [
+        {
+          "category": "vendor_fix",
+          "date": "2026-10-06T16:00:00.000Z",
+          "details": "To address the vulnerabilities described in the Details Section, HPE Networking recommends upgrading the HPE Networking AOS-Switch (AOS-S) products to the following software versions (as applicable):\n\n  - AOS-S 16.11.0032 and above\n\nSoftware versions with resolution/fixes for the vulnerabilities covered above can be downloaded from the HPE Networking Support Portal at: https://networkingsupport.hpe.com\n\nNOTE: Product software versions that have reached End of Maintenance (EoM) are presumed to be affected by the vulnerabilities unless explicitly stated otherwise and are not covered by this security advisory. For deployments running software versions that are past End of Support (EoS), HPE Networking has not assessed exposure to the vulnerabilities referenced in this advisory. As a result, such installations should be considered potentially impacted by the listed CVE. Customers are strongly encouraged to upgrade to a supported software release to ensure proper evaluation and remediation.",
+          "product_ids": [
+            "16.11.0032"
+          ],
+          "url": "https://networkingsupport.hpe.com"
+        },
+        {
+          "category": "workaround",
+          "date": "2026-10-06T16:00:00.000Z",
+          "details": "To minimize the likelihood of an attacker exploiting these vulnerabilities, HPE Networking recommends that the CLI and web-based management interfaces be restricted to a dedicated layer 2 segment/VLAN and/or controlled by firewall policies at layer 3 and above along with accounting controls for tracking and logging user activities and resource usage.",
+          "product_ids": [
+            ">=16.11.0000|<=16.11.0031"
+          ]
+        }
+      ],
+      "scores": [
+        {
+          "cvss_v3": {
+            "attackComplexity": "LOW",
+            "attackVector": "NETWORK",
+            "availabilityImpact": "HIGH",
+            "baseScore": 9.8,
+            "baseSeverity": "CRITICAL",
+            "confidentialityImpact": "HIGH",
+            "environmentalScore": 9.8,
+            "environmentalSeverity": "CRITICAL",
+            "integrityImpact": "HIGH",
+            "privilegesRequired": "NONE",
+            "scope": "UNCHANGED",
+            "temporalScore": 9.8,
+            "temporalSeverity": "CRITICAL",
+            "userInteraction": "NONE",
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+            "version": "3.1"
+          },
+          "products": [
+            ">=16.11.0000|<=16.11.0031"
+          ]
+        }
+      ],
+      "title": "Authentication Bypass Vulnerability in the Management Interface of AOS-S"
+    },
+    {
+      "acknowledgments": [
+        {
+          "organization": "HPE Networking"
+        }
+      ],
+      "cve": "CVE-2026-76744",
+      "notes": [
+        {
+          "category": "details",
+          "text": "Buffer overflow vulnerabilities exist in the affected interface of AOS-S. Successful exploitation could allow an unauthenticated remote attacker to execute arbitrary code.",
+          "title": "Details"
+        },
+        {
+          "category": "other",
+          "text": "VULN-594, VULN-595, VULN-596, VULN-597, VULN-598, VULN-623, VULN-630, VULN-1421, VULN-1422, VULN-1424, VULN-1425, VULN-1448, VULN-1451, VULN-1427, VULN-1450, VULN-1419, VULN-1426, VULN-1428, VULN-1437, VULN-1447",
+          "title": "Internal References"
+        }
+      ],
+      "product_status": {
+        "fixed": [
+          "16.11.0032"
+        ],
+        "known_affected": [
+          ">=16.11.0000|<=16.11.0031"
+        ]
+      },
+      "remediations": [
+        {
+          "category": "vendor_fix",
+          "date": "2026-10-06T16:00:00.000Z",
+          "details": "To address the vulnerabilities described in the Details Section, HPE Networking recommends upgrading the HPE Networking AOS-Switch (AOS-S) products to the following software versions (as applicable):\n\n  - AOS-S 16.11.0032 and above\n\nSoftware versions with resolution/fixes for the vulnerabilities covered above can be downloaded from the HPE Networking Support Portal at: https://networkingsupport.hpe.com\n\nNOTE: Product software versions that have reached End of Maintenance (EoM) are presumed to be affected by the vulnerabilities unless explicitly stated otherwise and are not covered by this security advisory. For deployments running software versions that are past End of Support (EoS), HPE Networking has not assessed exposure to the vulnerabilities referenced in this advisory. As a result, such installations should be considered potentially impacted by the listed CVE. Customers are strongly encouraged to upgrade to a supported software release to ensure proper evaluation and remediation.",
+          "product_ids": [
+            "16.11.0032"
+          ],
+          "url": "https://networkingsupport.hpe.com"
+        },
+        {
+          "category": "workaround",
+          "date": "2026-10-06T16:00:00.000Z",
+          "details": "To minimize the likelihood of an attacker exploiting these vulnerabilities, HPE Networking recommends that the CLI and web-based management interfaces be restricted to a dedicated layer 2 segment/VLAN and/or controlled by firewall policies at layer 3 and above along with accounting controls for tracking and logging user activities and resource usage.",
+          "product_ids": [
+            ">=16.11.0000|<=16.11.0031"
+          ]
+        }
+      ],
+      "scores": [
+        {
+          "cvss_v3": {
+            "attackComplexity": "LOW",
+            "attackVector": "NETWORK",
+            "availabilityImpact": "HIGH",
+            "baseScore": 9.8,
+            "baseSeverity": "CRITICAL",
+            "confidentialityImpact": "HIGH",
+            "environmentalScore": 9.8,
+            "environmentalSeverity": "CRITICAL",
+            "integrityImpact": "HIGH",
+            "privilegesRequired": "NONE",
+            "scope": "UNCHANGED",
+            "temporalScore": 9.8,
+            "temporalSeverity": "CRITICAL",
+            "userInteraction": "NONE",
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+            "version": "3.1"
+          },
+          "products": [
+            ">=16.11.0000|<=16.11.0031"
+          ]
+        }
+      ],
+      "title": "Unauthenticated Buffer Overflow Vulnerabilities lead to Remote Code Execution in AOS-S"
+    },
+    {
+      "acknowledgments": [
+        {
+          "organization": "HPE Networking"
+        }
+      ],
+      "cve": "CVE-2026-76745",
+      "notes": [
+        {
+          "category": "details",
+          "text": "Memory corruption vulnerabilities exist in AOS-S that are reachable by an unauthenticated adjacent attacker. Successful exploitation could allow an attacker to execute arbitrary code.",
+          "title": "Details"
+        },
+        {
+          "category": "other",
+          "text": "VULN-1436, VULN-1446, VULN-1435, VULN-1445",
+          "title": "Internal References"
+        }
+      ],
+      "product_status": {
+        "fixed": [
+          "16.11.0032"
+        ],
+        "known_affected": [
+          ">=16.11.0000|<=16.11.0031"
+        ]
+      },
+      "remediations": [
+        {
+          "category": "vendor_fix",
+          "date": "2026-10-06T16:00:00.000Z",
+          "details": "To address the vulnerabilities described in the Details Section, HPE Networking recommends upgrading the HPE Networking AOS-Switch (AOS-S) products to the following software versions (as applicable):\n\n  - AOS-S 16.11.0032 and above\n\nSoftware versions with resolution/fixes for the vulnerabilities covered above can be downloaded from the HPE Networking Support Portal at: https://networkingsupport.hpe.com\n\nNOTE: Product software versions that have reached End of Maintenance (EoM) are presumed to be affected by the vulnerabilities unless explicitly stated otherwise and are not covered by this security advisory. For deployments running software versions that are past End of Support (EoS), HPE Networking has not assessed exposure to the vulnerabilities referenced in this advisory. As a result, such installations should be considered potentially impacted by the listed CVE. Customers are strongly encouraged to upgrade to a supported software release to ensure proper evaluation and remediation.",
+          "product_ids": [
+            "16.11.0032"
+          ],
+          "url": "https://networkingsupport.hpe.com"
+        },
+        {
+          "category": "workaround",
+          "date": "2026-10-06T16:00:00.000Z",
+          "details": "To minimize the likelihood of an attacker exploiting these vulnerabilities, HPE Networking recommends that the CLI and web-based management interfaces be restricted to a dedicated layer 2 segment/VLAN and/or controlled by firewall policies at layer 3 and above along with accounting controls for tracking and logging user activities and resource usage.",
+          "product_ids": [
+            ">=16.11.0000|<=16.11.0031"
+          ]
+        }
+      ],
+      "scores": [
+        {
+          "cvss_v3": {
+            "attackComplexity": "LOW",
+            "attackVector": "ADJACENT_NETWORK",
+            "availabilityImpact": "HIGH",
+            "baseScore": 9.6,
+            "baseSeverity": "CRITICAL",
+            "confidentialityImpact": "HIGH",
+            "environmentalScore": 9.6,
+            "environmentalSeverity": "CRITICAL",
+            "integrityImpact": "HIGH",
+            "privilegesRequired": "NONE",
+            "scope": "CHANGED",
+            "temporalScore": 9.6,
+            "temporalSeverity": "CRITICAL",
+            "userInteraction": "NONE",
+            "vectorString": "CVSS:3.1/AV:A/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H",
+            "version": "3.1"
+          },
+          "products": [
+            ">=16.11.0000|<=16.11.0031"
+          ]
+        }
+      ],
+      "title": "Unauthenticated Adjacent Memory Corruption Vulnerabilities Leading to Remote Code Execution in AOS-S"
+    },
+    {
+      "acknowledgments": [
+        {
+          "organization": "HPE Networking"
+        }
+      ],
+      "cve": "CVE-2026-76746",
+      "notes": [
+        {
+          "category": "details",
+          "text": "An unauthenticated buffer overflow vulnerability exists in AOS-S. Successful exploitation could allow an unauthenticated adjacent attacker to expose sensitive memory contents and cause a denial of service on the affected device.",
+          "title": "Details"
+        },
+        {
+          "category": "other",
+          "text": "VULN-1434",
+          "title": "Internal References"
+        }
+      ],
+      "product_status": {
+        "fixed": [
+          "16.11.0032"
+        ],
+        "known_affected": [
+          ">=16.11.0000|<=16.11.0031"
+        ]
+      },
+      "remediations": [
+        {
+          "category": "vendor_fix",
+          "date": "2026-10-06T16:00:00.000Z",
+          "details": "To address the vulnerabilities described in the Details Section, HPE Networking recommends upgrading the HPE Networking AOS-Switch (AOS-S) products to the following software versions (as applicable):\n\n  - AOS-S 16.11.0032 and above\n\nSoftware versions with resolution/fixes for the vulnerabilities covered above can be downloaded from the HPE Networking Support Portal at: https://networkingsupport.hpe.com\n\nNOTE: Product software versions that have reached End of Maintenance (EoM) are presumed to be affected by the vulnerabilities unless explicitly stated otherwise and are not covered by this security advisory. For deployments running software versions that are past End of Support (EoS), HPE Networking has not assessed exposure to the vulnerabilities referenced in this advisory. As a result, such installations should be considered potentially impacted by the listed CVE. Customers are strongly encouraged to upgrade to a supported software release to ensure proper evaluation and remediation.",
+          "product_ids": [
+            "16.11.0032"
+          ],
+          "url": "https://networkingsupport.hpe.com"
+        },
+        {
+          "category": "workaround",
+          "date": "2026-10-06T16:00:00.000Z",
+          "details": "To minimize the likelihood of an attacker exploiting these vulnerabilities, HPE Networking recommends that the CLI and web-based management interfaces be restricted to a dedicated layer 2 segment/VLAN and/or controlled by firewall policies at layer 3 and above along with accounting controls for tracking and logging user activities and resource usage.",
+          "product_ids": [
+            ">=16.11.0000|<=16.11.0031"
+          ]
+        }
+      ],
+      "scores": [
+        {
+          "cvss_v3": {
+            "attackComplexity": "LOW",
+            "attackVector": "ADJACENT_NETWORK",
+            "availabilityImpact": "HIGH",
+            "baseScore": 9.3,
+            "baseSeverity": "CRITICAL",
+            "confidentialityImpact": "HIGH",
+            "environmentalScore": 9.3,
+            "environmentalSeverity": "CRITICAL",
+            "integrityImpact": "NONE",
+            "privilegesRequired": "NONE",
+            "scope": "CHANGED",
+            "temporalScore": 9.3,
+            "temporalSeverity": "CRITICAL",
+            "userInteraction": "NONE",
+            "vectorString": "CVSS:3.1/AV:A/AC:L/PR:N/UI:N/S:C/C:H/I:N/A:H",
+            "version": "3.1"
+          },
+          "products": [
+            ">=16.11.0000|<=16.11.0031"
+          ]
+        }
+      ],
+      "title": "Unauthenticated Adjacent Buffer Overflow Vulnerability Leading to Information Disclosure in AOS-S"
+    },
+    {
+      "acknowledgments": [
+        {
+          "organization": "HPE Networking"
+        }
+      ],
+      "cve": "CVE-2026-76747",
+      "notes": [
+        {
+          "category": "details",
+          "text": "Buffer overflow vulnerabilities exist in the affected interface of AOS-S. Successful exploitation could allow an unauthenticated remote attacker to expose sensitive memory contents and cause a denial of service on the device.",
+          "title": "Details"
+        },
+        {
+          "category": "other",
+          "text": "VULN-1432, VULN-1440, VULN-1442, VULN-1443, VULN-1430, VULN-1431, VULN-1433, VULN-1439, VULN-1441, VULN-1444, VULN-1420",
+          "title": "Internal References"
+        }
+      ],
+      "product_status": {
+        "fixed": [
+          "16.11.0032"
+        ],
+        "known_affected": [
+          ">=16.11.0000|<=16.11.0031"
+        ]
+      },
+      "remediations": [
+        {
+          "category": "vendor_fix",
+          "date": "2026-10-06T16:00:00.000Z",
+          "details": "To address the vulnerabilities described in the Details Section, HPE Networking recommends upgrading the HPE Networking AOS-Switch (AOS-S) products to the following software versions (as applicable):\n\n  - AOS-S 16.11.0032 and above\n\nSoftware versions with resolution/fixes for the vulnerabilities covered above can be downloaded from the HPE Networking Support Portal at: https://networkingsupport.hpe.com\n\nNOTE: Product software versions that have reached End of Maintenance (EoM) are presumed to be affected by the vulnerabilities unless explicitly stated otherwise and are not covered by this security advisory. For deployments running software versions that are past End of Support (EoS), HPE Networking has not assessed exposure to the vulnerabilities referenced in this advisory. As a result, such installations should be considered potentially impacted by the listed CVE. Customers are strongly encouraged to upgrade to a supported software release to ensure proper evaluation and remediation.",
+          "product_ids": [
+            "16.11.0032"
+          ],
+          "url": "https://networkingsupport.hpe.com"
+        },
+        {
+          "category": "workaround",
+          "date": "2026-10-06T16:00:00.000Z",
+          "details": "To minimize the likelihood of an attacker exploiting these vulnerabilities, HPE Networking recommends that the CLI and web-based management interfaces be restricted to a dedicated layer 2 segment/VLAN and/or controlled by firewall policies at layer 3 and above along with accounting controls for tracking and logging user activities and resource usage.",
+          "product_ids": [
+            ">=16.11.0000|<=16.11.0031"
+          ]
+        }
+      ],
+      "scores": [
+        {
+          "cvss_v3": {
+            "attackComplexity": "LOW",
+            "attackVector": "NETWORK",
+            "availabilityImpact": "HIGH",
+            "baseScore": 9.1,
+            "baseSeverity": "CRITICAL",
+            "confidentialityImpact": "HIGH",
+            "environmentalScore": 9.1,
+            "environmentalSeverity": "CRITICAL",
+            "integrityImpact": "NONE",
+            "privilegesRequired": "NONE",
+            "scope": "UNCHANGED",
+            "temporalScore": 9.1,
+            "temporalSeverity": "CRITICAL",
+            "userInteraction": "NONE",
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:H",
+            "version": "3.1"
+          },
+          "products": [
+            ">=16.11.0000|<=16.11.0031"
+          ]
+        }
+      ],
+      "title": "Unauthenticated Buffer Overflow Vulnerabilities lead to Information Disclosure in AOS-S"
+    },
+    {
+      "acknowledgments": [
+        {
+          "organization": "HPE Networking"
+        }
+      ],
+      "cve": "CVE-2026-76748",
+      "notes": [
+        {
+          "category": "details",
+          "text": "A privilege escalation vulnerability exists in the API of AOS-S. Successful exploitation could allow an authenticated read-only user to escalate their privileges and gain administrative access to the affected system.",
+          "title": "Details"
+        },
+        {
+          "category": "other",
+          "text": "VULN-609",
+          "title": "Internal References"
+        }
+      ],
+      "product_status": {
+        "fixed": [
+          "16.11.0032"
+        ],
+        "known_affected": [
+          ">=16.11.0000|<=16.11.0031"
+        ]
+      },
+      "remediations": [
+        {
+          "category": "vendor_fix",
+          "date": "2026-10-06T16:00:00.000Z",
+          "details": "To address the vulnerabilities described in the Details Section, HPE Networking recommends upgrading the HPE Networking AOS-Switch (AOS-S) products to the following software versions (as applicable):\n\n  - AOS-S 16.11.0032 and above\n\nSoftware versions with resolution/fixes for the vulnerabilities covered above can be downloaded from the HPE Networking Support Portal at: https://networkingsupport.hpe.com\n\nNOTE: Product software versions that have reached End of Maintenance (EoM) are presumed to be affected by the vulnerabilities unless explicitly stated otherwise and are not covered by this security advisory. For deployments running software versions that are past End of Support (EoS), HPE Networking has not assessed exposure to the vulnerabilities referenced in this advisory. As a result, such installations should be considered potentially impacted by the listed CVE. Customers are strongly encouraged to upgrade to a supported software release to ensure proper evaluation and remediation.",
+          "product_ids": [
+            "16.11.0032"
+          ],
+          "url": "https://networkingsupport.hpe.com"
+        },
+        {
+          "category": "workaround",
+          "date": "2026-10-06T16:00:00.000Z",
+          "details": "To minimize the likelihood of an attacker exploiting these vulnerabilities, HPE Networking recommends that the CLI and web-based management interfaces be restricted to a dedicated layer 2 segment/VLAN and/or controlled by firewall policies at layer 3 and above along with accounting controls for tracking and logging user activities and resource usage.",
+          "product_ids": [
+            ">=16.11.0000|<=16.11.0031"
+          ]
+        }
+      ],
+      "scores": [
+        {
+          "cvss_v3": {
+            "attackComplexity": "LOW",
+            "attackVector": "NETWORK",
+            "availabilityImpact": "HIGH",
+            "baseScore": 8.8,
+            "baseSeverity": "HIGH",
+            "confidentialityImpact": "HIGH",
+            "environmentalScore": 8.8,
+            "environmentalSeverity": "HIGH",
+            "integrityImpact": "HIGH",
+            "privilegesRequired": "LOW",
+            "scope": "UNCHANGED",
+            "temporalScore": 8.8,
+            "temporalSeverity": "HIGH",
+            "userInteraction": "NONE",
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
+            "version": "3.1"
+          },
+          "products": [
+            ">=16.11.0000|<=16.11.0031"
+          ]
+        }
+      ],
+      "title": "Authenticated Privilege Escalation Vulnerability in the API of AOS-S"
+    },
+    {
+      "acknowledgments": [
+        {
+          "organization": "HPE Networking"
+        }
+      ],
+      "cve": "CVE-2026-76741",
+      "notes": [
+        {
+          "category": "details",
+          "text": "Buffer overflow vulnerabilities exist in the affected interface of AOS-S. Successful exploitation could allow an authenticated remote attacker to cause a denial-of-service condition on the affected system.",
+          "title": "Details"
+        },
+        {
+          "category": "other",
+          "text": "VULN-1423, VULN-1449",
+          "title": "Internal References"
+        }
+      ],
+      "product_status": {
+        "fixed": [
+          "16.11.0032"
+        ],
+        "known_affected": [
+          ">=16.11.0000|<=16.11.0031"
+        ]
+      },
+      "remediations": [
+        {
+          "category": "vendor_fix",
+          "date": "2026-10-06T16:00:00.000Z",
+          "details": "To address the vulnerabilities described in the Details Section, HPE Networking recommends upgrading the HPE Networking AOS-Switch (AOS-S) products to the following software versions (as applicable):\n\n  - AOS-S 16.11.0032 and above\n\nSoftware versions with resolution/fixes for the vulnerabilities covered above can be downloaded from the HPE Networking Support Portal at: https://networkingsupport.hpe.com\n\nNOTE: Product software versions that have reached End of Maintenance (EoM) are presumed to be affected by the vulnerabilities unless explicitly stated otherwise and are not covered by this security advisory. For deployments running software versions that are past End of Support (EoS), HPE Networking has not assessed exposure to the vulnerabilities referenced in this advisory. As a result, such installations should be considered potentially impacted by the listed CVE. Customers are strongly encouraged to upgrade to a supported software release to ensure proper evaluation and remediation.",
+          "product_ids": [
+            "16.11.0032"
+          ],
+          "url": "https://networkingsupport.hpe.com"
+        },
+        {
+          "category": "workaround",
+          "date": "2026-10-06T16:00:00.000Z",
+          "details": "To minimize the likelihood of an attacker exploiting these vulnerabilities, HPE Networking recommends that the CLI and web-based management interfaces be restricted to a dedicated layer 2 segment/VLAN and/or controlled by firewall policies at layer 3 and above along with accounting controls for tracking and logging user activities and resource usage.",
+          "product_ids": [
+            ">=16.11.0000|<=16.11.0031"
+          ]
+        }
+      ],
+      "scores": [
+        {
+          "cvss_v3": {
+            "attackComplexity": "LOW",
+            "attackVector": "NETWORK",
+            "availabilityImpact": "HIGH",
+            "baseScore": 6.5,
+            "baseSeverity": "MEDIUM",
+            "confidentialityImpact": "NONE",
+            "environmentalScore": 6.5,
+            "environmentalSeverity": "MEDIUM",
+            "integrityImpact": "NONE",
+            "privilegesRequired": "LOW",
+            "scope": "UNCHANGED",
+            "temporalScore": 6.5,
+            "temporalSeverity": "MEDIUM",
+            "userInteraction": "NONE",
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H",
+            "version": "3.1"
+          },
+          "products": [
+            ">=16.11.0000|<=16.11.0031"
+          ]
+        }
+      ],
+      "title": "Authenticated Buffer Overflow Vulnerabilities lead to Denial-of-Service in AOS-S"
+    },
+    {
+      "acknowledgments": [
+        {
+          "organization": "HPE Networking"
+        }
+      ],
+      "cve": "CVE-2026-76749",
+      "notes": [
+        {
+          "category": "details",
+          "text": "A sensitive information disclosure vulnerability exists in AOS-S. Successful exploitation could allow an unauthenticated remote attacker to access sensitive information.",
+          "title": "Details"
+        },
+        {
+          "category": "other",
+          "text": "VULN-1452",
+          "title": "Internal References"
+        }
+      ],
+      "product_status": {
+        "fixed": [
+          "16.11.0032"
+        ],
+        "known_affected": [
+          ">=16.11.0000|<=16.11.0031"
+        ]
+      },
+      "remediations": [
+        {
+          "category": "vendor_fix",
+          "date": "2026-10-06T16:00:00.000Z",
+          "details": "To address the vulnerabilities described in the Details Section, HPE Networking recommends upgrading the HPE Networking AOS-Switch (AOS-S) products to the following software versions (as applicable):\n\n  - AOS-S 16.11.0032 and above\n\nSoftware versions with resolution/fixes for the vulnerabilities covered above can be downloaded from the HPE Networking Support Portal at: https://networkingsupport.hpe.com\n\nNOTE: Product software versions that have reached End of Maintenance (EoM) are presumed to be affected by the vulnerabilities unless explicitly stated otherwise and are not covered by this security advisory. For deployments running software versions that are past End of Support (EoS), HPE Networking has not assessed exposure to the vulnerabilities referenced in this advisory. As a result, such installations should be considered potentially impacted by the listed CVE. Customers are strongly encouraged to upgrade to a supported software release to ensure proper evaluation and remediation.",
+          "product_ids": [
+            "16.11.0032"
+          ],
+          "url": "https://networkingsupport.hpe.com"
+        },
+        {
+          "category": "workaround",
+          "date": "2026-10-06T16:00:00.000Z",
+          "details": "To minimize the likelihood of an attacker exploiting these vulnerabilities, HPE Networking recommends that the CLI and web-based management interfaces be restricted to a dedicated layer 2 segment/VLAN and/or controlled by firewall policies at layer 3 and above along with accounting controls for tracking and logging user activities and resource usage.",
+          "product_ids": [
+            ">=16.11.0000|<=16.11.0031"
+          ]
+        }
+      ],
+      "scores": [
+        {
+          "cvss_v3": {
+            "attackComplexity": "LOW",
+            "attackVector": "NETWORK",
+            "availabilityImpact": "NONE",
+            "baseScore": 6.5,
+            "baseSeverity": "MEDIUM",
+            "confidentialityImpact": "HIGH",
+            "environmentalScore": 6.5,
+            "environmentalSeverity": "MEDIUM",
+            "integrityImpact": "NONE",
+            "privilegesRequired": "LOW",
+            "scope": "UNCHANGED",
+            "temporalScore": 6.5,
+            "temporalSeverity": "MEDIUM",
+            "userInteraction": "NONE",
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N",
+            "version": "3.1"
+          },
+          "products": [
+            ">=16.11.0000|<=16.11.0031"
+          ]
+        }
+      ],
+      "title": "Unauthenticated Sensitive Information Disclosure in AOS-S"
+    }
+  ]
+}

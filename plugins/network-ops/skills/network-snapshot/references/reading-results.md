@@ -22,11 +22,13 @@
 | `skipped_by_when` | Commands not run because the config does not use that feature | Usually not worth mentioning; say so if the user asks why a feature's output is missing |
 | `privilege` | The account's privilege level per device (Cisco) | With rejected commands: "not supported here, or not permitted at privilege N" |
 | `command_errors` | Commands that timed out or broke; the rest of the device still ran | Name them; suggest a longer `timeout:` in the profile if it is a big table |
-| `retired_files` | Per device: committed files removed because no command in the profile makes them any more (a command dropped or renamed in an upgrade, or a VRF the device no longer has) | Say they were removed and why; they show as deleted in the diff, not as a network change |
+| `retired_files` | Per device: committed files removed because no command in the profile makes them any more (a command dropped or renamed in an upgrade, a VRF the device no longer has, or a command another skill asked for once with `--run-commands` that is not in the profile) | Say they were removed and why; they show as deleted in the diff, not as a network change |
 | `run` | Seconds and commands sent per device | Only if asked, or if a device is unusually slow |
 | `state` | Per device: `dir`, `files`, `rejected`, `no_data`, `vrfs`, `invalid_vrfs`, `previous` | Mention `invalid_vrfs` (VRF names refused because they contain characters a command must never carry) every time |
 | `hosts` | `file`, `rows`, `kinds` (host / network-device / virtual), `changes` (`new`, `gone`, or null on the first run) | Count, then the new and gone hosts |
 | `health` | Only with `--health` (network-health-check) | Not part of a snapshot summary |
+| `api_failures` | REST API reads that failed: `{device, collector (fmc or fortigate_log), error}` | With the failures, each with its fix: a missing stored key or password (`--set-credential`), HTTPS not reachable, a refused user, key or role (references/coverage.md, REST API collectors) |
+| `api` | Only when the inventory has an FMC under `fmc:` or a FortiGate with `api_credential`: `fmc` (per FMC: `ok`, `ftd_devices`, `read_at`, `error`), `fortigate_logs` (per FortiGate: `ok`, `source`, `new_rows` this read, `kept_rows`, `truncated`, `partial`, `error`), `problems` (inventory entries left out, and why) | One line per collector; an FTD version change shows in `changed` under the FMC's name (`fmc-device-records.json`) |
 
 The state folder holds each command's output as the device printed it, under
 `.snapshot/state/<site>/<device>/`, with the previous run in `.snapshot/state-prev/`. It is never

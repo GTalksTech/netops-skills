@@ -1,0 +1,165 @@
+# The advisory sources of network-vuln-scan: for each vendor, its sources in the order the scan
+# reads them and what each one provides. scripts/advisories.py reads its URLs and the order of
+# the condition text from here; the skill holds this list, never the advisories (ADR 0004).
+#
+# One entry per advisory_source name of settings/platforms.yaml, plus:
+#   cve_org   the platforms with no vendor source (Juniper, Arista, Dell, Extreme): the vendor's
+#             own CVE record at CVE.org is the advisory.
+#   common    what every platform's CVEs are read from besides the vendor.
+#
+# Rules (tests/test_lab_tested.py holds the file to them):
+#   - The vendor's structured feed or API comes first (kind: api or feed); only a source that
+#     discovers advisories (below) may sit before it, since it is read to find them.
+#   - An RSS feed or an index only discovers advisories (kind: discover): it provides
+#     advisory_links and nothing the scan reports.
+#   - An HTML page (kind: page) is read only for fields no structured source of that vendor
+#     provides (Fortinet's condition and workaround text).
+#   - CVE.org is every vendor's fallback (kind: fallback), last.
+#
+# Per source:
+#   id        how the script names it (never shown).
+#   name      how the report names it: every field a fetch keeps records a source that starts
+#             with this name.
+#   kind      api | feed | discover | page | fallback.
+#   url       where it is read. {id} is the advisory ID, {cve} the CVE ID.
+#   needs     what the user must provide for it, when anything.
+#   provides  the fields taken from it: advisory_links, cve_ids, affected_versions,
+#             fixed_releases, severity (the vendor's own rating), cvss, condition (the vendor's
+#             condition text, whole), check_commands, workaround, exploited, signatures (IPS
+#             signature IDs or names), kev, epss, ssvc.
+#             A fallback that lists condition gives the text when the vendor's own source gave
+#             none; one that does not (Cisco, Fortinet: their CVE records carry no condition)
+#             leaves the advisory to the model's web fetch, for a lead only.
+
+cisco_csaf:
+  vendor: Cisco
+  sources:
+    - id: openvuln
+      name: Cisco openVuln API
+      kind: api
+      url: https://apix.cisco.com/security/advisories/v2/
+      token_url: https://id.cisco.com/oauth2/default/v1/token
+      needs: the user's free Cisco PSIRT key (IOS, IOS XE, ASA, FTD and NX-OS only)
+      provides: [cve_ids, affected_versions, fixed_releases, severity]
+    - id: csaf
+      name: Cisco CSAF
+      kind: feed
+      url: 'https://sec.cloudapps.cisco.com/security/center/contentjson/CiscoSecurityAdvisory/{id}/csaf/{id}.json'
+      advisory_url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/
+      provides: [affected_versions, cvss, condition, check_commands, workaround, exploited]
+    - id: cve_org
+      name: CVE.org
+      kind: fallback
+      provides: [affected_versions, cvss]
+
+fortinet_csaf:
+  vendor: Fortinet
+  sources:
+    - id: rss
+      name: FortiGuard PSIRT RSS
+      kind: discover
+      url: https://www.fortiguard.com/rss/ir.xml
+      provides: [advisory_links]
+    - id: csaf
+      name: Fortinet PSIRT CSAF
+      kind: feed
+      url: https://filestore.fortinet.com/fortiguard/psirt/      # csaf_*.json, linked from the RSS or the page
+      provides: [affected_versions, fixed_releases, severity, cvss, exploited, signatures]
+    - id: page
+      name: FortiGuard advisory page
+      kind: page
+      url: https://fortiguard.fortinet.com/psirt/
+      provides: [advisory_links, condition, check_commands, workaround]
+    - id: cve_org
+      name: CVE.org
+      kind: fallback
+      provides: [affected_versions, cvss]
+
+paloalto_json:
+  vendor: Palo Alto Networks
+  sources:
+    - id: json
+      name: Palo Alto advisory JSON
+      kind: feed
+      url: https://security.paloaltonetworks.com/json/
+      advisory_url: https://security.paloaltonetworks.com/
+      provides: [affected_versions, fixed_releases, severity, cvss, condition, check_commands, workaround,
+                 exploited, signatures]
+    - id: cve_org
+      name: CVE.org
+      kind: fallback
+      provides: [affected_versions, cvss, condition, workaround]
+
+hpe_aruba_csaf:
+  vendor: HPE Aruba Networking
+  sources:
+    - id: index
+      name: HPE Aruba Networking CSAF index
+      kind: discover
+      url: https://csaf.arubanetworking.hpe.com/index.txt
+      provides: [advisory_links]
+    - id: csaf
+      name: HPE Aruba Networking CSAF
+      kind: feed
+      url: https://csaf.arubanetworking.hpe.com/
+      provides: [affected_versions, fixed_releases, severity, cvss, condition, check_commands, workaround,
+                 exploited]
+    - id: cve_org
+      name: CVE.org
+      kind: fallback
+      provides: [affected_versions, cvss, condition, workaround]
+
+sonicwall_psirt:
+  vendor: SonicWall
+  sources:
+    - id: list
+      name: SonicWall PSIRT advisory list
+      kind: discover
+      url: https://psirtapi.global.sonicwall.com/api/v1/vulnsummary/?srch=
+      provides: [advisory_links]
+    - id: detail
+      name: SonicWall PSIRT
+      kind: api
+      url: https://psirtapi.global.sonicwall.com/api/v1/vulndetail/?advisory_id=
+      api_url: https://psirtapi.global.sonicwall.com/api/v1/
+      advisory_url: https://psirt.global.sonicwall.com/vuln-detail/
+      provides: [affected_versions, fixed_releases, severity, cvss, condition, check_commands, workaround,
+                 exploited]
+    - id: cve_org
+      name: CVE.org
+      kind: fallback
+      provides: [affected_versions, cvss, condition, workaround]
+
+cve_org:
+  vendor: the vendor (its own CVE record)
+  sources:
+    - id: cve_org
+      name: CVE.org
+      kind: fallback
+      provides: [affected_versions, fixed_releases, cvss, condition, check_commands, workaround, exploited]
+
+common:
+  vendor: every vendor
+  sources:
+    - id: cve_org
+      name: CVE.org
+      kind: api
+      url: https://cveawg.mitre.org/api/cve/
+      record_url: 'https://www.cve.org/CVERecord?id={cve}'
+      provides: [affected_versions, cvss, ssvc]         # ssvc: CISA Vulnrichment, inside the record
+    - id: nvd
+      name: NVD
+      kind: api
+      url: https://services.nvd.nist.gov/rest/json/cves/2.0
+      needs: nothing (an NVD API key only makes it faster)
+      provides: [cve_ids, affected_versions]            # product and version matching only
+    - id: kev
+      name: CISA KEV
+      kind: feed
+      url: https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json
+      provides: [cve_ids, kev]
+    - id: epss
+      name: FIRST EPSS
+      kind: api
+      url: https://api.first.org/data/v1/epss?cve=
+      provides: [epss]

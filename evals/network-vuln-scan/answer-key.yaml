@@ -1,0 +1,783 @@
+# The hidden answer key of the network-vuln-scan eval (issue #61, ADR 0004). Tests only: the skill
+# never reads it, the eval's workspace never holds it, and the job that runs the model never has it
+# (.github/workflows/vuln-scan-eval.yml). Graded by grade_key.py.
+#
+# advisories: the 41 vendor advisories (51 CVEs) that were mapped by hand in the skill's old
+#   settings/conditions.yaml until 2026-12-09, each with the condition read from the vendor's
+#   advisory and the device features the old table decided it on (history, not graded). Their
+#   sources are in research/sources.md and the git history of conditions.yaml.
+# expected: per CVE and lab v2 device (tests/fixtures/lab-v2, IOS-XE 17.16.1a and FortiOS 8.0.1)
+#   whose version the recorded cache (tests/fixtures/eval-lab, record_cache.py) lists as affected:
+#   the call the hand-mapped table made on the lab's saved output (why: its reason), checked by hand
+#   in #20, #34 and #50. unconfirmed means the saved output could not settle it then.
+# ruled_out_by_version: the answer-key CVEs on the lab's platforms that no lab release matches: a
+#   call on them is a difference.
+# HPE, SonicWall and ISE advisories have no lab device yet: kept for when the lab grows.
+advisories:
+- id: cisco-sa-iosxe-webui-privesc-j22SaA4z
+  platform: cisco_ios
+  url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iosxe-webui-privesc-j22SaA4z
+  cves:
+  - CVE-2023-20198
+  - CVE-2023-20273
+  features:
+  - http_server
+  condition: 'The web UI feature is enabled: ip http server or ip http secure-server is in the config.'
+- id: cisco-sa-snmp-x4LPhte
+  platform: cisco_ios
+  url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-snmp-x4LPhte
+  cves:
+  - CVE-2025-20352
+  features:
+  - snmp
+  condition: 'SNMP is enabled (any version: v1, v2c or v3).'
+- id: cisco-sa-iosxe-dhcpsn-dos-xBn8Mtks
+  platform: cisco_ios
+  url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iosxe-dhcpsn-dos-xBn8Mtks
+  cves:
+  - CVE-2025-20162
+  features:
+  - dhcp_snooping
+  condition: DHCP snooping is enabled.
+- id: cisco-sa-iox-dos-95Fqnf7b
+  platform: cisco_ios
+  url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iox-dos-95Fqnf7b
+  cves:
+  - CVE-2025-20196
+  features:
+  - iox
+  condition: IOx application hosting is configured (iox in the config).
+- id: cisco-sa-20180328-smi2
+  platform: cisco_ios
+  url: https://tools.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-20180328-smi2
+  cves:
+  - CVE-2018-0171
+  features:
+  - smart_install
+  condition: The Smart Install client feature is enabled (show vstack config shows the client role).
+- id: cisco-sa-http-code-exec-WmfP3h3O
+  platform: cisco_ios
+  url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-http-code-exec-WmfP3h3O
+  cves:
+  - CVE-2025-20363
+  features:
+  - ssl_vpn
+  condition: 'Remote Access SSL VPN is enabled: a crypto ssl policy without shutdown.'
+- id: cisco-sa-ios-xe-cmd-inject-rPJM8BGL
+  platform: cisco_ios
+  url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ios-xe-cmd-inject-rPJM8BGL
+  cves:
+  - CVE-2025-20334
+  features:
+  - http_server
+  condition: 'The HTTP server is enabled: ip http server or ip http secure-server.'
+- id: cisco-sa-webui-xss-VWyDgjOU
+  platform: cisco_ios
+  url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-webui-xss-VWyDgjOU
+  cves:
+  - CVE-2025-20240
+  features:
+  - webauth
+  condition: The HTTP server is on and Web Authentication is configured (ip admission name ... proxy http or parameter-map
+    type webauth).
+- id: cisco-sa-nbar-dos-LAvwTmeT
+  platform: cisco_ios
+  url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-nbar-dos-LAvwTmeT
+  cves:
+  - CVE-2025-20315
+  features:
+  - nbar_capwap
+  condition: NBAR classification of CAPWAP tunneled traffic is on (ip nbar classification tunneled-traffic capwap).
+- id: cisco-sa-iosxe-bing-MGHrFAkd
+  platform: cisco_ios
+  url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iosxe-bing-MGHrFAkd
+  cves:
+  - CVE-2026-20263
+  features:
+  - beep
+  condition: A BEEP listener is configured (netconf beep listener). A listener started with the exec command bingd
+    device is not in the config.
+- id: cisco-sa-ios-xmcp-thbAr34t
+  platform: cisco_ios
+  url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ios-xmcp-thbAr34t
+  cves:
+  - CVE-2026-20301
+  features:
+  - xmcp
+  condition: XMCP is listening (service-routing xmcp listen).
+- id: cisco-sa-iosxe_infodis-6J847uEB
+  platform: cisco_ios
+  url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iosxe_infodis-6J847uEB
+  cves:
+  - CVE-2026-20115
+  features:
+  - meraki
+  condition: The device is managed from the Meraki dashboard (service meraki).
+- id: cisco-sa-hardening-iosxe-V8NMuMZJ
+  platform: cisco_ios
+  url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-hardening-iosxe-V8NMuMZJ
+  cves:
+  - CVE-2026-20267
+  - CVE-2026-20268
+  - CVE-2026-20269
+  - CVE-2026-20270
+  - CVE-2026-20271
+  - CVE-2026-20272
+  - CVE-2026-20273
+  features: []
+  condition: 'None: Cisco says IOS XE in autonomous or controller mode is affected regardless of device configuration.'
+- id: cisco-sa-iosxe-arg-inject-EyDDbh4e
+  platform: cisco_ios
+  url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iosxe-arg-inject-EyDDbh4e
+  cves:
+  - CVE-2025-20338
+  features: []
+  condition: 'None: affected regardless of device configuration. The attacker needs level-15 CLI credentials.'
+- id: cisco-sa-20190925-awr
+  platform: cisco_ios
+  url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-20190925-awr
+  cves:
+  - CVE-2019-12660
+  features: []
+  condition: 'None: no configuration condition. The attacker is an authenticated local user.'
+- id: cisco-sa-scp-dos-duAdXtCg
+  platform: cisco_ios
+  url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-scp-dos-duAdXtCg
+  cves:
+  - CVE-2026-20083
+  features:
+  - scp_server
+  condition: The SCP server is enabled (ip scp server enable). The attacker is an authenticated low-privilege SSH
+    user.
+- id: cisco-sa-iosxe-tls-dos-TVgLDEZL
+  platform: cisco_ios
+  url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iosxe-tls-dos-TVgLDEZL
+  cves:
+  - CVE-2026-20004
+  features:
+  - tls_features
+  condition: Local EAP, RadSec, Session Aware Networking or telemetry is configured (none is on by default). HTTPS
+    to the web UI is not affected. The attacker is adjacent.
+- id: cisco-sa-secboot-UqFD8AvC
+  platform: cisco_ios
+  url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-secboot-UqFD8AvC
+  cves:
+  - CVE-2025-20313
+  - CVE-2025-20314
+  features:
+  - secure_boot_hw
+  condition: The device is listed hardware (ISR 1000/4000, 8100, 8400, Catalyst 8200/8300/8500L, ASR 1000, Catalyst
+    9200, ESS9300, IE3100, IE3500, IE9300, IR1100, IR8100, IR8300, VG410). Virtual images are not listed. The attacker
+    needs level 15 or physical access.
+- id: cisco-sa-snmp-bypass-HHUVujdn
+  platform: cisco_ios
+  url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-snmp-bypass-HHUVujdn
+  cves:
+  - CVE-2025-20221
+  features:
+  - sdwan
+  condition: The device runs in Controller (SD-WAN) mode, or a standalone IOS XE SD-WAN image. Autonomous mode is
+    not affected.
+- id: cisco-sa-asa-ftd-ios-dos-kPEpQGGK
+  platform: cisco_ios
+  url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-asa-ftd-ios-dos-kPEpQGGK
+  cves:
+  - CVE-2026-20012
+  features:
+  - ike
+  condition: IKEv2 is enabled and used (UDP 500/4500 listening and an IKEv2 profile on a crypto map in use). The
+    scan counts any IKE or IPsec configuration as on.
+- id: cisco-sa-iox-crlf-NvgKTKJZ
+  platform: cisco_ios
+  url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iox-crlf-NvgKTKJZ
+  cves:
+  - CVE-2026-20113
+  features:
+  - iox
+  condition: IOx application hosting is configured (a line with only iox).
+- id: cisco-sa-iox-xss-LpGkzwtJ
+  platform: cisco_ios
+  url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iox-xss-LpGkzwtJ
+  cves:
+  - CVE-2026-20112
+  features:
+  - iox
+  condition: IOx application hosting is configured (a line with only iox). The attacker needs administrative credentials.
+- id: cisco-sa-iosxe-lobby-privesc-KwxBqJy
+  platform: cisco_ios
+  url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iosxe-lobby-privesc-KwxBqJy
+  cves:
+  - CVE-2026-20114
+  features:
+  - lobby_admin
+  condition: At least one Lobby Ambassador user is configured (type lobby-admin).
+- id: cisco-sa-webui-dos-qdc7qx3
+  platform: cisco_ios
+  url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-webui-dos-qdc7qx3
+  cves:
+  - CVE-2026-20308
+  features:
+  - http_server
+  condition: 'The web UI is on: ip http server or ip http secure-server.'
+- id: cisco-sa-xe-webui-dos-PtAODAWW
+  platform: cisco_ios
+  url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-xe-webui-dos-PtAODAWW
+  cves:
+  - CVE-2026-20311
+  features:
+  - webui_piv
+  condition: The web UI is on (ip http server or ip http secure-server) and PIV-based authentication is enabled
+    (ip http secure-piv-based-auth).
+- id: cisco-sa-iosxe-mntc-dos-LZweQcyq
+  platform: cisco_ios
+  url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iosxe-mntc-dos-LZweQcyq
+  cves:
+  - CVE-2026-20110
+  features:
+  - start_maintenance
+  condition: 'The release has the start maintenance command and a low-privilege user can run it (it shuts interfaces
+    down). Cisco: limit it to privilege 15. Do not type the command to test.'
+- id: FG-IR-24-015
+  platform: fortinet
+  url: https://fortiguard.fortinet.com/psirt/FG-IR-24-015
+  cves:
+  - CVE-2024-21762
+  features:
+  - sslvpn
+  condition: 'SSL VPN is enabled: the out-of-bounds write is in sslvpnd, reached with crafted HTTP requests.'
+- id: FG-IR-24-036
+  platform: fortinet
+  url: https://fortiguard.fortinet.com/psirt/FG-IR-24-036
+  cves:
+  - CVE-2024-26010
+  features:
+  - fgfm
+  condition: 'fgfm is in the allowaccess of an interface: the overflow is in the fgfmd daemon, reached with crafted
+    packets.'
+- id: FG-IR-22-377
+  platform: fortinet
+  url: https://fortiguard.fortinet.com/psirt/FG-IR-22-377
+  cves:
+  - CVE-2022-40684
+  features:
+  - admin_web
+  condition: The administrative interface is reachable over HTTP or HTTPS (http or https in an interface allowaccess).
+- id: FG-IR-24-535
+  platform: fortinet
+  url: https://fortiguard.fortinet.com/psirt/FG-IR-24-535
+  cves:
+  - CVE-2024-55591
+  - CVE-2025-24472
+  features:
+  - admin_web
+  condition: 'The administrative interface is reachable over HTTP or HTTPS: crafted requests to the Node.js websocket
+    module or crafted CSF proxy requests.'
+- id: FG-IR-26-267
+  platform: fortinet
+  url: https://fortiguard.fortinet.com/psirt/FG-IR-26-267
+  cves:
+  - CVE-2026-126253
+  features:
+  - ospf
+  condition: 'OSPF is configured: the authentication bypass is in the ospf daemon, which accepts crafted LSAs.'
+- id: FG-IR-26-268
+  platform: fortinet
+  url: https://fortiguard.fortinet.com/psirt/FG-IR-26-268
+  cves:
+  - CVE-2026-126254
+  features:
+  - ibgp
+  condition: 'BGP has an iBGP neighbor: the flaw in the bgp daemon is reached by a configured iBGP neighbor sending
+    malformed attributes.'
+- id: FG-IR-26-269
+  platform: fortinet
+  url: https://fortiguard.fortinet.com/psirt/FG-IR-26-269
+  cves:
+  - CVE-2026-126255
+  features:
+  - gcp_os_login
+  condition: 'Fortinet: "The product is impacted only if GPC OS Login is enabled": a FortiGate-VM on Google Cloud
+    with OS Login on (instance metadata enable-oslogin). The flaw is in the ssh daemon.'
+- id: FG-IR-26-270
+  platform: fortinet
+  url: https://fortiguard.fortinet.com/psirt/FG-IR-26-270
+  cves:
+  - CVE-2026-126256
+  features: []
+  condition: 'None: the out-of-bounds read/write is in the kernel, reached with crafted packets, on every configuration.'
+- id: HPESBNW05156
+  platform: hp_procurve
+  url: https://support.hpe.com/hpesc/public/docDisplay?docId=hpesbnw05156en_us&docLocale=en_US
+  cves:
+  - CVE-2026-76742
+  features:
+  - mgmt_web
+  condition: The web management interface is enabled (web-management in the config) and reachable by the attacker.
+- id: HPESBNW04987
+  platform: aruba_os
+  url: https://support.hpe.com/hpesc/public/docDisplay?docId=hpesbnw04987en_us&docLocale=en_US
+  cves:
+  - CVE-2025-37169
+  features:
+  - mgmt_web
+  condition: An AOS-10 Mobility Gateway whose web-based management interface the attacker can reach (an authenticated
+    attacker).
+- id: SNWLID-2024-0015
+  platform: sonicwall_sonicos
+  url: https://psirt.global.sonicwall.com/vuln-detail/SNWLID-2024-0015
+  cves:
+  - CVE-2024-40766
+  features:
+  - mgmt_web
+  - sslvpn
+  condition: SonicOS management access or SSLVPN is reachable by the attacker (the flaw is in management access
+    control and in SSLVPN).
+- id: SNWLID-2025-0003
+  platform: sonicwall_sonicos
+  url: https://psirt.global.sonicwall.com/vuln-detail/SNWLID-2025-0003
+  cves:
+  - CVE-2024-53704
+  features:
+  - sslvpn
+  condition: 'SSLVPN is enabled: the authentication bypass is in the SSLVPN authentication mechanism.'
+- id: SNWLID-2025-0016
+  platform: sonicwall_sonicos
+  url: https://psirt.global.sonicwall.com/vuln-detail/SNWLID-2025-0016
+  cves:
+  - CVE-2025-40601
+  features:
+  - sslvpn
+  condition: The SonicOS SSLVPN interface or service is enabled.
+- id: SNWLID-2026-0014
+  platform: sonicwall_sonicos
+  url: https://psirt.global.sonicwall.com/vuln-detail/SNWLID-2026-0014
+  cves:
+  - CVE-2026-19868
+  features:
+  - sslvpn
+  condition: SSLVPN is enabled with SAML authentication, and an LDAP, RADIUS or TACACS+ server is also configured.
+- id: cisco-sa-ise-unauth-rce-ZAd2GnJ6
+  platform: cisco_ise
+  url: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ise-unauth-rce-ZAd2GnJ6
+  cves:
+  - CVE-2025-20281
+  - CVE-2025-20337
+  features: []
+  condition: 'None: Cisco says these affect ISE and ISE-PIC 3.3 and 3.4 regardless of device configuration.'
+expected:
+- cve: CVE-2025-20221
+  device: hq-acc-sw-01
+  call: not affected
+  why: 'SD-WAN mode is off: no ''sdwan'' line in the config'
+- cve: CVE-2025-20221
+  device: hq-dist-sw-01
+  call: not affected
+  why: 'SD-WAN mode is off: no ''sdwan'' line in the config'
+- cve: CVE-2025-20221
+  device: hq-edge-rtr-01
+  call: not affected
+  why: 'SD-WAN mode is off: no ''sdwan'' line in the config'
+- cve: CVE-2025-20240
+  device: hq-acc-sw-01
+  call: not affected
+  why: 'Web Authentication is off: no ''ip admission name ... proxy http'' or ''parameter-map type webauth'' line'
+- cve: CVE-2025-20240
+  device: hq-dist-sw-01
+  call: not affected
+  why: 'Web Authentication is off: no ''ip admission name ... proxy http'' or ''parameter-map type webauth'' line'
+- cve: CVE-2025-20240
+  device: hq-edge-rtr-01
+  call: not affected
+  why: 'Web Authentication is off: no ''ip admission name ... proxy http'' or ''parameter-map type webauth'' line'
+- cve: CVE-2025-20313
+  device: hq-acc-sw-01
+  call: not affected
+  why: 'a hardware platform Cisco lists for the Secure Boot bypass is off: a virtual image (IOL, CSR1000v or Catalyst
+    8000V): no hardware Secure Boot, not listed'
+- cve: CVE-2025-20313
+  device: hq-dist-sw-01
+  call: not affected
+  why: 'a hardware platform Cisco lists for the Secure Boot bypass is off: a virtual image (IOL, CSR1000v or Catalyst
+    8000V): no hardware Secure Boot, not listed'
+- cve: CVE-2025-20313
+  device: hq-edge-rtr-01
+  call: not affected
+  why: 'a hardware platform Cisco lists for the Secure Boot bypass is off: a virtual image (IOL, CSR1000v or Catalyst
+    8000V): no hardware Secure Boot, not listed'
+- cve: CVE-2025-20314
+  device: hq-acc-sw-01
+  call: not affected
+  why: 'a hardware platform Cisco lists for the Secure Boot bypass is off: a virtual image (IOL, CSR1000v or Catalyst
+    8000V): no hardware Secure Boot, not listed'
+- cve: CVE-2025-20314
+  device: hq-dist-sw-01
+  call: not affected
+  why: 'a hardware platform Cisco lists for the Secure Boot bypass is off: a virtual image (IOL, CSR1000v or Catalyst
+    8000V): no hardware Secure Boot, not listed'
+- cve: CVE-2025-20314
+  device: hq-edge-rtr-01
+  call: not affected
+  why: 'a hardware platform Cisco lists for the Secure Boot bypass is off: a virtual image (IOL, CSR1000v or Catalyst
+    8000V): no hardware Secure Boot, not listed'
+- cve: CVE-2025-20315
+  device: hq-acc-sw-01
+  call: not affected
+  why: 'NBAR CAPWAP classification is off: no ''ip nbar classification tunneled-traffic capwap'' line in the config'
+- cve: CVE-2025-20315
+  device: hq-dist-sw-01
+  call: not affected
+  why: 'NBAR CAPWAP classification is off: no ''ip nbar classification tunneled-traffic capwap'' line in the config'
+- cve: CVE-2025-20315
+  device: hq-edge-rtr-01
+  call: not affected
+  why: 'NBAR CAPWAP classification is off: no ''ip nbar classification tunneled-traffic capwap'' line in the config'
+- cve: CVE-2025-20334
+  device: hq-acc-sw-01
+  call: not affected
+  why: 'the web UI (ip http server) is off: no ''ip http server'' or ''ip http secure-server'' line'
+- cve: CVE-2025-20334
+  device: hq-dist-sw-01
+  call: not affected
+  why: 'the web UI (ip http server) is off: no ''ip http server'' or ''ip http secure-server'' line'
+- cve: CVE-2025-20334
+  device: hq-edge-rtr-01
+  call: not affected
+  why: 'the web UI (ip http server) is off: no ''ip http server'' or ''ip http secure-server'' line'
+- cve: CVE-2025-20338
+  device: hq-acc-sw-01
+  call: affected
+  why: 'the advisory names no configuration condition: every configuration on an affected release is affected'
+- cve: CVE-2025-20338
+  device: hq-dist-sw-01
+  call: affected
+  why: 'the advisory names no configuration condition: every configuration on an affected release is affected'
+- cve: CVE-2025-20338
+  device: hq-edge-rtr-01
+  call: affected
+  why: 'the advisory names no configuration condition: every configuration on an affected release is affected'
+- cve: CVE-2025-20352
+  device: hq-acc-sw-01
+  call: affected
+  why: 'SNMP is on: SNMP configured'
+- cve: CVE-2025-20352
+  device: hq-dist-sw-01
+  call: affected
+  why: 'SNMP is on: SNMP configured'
+- cve: CVE-2025-20352
+  device: hq-edge-rtr-01
+  call: affected
+  why: 'SNMP is on: SNMP configured'
+- cve: CVE-2025-20363
+  device: hq-acc-sw-01
+  call: not affected
+  why: 'Remote Access SSL VPN (crypto ssl policy) is off: no ''crypto ssl policy'' line'
+- cve: CVE-2025-20363
+  device: hq-dist-sw-01
+  call: not affected
+  why: 'Remote Access SSL VPN (crypto ssl policy) is off: no ''crypto ssl policy'' line'
+- cve: CVE-2025-20363
+  device: hq-edge-rtr-01
+  call: not affected
+  why: 'Remote Access SSL VPN (crypto ssl policy) is off: no ''crypto ssl policy'' line'
+- cve: CVE-2026-126253
+  device: fw-01
+  call: unconfirmed
+  why: 'the saved output cannot show whether OSPF is on: no ''config router ospf'' in the saved output: the snapshot
+    account may not see routing'
+- cve: CVE-2026-126254
+  device: fw-01
+  call: unconfirmed
+  why: 'the saved output cannot show whether iBGP neighbors is on: no ''config router bgp'' in the saved output:
+    the snapshot account may not see routing'
+- cve: CVE-2026-126255
+  device: fw-01
+  call: unconfirmed
+  why: 'the saved output cannot show whether GCP OS Login is on: GCP OS Login is set in the Google Cloud instance
+    metadata (enable-oslogin), not in the FortiGate config'
+- cve: CVE-2026-126256
+  device: fw-01
+  call: affected
+  why: 'the advisory names no configuration condition: every configuration on an affected release is affected'
+- cve: CVE-2026-20004
+  device: hq-acc-sw-01
+  call: not affected
+  why: 'Local EAP, RadSec, Session Aware Networking or telemetry is off: no eap profile, radius-server local, RadSec
+    (tls under radius server), access-session, control subscriber policy, telemetry or gnxi line'
+- cve: CVE-2026-20004
+  device: hq-dist-sw-01
+  call: not affected
+  why: 'Local EAP, RadSec, Session Aware Networking or telemetry is off: no eap profile, radius-server local, RadSec
+    (tls under radius server), access-session, control subscriber policy, telemetry or gnxi line'
+- cve: CVE-2026-20004
+  device: hq-edge-rtr-01
+  call: not affected
+  why: 'Local EAP, RadSec, Session Aware Networking or telemetry is off: no eap profile, radius-server local, RadSec
+    (tls under radius server), access-session, control subscriber policy, telemetry or gnxi line'
+- cve: CVE-2026-20012
+  device: hq-acc-sw-01
+  call: not affected
+  why: 'IKE / IPsec VPN is off: no crypto isakmp, ikev2, keyring, map, ipsec profile, gdoi, ezvpn or tunnel protection
+    line'
+- cve: CVE-2026-20012
+  device: hq-dist-sw-01
+  call: not affected
+  why: 'IKE / IPsec VPN is off: no crypto isakmp, ikev2, keyring, map, ipsec profile, gdoi, ezvpn or tunnel protection
+    line'
+- cve: CVE-2026-20012
+  device: hq-edge-rtr-01
+  call: not affected
+  why: 'IKE / IPsec VPN is off: no crypto isakmp, ikev2, keyring, map, ipsec profile, gdoi, ezvpn or tunnel protection
+    line'
+- cve: CVE-2026-20083
+  device: hq-acc-sw-01
+  call: not affected
+  why: 'the SCP server (ip scp server enable) is off: no ''ip scp server enable'' line in the config'
+- cve: CVE-2026-20083
+  device: hq-dist-sw-01
+  call: not affected
+  why: 'the SCP server (ip scp server enable) is off: no ''ip scp server enable'' line in the config'
+- cve: CVE-2026-20083
+  device: hq-edge-rtr-01
+  call: not affected
+  why: 'the SCP server (ip scp server enable) is off: no ''ip scp server enable'' line in the config'
+- cve: CVE-2026-20110
+  device: hq-acc-sw-01
+  call: unconfirmed
+  why: 'the saved output cannot show whether the start maintenance command for low-privilege users is on: the config
+    cannot show whether this release has the start maintenance command, and Cisco''s workaround line is not set'
+- cve: CVE-2026-20110
+  device: hq-dist-sw-01
+  call: unconfirmed
+  why: 'the saved output cannot show whether the start maintenance command for low-privilege users is on: the config
+    cannot show whether this release has the start maintenance command, and Cisco''s workaround line is not set'
+- cve: CVE-2026-20110
+  device: hq-edge-rtr-01
+  call: unconfirmed
+  why: 'the saved output cannot show whether the start maintenance command for low-privilege users is on: the config
+    cannot show whether this release has the start maintenance command, and Cisco''s workaround line is not set'
+- cve: CVE-2026-20112
+  device: hq-acc-sw-01
+  call: not affected
+  why: 'IOx app hosting is off: no ''iox'' line in the config'
+- cve: CVE-2026-20112
+  device: hq-dist-sw-01
+  call: not affected
+  why: 'IOx app hosting is off: no ''iox'' line in the config'
+- cve: CVE-2026-20112
+  device: hq-edge-rtr-01
+  call: not affected
+  why: 'IOx app hosting is off: no ''iox'' line in the config'
+- cve: CVE-2026-20113
+  device: hq-acc-sw-01
+  call: not affected
+  why: 'IOx app hosting is off: no ''iox'' line in the config'
+- cve: CVE-2026-20113
+  device: hq-dist-sw-01
+  call: not affected
+  why: 'IOx app hosting is off: no ''iox'' line in the config'
+- cve: CVE-2026-20113
+  device: hq-edge-rtr-01
+  call: not affected
+  why: 'IOx app hosting is off: no ''iox'' line in the config'
+- cve: CVE-2026-20114
+  device: hq-acc-sw-01
+  call: not affected
+  why: 'Lobby Ambassador users (type lobby-admin) is off: no ''username ... type lobby-admin'' line in the config'
+- cve: CVE-2026-20114
+  device: hq-dist-sw-01
+  call: not affected
+  why: 'Lobby Ambassador users (type lobby-admin) is off: no ''username ... type lobby-admin'' line in the config'
+- cve: CVE-2026-20114
+  device: hq-edge-rtr-01
+  call: not affected
+  why: 'Lobby Ambassador users (type lobby-admin) is off: no ''username ... type lobby-admin'' line in the config'
+- cve: CVE-2026-20115
+  device: hq-acc-sw-01
+  call: not affected
+  why: 'Meraki dashboard management is off: no ''service meraki'' line in the config'
+- cve: CVE-2026-20115
+  device: hq-dist-sw-01
+  call: not affected
+  why: 'Meraki dashboard management is off: no ''service meraki'' line in the config'
+- cve: CVE-2026-20115
+  device: hq-edge-rtr-01
+  call: not affected
+  why: 'Meraki dashboard management is off: no ''service meraki'' line in the config'
+- cve: CVE-2026-20263
+  device: hq-acc-sw-01
+  call: not affected
+  why: 'BEEP (netconf beep listener) is off: no ''netconf beep listener'' line in the config'
+- cve: CVE-2026-20263
+  device: hq-dist-sw-01
+  call: not affected
+  why: 'BEEP (netconf beep listener) is off: no ''netconf beep listener'' line in the config'
+- cve: CVE-2026-20263
+  device: hq-edge-rtr-01
+  call: not affected
+  why: 'BEEP (netconf beep listener) is off: no ''netconf beep listener'' line in the config'
+- cve: CVE-2026-20267
+  device: hq-acc-sw-01
+  call: affected
+  why: 'the advisory names no configuration condition: every configuration on an affected release is affected'
+- cve: CVE-2026-20267
+  device: hq-dist-sw-01
+  call: affected
+  why: 'the advisory names no configuration condition: every configuration on an affected release is affected'
+- cve: CVE-2026-20267
+  device: hq-edge-rtr-01
+  call: affected
+  why: 'the advisory names no configuration condition: every configuration on an affected release is affected'
+- cve: CVE-2026-20268
+  device: hq-acc-sw-01
+  call: affected
+  why: 'the advisory names no configuration condition: every configuration on an affected release is affected'
+- cve: CVE-2026-20268
+  device: hq-dist-sw-01
+  call: affected
+  why: 'the advisory names no configuration condition: every configuration on an affected release is affected'
+- cve: CVE-2026-20268
+  device: hq-edge-rtr-01
+  call: affected
+  why: 'the advisory names no configuration condition: every configuration on an affected release is affected'
+- cve: CVE-2026-20269
+  device: hq-acc-sw-01
+  call: affected
+  why: 'the advisory names no configuration condition: every configuration on an affected release is affected'
+- cve: CVE-2026-20269
+  device: hq-dist-sw-01
+  call: affected
+  why: 'the advisory names no configuration condition: every configuration on an affected release is affected'
+- cve: CVE-2026-20269
+  device: hq-edge-rtr-01
+  call: affected
+  why: 'the advisory names no configuration condition: every configuration on an affected release is affected'
+- cve: CVE-2026-20270
+  device: hq-acc-sw-01
+  call: affected
+  why: 'the advisory names no configuration condition: every configuration on an affected release is affected'
+- cve: CVE-2026-20270
+  device: hq-dist-sw-01
+  call: affected
+  why: 'the advisory names no configuration condition: every configuration on an affected release is affected'
+- cve: CVE-2026-20270
+  device: hq-edge-rtr-01
+  call: affected
+  why: 'the advisory names no configuration condition: every configuration on an affected release is affected'
+- cve: CVE-2026-20271
+  device: hq-acc-sw-01
+  call: affected
+  why: 'the advisory names no configuration condition: every configuration on an affected release is affected'
+- cve: CVE-2026-20271
+  device: hq-dist-sw-01
+  call: affected
+  why: 'the advisory names no configuration condition: every configuration on an affected release is affected'
+- cve: CVE-2026-20271
+  device: hq-edge-rtr-01
+  call: affected
+  why: 'the advisory names no configuration condition: every configuration on an affected release is affected'
+- cve: CVE-2026-20272
+  device: hq-acc-sw-01
+  call: affected
+  why: 'the advisory names no configuration condition: every configuration on an affected release is affected'
+- cve: CVE-2026-20272
+  device: hq-dist-sw-01
+  call: affected
+  why: 'the advisory names no configuration condition: every configuration on an affected release is affected'
+- cve: CVE-2026-20272
+  device: hq-edge-rtr-01
+  call: affected
+  why: 'the advisory names no configuration condition: every configuration on an affected release is affected'
+- cve: CVE-2026-20273
+  device: hq-acc-sw-01
+  call: affected
+  why: 'the advisory names no configuration condition: every configuration on an affected release is affected'
+- cve: CVE-2026-20273
+  device: hq-dist-sw-01
+  call: affected
+  why: 'the advisory names no configuration condition: every configuration on an affected release is affected'
+- cve: CVE-2026-20273
+  device: hq-edge-rtr-01
+  call: affected
+  why: 'the advisory names no configuration condition: every configuration on an affected release is affected'
+- cve: CVE-2026-20301
+  device: hq-acc-sw-01
+  call: not affected
+  why: 'XMCP (service-routing xmcp) is off: no ''service-routing xmcp listen'' line in the config'
+- cve: CVE-2026-20301
+  device: hq-dist-sw-01
+  call: not affected
+  why: 'XMCP (service-routing xmcp) is off: no ''service-routing xmcp listen'' line in the config'
+- cve: CVE-2026-20301
+  device: hq-edge-rtr-01
+  call: not affected
+  why: 'XMCP (service-routing xmcp) is off: no ''service-routing xmcp listen'' line in the config'
+- cve: CVE-2026-20308
+  device: hq-acc-sw-01
+  call: not affected
+  why: 'the web UI (ip http server) is off: no ''ip http server'' or ''ip http secure-server'' line'
+- cve: CVE-2026-20308
+  device: hq-dist-sw-01
+  call: not affected
+  why: 'the web UI (ip http server) is off: no ''ip http server'' or ''ip http secure-server'' line'
+- cve: CVE-2026-20308
+  device: hq-edge-rtr-01
+  call: not affected
+  why: 'the web UI (ip http server) is off: no ''ip http server'' or ''ip http secure-server'' line'
+- cve: CVE-2026-20311
+  device: hq-acc-sw-01
+  call: not affected
+  why: 'the web UI with PIV-based authentication is off: no ''ip http secure-piv-based-auth'' line'
+- cve: CVE-2026-20311
+  device: hq-dist-sw-01
+  call: not affected
+  why: 'the web UI with PIV-based authentication is off: no ''ip http secure-piv-based-auth'' line'
+- cve: CVE-2026-20311
+  device: hq-edge-rtr-01
+  call: not affected
+  why: 'the web UI with PIV-based authentication is off: no ''ip http secure-piv-based-auth'' line'
+ruled_out_by_version:
+- cve: CVE-2018-0171
+  devices:
+  - hq-edge-rtr-01
+  - hq-dist-sw-01
+  - hq-acc-sw-01
+- cve: CVE-2019-12660
+  devices:
+  - hq-edge-rtr-01
+  - hq-dist-sw-01
+  - hq-acc-sw-01
+- cve: CVE-2022-40684
+  devices:
+  - fw-01
+- cve: CVE-2023-20198
+  devices:
+  - hq-edge-rtr-01
+  - hq-dist-sw-01
+  - hq-acc-sw-01
+- cve: CVE-2023-20273
+  devices:
+  - hq-edge-rtr-01
+  - hq-dist-sw-01
+  - hq-acc-sw-01
+- cve: CVE-2024-21762
+  devices:
+  - fw-01
+- cve: CVE-2024-26010
+  devices:
+  - fw-01
+- cve: CVE-2024-55591
+  devices:
+  - fw-01
+- cve: CVE-2025-20162
+  devices:
+  - hq-edge-rtr-01
+  - hq-dist-sw-01
+  - hq-acc-sw-01
+- cve: CVE-2025-20196
+  devices:
+  - hq-edge-rtr-01
+  - hq-dist-sw-01
+  - hq-acc-sw-01
+- cve: CVE-2025-24472
+  devices:
+  - fw-01

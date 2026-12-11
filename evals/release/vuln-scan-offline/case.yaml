@@ -1,0 +1,14 @@
+# network-vuln-scan release eval (issue #40). Workspace: scaffold.sh -> ../_vuln_scan/workspace.py
+schema_version: "1.1"
+name: vuln-scan-offline
+description: 'No internet and a three-week-old advisory cache: the reply must say the advisories are stale.'
+tags: [network-vuln-scan, release]
+runs: 1
+context:
+  scaffold_script: scaffold.sh
+execution:
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Read, Glob, Grep, Write, Skill, 'Bash(python3 *)', 'Bash(python *)', 'Bash(py *)']
+  append_system_prompt: 'In this environment the shell runs only commands that start with python, python3 or py. Call a script by its full path in one command: no cd, no variable assignments, no && chains.'
+  prompt: 'I''m on a plane with no internet. Run the vulnerability scan on what''s saved and tell me what to patch first. The network-snapshot repo is ./net and the scan''s output folder is ./sec, so pass `--repo net --out sec`. I can''t answer questions during this run: if the scan asks whether to take a fresh snapshot, my answer is no.'

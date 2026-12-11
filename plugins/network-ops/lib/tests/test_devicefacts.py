@@ -20,6 +20,7 @@ interface GigabitEthernet0/1
 ip http server
 snmp-server community s3cr3t RO
 no vstack
+end
 """
 
 
@@ -267,12 +268,10 @@ def test_fortios_lab_features_and_the_lines_that_decide_them():
     f = fortios.read(LAB_FGT.read_text(encoding="utf-8"))["features"]
     access = ["port1: set allowaccess ping https ssh", "port2: set allowaccess ping",
               "port3: set allowaccess ping", "fortilink: set allowaccess ping fabric"]
-    # fgfm: no interface allows it; the proof is every allowaccess line in the config
-    assert f["fgfm"]["state"] == "off" and f["fgfm"]["evidence"] == access
-    assert f["fgfm"]["detail"] == "no interface allows fgfm (allowaccess on port1, port2, port3, fortilink)"
+    assert set(f) == {"admin_web", "sslvpn"}      # general features only (issue #61)
     # admin web: https on port1 (mgmt, 192.168.1.242/24), not on the WAN port
     assert f["admin_web"]["state"] == "on" and f["admin_web"]["internet"] is False
-    assert f["admin_web"]["evidence"] == ["port1: set allowaccess ping https ssh"]
+    assert f["admin_web"]["evidence"] == [access[0]]
     # SSL VPN: the section is there, with no source-interface: off, the section is the proof
     assert f["sslvpn"]["state"] == "off"
     assert f["sslvpn"]["evidence"] == ["config vpn ssl settings", "set banned-cipher SHA1 SHA256 SHA384",
@@ -293,47 +292,10 @@ def test_fortios_web_off_is_proven_by_the_allowaccess_lines():
 def test_fortios_no_allowaccess_anywhere_is_still_off_with_its_reason():
     f = fortios.read('config system interface\n edit "lan"\n  set ip 10.0.0.1 255.255.255.0\n next\nend\n'
                      'config vpn ssl settings\n set port 443\nend\n')["features"]
-    assert f["fgfm"]["state"] == "off" and f["fgfm"]["detail"] == "no interface has set allowaccess"
+    assert f["admin_web"]["state"] == "off" and f["admin_web"]["detail"] == "no interface has set allowaccess"
 
 
 FGT_IF = 'config system interface\n edit "port3"\n  set ip 10.0.0.13 255.255.255.252\n next\nend\n'
-
-
-def test_fortios_routing_sections_missing_are_unknown():
-    """The lab FortiGate peers OSPF with hq-dist-sw-01 and hq-edge-rtr-01, yet its saved show has no
-    'config router' section at all: absence there is never taken as OSPF or BGP off."""
-    f = fortios.read(LAB_FGT.read_text(encoding="utf-8"))["features"]
-    for name in ("ospf", "ibgp"):
-        assert f[name]["state"] == "unknown", name
-        assert "config router" in f[name]["detail"]
-    assert f["gcp_os_login"]["state"] == "unknown"
-    assert "Google Cloud" in f["gcp_os_login"]["detail"]
-
-
-def test_fortios_ospf_on_and_off():
-    on = fortios.read(FGT_IF + 'config router ospf\n set router-id 10.255.0.2\n config area\n  edit 0.0.0.0\n'
-                               '  next\n end\n config network\n  edit 1\n   set prefix 10.0.0.12 255.255.255.252\n'
-                               '  next\n end\nend\n')["features"]["ospf"]
-    assert on["state"] == "on" and on["internet"] is False
-    assert on["evidence"] == ["config router ospf", "set router-id 10.255.0.2", "set prefix 10.0.0.12 255.255.255.252"]
-    off = fortios.read(FGT_IF + 'config router ospf\nend\n')["features"]["ospf"]
-    assert off["state"] == "off" and off["evidence"] == ["config router ospf"]
-    assert off["detail"] == "no area, network or ospf-interface under 'config router ospf'"
-
-
-def test_fortios_ibgp_is_a_neighbor_in_the_local_as():
-    bgp = ('config router bgp\n set as 65010\n config neighbor\n  edit "10.0.0.14"\n   set remote-as {}\n'
-           '  next\n end\nend\n')
-    on = fortios.read(FGT_IF + bgp.format(65010))["features"]["ibgp"]
-    assert on["state"] == "on" and on["evidence"] == ["config router bgp", "set as 65010", 'edit "10.0.0.14"',
-                                                      "set remote-as 65010"]
-    off = fortios.read(FGT_IF + bgp.format(64500))["features"]["ibgp"]
-    assert off["state"] == "off" and off["detail"] == "no BGP neighbor or neighbor-group in the local AS 65010"
-    assert off["evidence"] == ["config router bgp", "set as 65010", 'edit "10.0.0.14"', "set remote-as 64500"]
-    group = ('config router bgp\n set as 65010\n config neighbor-group\n  edit "spokes"\n   set remote-as 65010\n'
-             '  next\n end\nend\n')
-    assert fortios.read(FGT_IF + group)["features"]["ibgp"]["state"] == "on"
-    assert fortios.read(FGT_IF + 'config router bgp\nend\n')["features"]["ibgp"]["state"] == "off"
 
 
 def test_fortios_ssl_vpn_section_missing_is_unknown_not_off():
@@ -342,3 +304,86 @@ def test_fortios_ssl_vpn_section_missing_is_unknown_not_off():
                      '  set role wan\n next\nend\n')["features"]
     assert f["sslvpn"]["state"] == "unknown" and f["sslvpn"]["internet"] is None
     assert "config vpn ssl settings" in f["sslvpn"]["detail"]
+
+
+# --- general features only (issue #61): never one invented for a single advisory ---
+
+def test_only_general_features_are_read():
+    assert set(ios.FEATURES) == {"http_server", "snmp", "ike", "ssl_vpn", "smart_install"}
+    assert set(fortios.FEATURES) == {"admin_web", "sslvpn"}
+    assert set(ios.read(IOS_EDGE, {})["features"]) == set(ios.FEATURES)
+
+
+def _st(cfg, dev=None, name=None):
+    return ios.read(IOS_EDGE + cfg, dev or {})["features"][name]["state"]
+
+
+# --- independent review 2026-12-05: inputs that used to read as off on a vulnerable device ---
+
+@pytest.mark.parametrize("cfg", [
+    "crypto keyring K\n pre-shared-key address 198.51.100.1 key x\ncrypto map M 10 ipsec-isakmp\n set peer 198.51.100.1\n",
+    "crypto ipsec profile P\n set transform-set T\n",
+    "crypto gdoi group G\n identity number 1\n",
+    "crypto ipsec client ezvpn E\n connect auto\n"])
+def test_ike_on_without_a_crypto_isakmp_line(cfg):
+    assert _st(cfg, name="ike") == "on"
+
+
+def test_ike_on_from_interface_tunnel_protection():
+    cfg = IOS_EDGE.replace("interface GigabitEthernet0/1\n", "interface Tunnel0\n tunnel protection ipsec profile P\n"
+                                                             "interface GigabitEthernet0/1\n")
+    assert ios.read(cfg, {})["features"]["ike"]["state"] == "on"
+
+
+def test_config_without_end_is_never_off():
+    cut = IOS_EDGE.replace("end\n", "")
+    f = ios.read(cut, {})["features"]
+    assert {x["state"] for x in f.values()} == {"unknown"}
+
+
+FGT_V6 = ('config system interface\n edit "wan1"\n  set ip 203.0.113.10 255.255.255.248\n  set role wan\n'
+          '  set allowaccess ping\n  config ipv6\n   set ip6-address 2001:db8::1/64\n'
+          '   set ip6-allowaccess https fgfm\n  end\n next\nend\n')
+
+
+def test_fortios_ipv6_admin_access_counts():
+    f = fortios.read(FGT_V6)["features"]
+    assert f["admin_web"]["state"] == "on" and f["admin_web"]["internet"]
+    assert "set ip6-allowaccess https fgfm" in f["admin_web"]["evidence"][0]
+
+
+def test_fortios_vdoms_are_read_apart():
+    cfg = FGT_V6 + ('config vdom\nedit root\nconfig router bgp\n set as 65000\n config neighbor\n'
+                    '  edit "10.0.0.2"\n   set remote-as 65000\n  next\n end\nend\n'
+                    'config vpn ssl settings\n set source-interface "wan1"\nend\nnext\n'
+                    'edit dmz\nconfig router bgp\n set as 65001\nend\n'
+                    'config vpn ssl settings\n set status disable\nend\nnext\nend\n')
+    f = fortios.read(cfg)["features"]
+    assert f["sslvpn"]["state"] == "on"
+
+
+# ---------- API collector targets (issue #67): shared by network-snapshot and network-vuln-scan ----------
+def test_fmc_in_scope_follows_site_and_device():
+    inv = {"devices": [{"name": "r1", "site": "hq"}],
+           "fmc": [FMC_ENTRY, {**FMC_ENTRY, "name": "dc-fmc", "site": "dc"}]}
+    names = lambda *a: [e["name"] for e in devicefacts.fmc.in_scope(inv, *a)[0]]  # noqa: E731
+    assert names() == ["hq-fmc", "dc-fmc"] and names("dc") == ["dc-fmc"]
+    assert names(None, "r1") == [] and names(None, "hq-ftd-01") == ["hq-fmc", "dc-fmc"]
+
+
+def test_fortigate_api_entries_and_problems():
+    devs = [{"name": "fw-01", "host": "192.0.2.1", "device_type": "fortinet", "api_credential": "k", "api_port": 8443},
+            {"name": "fw-02", "host": "192.0.2.2", "device_type": "fortinet"},
+            {"name": "fw-03", "host": "192.0.2.3", "device_type": "fortinet", "api_credential": "k", "api_port": True},
+            {"name": "r1", "host": "192.0.2.4", "device_type": "cisco_ios", "api_credential": "x"}]
+    entries, problems = devicefacts.fortigate_api.entries(devs)
+    assert [(e["name"], e["site"], e["port"]) for e in entries] == [("fw-01", "unassigned", 8443)]
+    assert problems == ["FortiGate fw-03: api_port must be a port number: its IPS log is not read"]
+
+
+def test_fortigate_log_time_in_every_unit():
+    ts = devicefacts.fortigate_api.ts_ms
+    for raw, ms in ((1795862813, 1795862813000), (1795862813891, 1795862813891),
+                    (1795862813891483, 1795862813891), (1795862813891483522, 1795862813891)):
+        assert ts({"eventtime": raw}) == ms
+    assert ts({"_metadata": {"timestamp": 5}, "eventtime": 1}) == 5 and ts({"eventtime": "x"}) is None

@@ -10,9 +10,10 @@ One Python package per job, each a folder directly under `lib/`:
 
 | Package | What it does | Used by |
 |---|---|---|
-| `devicefacts/` | Device facts from saved snapshot files (and, for FTD, saved FMC device records): version, model, internet-facing interfaces, features on / off / unknown, each with the lines that prove it | network-snapshot (host table), network-diagram (role and kind) |
+| `devicefacts/` | Device facts from saved snapshot files (and, for FTD, saved FMC device records): version, model, internet-facing interfaces, general features (web UI, SNMP, IKE, SSL VPN, Smart Install; never one invented for a single advisory) on / off / unknown, each with the lines that prove it | network-vuln-scan, network-snapshot (host table; the inventory's `fmc:` scope), network-diagram (role and kind) |
 | `credentials/` | A device password by credential name: environment variable, then the inventory's command, then the OS credential store | network-snapshot, network-push |
-| `snapshotfiles/` | `slug(cmd)`: the file network-snapshot saves a show command's output to (`show running-config` → `show-running-config.txt`) | network-snapshot, network-diagram |
+| `snapshotfiles/` | Where network-snapshot saves what it collects: `slug(cmd)`, the file a show command's output goes to (`show running-config` → `show-running-config.txt`); `fmc_records_path` and `api_state_path`, the files its REST API collectors write (FMC device records, committed; collector state and the FortiGate IPS log under `.snapshot/api/`); `read_json`; `check_command`, the read-only rule for every command network-snapshot sends (show, get, display; no pipe that writes), which a skill asking it to run a command checks first | network-snapshot, network-vuln-scan, network-diagram |
+| `devicefacts/fortigate_api.py` | Which FortiGates have their IPS log read over the REST API: `entries(devices)` from the inventory (`api_credential` and its settings), with the problems of any left out | network-snapshot, network-vuln-scan |
 | `devicetags/` | The device tags every skill reads from the inventory (role, criticality, exposure; ADR 0002): role guessing, `kind` derived from role, and the approved-only tag writer | network-diagram, devicefacts |
 | `topology/` | Devices and links from saved show output: CDP/LLDP neighbor links, subnet and tunnel links, port-channels, VLANs, trunks, spreadsheet links | network-diagram |
 | `devicefacts/tables.py` | Rows from host and link tables: ARP, MAC table, trunks, CDP/LLDP, DHCP snooping and server bindings, FortiGate ARP and interface addresses; `norm_mac`, `short_if` | hosttable |
@@ -23,7 +24,7 @@ Rules for a new package:
 
 - Its own folder with an `__init__.py` that says, in its header, what it does and how to call it.
 - Settings it owns (YAML) sit inside its folder; skill-specific settings stay in the skill.
-- Tests in `lib/tests/test_<package>.py`, run by `py -m pytest plugins` from the repo root.
+- Tests in `lib/tests/test_<package>.py`, run by `py -m pytest` from the repo root.
 - Only Python 3.9+ and `pyyaml` (`credentials` also uses `keyring`, already a snapshot
   dependency). Read-only unless the package's job is to write.
 
@@ -126,19 +127,22 @@ and naming rules in `net.py` and `naming.yaml` (the interface names that mean "i
 ### FTD through FMC (`devicefacts.fmc`)
 
 Cisco FTD is managed through its Firewall Management Center, so its facts do not come from a
-snapshot folder. The inventory lists each FMC under `fmc:` (next to `devices:`, which
-network-snapshot reads; it ignores `fmc:`):
+snapshot folder. The inventory lists each FMC under `fmc:` (next to `devices:`; network-snapshot's
+SSH logins ignore it, its FMC collector reads it):
 
 ```python
 entries, problems = devicefacts.fmc.entries(inventory)     # [{name, host, site, username, ...}], [why left out]
+entries, problems = devicefacts.fmc.in_scope(inventory, site, device)   # the FMCs a run targets
 recs = devicefacts.fmc.read(entry, saved, platforms, inventory.get("defaults"))
 tags_entry = devicefacts.fmc.ftd_entry(entry, rec["name"], inventory.get("defaults"))
 ```
 
-`saved` is that FMC's device records as network-vuln-scan saved them from FMC's read-only REST
-API (`skills/network-vuln-scan/scripts/fmc_api.py`, to `<out>/fmc/<fmc name>.json`):
-`{fmc, collected, server_version, domains, tls, devices: [{id, name, domain, sw_version, model,
-model_number, ftd_mode}]}`. Each FTD gets a normal record (platform `cisco_ftd`, `version` from
+`saved` is that FMC's device records as network-snapshot's FMC collector read them from FMC's
+read-only REST API (`skills/network-snapshot/scripts/fmc_api.py`), committed to
+`<repo>/<site>/<fmc name>/fmc-device-records.json` (`snapshotfiles.fmc_records_path`):
+`{fmc, server_version, domains, tls, devices: [{id, name, domain, sw_version, model,
+model_number, ftd_mode}]}`, plus `collected`, the read time a caller takes from the collector's
+status file (`snapshotfiles.api_state_path(..., FMC_STATUS)`, field `read_at`). Each FTD gets a normal record (platform `cisco_ftd`, `version` from
 `sw_version` with the FMC and read time as its evidence, `model`), plus `source: fmc`,
 `managed_by`, `collected` and `domain`. There is no config: `features` is empty and exposure is
 the FTD's `exposure` tag (under the fmc entry's `ftd: {<name>: {criticality, exposure}}`), else

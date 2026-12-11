@@ -1,4 +1,5 @@
-"""Shared test setup for every plugin's tests (run: py -m pytest plugins, from the repo root).
+"""Shared test setup for every test in the repo: the plugins' tests and evals/ (run: py -m pytest,
+from the repo root).
 
 Every test runs with its own settings file and its own home folder, so no test can read or
 write the real network-ops settings (lib/snapshotrepo) or the real ~/network-snapshots.

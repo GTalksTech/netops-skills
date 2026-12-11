@@ -1,7 +1,7 @@
 {
   "name": "network-ops",
-  "version": "0.3.6",
-  "description": "AI skills for network engineers from G Talks Tech: multi-vendor network snapshots saved to git and health checks, both read-only, a draw.io network diagram from your snapshots, plus a controlled push that puts approved changes on your devices with every command shown before you approve it.",
+  "version": "0.3.7",
+  "description": "AI skills for network engineers from G Talks Tech: multi-vendor network snapshots saved to git, health checks and a vulnerability scan with cited proof, all read-only, a draw.io network diagram from your snapshots, plus a controlled push that puts approved changes on your devices with every command shown before you approve it.",
   "author": {
     "name": "Garrett Masters (G Talks Tech)",
     "url": "https://gtalkstech.com"
@@ -18,6 +18,8 @@
     "netmiko",
     "diagram",
     "drawio",
-    "topology"
+    "topology",
+    "vulnerability",
+    "cve"
   ]
 }

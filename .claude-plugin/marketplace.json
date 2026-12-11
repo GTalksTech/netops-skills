@@ -9,7 +9,7 @@
     {
       "name": "network-ops",
       "source": "./plugins/network-ops",
-      "description": "AI skills for network engineers from G Talks Tech: multi-vendor network snapshots saved to git and health checks, both read-only, plus a controlled push that puts approved changes on your devices with every command shown before you approve it."
+      "description": "AI skills for network engineers from G Talks Tech: multi-vendor network snapshots saved to git, health checks and a vulnerability scan with cited proof, all read-only, a draw.io network diagram from your snapshots, plus a controlled push that puts approved changes on your devices with every command shown before you approve it."
     }
   ]
 }

@@ -21,6 +21,10 @@ Bump only the last number (0.3.1 to 0.3.2) for a fix or a small feature. A middl
 (0.3 to 0.4) is Garrett's call, never Claude's. (Learned 2026-11-28: a small first-run setting
 was shipped as 0.4.0.)
 
+Every release that changes the plugin bumps its version: Claude Code caches plugins by version, so
+an unchanged number never reaches installed users. (Learned 2026-12-11: the vuln scan merged as
+0.3.6, the same number users already had, so `/plugin` showed no update.)
+
 ## Tests
 
 Run tests with `py -m pytest` from the repo root; the root `pytest.ini` keeps

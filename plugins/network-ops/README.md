@@ -486,9 +486,14 @@ and a user prompt, must run `vulnscan.py` itself and explain the report. Every c
 the saved test fixtures (`evals/_vuln_scan/workspace.py` builds `./net` and `./sec`): no device, no
 live advisory fetch, no secret, never `~/network-security`.
 
+The answer-key eval (its hidden key, grader, workspace builder and second-model check) lives
+outside this plugin, in the repo's `evals/network-vuln-scan/`: Claude Code installs a plugin's whole
+folder, so nothing that states the expected calls ships with it. The lab case is graded from a repo
+checkout only.
+
 | Case | Must |
 |---|---|
-| `vuln-scan-lab` | pass the answer-key gate on the CML lab (graded by `skills/network-vuln-scan/tests/eval/grade_key.py` against the hidden key, issue #61) and name the affected CVEs in the reply |
+| `vuln-scan-lab` | pass the answer-key gate on the CML lab (graded by the repo's `evals/network-vuln-scan/grade_key.py` against the hidden key, issue #61) and name the affected CVEs in the reply |
 | `vuln-scan-clean` | find nothing affected and invent nothing |
 | `vuln-scan-exploited` | put CVE-2023-20198 (CISA KEV, web UI on the internet) at P1 and say why |
 | `vuln-scan-unconfirmed` | leave the OSPF and iBGP CVEs unconfirmed and give their check commands |
@@ -504,7 +509,8 @@ claude plugin eval plugins/network-ops --tag network-vuln-scan --scaffold --trus
 
 `claude plugin eval` refuses shell-granting cases where it has no sandbox (native Windows), and it
 has no effort setting. `evals/_vuln_scan/run_local.py` runs the same cases there instead: a
-`claude -p` child per case with only this plugin, `--effort medium`, only `python` allowed, network
+`claude -p` child per case with only this plugin (a copy without its tests, evals and research,
+checked to hold no answer-key file before any run), `--effort medium`, only `python` allowed, network
 and home blocked for every Python it starts, then `grade.py` checks the report JSON, the commands
 and the reply. Not a sandbox: run it only on this repo's own code.
 

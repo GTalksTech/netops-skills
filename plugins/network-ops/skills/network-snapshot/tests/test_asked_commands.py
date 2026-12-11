@@ -1,7 +1,7 @@
 """--run-commands (issue #66): only the read commands another skill asked for, on inventory
 devices, each checked read-only before anything connects and again before it is sent; the output is
 saved in the device folder like a profile command's and committed. Offline: a fake Netmiko
-connection and a test profile. Run: python -m pytest plugins (repo root)."""
+connection and a test profile. Run: python -m pytest (repo root)."""
 import json
 import subprocess
 import sys

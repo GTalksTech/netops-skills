@@ -2,7 +2,7 @@
 'config system console' / 'set output standard' when the console pages ('more'), puts 'more' back
 at logout, and enters 'config global' on VDOM boxes just to read the mode. The read-only
 connection must refuse instead, sending nothing but reads. Offline: a fake base connection
-records every string sent. Run: python -m pytest plugins (repo root)."""
+records every string sent. Run: python -m pytest (repo root)."""
 import sys
 from pathlib import Path
 

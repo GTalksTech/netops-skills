@@ -1,7 +1,8 @@
 # The skill ships no per-CVE data (ADR 0004, issue #61; CLAUDE.md "Skills are not CVE databases"):
 # no hand-mapped advisory table, no device-facts feature invented for one advisory, only the general
 # features with their generic check command and off switch. The 41 advisories once mapped by hand
-# are the answer key of the eval in tests/eval (test_answer_key_eval.py).
+# are the answer key of the eval in the repo's evals/network-vuln-scan (test_answer_key_eval.py), kept
+# outside the plugin so it never ships.
 import re
 import sys
 from pathlib import Path

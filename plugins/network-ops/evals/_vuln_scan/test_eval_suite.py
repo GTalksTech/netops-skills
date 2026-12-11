@@ -6,6 +6,7 @@
 # the built workspace) and grade() on the report it writes; the case files' frontmatter.
 import json
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -23,9 +24,11 @@ VULNSCAN = EVALS.parent / "skills" / "network-vuln-scan" / "scripts" / "vulnscan
 
 
 TESTS = EVALS.parent / "skills" / "network-vuln-scan" / "tests"
+KEY_EVAL = EVALS.parents[2] / "evals" / "network-vuln-scan"     # the answer key: outside the plugin
 sys.path.insert(0, str(TESTS))
-sys.path.insert(0, str(TESTS / "eval"))
+sys.path.insert(0, str(KEY_EVAL))
 import fake_model  # noqa: E402
+import run_local  # noqa: E402
 from test_answer_key_eval import key_decisions  # noqa: E402
 
 # The calls the model should make per scenario (the stand-in model writes them): the lab's from the
@@ -125,3 +128,30 @@ def test_wrong_reports_fail_the_report_checks(tmp_path):
     p.write_text(json.dumps(rep), encoding="utf-8")
     failed = [c for c, ok, _ in grade("lab", ws, "", commands) if not ok and c.startswith("report:")]
     assert failed
+
+
+def test_the_key_is_read_from_outside_the_plugin():
+    import grade as g
+    assert g.KEY_EVAL == KEY_EVAL and (KEY_EVAL / "answer-key.yaml").exists()
+    assert not KEY_EVAL.is_relative_to(EVALS.parent)
+
+
+def test_the_plugin_the_model_gets_reaches_no_key_file(tmp_path):
+    plugin = run_local.stage_plugin(tmp_path)
+    assert (plugin / "skills" / "network-vuln-scan" / "SKILL.md").exists()
+    assert not (plugin / "evals").exists() and not (plugin / "skills" / "network-vuln-scan" / "tests").exists()
+    names = {p.name for p in plugin.rglob("*")}
+    assert not any(n.startswith("answer-key") for n in names) and "grade_key.py" not in names
+
+
+def test_a_key_file_in_the_plugin_stops_the_run(tmp_path):
+    fake = tmp_path / "src" / "network-ops"
+    shutil.copytree(EVALS.parent / "skills" / "network-vuln-scan" / "references", fake / "skills" / "s" / "references")
+    shutil.copy(KEY_EVAL / "answer-key.yaml", fake / "skills" / "s" / "answer-key.yaml")
+    with pytest.raises(RuntimeError, match="answer-key.yaml"):
+        run_local.stage_plugin(tmp_path / "run", fake)
+    # a shipped doc naming a key device with a key CVE also stops it
+    (fake / "skills" / "s" / "answer-key.yaml").unlink()
+    (fake / "skills" / "s" / "references" / "note.md").write_text("CVE-2024-26010 on fw-01\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="names fw-01"):
+        run_local.stage_plugin(tmp_path / "run", fake)

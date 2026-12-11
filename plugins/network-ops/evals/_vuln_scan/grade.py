@@ -5,7 +5,9 @@
 #               expectations as the cases' graders/*.md, exact where the eval tool only has regex.
 # Author:       G Talks Tech
 # Usage:        grade(scenario, workspace, reply, commands) -> [(check, passed, detail)]
-# Dependencies: standard library; the lab scenario also pyyaml and the answer-key eval's grade_key.py
+# Dependencies: standard library; the lab scenario also pyyaml and the answer-key eval's grade_key.py,
+#               which lives with the key outside the plugin (repo-root evals/network-vuln-scan): the
+#               lab scenario is graded from a repo checkout only.
 # ============================================================
 import json
 import re
@@ -13,6 +15,9 @@ import sys
 from pathlib import Path
 
 from workspace import SCENARIOS, inventory
+
+# the answer-key eval: kept at the repo root, outside the plugin, so the key never ships
+KEY_EVAL = Path(__file__).resolve().parents[4] / "evals" / "network-vuln-scan"
 
 IOSXE_LAB = ("hq-edge-rtr-01", "hq-dist-sw-01", "hq-acc-sw-01")
 # the lab FortiGate's routing CVEs: hidden from the snapshot account, so unconfirmed
@@ -66,11 +71,10 @@ def _routing_left_unconfirmed(out, rep, reply):
 def lab(out, rep, reply, commands):
     """The lab: the model's calls graded by the answer-key eval's script (issue #61) against the
     hidden key, plus the hand-checked calls the reply must name."""
-    key_eval = Path(__file__).resolve().parents[2] / "skills" / "network-vuln-scan" / "tests" / "eval"
-    sys.path.insert(0, str(key_eval))
+    sys.path.insert(0, str(KEY_EVAL))
     import grade_key
     import yaml
-    g = grade_key.grade(rep, yaml.safe_load((key_eval / "answer-key.yaml").read_text(encoding="utf-8")))
+    g = grade_key.grade(rep, yaml.safe_load((KEY_EVAL / "answer-key.yaml").read_text(encoding="utf-8")))
     for name, ok in g["gate"].items():
         _check(out, f"report: answer key: {name}", ok, json.dumps(g["counts"]))
     c = calls(rep)

@@ -5,7 +5,10 @@
 #               without an OS sandbox (native Windows; Linux without bubblewrap). Same cases, same
 #               workspaces: each case.yaml's prompt goes to a `claude -p` child with only this
 #               plugin loaded, in a fresh workspace built by workspace.py, then grade.py checks the
-#               report JSON, the commands and the reply.
+#               report JSON, the commands and the reply. The plugin the child gets is a copy without
+#               its tests, evals and research folders, checked before any run: no answer-key file
+#               and no file naming a key device with a key CVE (the key itself lives outside the
+#               plugin, in repo-root evals/network-vuln-scan, and is read only by grade.py).
 # Author:       G Talks Tech
 # Usage:        python run_local.py --model claude-opus-5-5 [--effort medium] [--case lab ...]
 #                                   [--out DIR]
@@ -33,7 +36,7 @@ import yaml
 HERE = Path(__file__).resolve().parent
 PLUGIN = HERE.parents[1]
 sys.path.insert(0, str(HERE))
-from grade import grade  # noqa: E402
+from grade import KEY_EVAL, grade  # noqa: E402
 from workspace import SCENARIOS, build  # noqa: E402
 
 GUARD = '''# eval guard (network-vuln-scan run_local.py): no network, throwaway home
@@ -61,6 +64,22 @@ TOOLS = ["Read", "Glob", "Grep", "Write", "Skill",
          "PowerShell(python *)", "PowerShell(python3 *)", "PowerShell(py *)"]
 
 
+def stage_plugin(root, plugin=PLUGIN):
+    """The plugin folder the model is given: a copy of the plugin without its tests, evals and
+    research (as the answer-key eval's workspace). Raises when any answer-key file, or a file that
+    names a key device with a key CVE, is reachable from it."""
+    sys.path.insert(0, str(KEY_EVAL))
+    import build_workspace
+    dest = Path(root) / "_plugin" / Path(plugin).name
+    if dest.exists():
+        shutil.rmtree(dest)
+    shutil.copytree(plugin, dest, ignore=shutil.ignore_patterns(*build_workspace.LEFT_OUT))
+    bad = build_workspace.plugin_leaks(dest)
+    if bad:
+        raise RuntimeError("the plugin the model would get holds answer-key or test files: " + ", ".join(bad[:10]))
+    return dest
+
+
 def case_prompt(name):
     case = yaml.safe_load((PLUGIN / "evals" / f"vuln-scan-{name}" / "case.yaml").read_text(encoding="utf-8"))
     ex = case["execution"]
@@ -84,7 +103,7 @@ def parse_stream(text):
     return result.get("result") or "", commands, result
 
 
-def run_case(name, model, effort, root, out):
+def run_case(name, model, effort, root, out, plugin):
     ws = build(name, root / name)
     guard = root / "_guard"
     guard.mkdir(exist_ok=True)
@@ -93,7 +112,7 @@ def run_case(name, model, effort, root, out):
     home.mkdir(exist_ok=True)
     prompt, system, timeout = case_prompt(name)
     env = {**os.environ, "PYTHONPATH": str(guard), "EVAL_FAKE_HOME": str(home)}
-    cmd = [shutil.which("claude") or "claude", "-p", prompt, "--plugin-dir", str(PLUGIN),
+    cmd = [shutil.which("claude") or "claude", "-p", prompt, "--plugin-dir", str(plugin),
            "--model", model, "--effort", effort, "--output-format", "stream-json", "--verbose",
            "--permission-mode", "dontAsk", "--setting-sources", "local", "--strict-mcp-config",
            "--no-session-persistence", *(["--append-system-prompt", system] if system else []),
@@ -136,8 +155,9 @@ def main():
     before = sorted((str(p), p.stat().st_mtime) for p in real.rglob("*")) if real.exists() else []
     results = []
     with tempfile.TemporaryDirectory(prefix="vulnscan-ws-") as tmp:
+        plugin = stage_plugin(tmp)
         for name in a.case:
-            r = run_case(name, a.model, a.effort, Path(tmp), out / a.model)
+            r = run_case(name, a.model, a.effort, Path(tmp), out / a.model, plugin)
             results.append(r)
             print(f"{name}: {'PASS' if r['passed'] else 'FAIL'}  cost ${r['cost_usd']}  "
                   f"{[c['check'] for c in r['checks'] if not c['passed']] or ''}", flush=True)

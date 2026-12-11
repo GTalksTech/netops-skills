@@ -49,7 +49,9 @@ import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SKILL = HERE.parent.parent
+REPO = HERE.parents[1]
+PLUGIN = REPO / "plugins" / "network-ops"
+SKILL = PLUGIN / "skills" / "network-vuln-scan"
 sys.path.insert(0, str(SKILL / "scripts"))
 sys.path.insert(0, str(HERE))
 import advisories  # noqa: E402

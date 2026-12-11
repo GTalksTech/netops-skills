@@ -1,6 +1,6 @@
 """Device state, per-VRF commands, no-data, privilege, when: and the read-verb guard on
 commands built from device output. Offline: a fake Netmiko connection and a test profile.
-Run: python -m pytest plugins (repo root)."""
+Run: python -m pytest (repo root)."""
 import json
 import subprocess
 import sys

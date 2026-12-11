@@ -19,13 +19,15 @@ from pathlib import Path
 import yaml
 
 HERE = Path(__file__).resolve().parent
-SKILL = HERE.parent.parent
+REPO = HERE.parents[1]
+PLUGIN = REPO / "plugins" / "network-ops"
+SKILL = PLUGIN / "skills" / "network-vuln-scan"
 sys.path.insert(0, str(SKILL / "scripts"))
 import advisories  # noqa: E402
 import vulnscan  # noqa: E402
 
 KEY = HERE / "answer-key.yaml"
-OUT = HERE.parent / "fixtures" / "eval-lab" / "advisories"
+OUT = SKILL / "tests" / "fixtures" / "eval-lab" / "advisories"
 LAB_PLATFORMS = ("cisco_ios", "fortinet")
 
 

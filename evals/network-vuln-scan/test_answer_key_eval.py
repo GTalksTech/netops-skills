@@ -12,7 +12,8 @@ import pytest
 import yaml
 
 HERE = Path(__file__).resolve().parent
-TESTS = HERE.parent
+REPO = HERE.parents[1]
+TESTS = REPO / "plugins" / "network-ops" / "skills" / "network-vuln-scan" / "tests"
 sys.path.insert(0, str(TESTS))
 sys.path.insert(0, str(HERE))
 import modelcalls_lab as lab  # noqa: E402
@@ -203,7 +204,7 @@ def test_the_script_exits_on_the_gate(tmp_path):
 
 
 def test_the_workflow_keeps_the_key_from_the_model():
-    wf = yaml.safe_load((TESTS.parents[4] / ".github" / "workflows" / "vuln-scan-eval.yml").read_text(encoding="utf-8"))
+    wf = yaml.safe_load((REPO / ".github" / "workflows" / "vuln-scan-eval.yml").read_text(encoding="utf-8"))
     jobs = wf["jobs"]
     run = jobs["run"]
     assert not any("actions/checkout" in str(s.get("uses")) for s in run["steps"])      # no repo, no key
@@ -220,7 +221,7 @@ FED_VARS = ("ANTHROPIC_FEDERATION_RULE_ID", "ANTHROPIC_ORGANIZATION_ID", "ANTHRO
 
 
 def test_the_workflow_signs_in_to_claude_by_federation_only_on_main():
-    path = TESTS.parents[4] / ".github" / "workflows" / "vuln-scan-eval.yml"
+    path = REPO / ".github" / "workflows" / "vuln-scan-eval.yml"
     text = path.read_text(encoding="utf-8")
     wf = yaml.safe_load(text)
     jobs = wf["jobs"]
@@ -244,3 +245,18 @@ def test_the_workflow_signs_in_to_claude_by_federation_only_on_main():
     assert "github.ref == 'refs/heads/main'" in run["if"] and "head.repo.full_name" in run["if"]
     assert jobs["main-only"]["if"] == "github.ref != 'refs/heads/main'"
     assert "::notice" in jobs["main-only"]["steps"][0]["run"] and jobs["main-only"]["permissions"] == {}
+
+
+def test_nothing_of_the_key_ships_in_the_plugins():
+    """Claude Code installs a plugin's whole folder: no answer-key file, grader or eval script, and
+    no key reason or advisory condition, may sit anywhere under plugins/ (they live here instead)."""
+    plugins = REPO / "plugins"
+    files = [p for p in plugins.rglob("*") if p.is_file() and "__pycache__" not in p.parts]
+    assert not [p for p in files if p.name.startswith(build_workspace.KEY_FILES)]
+    marks = {e["why"] for e in KEY["expected"]} | {a["condition"] for a in KEY["advisories"]}
+    marks.add(build_workspace.KEY.read_text(encoding="utf-8").splitlines()[0])
+    found = []
+    for p in files:
+        text = p.read_text(encoding="utf-8", errors="replace")
+        found += [f"{p.relative_to(REPO)}: {m[:60]}" for m in marks if m in text]
+    assert not found

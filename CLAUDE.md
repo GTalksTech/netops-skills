@@ -23,8 +23,8 @@ was shipped as 0.4.0.)
 
 ## Tests
 
-Run tests with `py -m pytest plugins` from the repo root; the root `pytest.ini` keeps
-`plugins/conftest.py` (per-test settings and home) loaded from any folder. (Learned 2026-11-30: a
+Run tests with `py -m pytest` from the repo root; the root `pytest.ini` keeps
+`conftest.py` (per-test settings and home) loaded from any folder. (Learned 2026-11-30: a
 run from `plugins/network-ops` skipped it and a test wrote the real `%APPDATA%\netops\config.yaml`.)
 
 Tests that use dated fixtures pin the clock; never let a time window read the real date. (Learned

@@ -51,9 +51,13 @@
 #                endoflife.date product (its v1 API is read on every advisory refresh); date: which
 #                of that product's release dates ends security fixes: eol (eolFrom), eoas (eoasFrom)
 #                or eoes (eoesFrom), checked against the product's own labels; label: how the
-#                warning names that date; vendor_page: the vendor's support-dates page, which the
-#                model reads when endoflife.date gives no date for a train; caveat: added to the
-#                warning. With neither a date nor a page, the device is a coverage gap. A by_os
+#                warning names that date; critical_date, critical_label (optional): a second, later
+#                date, when date is the end of engineering support (no new releases: a warning)
+#                and critical_date the end of support (no more security fixes: critical). Dates
+#                are standard support; extended support contracts are not counted.
+#                vendor_page: the vendor's support-dates page, which the model reads when
+#                endoflife.date gives no date for a train; caveat: added to the warning.
+#                With neither a date nor a page, the device is a coverage gap. A by_os
 #                end_of_support replaces the platform's whole block (classic IOS is not IOS XE).
 #   upgrade_path: vendor_page: the vendor's upgrade-path page (scripts/fixoptions.py, issue #63).
 #                The model reads it at run time for each device's move to its upgrade target and
@@ -155,8 +159,10 @@ fortinet:
   advisory_ref: 'fortiguard(\.fortinet)?\.com/psirt/FG-IR-'
   end_of_support:
     endoflife: fortios
-    date: eoas          # endoflife.date labels it "End of Engineering Support": no more releases, so no more fixes
+    date: eoas          # endoflife.date labels it "End of Engineering Support": no new releases (a warning)
     label: end of engineering support
+    critical_date: eol  # endoflife.date labels it "End of Support": no more security fixes (critical)
+    critical_label: end of support
     vendor_page: https://support.fortinet.com/welcome/#/lifecycle
   upgrade_path: {vendor_page: 'https://docs.fortinet.com/upgrade-tool'}    # Fortinet's Upgrade Path Tool
   # the model judges each match from the FortiGuard advisory page's text, with FortiOS show and
@@ -185,10 +191,10 @@ paloalto_panos:
   advisory_ref: 'security\.paloaltonetworks\.com/(CVE|PAN-SA)-'
   end_of_support:
     endoflife: panos
-    date: eol           # endoflife.date's only PAN-OS date: Palo Alto's end of (standard) support
-    label: end of support
+    date: eol           # endoflife.date's only PAN-OS date: Palo Alto's end of standard support
+    label: end of standard support
     vendor_page: https://www.paloaltonetworks.com/services/support/end-of-life-announcements/end-of-life-summary
-    caveat: Palo Alto's Extended Support+ can carry security fixes past this date for some releases; see its End-of-Life Summary
+    caveat: extended support contracts are not counted
   # the PAN-OS Upgrade Guide links "Determine the Upgrade Path" for each target release
   upgrade_path: {vendor_page: 'https://docs.paloaltonetworks.com/pan-os/11-1/pan-os-upgrade'}
   checks: untested

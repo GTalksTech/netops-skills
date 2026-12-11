@@ -233,7 +233,13 @@ without one, check `now` (`not affected`: the condition is off now).
   fixes. The date is looked up at run time: `via` says from where (endoflife.date, or the
   vendor's page read by the model), `looked_up` when, `source` the page. Say its `line` as
   written, with the lookup date it carries: no patch will come, so the device moves to a
-  supported release or is replaced. The top-level `end_of_security_support` lists every such
+  supported release or is replaced. `level` is `warning` or `critical`: a platform with one
+  date (the end of security fixes) gets a warning once past it; one with two dates (FortiOS:
+  end of engineering support, then end of support) gets a warning between them (no new
+  releases; `critical_end` says when fixes end) and a critical line after the second
+  (`fixes_ended: true`). The report and workbook head the line `Warning:` or `Critical:`, and a
+  device's top action says "past end of security support" once fixes have ended. Dates are
+  standard support; extended support contracts are not counted. The top-level `end_of_security_support` lists every such
   device, with or without an affected CVE. A device with no date from either source is a
   coverage gap (`end of security support not known`), never a guess.
 

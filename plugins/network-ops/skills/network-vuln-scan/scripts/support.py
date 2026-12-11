@@ -6,7 +6,9 @@
 #               (end_of_support). The advisory refresh saves endoflife.date's answer with the day it
 #               was read; a release train endoflife.date has no date for goes to the model, which
 #               reads the vendor's support-dates page (references/judging-calls.md); when neither
-#               gives a date, it is a coverage gap. Never a guess.
+#               gives a date, it is a coverage gap. Never a guess. A note can name two dates (FortiOS):
+#               end of engineering support (a warning) and end of support (critical: no more security
+#               fixes). Standard support only: extended support contracts are not counted.
 # Author:       G Talks Tech
 # Notes:        Read-only. Only the endoflife.date product name is sent, never a device name or
 #               address. The model's reads live in <out>/calls/support-dates.json, next to its CVE
@@ -31,8 +33,11 @@ ENDOFLIFE_STALE_DAYS = 30               # an endoflife.date answer older than th
 # Which endoflife.date release date (settings: end_of_support.date) and its "is it past" flag
 FIELDS = {"eol": ("eolFrom", "isEol"), "eoas": ("eoasFrom", "isEoas"), "eoes": ("eoesFrom", "isEoes")}
 DEFAULT_LABEL = "end of security support"
+CRITICAL_LABEL = "end of support"      # the second date of a two-date note: no more security fixes
 HOW = ("For each entry of to_read: open vendor_page with your web fetch and find the date the release train "
-       "stops getting security fixes. Add one entry per train to dates_file, as references/judging-calls.md "
+       "stops getting security fixes (standard support; extended support contracts are not counted). When the "
+       "page also names an earlier end of engineering support, give that as end and the end of security fixes "
+       "as critical_end. Add one entry per train to dates_file, as references/judging-calls.md "
        "says (End of security support): the train asked about and every other train the page dates (the "
        "upgrade target avoids trains past their end). Then run the same command again with --judged added. "
        "If the page names no date for the train, add it with end: null; if you cannot open the page, add "
@@ -50,7 +55,11 @@ def train(version):
 
 
 def setting(pcfg):
-    """The platform's end_of_support note (after by_os): {endoflife, date, label, vendor_page, caveat}."""
+    """The platform's end_of_support note (after by_os): {endoflife, date, label, critical_date,
+    critical_label, vendor_page, caveat}. With critical_date the note names two dates: date, the
+    end of engineering support (no new releases: a warning), and critical_date, the end of
+    support (no more security fixes: critical). Standard support only; extended support
+    contracts are not counted."""
     return (pcfg or {}).get("end_of_support") or {}
 
 
@@ -125,16 +134,17 @@ def load(adv_dir):
     return {f.stem: s for f in sorted(folder.glob("*.json")) for s in [load_one(f)] if s}
 
 
-def from_endoflife(saved, cfg, tr):
+def from_endoflife(saved, cfg, tr, key="date"):
     """(end, supported, why) for a train from endoflife.date's saved answer: end, the date (or None);
     supported, True when endoflife.date names no date yet but says the train is not past it (a
-    current release); why, the reason when it gives neither (end and supported both None)."""
+    current release); why, the reason when it gives neither (end and supported both None).
+    key: the note's setting that names the date, date (the first) or critical_date."""
     result = (saved or {}).get("response", {}).get("result") if isinstance((saved or {}).get("response"), dict) \
         else None
     if not result:
         why = (saved or {}).get("error") or "never read"
         return None, None, f"endoflife.date could not be read ({why})"
-    field = cfg.get("date")
+    field = cfg.get(key)
     if field not in FIELDS or not (result.get("labels") or {}).get(field):
         return None, None, f"endoflife.date publishes no '{field}' date for {saved['product']}"
     rel = next((r for r in result.get("releases") or [] if str(r.get("name")) == tr), None)
@@ -165,6 +175,15 @@ def entry_problems(e, today):
         bad.append("end must be YYYY-MM-DD, or null when the page names no date for the train")
     if e.get("end") is not None and not str(e.get("quote") or "").strip():
         bad.append("quote must hold the page's words that give the date")
+    # optional second date: the end of security fixes when end is the end of engineering support
+    if e.get("critical_end") is not None:
+        crit = _date(e.get("critical_end"))
+        if crit is None:
+            bad.append("critical_end must be YYYY-MM-DD, or left out when the page names one date")
+        elif _date(e.get("end")) and crit < _date(e.get("end")):
+            bad.append("critical_end must not be before end")
+        if not str(e.get("critical_quote") or "").strip():
+            bad.append("critical_quote must hold the page's words that give critical_end")
     if not str(e.get("source_url") or "").startswith("https://"):
         bad.append("source_url must be the https page you read")
     read = _date(e.get("read"))
@@ -254,9 +273,11 @@ class Lookup:
             end, supported, w = from_endoflife(saved, cfg, tr)
             if end or supported:
                 self._age_note(saved)
+                crit = from_endoflife(saved, cfg, tr, "critical_date")[0] if cfg.get("critical_date") else None
                 return self._found(name, tr, end, cfg.get("label") or DEFAULT_LABEL,
                                    ENDOFLIFE_PAGE.format(product=cfg["endoflife"]), saved["looked_up"],
-                                   "endoflife.date", cfg.get("caveat")), None
+                                   "endoflife.date", cfg.get("caveat"), two=bool(cfg.get("critical_date")),
+                                   crit=crit, crit_label=cfg.get("critical_label") or CRITICAL_LABEL), None
             why.append(w)
         else:
             why.append(f"endoflife.date does not cover {name}")
@@ -265,7 +286,9 @@ class Lookup:
             if e.get("end"):
                 return self._found(name, tr, _date(e["end"]), e.get("label") or DEFAULT_LABEL, e["source_url"],
                                    str(e["read"])[:10], "the vendor's page, read by the model",
-                                   cfg.get("caveat")), None
+                                   cfg.get("caveat"), two=e.get("critical_end") is not None,
+                                   crit=_date(e.get("critical_end")),
+                                   crit_label=e.get("critical_label") or CRITICAL_LABEL), None
             why.append(f"the vendor's page ({e['source_url']}) names no date for {tr}, read by the model on "
                        f"{str(e['read'])[:10]}")
         elif cfg.get("vendor_page"):
@@ -284,9 +307,18 @@ class Lookup:
         self.problems.append(f"end-of-support dates for {prod} were read from endoflife.date {(self.today - read).days} "
                              f"days ago, on {read.isoformat()}{why}: run the scan online to read them again")
 
-    def _found(self, name, tr, end, label, source, looked_up, via, caveat):
+    def _found(self, name, tr, end, label, source, looked_up, via, caveat, two=False, crit=None, crit_label=None):
+        """past: past the first date (the upgrade target avoids the train). With two dates (two):
+        critical_end, the end of security fixes, and level 'warning' between the dates, 'critical'
+        after the second. With one date: level 'warning' once past it."""
+        past_crit = bool(crit and crit < self.today)
+        past = bool(end and end < self.today) or past_crit
+        level = ("critical" if past_crit else "warning" if past else None) if two else \
+            ("warning" if past else None)
         return {"name": name, "train": tr, "end": end.isoformat() if end else None, "label": label,
-                "past": bool(end and end < self.today), "source": source, "looked_up": looked_up, "via": via,
+                "past": past, "level": level, "fixes_ended": past_crit if two else past,
+                **({"critical_end": crit.isoformat() if crit else None, "critical_label": crit_label} if two else {}),
+                "source": source, "looked_up": looked_up, "via": via,
                 **({"caveat": caveat} if caveat else {})}
 
     def state(self, pcfg, version, name):
@@ -320,12 +352,25 @@ class Lookup:
 
 
 def warning(d, s):
-    """The one-line warning for a device past its release's end of security support, or None."""
-    if not s or not s["past"]:
+    """The one-line warning (level 'warning') or critical line (level 'critical') for a device's
+    release, or None before its first date. One date: a warning once past it. Two dates: a
+    warning between the end of engineering support and the end of support, critical after."""
+    if not s or not s.get("level"):
         return None
-    line = (f"{s['name']} {s['train']} no longer receives security fixes ({s['label']} {s['end']}; "
-            f"{s['via']}, looked up {s['looked_up']}): no patch will come for {d['version']}; move to a "
-            "supported release, or replace the device if it cannot run one")
+    src = f"{s['via']}, looked up {s['looked_up']}"
+    if "critical_end" not in s:            # one date: the end of security fixes
+        line = (f"{s['name']} {s['train']} no longer receives security fixes ({s['label']} {s['end']}; "
+                f"{src}): no patch will come for {d['version']}; move to a supported release, or replace the "
+                "device if it cannot run one")
+    elif s["level"] == "critical":
+        line = (f"{s['name']} {s['train']}: {s['critical_label']} {s['critical_end']}: no more security fixes "
+                f"({src}): no patch will come for {d['version']}; move to a supported release, or replace the "
+                "device if it cannot run one")
+    else:
+        ends = f"security fixes end {s['critical_end']}" if s["critical_end"] else \
+            "the end of security fixes is not known"
+        line = (f"{s['name']} {s['train']}: {s['label']} {s['end']}: no new releases; {ends} ({src}): plan "
+                f"the move to a supported release" + (f" before {s['critical_end']}" if s["critical_end"] else ""))
     if s.get("caveat"):
         line += f" ({s['caveat']})"
     return {**s, "line": line}

@@ -1282,7 +1282,8 @@ def scan(args):
                       "top": [{k: f.get(k) for k in ("priority", "score", "type", "id", "device", "title")}
                               for f in rep["findings"][:10]],
                       "upgrade_to": {r["device"]: r["upgrade_to"] for r in rep["upgrade_plan"]},
-                      "end_of_security_support": [f"{w['device']}: {w['line']}" for w in rep["end_of_security_support"]],
+                      "end_of_security_support": [f"{w['device']}: {report.support_level(w)}: {w['line']}"
+                                                  for w in rep["end_of_security_support"]],
                       "accepted_risk": [f"{f['id']} on {f['device']} until {f['accepted']['expires']}"
                                         for f in rep["accepted_risk"]],
                       "untagged": [u["device"] for u in rep["untagged"]],

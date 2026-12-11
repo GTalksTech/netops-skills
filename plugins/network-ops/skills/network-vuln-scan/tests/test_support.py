@@ -91,23 +91,59 @@ def test_endoflife_dates_with_the_lookup_day(tmp_path):
     assert (s["end"], s["past"]) == (None, False)
 
 
-def test_fortios_uses_end_of_engineering_support(tmp_path):
+def test_fortios_names_two_dates(tmp_path):
+    """FortiOS: end of engineering support (eoas) warns, end of support (eol) is critical."""
+    cfg = support.setting(PLATFORMS["fortinet"])
+    assert (cfg["date"], cfg["critical_date"]) == ("eoas", "eol")
+    assert recorded("fortios")["response"]["result"]["labels"]["eol"] == "End of Support"
     look = support.Lookup(out_dir(tmp_path), TODAY)
-    s, _ = find(look, "fortinet", "v7.2.8")
-    assert (s["end"], s["past"], s["label"]) == ("2025-03-31", True, "end of engineering support")
-    assert find(look, "fortinet", "v7.4.2")[0]["end"] == "2027-05-11"       # not its end of support, 2028-11-11
+    s, _ = find(look, "fortinet", "v7.4.2")
+    assert (s["end"], s["critical_end"], s["past"], s["level"]) == ("2027-05-11", "2028-11-11", False, None)
     assert find(look, "fortinet", "8.0.1")[0]["past"] is False
 
 
-def test_panos_warning_carries_the_extended_support_caveat(tmp_path):
+FGT = {"name": "fw", "version": "v7.2.8"}
+
+
+def test_fortios_before_end_of_engineering_support_has_no_line(tmp_path):
+    look = support.Lookup(out_dir(tmp_path), dt.date(2025, 3, 31))      # 7.2's end of engineering support
+    s, _ = find(look, "fortinet", FGT["version"])
+    assert s["level"] is None and support.warning(FGT, s) is None
+    assert look.state(pc("fortinet"), FGT["version"], "Fortinet FortiOS") == "supported"
+
+
+def test_fortios_between_the_dates_is_a_warning(tmp_path):
+    look = support.Lookup(out_dir(tmp_path), dt.date(2026, 6, 1))       # 7.2: past 2025-03-31, before 2026-09-30
+    w = support.warning(FGT, find(look, "fortinet", FGT["version"])[0])
+    assert (w["level"], w["fixes_ended"], w["past"]) == ("warning", False, True)
+    assert w["line"] == ("Fortinet FortiOS 7.2: end of engineering support 2025-03-31: no new releases; security "
+                         "fixes end 2026-09-30 (endoflife.date, looked up 2026-12-09): plan the move to a "
+                         "supported release before 2026-09-30")
+    # the upgrade target still avoids a train past its end of engineering support
+    assert look.state(pc("fortinet"), FGT["version"], "Fortinet FortiOS") == "past"
+
+
+def test_fortios_after_end_of_support_is_critical(tmp_path):
+    look = support.Lookup(out_dir(tmp_path), TODAY)                     # 7.2: past 2026-09-30
+    w = support.warning(FGT, find(look, "fortinet", FGT["version"])[0])
+    assert (w["level"], w["fixes_ended"]) == ("critical", True)
+    assert w["line"] == ("Fortinet FortiOS 7.2: end of support 2026-09-30: no more security fixes (endoflife.date, "
+                         "looked up 2026-12-09): no patch will come for v7.2.8; move to a supported release, or "
+                         "replace the device if it cannot run one")
+    assert vulnscan.report.support_level(w) == "Critical"
+
+
+def test_panos_is_one_standard_support_date(tmp_path):
     look = support.Lookup(out_dir(tmp_path), TODAY)
     s, _ = find(look, "paloalto_panos", "10.2.7-h3")
+    assert "critical_end" not in s and (s["level"], s["fixes_ended"]) == ("warning", True)
     w = support.warning({"name": "pa", "version": "10.2.7-h3"}, s)
-    assert w["line"] == ("Palo Alto PAN-OS 10.2 no longer receives security fixes (end of support 2025-08-27; "
-                         "endoflife.date, looked up 2026-12-09): no patch will come for 10.2.7-h3; move to a "
-                         "supported release, or replace the device if it cannot run one (Palo Alto's Extended "
-                         "Support+ can carry security fixes past this date for some releases; see its "
-                         "End-of-Life Summary)")
+    assert w["line"] == ("Palo Alto PAN-OS 10.2 no longer receives security fixes (end of standard support "
+                         "2025-08-27; endoflife.date, looked up 2026-12-09): no patch will come for 10.2.7-h3; move "
+                         "to a supported release, or replace the device if it cannot run one (extended support "
+                         "contracts are not counted)")
+    assert "Extended Support+" not in (SKILL / "settings" / "platforms.yaml").read_text(encoding="utf-8")
+    assert vulnscan.report.support_level(w) == "Warning"
     assert support.warning({"name": "pa", "version": "12.1.2"}, find(look, "paloalto_panos", "12.1.2")[0]) is None
 
 
@@ -213,6 +249,39 @@ def test_the_models_read_is_saved_and_reused_after_its_file_is_gone(tmp_path):
     assert saved.read_text(encoding="utf-8") == "{not json"
 
 
+JUNOS_READ = {"platform": "Juniper Junos", "train": "21.4", "end": "2026-06-30", "label": "end of engineering",
+              "critical_end": "2027-06-30", "critical_label": "end of support",
+              "critical_quote": "Made-up test record: 21.4 End of Support 2027-06-30",
+              "source_url": JUNOS_PAGE, "quote": "Made-up test record: 21.4 End of Engineering 2026-06-30",
+              "read": "2026-11-20"}
+
+
+@pytest.mark.parametrize("today,level,start", [
+    (dt.date(2026, 6, 30), None, None),
+    (TODAY, "warning", "Juniper Junos 21.4: end of engineering 2026-06-30: no new releases; security fixes end "
+                       "2027-06-30 (the vendor's page, read by the model, looked up 2026-12-10)"),
+    (dt.date(2027, 7, 1), "critical", "Juniper Junos 21.4: end of support 2027-06-30: no more security fixes (the "
+                                      "vendor's page, read by the model, looked up 2027-07-01)")])
+def test_a_model_read_with_two_dates(tmp_path, today, level, start):
+    """Each case reads the page on its own day (a read is never later than today, nor too old)."""
+    look = support.Lookup(out_dir(tmp_path, [{**JUNOS_READ, "read": today.isoformat()}]), today)
+    s = look.device({"name": "srx-01", "version": "21.4R3-S5.4"}, pc("juniper_junos"), "Juniper Junos")
+    assert (s["end"], s["critical_end"], s["level"]) == ("2026-06-30", "2027-06-30", level)
+    w = support.warning({"name": "srx-01", "version": "21.4R3-S5.4"}, s)
+    assert (w is None) if level is None else w["line"].startswith(start)
+
+
+@pytest.mark.parametrize("bad,problem", [
+    ({"critical_end": "June 2027"}, "critical_end must be YYYY-MM-DD"),
+    ({"critical_end": "2026-01-01"}, "critical_end must not be before end"),
+    ({"critical_quote": ""}, "critical_quote must hold the page's words")])
+def test_an_unusable_second_date_is_reported_and_asked_again(tmp_path, bad, problem):
+    look = support.Lookup(out_dir(tmp_path, [{**JUNOS_READ, **bad}]), TODAY)
+    assert any(problem in p for p in look.problems)
+    assert look.device({"name": "srx-01", "version": "21.4R3-S5.4"}, pc("juniper_junos"), "Juniper Junos") is None
+    assert look.document()["to_read"][0]["train"] == "21.4"
+
+
 def test_a_page_with_no_date_is_a_gap_and_not_asked_again(tmp_path):
     look = support.Lookup(out_dir(tmp_path, [{**ASA_READ, "end": None, "quote": None}]), TODAY)
     assert look.device({"name": "asa-01", "version": "9.18(3)56"}, pc("cisco_asa"), "Cisco ASA") is None
@@ -286,3 +355,37 @@ def test_the_refresh_reads_endoflife_date_only_through_the_patched_getter(tmp_pa
     assert "no network in tests" in errs["cisco-ios-xe"]
     assert support.load(tmp_path)["cisco-ios-xe"]["looked_up"] == "2026-12-09"
     assert os.listdir(tmp_path / "endoflife") == sorted(os.listdir(EOL))
+
+
+def test_the_report_heads_a_critical_line_critical(tmp_path):
+    """The upgrade plan and the workbook head the line Critical after the end of security fixes,
+    Warning otherwise; the CLI summary does the same."""
+    import workbook
+    look = support.Lookup(out_dir(tmp_path), TODAY)
+    crit = support.warning(FGT, find(look, "fortinet", FGT["version"])[0])
+    pa = support.warning({"name": "pa", "version": "10.2.7-h3"}, find(look, "paloalto_panos", "10.2.7-h3")[0])
+    rep = {"upgrade_plan": [{"device": "fw", "version": "v7.2.8", "upgrade_to": "7.4.8", "cves": 1, "clears": 1,
+                             "end_of_security_support": crit}],
+           "end_of_security_support": [{"device": "fw", "version": "v7.2.8", **crit},
+                                       {"device": "pa", "version": "10.2.7-h3", **pa}]}
+    md = "\n".join(vulnscan.report._md_upgrade(rep))
+    assert "  - Critical: Fortinet FortiOS 7.2: end of support 2026-09-30: no more security fixes" in md
+    assert "  - Warning: Palo Alto PAN-OS 10.2 no longer receives security fixes" in md
+    assert "<strong>Critical:</strong> Fortinet FortiOS 7.2" in "".join(vulnscan.report._html_upgrade(rep))
+    (row,) = workbook.upgrade_rows(rep)
+    assert row["End of security support"].startswith("Critical: Fortinet FortiOS 7.2: end of support 2026-09-30")
+
+
+@pytest.mark.parametrize("today,reason", [
+    (TODAY, "past end of security support"),
+    (dt.date(2026, 6, 1), "past end of engineering support; security fixes end 2026-09-30")])
+def test_the_top_action_names_the_support_line(tmp_path, today, reason):
+    look = support.Lookup(out_dir(tmp_path), today)
+    w = support.warning(FGT, find(look, "fortinet", FGT["version"])[0])
+    rep = {"ranking": "priority", "devices": [{"name": "fw", "platform": "fortinet", "version": "v7.2.8"}],
+           "findings": [{"type": "cve", "id": "CVE-2099-0001", "kev": False,
+                         "devices": [{"device": "fw", "version": "v7.2.8", "priority": "P2", "score": 50}]}],
+           "upgrade_plan": [{"device": "fw", "version": "v7.2.8", "upgrade_to": "7.4.8",
+                             "end_of_security_support": w}]}
+    (act,) = vulnscan.report.upgrade_actions(rep)
+    assert act["reasons"][0].lower() == reason

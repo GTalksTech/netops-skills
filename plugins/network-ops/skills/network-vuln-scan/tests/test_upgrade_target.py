@@ -171,12 +171,11 @@ def test_releases_past_security_support_carry_the_warning(rep):
                                    "vulnerability/security support 2026-09-30; endoflife.date, looked up 2026-12-09)")
     assert p["hq-acc-sw-01"]["end_of_security_support"] is None              # 17.15: fixes until 2028
     assert p["fw-01"]["end_of_security_support"] is None
-    # pa-fw-01 runs PAN-OS 10.2: endoflife.date's date is Palo Alto's end of (standard) support, so
-    # the warning carries the platform's caveat about Extended Support+
+    # pa-fw-01 runs PAN-OS 10.2: endoflife.date's date is Palo Alto's end of standard support;
+    # extended support contracts are not counted
     pa = next(w for w in rep["end_of_security_support"] if w["device"] == "pa-fw-01")
-    assert (pa["train"], pa["end"], pa["label"]) == ("10.2", "2025-08-27", "end of support")
-    assert pa["line"].endswith("(Palo Alto's Extended Support+ can carry security fixes past this date for some "
-                               "releases; see its End-of-Life Summary)")
+    assert (pa["train"], pa["end"], pa["label"]) == ("10.2", "2025-08-27", "end of standard support")
+    assert pa["line"].endswith("(extended support contracts are not counted)")
     assert {w["device"] for w in rep["end_of_security_support"]} == {"hq-edge-rtr-01", "hq-core-sw-01", "srx-01",
                                                                        "pa-fw-01"}
 

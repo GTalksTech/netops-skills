@@ -240,7 +240,7 @@ jobs:
             --patch "$RUNNER_TEMP/fix/fix.patch"
 
       - name: Offline tests of the skill
-        run: python -m pytest "$SKILL" -q
+        run: python -m pytest "$SKILL" evals/network-vuln-scan -q
 
       - name: Live test of the source
         run: python "$SCRIPT" check --only "$KEY"

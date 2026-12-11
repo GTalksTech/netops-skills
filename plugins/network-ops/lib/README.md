@@ -24,7 +24,7 @@ Rules for a new package:
 
 - Its own folder with an `__init__.py` that says, in its header, what it does and how to call it.
 - Settings it owns (YAML) sit inside its folder; skill-specific settings stay in the skill.
-- Tests in `lib/tests/test_<package>.py`, run by `py -m pytest plugins` from the repo root.
+- Tests in `lib/tests/test_<package>.py`, run by `py -m pytest` from the repo root.
 - Only Python 3.9+ and `pyyaml` (`credentials` also uses `keyring`, already a snapshot
   dependency). Read-only unless the package's job is to write.
 

@@ -6,6 +6,9 @@
 #               nor any recorded call goes along), the lab v2 snapshot as a network-snapshot repo in
 #               ./net, and the recorded advisory cache in ./sec/advisories, dated an hour ago so the
 #               scan reads it as fresh. Also writes ./PROMPT.txt, the user's request.
+#               Lives in evals/network-vuln-scan at the repo root, outside the plugin: Claude Code
+#               installs a plugin's whole folder, so nothing of the key may sit under plugins/.
+#               The release eval's run_local.py uses plugin_leaks() on the plugin it hands the model.
 # Usage:        python build_workspace.py DEST
 # Exit:         1 when anything of the key or the tests would reach DEST (checked after the copy).
 # Author:       G Talks Tech
@@ -20,11 +23,12 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 KEY = HERE / "answer-key.yaml"
-SKILL = HERE.parent.parent
-PLUGIN = SKILL.parent.parent
-FX = HERE.parent / "fixtures"
+REPO = HERE.parents[1]
+PLUGIN = REPO / "plugins" / "network-ops"
+SKILL = PLUGIN / "skills" / "network-vuln-scan"
+FX = SKILL / "tests" / "fixtures"
 LAB = {"hq-edge-rtr-01": "cisco_ios", "hq-dist-sw-01": "cisco_ios", "hq-acc-sw-01": "cisco_ios", "fw-01": "fortinet"}
-# tests and evals hold the key and recorded calls; research holds the maintainers' notes on advisories
+# tests and evals hold recorded calls and graders; research holds the maintainers' notes on advisories
 LEFT_OUT = ("tests", "evals", "research", "__pycache__", ".pytest_cache")
 PROMPT = ("Scan my lab network for vulnerabilities and tell me which ones affect it. The network-snapshot repo is "
           "./net and the scan's output folder is ./sec, so pass `--repo net --out sec`. This machine has no "
@@ -67,22 +71,48 @@ def key_names():
     return devices, set(re.findall(r"CVE-\d{4}-\d{4,}", text)) | set(re.findall(r"^- id: (\S+)$", text, re.M))
 
 
+KEY_FILES = ("answer-key", "grade_key.py", "second_opinion.py", "record_cache.py", "record_report.py",
+             "build_workspace.py", "test_answer_key_eval.py", "test_second_opinion.py")
+
+
+def _is_key_file(p):
+    return p.name in LEFT_OUT or p.name.startswith(KEY_FILES)
+
+
+def _names_a_key_call(p, devices, cves):
+    """'names <device> and <cve>' when the file names a device the key grades with a CVE it holds."""
+    text = p.read_text(encoding="utf-8", errors="replace")
+    dev = sorted(d for d in devices if re.search(rf"(?<![\w-]){re.escape(d)}(?![\w-])", text))
+    cve = sorted(c for c in cves if re.search(rf"{re.escape(c)}(?!\d)", text))
+    return f"names {dev[0]} and {cve[0]}" if dev and cve else None
+
+
+def plugin_leaks(plugin, root=None):
+    """Anything of the answer key, the eval or the tests in a plugin folder a model will be given:
+    [] when clean. Paths are shown relative to root (default the plugin folder)."""
+    plugin = Path(plugin)
+    root = Path(root) if root else plugin
+    bad = [str(p.relative_to(root)) for p in plugin.rglob("*") if _is_key_file(p)]
+    devices, cves = key_names()
+    for p in plugin.rglob("*"):
+        if p.is_file() and not _is_key_file(p):
+            hit = _names_a_key_call(p, devices, cves)
+            if hit:
+                bad.append(f"{p.relative_to(root)} {hit}")
+    return bad
+
+
 def leaks(dest):
     """Anything of the answer key or the tests that reached the workspace: [] when clean. Besides
     the key and test files themselves, a shipped file (the plugin, the prompt) that names a device
     the key grades together with a CVE the key holds could state an answer: a leak too."""
     dest = Path(dest)
     bad = [str(p.relative_to(dest)) for p in dest.rglob("*")
-           if p.name in LEFT_OUT or p.name.startswith("answer-key") or p.name == "grade_key.py"]
-    devices, cves = key_names()
-    for p in [dest / "PROMPT.txt", *(dest / "plugin").rglob("*")]:
-        if not p.is_file():
-            continue
-        text = p.read_text(encoding="utf-8", errors="replace")
-        dev = sorted(d for d in devices if re.search(rf"(?<![\w-]){re.escape(d)}(?![\w-])", text))
-        cve = sorted(c for c in cves if re.search(rf"{re.escape(c)}(?!\d)", text))
-        if dev and cve:
-            bad.append(f"{p.relative_to(dest)} names {dev[0]} and {cve[0]}")
+           if _is_key_file(p) and not p.is_relative_to(dest / "plugin")]
+    bad += plugin_leaks(dest / "plugin", dest)
+    hit = _names_a_key_call(dest / "PROMPT.txt", *key_names())
+    if hit:
+        bad.append(f"PROMPT.txt {hit}")
     return bad
 
 

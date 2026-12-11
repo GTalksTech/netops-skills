@@ -14,7 +14,8 @@ from pathlib import Path
 import pytest
 
 HERE = Path(__file__).resolve().parent
-TESTS = HERE.parent
+REPO = HERE.parents[1]
+TESTS = REPO / "plugins" / "network-ops" / "skills" / "network-vuln-scan" / "tests"
 sys.path.insert(0, str(TESTS))
 sys.path.insert(0, str(HERE))
 import modelcalls_lab as lab  # noqa: E402
@@ -308,7 +309,7 @@ def test_one_issue_is_opened_then_commented_on(lab_ws):
     assert "agreed on all 1 calls compared" in so.body(agree)
 
 
-WORKFLOW = next(p for p in HERE.parents if (p / ".github").is_dir()) / ".github" / "workflows" /     "vuln-scan-second-opinion.yml"
+WORKFLOW = REPO / ".github" / "workflows" / "vuln-scan-second-opinion.yml"
 
 
 def test_the_workflow_runs_unprompted_keeps_the_models_apart_and_names_the_missing_secret():

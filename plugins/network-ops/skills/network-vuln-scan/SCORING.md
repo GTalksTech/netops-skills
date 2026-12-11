@@ -225,9 +225,10 @@ a finding to another priority or change its score.
 The rules above are checked on the saved fixtures, not stated here per device. The sample
 network's priorities (with and without event exports) are pinned in `tests/test_priority.py`, with
 the calls a model makes there (`tests/fake_model.py`, checked by hand against each saved config).
-The model's calls on the lab are graded by the answer-key eval (`tests/eval/`); each week a
+The model's calls on the lab are graded by the answer-key eval (the repo's
+`evals/network-vuln-scan/`, outside the plugin); each week a
 second model from another company judges the newest advisories from the same evidence and every
-disagreement opens an issue (`tests/eval/second_opinion.py`, issue #68). The skill's own
+disagreement opens an issue (`evals/network-vuln-scan/second_opinion.py`, issue #68). The skill's own
 files state no call on any device: what a CVE does on a device is the scan's output, never its
 documentation (issue #61).
 

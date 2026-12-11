@@ -65,7 +65,7 @@ unconfirmed call whose advisory gives no check command lists its generic check (
 ## Checked on the lab
 
 The lab v2 FortiGate (FortiOS 8.0.1, CML) is part of the answer-key eval (issue #61,
-`tests/eval/`), which grades the model's calls on it.
+the repo's `evals/network-vuln-scan/`, outside the plugin), which grades the model's calls on it.
 
 ## IPS log over the REST API (targeted CVEs)
 

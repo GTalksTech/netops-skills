@@ -1,7 +1,7 @@
 """snapshotrepo: the order the snapshot repo is found in, the .netops.yaml walk-up, adopting the
 old ~/network-snapshots, the no_snapshot_repo failure and --set-repo's refusals. The settings file
 and the home folder are temp folders (plugins/conftest.py); nothing real is read or written.
-Run: py -m pytest plugins (repo root)."""
+Run: py -m pytest (repo root)."""
 import json
 import os
 import subprocess

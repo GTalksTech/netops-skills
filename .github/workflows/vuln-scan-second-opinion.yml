@@ -18,7 +18,7 @@
 #              no tools. Runs alongside 'run'.
 #   report     no model: compares the two, opens or comments on ONE issue (needs-triage). The issue is
 #              found by its exact title: keep the title when editing the issue.
-# Script: plugins/network-ops/skills/network-vuln-scan/tests/eval/second_opinion.py (offline tests beside it).
+# Script: evals/network-vuln-scan/second_opinion.py (offline tests beside it), outside the plugin.
 # Setup (maintainer only):
 #   - repository secret OPENROUTER_API_KEY (Settings > Secrets and variables > Actions), an OpenRouter key
 #     with credits;
@@ -59,7 +59,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EVAL: plugins/network-ops/skills/network-vuln-scan/tests/eval
+  EVAL: evals/network-vuln-scan
 
 jobs:
   main-only:

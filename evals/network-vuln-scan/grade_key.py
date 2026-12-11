@@ -27,14 +27,16 @@ from pathlib import Path
 import yaml
 
 HERE = Path(__file__).resolve().parent
-SKILL = HERE.parent.parent
+REPO = HERE.parents[1]
+PLUGIN = REPO / "plugins" / "network-ops"
+SKILL = PLUGIN / "skills" / "network-vuln-scan"
 sys.path.insert(0, str(SKILL / "scripts"))
 import modelcalls  # noqa: E402
 from devicefacts.mask import mask  # noqa: E402  (modelcalls put the network-ops lib on the path)
 
 KEY = HERE / "answer-key.yaml"
-CACHE = HERE.parent / "fixtures" / "eval-lab" / "advisories"
-SNAPSHOT = HERE.parent / "fixtures" / "lab-v2"
+CACHE = SKILL / "tests" / "fixtures" / "eval-lab" / "advisories"
+SNAPSHOT = SKILL / "tests" / "fixtures" / "lab-v2"
 SECTIONS = ("findings", "unconfirmed", "not_affected")
 SECTION_STATUS = {"findings": modelcalls.AFFECTED, "unconfirmed": modelcalls.UNCONFIRMED,
                   "not_affected": modelcalls.NOT_AFFECTED}

@@ -38,7 +38,7 @@ def main():
         with tempfile.TemporaryDirectory() as tmp:
             ws, rep = t.judged_run(Path(tmp))
             g = t.grade_key.grade(rep, t.KEY, ws / "sec" / "advisories", t.build_workspace.FX / "lab-v2")
-            places = {str(ws): "<workspace>", str(HERE.parents[5]): "<repo>"}
+            places = {str(ws): "<workspace>", str(HERE.parents[1]): "<repo>"}
             text = json.dumps(scrub({**rep, "_graded_counts": g["counts"]}, places), indent=1)
     finally:
         mp.undo()

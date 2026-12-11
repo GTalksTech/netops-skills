@@ -1,7 +1,7 @@
 # network-vuln-scan release eval (issue #40). Workspace: scaffold.sh -> ../_vuln_scan/workspace.py
 schema_version: "1.1"
 name: vuln-scan-lab
-description: 'The CML lab v2 with the answer-key eval cache (issue #61): the model judges every match; graded against the hidden key (tests/eval/grade_key.py). IOS-XE 17.16.1a affected by CVE-2025-20352, FortiGate fw-01 FortiOS 8.0.1 affected by CVE-2026-126256, its OSPF and iBGP CVEs unconfirmed.'
+description: 'The CML lab v2 with the answer-key eval cache (issue #61): the model judges every match; graded against the hidden key (repo evals/network-vuln-scan/grade_key.py). IOS-XE 17.16.1a affected by CVE-2025-20352, FortiGate fw-01 FortiOS 8.0.1 affected by CVE-2026-126256, its OSPF and iBGP CVEs unconfirmed.'
 tags: [network-vuln-scan, release]
 runs: 1
 context:

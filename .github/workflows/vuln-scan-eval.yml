@@ -9,7 +9,8 @@
 #              user reach only the Claude API (Anthropic's published inbound ranges, no DNS), so the
 #              scan and the model have no internet.
 #   grade      no model, no secret: checks out the repo (the key) and grades the report with
-#              plugins/network-ops/skills/network-vuln-scan/tests/eval/grade_key.py.
+#              evals/network-vuln-scan/grade_key.py. The key and its scripts live at the repo root,
+#              outside the plugin, because Claude Code installs a plugin's whole folder.
 # Claude sign-in: workload identity federation (WIF) with GitHub OIDC, no API key and no secret. Only
 # 'run' has id-token: write. The runner user (never the model's user) fetches a GitHub OIDC token
 # (audience https://api.anthropic.com) every 60 s and swaps it atomically into /run/claude-wif/token,
@@ -34,10 +35,10 @@ name: Vuln scan answer-key eval
 
 on:
   pull_request:
-    paths: ['plugins/network-ops/**', '.github/workflows/vuln-scan-eval.yml']
+    paths: ['plugins/network-ops/**', 'evals/network-vuln-scan/**', '.github/workflows/vuln-scan-eval.yml']
   push:
     branches: [main]
-    paths: ['plugins/network-ops/**', '.github/workflows/vuln-scan-eval.yml']
+    paths: ['plugins/network-ops/**', 'evals/network-vuln-scan/**', '.github/workflows/vuln-scan-eval.yml']
   workflow_dispatch:
 
 permissions: {}
@@ -47,7 +48,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  EVAL: plugins/network-ops/skills/network-vuln-scan/tests/eval
+  EVAL: evals/network-vuln-scan
 
 jobs:
   prepare:

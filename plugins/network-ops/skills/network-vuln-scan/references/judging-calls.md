@@ -64,7 +64,10 @@ vendor's support-dates page (`vendor_page`).
 1. Open `vendor_page` with your web fetch. Find the date that train stops getting security
    fixes: the vendor's end of vulnerability or security support, or its end of engineering or
    software maintenance when the page names no security date (no more releases means no more
-   fixes). Never end of sale, and never a date from memory.
+   fixes). Never end of sale, and never a date from memory. Standard support only: never a date
+   that needs an extended support contract. When the page names both an end of engineering
+   support (no new releases) and a later end of support (no more security fixes), give the
+   first as `end` and the second as `critical_end`.
 2. Add one entry to `end_of_support.dates_file` (`<out>/calls/support-dates.json`, a JSON list;
    keep the entries already in it), for that train and for every other train the page dates:
    the upgrade target avoids trains past their end.
@@ -78,7 +81,9 @@ vendor's support-dates page (`vendor_page`).
 
 `platform` and `train` are copied from the entry. `end` is YYYY-MM-DD, or `null` when the page
 names no date for the train (then `quote` may be empty). `label` is the vendor's name for the
-date. `read` is the day you read the page. If you cannot open the page, add nothing: the device
+date. Optional, for a page with two dates: `critical_end` (YYYY-MM-DD, not before `end`), its
+own `critical_quote` (required with it) and `critical_label`; the device then gets a warning
+between the two dates and a critical line after the second. `read` is the day you read the page. If you cannot open the page, add nothing: the device
 is then a coverage gap. The warning shows the date as read by you on that day, from that page;
 an entry older than 180 days is asked for again.
 

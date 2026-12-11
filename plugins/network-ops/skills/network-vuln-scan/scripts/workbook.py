@@ -197,7 +197,7 @@ def upgrade_rows(rep):
                     "Upgrade path": (r.get("upgrade_path") or {}).get("line") or "",
                     "No fixed release": _join(f"{n['cve']}: see {n.get('advisory') or 'the vendor advisory'}"
                                               for n in r.get("no_fixed_release") or []),
-                    "End of security support": w.get("line") or "",
+                    "End of security support": f"{report.support_level(w)}: {w['line']}" if w.get("line") else "",
                     "Look up fixed releases": r.get("check_fixed_release") or ""})
     return out
 

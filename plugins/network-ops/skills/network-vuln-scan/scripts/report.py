@@ -270,10 +270,18 @@ def upgrade_actions(rep):
         names = list(dict.fromkeys(g["devices"]))
         exposed = [n for n in names if devs.get(n, {}).get("internet_facing")]
         reasons = []
-        # past end of security support: the parked LIFECYCLE-EOS check, or the scan's warning
-        eos = set(g["eos"]) | {n for n in names if (plan.get(n) or {}).get("end_of_security_support")}
+        # past end of security support: the parked LIFECYCLE-EOS check, or the scan's warning (one
+        # date) or critical line (two dates: past the second); between the two dates, the end of
+        # engineering support has passed and the security fixes end later
+        sup = {n: (plan.get(n) or {}).get("end_of_security_support") for n in names}
+        eos = set(g["eos"]) | {n for n, w in sup.items() if w and w.get("fixes_ended", True)}
         if eos:
             reasons.append("past end of security support" + ("" if len(eos) == len(names) else f" on {len(eos)}"))
+        ending = {n: w for n, w in sup.items() if w and n not in eos}
+        if ending:
+            w = next(iter(ending.values()))
+            reasons.append(f"past {w['label']}" + ("" if len(ending) == len(names) else f" on {len(ending)}")
+                           + (f"; security fixes end {w['critical_end']}" if w.get("critical_end") else ""))
         if g["soon"]:
             reasons.append("end of security support within 12 months")
         if g["cves"]:
@@ -934,6 +942,12 @@ def _upgrade_headline(r):
     return "no single release in the advisory data fixes them all: see the fixed releases per CVE"
 
 
+def support_level(w):
+    """How the end-of-support line is headed: 'Critical' after the end of security fixes of a
+    two-date note (FortiOS: end of support), else 'Warning'."""
+    return "Critical" if (w or {}).get("level") == "critical" else "Warning"
+
+
 def upgrade_items(rep):
     """Per device in the upgrade plan, then per device past end of security support with no affected
     CVE: what the report prints."""
@@ -944,7 +958,7 @@ def upgrade_items(rep):
             continue
         eos = r.get("end_of_security_support")
         out.append({"device": r["device"], "version": r["version"], "headline": _upgrade_headline(r),
-                    "warning": eos["line"] if eos else "",
+                    "warning": eos["line"] if eos else "", "level": support_level(eos),
                     "path": (r.get("upgrade_path") or {}).get("line") or "",
                     "fixed": [f"{c}: {', '.join(rs)}" for c, rs in (r.get("fixed_per_cve") or {}).items()],
                     "no_fix": [(x["cve"], _clip(x.get("workaround") or "see the workarounds section of the advisory", 300),
@@ -953,7 +967,7 @@ def upgrade_items(rep):
     for w in rep.get("end_of_security_support") or []:
         if w["device"] not in planned:
             out.append({"device": w["device"], "version": w["version"], "headline": "no affected CVE found",
-                        "warning": w["line"], "path": "", "fixed": [], "no_fix": []})
+                        "warning": w["line"], "level": support_level(w), "path": "", "fixed": [], "no_fix": []})
     return out
 
 
@@ -965,7 +979,7 @@ def _md_upgrade(rep):
     for x in items:
         L.append(f"- **{x['device']}** ({x['version']}): {x['headline']}.")
         if x["warning"]:
-            L.append(f"  - Warning: {x['warning']}.")
+            L.append(f"  - {x['level']}: {x['warning']}.")
         if x["fixed"]:
             L.append("  - Fixed in, per CVE: " + "; ".join(x["fixed"]))
         if x["path"]:
@@ -980,7 +994,7 @@ def _html_upgrade(rep):
         return []
     H = [f"<h2>Upgrade plan ({len(items)})</h2><p class=\"muted\">{_e(UPGRADE_INTRO)}</p><ul class=\"tight\">"]
     for x in items:
-        sub = ([f"<li><strong>Warning:</strong> {_e(x['warning'])}.</li>"] if x["warning"] else []) + \
+        sub = ([f"<li><strong>{x['level']}:</strong> {_e(x['warning'])}.</li>"] if x["warning"] else []) + \
             ([f"<li>Fixed in, per CVE: {_e('; '.join(x['fixed']))}</li>"] if x["fixed"] else []) + \
             ([f"<li>{_e(x['path'])}.</li>"] if x["path"] else []) + \
             [f"<li>No fixed release for {_alink(c, u)}. Workaround: {_e(w)}</li>" for c, w, u in x["no_fix"]]

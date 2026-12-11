@@ -83,6 +83,14 @@ import shutil  # noqa: E402
 
 import vulnscan  # noqa: E402
 import fake_model  # noqa: E402
+import modelcalls_lab  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def clock(monkeypatch):
+    """Dated fixtures pin the clock (the advisory cache was fetched 2026-11-07): the scan reads
+    2026-12-08 09:00 as now, never the real date, so the cache's age in the report never changes."""
+    modelcalls_lab.pin_clock(monkeypatch)
 
 FX = HERE / "fixtures"
 EVENTS = [str(p) for p in sorted((FX / "events").iterdir())]

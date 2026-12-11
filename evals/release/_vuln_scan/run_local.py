@@ -10,7 +10,7 @@
 #               and no file naming a key device with a key CVE (the key itself lives outside the
 #               plugin, in repo-root evals/network-vuln-scan, and is read only by grade.py).
 # Author:       G Talks Tech
-# Usage:        python run_local.py --model claude-opus-5-5 [--effort medium] [--case lab ...]
+# Usage:        python evals/release/_vuln_scan/run_local.py --model claude-opus-5-5 [--effort medium] [--case lab ...]
 #                                   [--out DIR]
 # Notes:        Not a sandbox. Guards instead: the child may run only python (and read files);
 #               every python it starts gets a sitecustomize that refuses network connections (no
@@ -34,7 +34,8 @@ from pathlib import Path
 import yaml
 
 HERE = Path(__file__).resolve().parent
-PLUGIN = HERE.parents[1]
+SUITE = HERE.parent                                 # evals/release: outside the plugin
+PLUGIN = HERE.parents[2] / "plugins" / "network-ops"
 sys.path.insert(0, str(HERE))
 from grade import KEY_EVAL, grade  # noqa: E402
 from workspace import SCENARIOS, build  # noqa: E402
@@ -81,7 +82,7 @@ def stage_plugin(root, plugin=PLUGIN):
 
 
 def case_prompt(name):
-    case = yaml.safe_load((PLUGIN / "evals" / f"vuln-scan-{name}" / "case.yaml").read_text(encoding="utf-8"))
+    case = yaml.safe_load((SUITE / f"vuln-scan-{name}" / "case.yaml").read_text(encoding="utf-8"))
     ex = case["execution"]
     return ex["prompt"], ex.get("append_system_prompt"), ex.get("timeout_seconds", 900)
 

@@ -20,8 +20,14 @@ import shutil
 import sys
 from pathlib import Path
 
-PLUGIN = Path(__file__).resolve().parents[2]
-FX = PLUGIN / "skills" / "network-vuln-scan" / "tests" / "fixtures"
+HERE = Path(__file__).resolve().parent
+# the skill's saved test fixtures: beside this script in a suite staged for `claude plugin eval`
+# (stage_suite.py copies the ones used here), else in the repo (this suite lives in evals/release,
+# outside the plugin, so its expected results never ship)
+FX = HERE / "fixtures"
+if not FX.is_dir():
+    FX = HERE.parents[2] / "plugins" / "network-ops" / "skills" / "network-vuln-scan" / "tests" / "fixtures"
+FIXTURES_USED = ("snapshots", "lab-v2", "advisories", "eval-lab")
 
 # Sample-network devices (tests/fixtures/snapshots): (site, device_type, host)
 SAMPLE = {"hq-edge-rtr-01": ("hq", "cisco_ios", "192.0.2.231"),

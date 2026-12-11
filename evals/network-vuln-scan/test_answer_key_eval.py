@@ -260,3 +260,13 @@ def test_nothing_of_the_key_ships_in_the_plugins():
         text = p.read_text(encoding="utf-8", errors="replace")
         found += [f"{p.relative_to(REPO)}: {m[:60]}" for m in marks if m in text]
     assert not found
+
+
+def test_no_eval_suite_or_expected_result_ships_in_the_plugins():
+    """The release eval suite (cases, graders, hand-checked answers) lives in repo-root evals/ too:
+    no eval folder, case file or grader may sit under plugins/."""
+    plugins = REPO / "plugins"
+    assert not [p for p in plugins.rglob("evals") if p.is_dir()]
+    assert not [p for p in plugins.rglob("graders") if p.is_dir()]
+    assert not [p for p in plugins.rglob("*") if p.name in ("case.yaml", "prompt.md", "grade.py", "run_local.py")]
+    assert (REPO / "evals" / "release" / "vuln-scan-lab" / "case.yaml").exists()

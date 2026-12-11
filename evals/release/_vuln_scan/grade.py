@@ -16,8 +16,8 @@ from pathlib import Path
 
 from workspace import SCENARIOS, inventory
 
-# the answer-key eval: kept at the repo root, outside the plugin, so the key never ships
-KEY_EVAL = Path(__file__).resolve().parents[4] / "evals" / "network-vuln-scan"
+# the answer-key eval: beside this suite in repo-root evals/, outside the plugin, so the key never ships
+KEY_EVAL = Path(__file__).resolve().parents[2] / "network-vuln-scan"
 
 IOSXE_LAB = ("hq-edge-rtr-01", "hq-dist-sw-01", "hq-acc-sw-01")
 # the lab FortiGate's routing CVEs: hidden from the snapshot account, so unconfirmed

@@ -26,6 +26,7 @@ commands:
   # where plain "show running-config" comes back empty. Works at privilege 15 too.
   - cmd: show running-config view full
   - cmd: show startup-config            # compared with running to spot unsaved changes
+    redact: true                        # a config: secret values hidden (ADR 0005)
   - cmd: show version
   - cmd: show inventory
   - cmd: show boot

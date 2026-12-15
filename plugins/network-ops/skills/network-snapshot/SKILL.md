@@ -104,6 +104,9 @@ the device's profile, so asked output never goes stale in the repo.
    network terms, quoting the key lines.
 4. **Hosts**: rows in the host table and the hosts new and gone since the last run.
 5. **Unchanged**: one line with the count.
+   If the report has `redaction.history_warning`, say it once here in plain words: secrets are
+   now hidden, older commits still hold them, and the README section "Secrets in older commits"
+   says how to clear them and that exposed secrets should be rotated.
 6. **Coverage**: rejected commands per device type (with the account's privilege level), commands
    with no data, and anything `references/coverage.md` says this run could not see. Short.
 

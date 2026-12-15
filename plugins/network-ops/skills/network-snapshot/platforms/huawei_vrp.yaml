@@ -8,6 +8,7 @@ uptime:
 commands:
   - cmd: display current-configuration
   - cmd: display saved-configuration
+    redact: true
   - cmd: display version
   - cmd: display device
   - cmd: display ip interface brief

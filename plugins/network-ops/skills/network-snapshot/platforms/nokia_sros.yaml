@@ -8,6 +8,7 @@ uptime:
 commands:
   # config: "admin display-config" starts with admin, so the read-only rule refuses it; add a show-based export if your release has one
   - cmd: show system information
+    redact: false                       # not a config: this profile collects no config yet
   - cmd: show chassis
   - cmd: show card state
   - cmd: show port

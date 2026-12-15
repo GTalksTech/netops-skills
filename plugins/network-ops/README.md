@@ -50,6 +50,20 @@ Which commands to run, and how to read ARP, MAC and neighbor tables, drew on wha
 Genie, NAPALM, ntc-templates and IP Fabric publish about their own collection. No code or
 templates were copied; the research is in [docs/snapshot-state-research.md](../../docs/snapshot-state-research.md).
 
+**Secrets are redacted.** Every secret value in a saved config becomes `<hidden>`: SNMP
+communities, type 7 and plain-text passwords, pre-shared keys, NTP and routing keys, and one-way
+hashes too (type 5/8/9, `$6$`). The line, the keyword and the type digit stay, so
+`enable secret 9 <hidden>` still tells an audit which hash is in use. Show output is left alone
+unless a profile marks a command as printing secrets. A changed secret shows no diff; the values
+belong in your secret manager, and the snapshot repo is never a restore backup. Why hashes are
+hidden too: [ADR 0005](../../docs/adr/0005-redaction-hides-every-secret-value.md).
+
+**Secrets in older commits:** redaction starts with the first run of 0.4.1. A snapshot repo made
+before that still holds the old values in its history, and that first run says so once. To clear
+them, start a fresh snapshot repo (move the old one somewhere private, then run the snapshot again
+and pick a new folder) or rewrite the old repo's history with `git filter-repo`, and rotate any
+secret that was in it, since anything already pushed or read can't be taken back.
+
 **Upgrading from 0.2:** the first run after the upgrade shows `show ip route`, `show vrf` and
 `show ip bgp summary` replaced by their all-VRF forms, new files added, and timers written as `--`.
 That's the upgrade, not your network. The run after it is quiet again.
@@ -497,7 +511,9 @@ Claude Code installs a plugin's whole folder, and the evals hold expected result
   without `add`, and saves config only when you ask (after your post-check).
 - Passwords come from an environment variable, your vault's CLI or the OS credential store, and
   are never printed, logged or written to a report.
-- The snapshot repo holds full device configs. Keep it private, and don't push it anywhere public.
+- Secret values are redacted before anything is committed (see network-snapshot above). The snapshot
+  repo still holds full device configs otherwise (addresses, ACLs, users). Keep it private, and
+  don't push it anywhere public.
 
 ## License
 

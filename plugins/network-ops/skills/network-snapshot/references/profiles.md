@@ -26,11 +26,15 @@ and refuses any that breaks the rules below.
 | `host_table` | no | Which host-table readers apply (default: the device type). Today `cisco_ios` and `fortinet` |
 | `strip` | no | Regexes: whole lines removed from committed output |
 | `mask` | no | `{pattern, replace}`: parts of lines replaced in committed output (multiline) |
+| `redact_patterns` | no | `{pattern, replace}`: extra secret forms the shared redaction engine misses, applied before it to redacted commands only |
 | `sort_blocks` | no | `{command: start regex}`: sort repeated blocks (neighbor tables) |
 
 Each command entry: `cmd`, plus optional `timeout` (seconds, default 90), `when` (regex matched
 against this run's config; the command is skipped when it does not match), `tier: full` (state
-commands only; run only with `--full`). A command listed in several classes runs once per device.
+commands only; run only with `--full`), `redact` (committed commands only: hide every secret value
+in its output. Defaults to `true` for the first command, the config, and `false` for the rest; set
+it on a saved or startup config and on any show command that prints secrets, and `redact: false`
+on a first command that is not a config). A command listed in several classes runs once per device.
 
 ## Rules the loader enforces
 

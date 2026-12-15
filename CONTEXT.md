@@ -99,8 +99,16 @@ One run that reads every targeted device and records what it shows, committed to
 _Avoid_: Backup, capture
 
 **Committed output**:
-The config and stable show output a snapshot keeps in git, cleaned of clocks, timers and counters so a quiet network shows no change.
+The config and stable show output a snapshot keeps in git, cleaned of clocks, timers and counters so a quiet network shows no change, with every secret value redacted.
 _Avoid_: Config backup (it holds more than config)
+
+**Secret value**:
+A password, key, SNMP community or pre-shared key as the device prints it: plain text, reversible (Cisco type 7, Junos `$9$`, FortiOS `ENC`), encrypted under a device key (Cisco type 6) or a one-way hash. Secret values are network intent; their home is the engineer's secret manager, never the snapshot repo.
+_Avoid_: Password (too narrow), credential
+
+**Redaction**:
+Replacing every secret value in committed output with `<hidden>`, one-way hashes included, while keeping the line, the keyword and the type digit or algorithm word, so an audit can still read which kind of secret is in use.
+_Avoid_: Masking (a profile's `mask:` quiets clocks, timers and counters), sanitizing, scrubbing
 
 **Device state**:
 Tables that change on their own (ARP, MAC table, DHCP bindings, protocol detail), collected on every snapshot and kept for this run and the one before, never committed.

@@ -55,11 +55,18 @@ import snapshotrepo
 from snapshotfiles import slug  # the file each command's output is saved to
 # the read-only rule, shared with the skills that ask this script to run a command
 from snapshotfiles import check_command
+from devicefacts.mask import redact
 
 # a VRF name comes from device output, so it is untrusted text until it matches this
 VRF_NAME = re.compile(r"^[A-Za-z0-9_.:-]{1,32}$")
 HERE = Path(__file__).resolve().parent
 PLATFORMS = HERE.parent / "platforms"
+# Committed at the repo root once redaction is on; its absence on a repo with history means older
+# commits may still hold secret values (ADR 0005).
+REDACTION_MARK = ".netops-redaction"
+HISTORY_WARNING = ("Secret values are now redacted, but older commits in this snapshot repo still hold them as "
+                   "the devices printed them. To clear them, start a fresh snapshot repo or rewrite its history, "
+                   "and rotate anything that was exposed (see the skill's README, 'Secrets in older commits').")
 UNITS = {"year": 31536000, "week": 604800, "day": 86400, "hour": 3600, "minute": 60, "second": 1}
 
 
@@ -103,6 +110,10 @@ def load_profile(device_type):
         raise ValueError(f"profile {path.name}: a command uses {{vrf}} but the profile has no 'vrfs' block")
     for e in entries:
         e["_when"] = re.compile(e["when"], re.M) if e.get("when") else None
+    for i, e in enumerate(prof["commands"]):
+        # the config (always the first command) is redacted unless the profile says it is not a config
+        e["redact"] = bool(e.get("redact", i == 0))
+    prof["_redact"] = [(re.compile(m["pattern"], re.M), m["replace"]) for m in prof.get("redact_patterns", [])]
     if prof.get("vrfs"):
         prof["vrfs"]["_rx"] = re.compile(prof["vrfs"]["regex"], re.M)
     prof["_strip"] = [re.compile(p) for p in prof.get("strip", [])]
@@ -129,6 +140,29 @@ def normalize(text, prof, cmd=None):
     for pat, rep in prof["_mask"]:
         out = pat.sub(rep, out)
     return out
+
+
+def redact_text(text, prof):
+    """Committed output with every secret value hidden: the profile's own redact_patterns (on the
+    text as the device printed it), then the shared engine."""
+    for pat, rep in prof["_redact"]:
+        text = pat.sub(rep, text)
+    return redact(text)
+
+
+def _head(cmd, n):
+    return cmd.split("|")[0].lower().split()[:n]
+
+
+def asked_redacts(cmd, prof):
+    """An asked command is redacted when it starts like one of the profile's redacted commands
+    ('show running-config | include snmp' like 'show running-config view full'; any FortiOS 'show')."""
+    for c in prof["commands"]:
+        if c["redact"]:
+            n = min(2, len(_head(c["cmd"], 2)))
+            if _head(cmd, n) == _head(c["cmd"], n):
+                return True
+    return False
 
 
 def uptime_seconds(text, regex):
@@ -196,7 +230,8 @@ def collect_asked(dev, prof, password, commands):
             if is_unsupported(out, prof):
                 result["rejected"].append(cmd)
                 continue
-            result["files"][slug(cmd)] = normalize(out, prof, cmd)
+            text = normalize(out, prof, cmd)
+            result["files"][slug(cmd)] = redact_text(text, prof) if asked_redacts(cmd, prof) else text
             result["saved"].append(cmd)
     finally:
         conn.disconnect()
@@ -262,7 +297,8 @@ def collect(dev, prof, password, health=False, state=False, full=False):
                 if kind != "health":  # what the host table is built from
                     result["outputs"].append({"cmd": cmd, "vrf": vrf, "text": out})
                 if kind == "files":
-                    result["files"][fname] = normalize(out, prof, cmd)
+                    text = normalize(out, prof, cmd)
+                    result["files"][fname] = redact_text(text, prof) if c["redact"] else text
                 else:
                     # state and health are kept as the device printed them: the moving numbers are the point
                     result[kind][fname] = (out.replace("\r", "").strip("\n") or "(no output)") + "\n"
@@ -484,6 +520,15 @@ def run(args):
 
     api = api_collectors.run(fmcs, fgts, repo, creds) if fmcs or fgts else None
 
+    redaction = {"on": True}
+    mark = repo / REDACTION_MARK
+    if not mark.exists():
+        had_history = git(repo, "rev-parse", "--verify", "-q", "HEAD", check=False).strip() != ""
+        if had_history:
+            redaction["history_warning"] = HISTORY_WARNING
+        mark.write_text("Secret values in this repo are redacted by network-snapshot (ADR 0005).\n"
+                        + (HISTORY_WARNING + "\n" if had_history else ""), encoding="utf-8")
+
     stamp = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
     target = f"site {args.site}" if args.site else f"device {args.device}" if args.device else "all"
     git(repo, "add", "-A")
@@ -503,6 +548,7 @@ def run(args):
     report = {
         "taken": stamp, "target": target, **snapshotrepo.report_fields(loc), "commit": commit,
         "first_snapshot": commit is not None and git(repo, "rev-list", "--count", "HEAD").strip() == "1",
+        "redaction": redaction,
         "devices_ok": sorted(results), "failures": failures, "reboots": reboots,
         "up_less_than_24h": recent,
         "changed": by_device, "unchanged": sorted(n for n in results if n not in by_device),

@@ -41,6 +41,8 @@ account, never gmasters428. Before any gh write, check `gh api user --jq .login`
 on this desktop `.claude/settings.local.json` sets `GH_CONFIG_DIR` to a GTalksTech-only gh config.
 (Learned 2026-11-27: gh ran as gmasters428, which has read-only access, so ticket claims and
 closes failed.)
+A session in `.claude/worktrees/` does not get that setting: prefix gh with
+`GH_CONFIG_DIR="$HOME/.config/gh-gtalkstech"`. (Learned 2026-12-15: issues #77 and #78 were opened as gmasters428.)
 
 ## Agent skills
 

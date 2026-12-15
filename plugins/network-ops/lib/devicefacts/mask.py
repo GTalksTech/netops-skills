@@ -17,12 +17,16 @@ import re
 _KEYWORDS = {"community", "secret", "password", "passwd", "psksecret", "key-string", "authentication-key",
              "encrypted-password", "md5", "key", "auth-password", "priv-password", "passphrase", "auth-pwd",
              "secondary-secret", "ldap-password", "private-key", "server-key", "pre-shared-key", "wpa-psk",
-             "password-encrypt", "message-digest-key"}
-_TYPE = re.compile(r"^(\d{1,3}|ENC|encrypted)$", re.I)
+             "password-encrypt", "message-digest-key", "shared-key", "shared-secret", "phash",
+             "community-string", "auth-pass", "priv-pass"}
+_TYPE = re.compile(r"^(\d{1,3}|ENC|encrypted|cipher|irreversible-cipher|simple|plain|ciphertext|plaintext)$", re.I)
 _ALG = re.compile(r"^(md5|sha|sha1|sha-1|sha2?-?(224|256|384|512)|sha256|sha384|sha512|hmac-\S+|cmac-\S+|aes|"
                   r"des|3des|ascii|hex|ascii-text|hexadecimal|local|remote|unencrypted)$", re.I)
 _KEEP = {"chain", "key-chain", "key-string", "generate", "key", "md5", "text", "<hidden>", "config-key",
-         "address", "hostname", "mode", "algorithm-type", "level"}
+         "address", "hostname", "mode", "algorithm-type", "level", "encryption"}
+# Words between a keyword and its secret that name something else: the access of a Huawei or EXOS
+# community, the ProCurve account a password belongs to.
+_SKIP_AFTER = {"community": {"read", "write", "readonly", "readwrite"}, "password": {"manager", "operator"}}
 # FortiOS: 'set <name> [ENC] <value>' where the name holds a secret.
 _FGT_SECRET = re.compile(r"^([\w-]*-)?(password|passwd|pwd|secret|passphrase|psksecret|private-key|key|"
                          r"ppk-secret|ldap-password)(-l\d|\d)?$", re.I)
@@ -38,10 +42,19 @@ def _hide_after(w, i, out, prose):
     """Mark the secret word after the keyword at w[i]: skip a type and algorithm/format words."""
     j = i + 1
     skipped_type = None
-    while j < len(w) and (_TYPE.match(w[j]) or _ALG.match(w[j])) and w[j].lower() not in _KEEP:
-        if _TYPE.match(w[j]):
-            skipped_type = j
-        j += 1
+    skip = _SKIP_AFTER.get(w[i].lower(), ())
+    while j < len(w):
+        low = w[j].lower()
+        if low in ("level", "user-name") and j + 1 < len(w):   # 'secret level 15 5 ...', 'user-name admin'
+            j += 2
+        elif low in skip:
+            j += 1
+        elif (_TYPE.match(w[j]) or _ALG.match(w[j])) and low not in _KEEP:
+            if _TYPE.match(w[j]):
+                skipped_type = j
+            j += 1
+        else:
+            break
     if j < len(w):
         tok = w[j]
         if tok.lower() in _KEEP or tok == "<hidden>":
@@ -81,7 +94,15 @@ def mask(line, prose=False):
             if x in ("auth", "priv"):
                 _hide_after(w, i, hide, prose)
     # snmp-server host ADDR [vrf V] [informs|traps] [version 1|2c|3 [auth|noauth|priv]] COMMUNITY ...
-    if first is not None and low[first:first + 2] == ["snmp-server", "host"] and len(w) > first + 3:
+    # EXOS: 'create account LEVEL NAME encrypted HASH'; 'configure snmpv3 add community ... name encrypted NAME'
+    if first is not None and low[first:first + 2] in (["create", "account"], ["configure", "account"]) and "encrypted" in low:
+        k = low.index("encrypted") + 1
+        if k < len(w):
+            hide.add(k)
+    if first is not None and low[first:first + 4] == ["configure", "snmpv3", "add", "community"] and "name" in low:
+        _hide_after(w, low.index("name"), hide, prose)
+    if first is not None and low[first:first + 2] == ["snmp-server", "host"] and len(w) > first + 3 \
+            and "community" not in low:
         i = first + 3
         while i < len(w):
             if low[i] == "vrf":
@@ -95,5 +116,29 @@ def mask(line, prose=False):
                     hide.add(i)
                 break
     for k in hide:
-        parts[2 * k] = "<hidden>"
+        tok = parts[2 * k]
+        parts[2 * k] = "<hidden>" + (";" if tok.endswith(";") and len(tok) > 1 else "")   # PAN-OS 'phash X;'
     return "".join(parts)
+
+
+_RUN = re.compile(r"<hidden>(?:\s+<hidden>)+")
+_PROSE_LINE = re.compile(r"(^|\s)(description|remark)(\s|$)", re.I)
+
+
+def redact(text):
+    """Redaction for committed config (ADR 0005): every secret value becomes <hidden>, one-way
+    hashes included; the line, the keyword and the type digit or algorithm word stay. Free-text
+    lines (description, remark) keep their words. A quoted secret that runs over several lines
+    (a FortiOS private key) is hidden whole: its continuation lines are dropped."""
+    out, in_block = [], False
+    for line in str(text).split("\n"):
+        if in_block:
+            if '"' in line:
+                in_block = False
+            continue
+        new = mask(line, prose=bool(_PROSE_LINE.search(line)))
+        if new != line:
+            new = _RUN.sub("<hidden>", new)
+            in_block = line.count('"') % 2 == 1
+        out.append(new)
+    return "\n".join(out)

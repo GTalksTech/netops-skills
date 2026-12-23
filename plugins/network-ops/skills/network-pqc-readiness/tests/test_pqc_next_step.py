@@ -82,3 +82,39 @@ def test_all_missing_output_is_one_thing_to_do_and_listed_by_device(make, audit)
     collect = [i for i in got["top_five"] + got["after_those"] if i["when"] == "Collect output first"]
     assert len(collect) == 1 and collect[0]["what"] == f"Collect missing output from {BRANCH} and {HQ}"
     assert {r["device"] for r in got["to_collect"]} == {HQ, BRANCH} and all(r["settle_with"] for r in got["to_collect"])
+
+
+# ---------- a vendor page that nobody could read ----------
+def test_a_page_the_model_could_not_read_sends_the_engineer_there(make, audit):  # noqa: F811
+    """The config still says that ML-KEM is off, and the vendor is not called silent."""
+    closed = {"answer": "nothing found", "pages_not_read": [lab.SSH_PAGE]}
+    support = {"release": "26.1.1", "running": closed, "first_release": closed,
+               "planned": {"answer": "nothing found", "pages_not_read": [lab.BLOG]}}
+    f, got = old_pair(make, audit, None, None, support=support)
+    assert f["when"] == "Look it up first" and f"Open {lab.SSH_PAGE}" in f["next_step"] and "Ask the vendor" not in f["next_step"]
+    assert got["vpns"][0]["today"] == "No" and "Could not be read during this audit" in page_of(got)
+
+
+def test_a_vpn_the_config_shows_is_never_answered_unconfirmed(make, audit):  # noqa: F811
+    hq = {"device": HQ, "use": "vpn", "name": f"Tunnel10 to {B}", "answer": "unconfirmed", "reasoning": "No page could be read.",
+          "settled_by": "Cisco's page."}
+    code, got = audit(make(**two_routers(pq=False)), hq, end(BRANCH, f"Tunnel10 to {A}", **OFF))
+    assert code == 1 and "pages_not_read" in lab.reasons(got, HQ, "vpn")
+
+
+def test_a_release_the_network_runs_is_not_planned(make, audit):  # noqa: F811
+    """'Already out in 26.1' as planned made the report say to wait for a release that is out."""
+    first = {"answer": "26.1", "sources": [lab.source(lab.ONLY_26_1, lab.SSH_PAGE)]}
+    old = {"release": "17.12.4", "running": {"answer": "no", "sources": first["sources"]}, "first_release": first,
+           "planned": {"answer": "Already out in 26.1", "sources": first["sources"]}}
+    files = two_routers(pq=False)
+    files["branch_rtr"]["show-version.txt"] = "Cisco IOS XE Software, Version 17.12.4\n"
+    gap = {"stopgap": sup(HQ, "no")}, {"stopgap": {**sup(BRANCH, "no"), "release": "17.12.4"}}
+    ends = (end(HQ, f"Tunnel10 to {B}", **gap[0]), {**end(BRANCH, f"Tunnel10 to {A}", **OFF, **gap[1]), "support": old})
+    ws = make(**files)
+    code, got = audit(ws, *ends)
+    assert code == 1 and "release 26.1 is out" in lab.reasons(got, BRANCH, "vpn")
+    old["planned"] = {"answer": "nothing found", "pages_checked": [lab.BLOG]}
+    code, got = audit(ws, *ends)
+    assert code == 0, got
+    assert vpns(got)[0]["when"] == UPGRADE and f"Upgrade {BRANCH} to release 26.1 or later" in vpns(got)[0]["next_step"]

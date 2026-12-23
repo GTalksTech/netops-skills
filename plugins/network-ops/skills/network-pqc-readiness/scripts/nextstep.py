@@ -14,8 +14,9 @@
 import findings as fd
 from vpnproof import PHASES
 
-NOW, UPGRADE, WAIT, PROVE, ASK, COLLECT = WHEN = (
-    "You can do this now", "Upgrade first", "Wait for the vendor", "Check that it works", "Ask the vendor", "Collect output first")
+NOW, UPGRADE, WAIT, PROVE, LOOK, ASK, COLLECT = WHEN = (
+    "You can do this now", "Upgrade first", "Wait for the vendor", "Check that it works", "Look it up first", "Ask the vendor",
+    "Collect output first")
 PPK = "a post-quantum pre-shared key (PPK)"
 
 
@@ -53,6 +54,11 @@ def _missing(end):
         " in both key exchanges" if len(off) == len(PHASES) else ""
 
 
+def _open(support):
+    """When the vendor's pages settle nothing: whether they were read at all."""
+    return LOOK if support["running"]["pages_not_read"] else ASK
+
+
 def _direct(ends, is_vpn):
     """(when, text) of turning ML-KEM on at each end that lacks it."""
     import changeplan                   # here: changeplan's page needs pqcreport, which needs this module
@@ -72,13 +78,16 @@ def _direct(ends, is_vpn):
             first, planned, when = e["support"]["first_release"]["answer"], e["support"]["planned"], WAIT
             if first != fd.NOTHING:
                 held.append(f"{on}Wait for release {first}, which is planned to add it.")
+            elif planned["pages_not_read"] and planned["answer"] == fd.NOTHING:
+                held.append(f"{on}The running release does not have it. Which release will was not looked up: open "
+                            f"{planned['pages_not_read'][0]}.")
             elif planned["answer"] != fd.NOTHING:
                 held.append(f"{on}No release has it yet. The vendor has announced: {sentence(planned['answer'])}")
             else:
                 held.append(f"{on}No release has it yet, and the vendor's pages name none that will. Ask the vendor when it comes.")
         else:
             held.append(on + sentence(why))
-            when = ASK if when == NOW else when
+            when = _open(e["support"]) if when == NOW else when
     on = "ML-KEM" if is_vpn else "post-quantum"
     out = [f"Upgrade {names(d) + ' ' if is_vpn else ''}to release {r} or later, then turn on {on}"
            + (" at both ends." if is_vpn and len(ends) == 2 else ".") for r, d in upgrade.items()] + held
@@ -125,7 +134,7 @@ def _vpn(f):
                      "ends to IKEv2 together with ML-KEM or " + PPK + ". IKEv2 on its own would be weaker than what you have.")
     if off and any(e["support"] for e in ends):
         when, text = _direct([e for e in ends if e["phases"] and e["support"]], True)
-        if when in (WAIT, ASK):
+        if when in (WAIT, LOOK, ASK):
             when, text = _stopgap(ends, text) or (when, text)
         return when, " ".join(x for x in (text, _far(vpn) if far else "") if x)
     if vpn["protected"] == "no":
@@ -152,4 +161,5 @@ def of(f):
         return _direct([f], False)
     if status == fd.CONFIGURED:
         return PROVE, "Check on the device what a live session uses: it is set up, and nothing saved shows it in use."
-    return ASK if f["support"] and f["support"]["running"]["answer"] == fd.NOTHING else COLLECT, sentence(f["settled_by"])
+    return _open(f["support"]) if f["support"] and f["support"]["running"]["answer"] == fd.NOTHING else COLLECT, \
+        sentence(f["settled_by"])

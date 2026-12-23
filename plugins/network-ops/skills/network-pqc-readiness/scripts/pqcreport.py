@@ -21,6 +21,7 @@ from pathlib import Path
 
 import findings
 import nextstep
+import pqcrank
 import pqcsummary as say
 import pqcworkbook
 import seenneighbors
@@ -90,6 +91,8 @@ def _sources(part):
             _link(p["url"]) + (f" ({escape(_copy_text(p['copy']))})" if p["copy"] else
                                 "" if p["opened"] else " (could not be opened by the script)")
             for p in part["pages_checked"])
+    if part.get("pages_not_read"):
+        out += "<br>Could not be read during this audit: " + ", ".join(_link(u) for u in part["pages_not_read"])
     return out
 
 
@@ -154,9 +157,16 @@ def _vpns(rep):
         "<p>No VPN was found in what was checked.</p>") + (f"<p class=small>{more} more are in the workbook.</p>" if more > 0 else "")
 
 
+def _without(text, sentences):
+    for s in sentences:
+        text = text.replace(s, "")
+    return text.strip()
+
+
 def _first(rep, items, book):
     """What to do first: at most five things, each with its next step, how, and the key of its change plan."""
     shown, out = items[:say.TOP], []
+    said = [p for p in pqcrank.PRIVACY.values() if sum(p in i["why"] for i in shown) > 1]      # once for all, not in each
     for n, i in enumerate(shown, 1):
         keys, found = i["keys"] if i["when"] != nextstep.COLLECT else [], i["findings"]
         fold = _proof(found[0]) if keys and found else _list(escape(w["text"]) + _sources(w) for w in rep["wrong_pairs"]) \
@@ -168,9 +178,10 @@ def _first(rep, items, book):
         out.append(f"<li><span class=n>{n}</span><div><span class=what>{escape(i['what'])}</span>" + _when(i) + plan
                    + (f"<p><strong>Check first:</strong> {_code(i['check_first'])}</p>" if i["check_first"] else "")
                    + f"<p><strong>Do:</strong> {_code(i['next_step'])}</p>" + _how(i)
-                   + f"<p class=small>Why here: {escape(i['why'])}"
+                   + f"<p class=small>Why here: {escape(_without(i['why'], said))}"
                    + "</p>" + _fold(f"Proof and sources{of}", fold) + "</div></li>")
     asks = "For the exact steps of one item, with rollback, ask Claude for a change plan by its key." if any(i["keys"] for i in shown) else ""
+    asks += "".join(f" {'VPNs' if n == 0 else 'Others'} above: {p[0].lower() + p[1:]}" for n, p in enumerate(said))
     closed = [str(n) for n, i in enumerate(shown, 1) if i["source_not_opened"]]
     if closed:
         asks += (f" The script could not open the vendor's page itself for number {say.names(closed, 5)}. "
@@ -201,7 +212,7 @@ def _after(rep, items, book):
     fine = [f for f in rep["findings"] if f["status"] == findings.NO_CHANGE]
     out += "<h2>Leave these alone</h2>" + _line("No change needed", fine, titles, FINE if fine else "")
     out += _line("Confirmed in use", [f for f in rep["findings"] if f["status"] == findings.CONFIRMED], titles)
-    return out + _line("Not in use", [f for f in rep["findings"] if f["answer"] == findings.NOT_IN_USE], titles)
+    return out + _fold("Not in use", _line("Not in use", [f for f in rep["findings"] if f["answer"] == findings.NOT_IN_USE], titles))
 
 
 def _line(label, found, titles, why=""):

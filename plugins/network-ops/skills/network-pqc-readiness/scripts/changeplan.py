@@ -83,7 +83,7 @@ def _can(support, settled_by):
     if not support["release"]:
         return UNKNOWN, "The saved output does not show which release it runs. Take a new snapshot.", None
     if now["answer"] == fd.NOTHING:
-        return UNKNOWN, "The vendor's pages checked do not say whether it can. Ask the vendor about this model and release.", None
+        return UNKNOWN, fd.not_said(now), None
     if now["answer"] == "yes":
         return YES, f"Release {support['release']} supports it.", None
     here = f"Release {support['release']} does not support it"

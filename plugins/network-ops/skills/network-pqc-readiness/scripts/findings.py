@@ -207,7 +207,9 @@ class _Vendor:
     """One device's vendor sources: its vendor's domains, the run's pages, and the pages that could
     not be opened."""
 
-    def __init__(self, pages, platform, unopened, device, use):
+    def __init__(self, pages, platform, unopened, device, use, running=()):
+        """running: the releases the network's devices of this platform run, so all of them are out."""
+        self.running = running
         self.pages, self.domains, self.unopened = pages, platform["vendor_domains"], unopened
         self.announced_on = platform.get("announced_on") or []
         self.about, self.release, self.built = f"{device['name']}: {use}", device["release"], _built(device, platform)
@@ -246,15 +248,22 @@ class _Vendor:
         pages_checked}. checked is True when a page holds the quote: the page itself, or the saved one
         used because it did not open (copy says which). release: the answer is a release number, and
         the quote that proves it must name it. planned: the answer is what the vendor has
-        announced, so "nothing found" needs a page where it announces things."""
+        announced, so "nothing found" needs a page where it announces things. pages_not_read: the pages the
+        model could not read either, so the engineer looks there and is never told that they say nothing."""
         said = part.get("answer")
-        out = {"answer": said, "checked": False, "sources": [], "pages_checked": []}
+        out = {"answer": said, "checked": False, "sources": [], "pages_checked": [], "pages_not_read": []}
         mine = []
         if said == NOTHING:
-            urls = part.get("pages_checked")
-            if not isinstance(urls, list) or not urls:
-                mine.append(f"\"{NOTHING}\" must list the pages checked (pages_checked)")
-            elif planned and not self._announced(urls):
+            urls, closed = part.get("pages_checked"), part.get("pages_not_read")
+            for url in closed if isinstance(closed, list) else []:
+                if on_vendor_site(url, self.domains):
+                    out["pages_not_read"].append(url)
+                else:
+                    mine.append(f"{_short(url)} is not an https page on a known vendor site ({', '.join(self.domains)})")
+            if (not isinstance(urls, list) or not urls) and not out["pages_not_read"]:
+                mine.append(f"\"{NOTHING}\" must list the pages checked (pages_checked), or the ones you could not read "
+                            "(pages_not_read)")
+            elif planned and not self._announced([*(urls if isinstance(urls, list) else []), *out["pages_not_read"]]):
                 mine.append(f"\"{NOTHING}\" for what is planned must list a page read on {' or '.join(self.announced_on)}: "
                             "release notes rarely name a later release")
             for url in urls if isinstance(urls, list) else []:
@@ -315,6 +324,11 @@ def _support(device, doc, vendor, problems):
             releases.older(device["release"], out["first_release"]["answer"]):
         problems.append(f"support: the running release {device['release']} can't have it when the first release that "
                         f"adds it is {out['first_release']['answer']}")
+    first = (out.get("first_release") or {}).get("answer")
+    if len(out) == 4 and first != NOTHING and out["planned"]["answer"] != NOTHING and \
+            releases.named_in(first, out["planned"]["answer"]) and any(releases.older(r, first) is False for r in vendor.running):
+        problems.append(f"support planned: release {first} is out, a device in this network runs it or a later one. planned is only "
+                        f"for what has not come out yet: give that, or \"{NOTHING}\"")
     return out
 
 
@@ -395,6 +409,14 @@ def _how(f, problems, needed):
 
 
 # ---------- status ----------
+def not_said(part):
+    """What settles a support answer the vendor's pages did not give."""
+    if part["pages_not_read"]:
+        return (f"The vendor's page could not be read during this audit. Open {' and '.join(part['pages_not_read'][:2])} and look for "
+                "this model and release.")
+    return "The vendor's pages checked do not say. Ask the vendor about this model and release."
+
+
 def _status(post_quantum, support, release, wrong_pair):
     """{status, settled_by, lead} of a use that was found."""
     if post_quantum == NOT_NEEDED:              # rests on no model or release
@@ -406,8 +428,7 @@ def _status(post_quantum, support, release, wrong_pair):
                 "settled_by": None, "lead": None}
     running = support["running"]
     if running["answer"] == NOTHING:
-        return {"status": UNCONFIRMED, "lead": None,
-                "settled_by": "The vendor's pages checked do not say. Ask the vendor about this model and release."}
+        return {"status": UNCONFIRMED, "lead": None, "settled_by": not_said(running)}
     status = SUPPORTED if running["answer"] == "yes" else NOT_SUPPORTED
     if release:
         return {"status": status, "settled_by": None, "lead": None}
@@ -483,7 +504,8 @@ def check(doc, devices, uses, platforms, others, pages, vpns):
         rejected.append({"device": device, "use": use, "reason": reason})
 
     def vendors(d, use):
-        return _Vendor(pages, platforms[d["platform"]], unopened, d, use)
+        return _Vendor(pages, platforms[d["platform"]], unopened, d, use,
+                       [x["release"] for x in devices if x["platform"] == d["platform"] and x["release"]])
 
     if not isinstance(doc, dict) or not isinstance(doc.get("findings"), list):
         doc = {"findings": []} if not isinstance(doc, dict) else {**doc, "findings": []}

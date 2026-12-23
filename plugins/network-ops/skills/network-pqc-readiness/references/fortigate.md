@@ -123,6 +123,16 @@ diagnose vpn ike gateway list | grep 'name:\|addr:\|status:\|PQC-KEM'
 
 ## Finding Fortinet's support pages
 
+**Start here.** These pages cover the most in one read. Fortinet moves pages: when one is gone, search for its title.
+
+| Page | Read it for |
+|---|---|
+| [Understand, assess, configure and verify PQC for FortiGates](https://community.fortinet.com/fortigate-3/understand-assess-configure-and-verify-post-quantum-cryptography-pqc-for-fortigates-231892) | VPN and pre-shared key (PPK): releases, settings, checks. Web admin in short |
+| [Hardening the FortiGate for the PQC transition](https://community.fortinet.com/fortigate-3/hardening-the-fortigate-to-cnsa-1-0-and-2-0-for-the-post-quantum-cryptography-pqc-transition-231950) | Every other use in one list, with releases: SSH, web admin, certificates, RADIUS, SNMP, HA, logging |
+| [Post-quantum for IPsec key exchange](https://docs.fortinet.com/document/fortigate/7.6.0/new-features/229631/enhancing-security-with-post-quantum-cryptography-for-ipsec-key-exchange-7-6-1) | The product documentation for VPN |
+
+Then, for what they leave open:
+
 - Search docs.fortinet.com for the release's "New Features" guide, release notes and CLI reference, with
   "post-quantum" and the use. VPN, SSH and web admin were added in different releases, so look up each.
 - The CLI reference of the exact release shows whether the setting exists there. Fortinet may show a newer

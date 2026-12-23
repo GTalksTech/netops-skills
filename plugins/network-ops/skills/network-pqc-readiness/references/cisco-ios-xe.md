@@ -188,6 +188,17 @@ One finding per kind of server that is in the config.
 
 ## Finding Cisco's support pages
 
+**Start here.** These pages cover the most in one read. Cisco moves pages: when one is gone, search for its title.
+
+| Page | Read it for |
+|---|---|
+| [Understanding quantum risk and the role of PQC in the WAN](https://blogs.cisco.com/networking/understanding-quantum-risk-and-the-role-of-pqc-in-the-wan) | Router families, what each has and what is planned |
+| [Post-quantum IKEv2](https://www.cisco.com/c/en/us/td/docs/routers/ios-xe/security-vpn/security-vpn/m-pqc-ikev2.html) | ML-KEM in a VPN: platforms, first release, commands |
+| [Quantum-safe encryption using postquantum preshared keys](https://www.cisco.com/c/en/us/td/docs/routers/ios-xe/security-vpn/security-vpn/m-sec-cfg-quantum-encryption-ppk.html) | The stopgap: platforms, first release, commands |
+| [Post-quantum SSH](https://www.cisco.com/c/en/us/td/docs/routers/ios-xe/security-vpn/security-vpn/pqc-for-ssh.html) | SSH on routers |
+
+Then, for what they leave open:
+
 - Search Cisco's site for the model's family name with "post-quantum" and the use, such as "SSH".
 - Search again for each use: SSH, web admin and VPN each need their own page. A page about one is no
   answer for another. One sentence that names several uses (a roadmap line) may serve each it names.

@@ -46,6 +46,8 @@ user its `message`. When it names `/network-ops:network-setup`, start that skill
 2. **Your answers.** Read `findings_format`, then the `notes` of each platform listed. Read the saved
    files, look up support on the vendor's pages, and write `findings_file`. Where missing output would
    settle an answer, name the exact command in its `commands`.
+   - Look up support in the order `findings_format` gives: VPNs first. When your web tool runs out, go on with what you
+     have: say which pages you could not read, and never turn a use the config shows into `unconfirmed`.
    - The reader may be new to this. In `how`, name the exact setting to change, with the names from their config.
    - Each device's `vpns` lists the VPN ends the script found, which ends it paired and why not. Compare the settings
      of the two ends (`settings_match`): a VPN that can't come up again is worth more to know than its ML-KEM.
@@ -120,7 +122,8 @@ the user says yes.
 ## Tell the user
 
 The user may barely know what post-quantum means. Answer four questions, in this order, in plain words and with
-the script's facts. About one screen: the page has the rest. When a note says to delete a supplied file, that
+the script's facts. Keep it to 700 words: the page has the proof, the rest of the settings and the full lists, so send
+them there for more. When a note says to delete a supplied file, that
 comes before everything, and never repeat what the file holds.
 
 1. **What on your network uses it?** The `verdict`, word for word. Then a table of `vpns`: both ends, `today` and

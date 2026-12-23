@@ -189,10 +189,22 @@ device's `release`, copied. Look up each use on its own: support for one never p
 
 - An answer needs `sources`: one or more `{"url", "quote"}`. When two pages disagree, give both and
   add each page's own date as `page_date`.
+- `planned` is only for what is not out yet. When `first_release` is out already, it is `nothing found` or something later.
 - `nothing found` needs `pages_checked`: the addresses you read. For `planned`, one of them must be on the
   site where the vendor announces what is coming (`announced_on`). The platform's notes say how to search it.
 - Match the full product family name. Similar model numbers can be different products.
 - Never answer from memory. If you did not read it on a vendor page, it is `nothing found`.
+- A page you could not read (a web limit, a refused address) goes in `pages_not_read`, a list of addresses, in place of
+  `pages_checked`. The report then sends the engineer to that page and does not say that the vendor is silent.
+- **What the config shows stands on its own.** A use with no ML-KEM in the saved config is `found` and `not configured`, also
+  when no vendor page could be read. Never answer `unconfirmed` because of a page.
+
+**Look up in this order**, because web tools can run out in the middle of an audit, and a VPN matters most:
+
+1. VPN: ML-KEM and the stopgap, for each product family that has one. 2. SSH. 3. Web admin. 4. The other uses. 5. `model_releases`.
+
+Start with the pages under "Start here" in the platform's notes: one of them answers several uses for a whole family.
+Read each page once, for every device and use it covers, and copy all the quotes you need from it.
 
 ## model_releases: can this model run this release
 

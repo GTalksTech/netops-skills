@@ -127,6 +127,10 @@ class Vpns:
         said = f.get("answer")
         if said == fd.NOT_IN_USE:
             self._off(device, cfg, problems)
+        if said == fd.NOT_SETTLED and name and end and all(p["state"] != UNKNOWN for p in end["phases"].values()):
+            problems.append(f"{end['name']}: the saved config shows how both key exchanges are set up, so answer \"{fd.FOUND}\" with "
+                            "first_exchange and data_tunnel. When you could not read a vendor page, that goes in support "
+                            f"(\"{fd.NOTHING}\" with pages_not_read), and never hides what the config shows")
         if said != fd.FOUND:
             return {**fd._finding(f, device, "vpn", platform, True, vendor, wrong, problems), "end": end, "phases": None,
                     "stopgap": None}

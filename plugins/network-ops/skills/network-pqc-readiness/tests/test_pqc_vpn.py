@@ -144,7 +144,8 @@ def end(device, name, pq="configured", two=None, ike="pqc mlkem768 mlkem1024", i
     return {"device": device, "use": "vpn", "name": name, "answer": "found", "reasoning": "Read from the saved config.",
             "first_exchange": {"post_quantum": pq, "evidence": [{"file": files[0], "text": ike}]},
             "data_tunnel": {"post_quantum": two or pq, "evidence": [{"file": files[1], "text": ipsec}]},
-            "support": sup(device, can), **more}
+            "support": sup(device, can), "settings_match": {"answer": "yes"},
+            **({"how": "Set ML-KEM in both proposals."} if "not configured" in (pq, two) else {}), **more}
 
 
 OFF = {"pq": "not configured", "ike": "group 21", "ipsec": "set ikev2-profile IKEP"}
@@ -300,7 +301,8 @@ def test_a_half_protected_fortigate_vpn_is_never_configured(make, audit):
     assert code == 1 and "data tunnel (IPsec)" in lab.reasons(got, FW, "vpn")
     code, got = audit(repo, hq, fw_end(f"to-hq to {A}", two="none", pq=("configured", "not configured")))
     f, = vpns(got)
-    assert f["status"] == "Supported, not configured" and f["vpn"]["protected"] == "no"
+    assert f["status"] == "Supported, not configured" and f["vpn"]["protected"] == "unknown"      # the first exchange covers it
+    assert got["vpns"][0]["today"] == "Partly"
     assert "First key exchange (IKE): ML-KEM configured. Data tunnel (IPsec): no ML-KEM" in page_of(got)
 
 
@@ -547,7 +549,7 @@ def test_no_key_reaches_the_output_or_the_report(make, audit):
     state[HQ][IKE] += f"      SK_ei: {KEYS[2]}\n"
     repo = make(state, **two_routers(pq=False, ppk=True))
     say = f"The keyring has pre-shared-key {KEYS[0]} and SK_ei: {KEYS[2]}."
-    hq = end(HQ, f"Tunnel10 to {B}", stopgap=sup(HQ), reasoning=say)
+    hq = end(HQ, f"Tunnel10 to {B}", stopgap=sup(HQ), reasoning=say, how=say, settings_match={"answer": "no", "why": say})
     far = end(BRANCH, f"Tunnel10 to {A}", can="no", stopgap=sup(BRANCH), evidence=[
         {"file": CFG, "text": f"ppk manual id P1 key hex {KEYS[1]} required"}, {"file": CFG, "text": f"pre-shared-key {KEYS[0]}"}], **OFF)
     _, got = audit(repo, hq, far)

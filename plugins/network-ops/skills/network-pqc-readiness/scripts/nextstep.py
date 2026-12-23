@@ -1,0 +1,155 @@
+# ============================================================
+# Script:       nextstep.py
+# Purpose:      What to do next about one finding, in one or two plain sentences, and when it can be done:
+#               now, after an upgrade, when the vendor has it, or after more output was collected.
+# Usage:        when, text = nextstep.of(finding)       # when: one of WHEN, None when nothing is left to do
+#               nextstep.unopened(finding)              # the vendor pages it rests on that the script could not open
+# Author:       G Talks Tech
+# Notes:        The two ends' support answers decide (changeplan._can). What can be done today comes first in the
+#               text, so an engineer never reads "wait" where a stopgap works now.
+#               - IKEv1: "when used with strong preshared keys, is not vulnerable to quantum attacks", because the key
+#                 goes into the encryption keys (RFC 8784, section 1). In IKEv2 it does not. So a strong new key comes
+#                 first, and IKEv2 only together with post-quantum.
+# ============================================================
+import findings as fd
+from vpnproof import PHASES
+
+NOW, UPGRADE, WAIT, PROVE, ASK, COLLECT = WHEN = (
+    "You can do this now", "Upgrade first", "Wait for the vendor", "Check that it works", "Ask the vendor", "Collect output first")
+PPK = "a post-quantum pre-shared key (PPK)"
+
+
+def names(items, show=3, what="more"):
+    """'a, b, c and 11 more': how many are left out is always said."""
+    items = list(dict.fromkeys(items))
+    if len(items) <= show + 1:
+        return " and ".join(x for x in (", ".join(items[:-1]), items[-1]) if x) if items else ""
+    return f"{', '.join(items[:show])} and {len(items) - show} {what}"
+
+
+def sentence(text):
+    text = (text or "").strip()
+    return text if not text or text[-1] in ".!?" else text + "."
+
+
+def _judged(f):
+    return [e for e in f["vpn"]["ends"] if e["judged"]] if f.get("vpn") else [f]
+
+
+def unopened(f):
+    """The pages behind the support answers of a finding that neither opened nor had a saved copy."""
+    out = {}
+    for e in _judged(f):
+        for part in ("running", "first_release"):
+            for s in ((e.get("support") or {}).get(part) or {}).get("sources") or []:
+                out[s["url"]] = out.get(s["url"], False) or s["checked"]
+    return [u for u, checked in out.items() if not checked] if not any(out.values()) else []
+
+
+def _missing(end):
+    """Which key exchange of a VPN end still lacks ML-KEM, in words."""
+    off = [p for p, v in (end.get("phases") or {}).items() if v["post_quantum"] == fd.NOT_SET]
+    return " in the data tunnel (IPsec)" if off == ["data_tunnel"] else " in the first key exchange (IKE)" if len(off) == 1 else \
+        " in both key exchanges" if len(off) == len(PHASES) else ""
+
+
+def _direct(ends, is_vpn):
+    """(when, text) of turning ML-KEM on at each end that lacks it."""
+    import changeplan                   # here: changeplan's page needs pqcreport, which needs this module
+    ready, upgrade, held, when = [], {}, [], NOW
+    for e in ends:
+        phases = e.get("phases")
+        if e["post_quantum"] in (fd.SET, fd.IN_USE) and not (phases and any(
+                p["post_quantum"] == fd.NOT_SET for p in phases.values())):
+            continue
+        state, why, first = changeplan._can(e["support"], e["settled_by"])
+        on = f"{e['device']}: " if is_vpn else ""
+        if state == changeplan.YES:
+            ready.append((e["device"], _missing(e)))
+        elif state == changeplan.UPGRADE:
+            upgrade.setdefault(first, []).append(e["device"])
+        elif state == changeplan.NO:
+            first, planned, when = e["support"]["first_release"]["answer"], e["support"]["planned"], WAIT
+            if first != fd.NOTHING:
+                held.append(f"{on}Wait for release {first}, which is planned to add it.")
+            elif planned["answer"] != fd.NOTHING:
+                held.append(f"{on}No release has it yet. The vendor has announced: {sentence(planned['answer'])}")
+            else:
+                held.append(f"{on}No release has it yet, and the vendor's pages name none that will. Ask the vendor when it comes.")
+        else:
+            held.append(on + sentence(why))
+            when = ASK if when == NOW else when
+    on = "ML-KEM" if is_vpn else "post-quantum"
+    out = [f"Upgrade {names(d) + ' ' if is_vpn else ''}to release {r} or later, then turn on {on}"
+           + (" at both ends." if is_vpn and len(ends) == 2 else ".") for r, d in upgrade.items()] + held
+    for where in dict.fromkeys(m for _, m in ready) if ready and not (upgrade and is_vpn) else ():
+        there = names([d for d, m in ready if m == where])
+        out.insert(0, f"Turn on ML-KEM at {there}{where}. The running release supports it." if is_vpn else
+                   "Turn on post-quantum. The running release supports it.")
+    return (UPGRADE if upgrade and when == NOW else when), " ".join(dict.fromkeys(out))
+
+
+def _stopgap(ends, held):
+    """(when, text) with the pre-shared key first, where ML-KEM has to wait; None when it can't help today."""
+    import changeplan
+    can = [(e["device"], *changeplan._can(e["stopgap"], None)) for e in ends if e.get("stopgap")]
+    if len(can) != len(ends) or not {c[1] for c in can} <= {changeplan.YES, changeplan.UPGRADE}:
+        return None
+    late = [(d, first) for d, state, _, first in can if state == changeplan.UPGRADE]
+    where = "at both ends" if len(ends) == 2 else f"at {ends[0]['device']} and at the far end"
+    if late:
+        return UPGRADE, " ".join(f"Upgrade {d} to release {r} or later." for d, r in late) + \
+            f" Then add {PPK} {where}: it protects the data until ML-KEM is there. Later: {held}"
+    return NOW, f"Add {PPK} {where} now: the running release supports it, and it protects the data until ML-KEM is there. Later: {held}"
+
+
+def _far(vpn):
+    """How to settle the end this audit could not judge."""
+    far = vpn["far_end"]
+    who = {"outside": f"Ask who runs the far end, {far['address']}, whether it uses ML-KEM",
+           "any": "Find out which far ends connect here",
+           "not judged": f"Run the audit for {far['address']} too",
+           "not paired": f"Find out which device the far end {far['address']} is",
+           "not read": "Find out what the far end is"}[far["state"]]
+    return who + ("" if far["state"] == "not judged" else ", or save live output that shows ML-KEM in use") + "."
+
+
+def _vpn(f):
+    vpn, ends = f["vpn"], _judged(f)
+    off = any(p["post_quantum"] == fd.NOT_SET for e in ends if e["phases"] for p in e["phases"].values())
+    far = vpn["far_end"]
+    if off and any(e["ike_version"] == 1 for e in ends):
+        who = f" with the owner of {far['address']}" if far and far["state"] == "outside" else ""
+        return NOW, (f"This VPN uses IKEv1, which can't carry ML-KEM. If it logs in with a shared key, agree on a new one{who} now, long and "
+                     "random: IKEv1 mixes that key into the encryption, so a strong one holds against a quantum computer. Then move both "
+                     "ends to IKEv2 together with ML-KEM or " + PPK + ". IKEv2 on its own would be weaker than what you have.")
+    if off and any(e["support"] for e in ends):
+        when, text = _direct([e for e in ends if e["phases"] and e["support"]], True)
+        if when in (WAIT, ASK):
+            when, text = _stopgap(ends, text) or (when, text)
+        return when, " ".join(x for x in (text, _far(vpn) if far else "") if x)
+    if vpn["protected"] == "no":
+        return PROVE, "Find out why it fell back: live output shows this VPN up without ML-KEM."
+    if f["status"] == fd.UNCONFIRMED:
+        own = " ".join(sentence(e["settled_by"]) for e in ends if e["status"] == fd.UNCONFIRMED)
+        return COLLECT if own else PROVE, " ".join(x for x in (own, _far(vpn)) if x) if far else own or sentence(f["settled_by"])
+    by = [p["device"] for p in vpn["prove_with"] if p["run_by"] == "engineer"]
+    how = f"run the filtered command (under Proof) on {names(by)}, then audit again" if by else \
+        "take a new snapshot while the VPN is up, then audit again"
+    return PROVE, f"It is set up. Prove that it is in use: {how}."
+
+
+def of(f):
+    """(when, text) for one finding. when is None when there is nothing to do."""
+    status = f["status"]
+    if status in (None, fd.CONFIRMED, fd.NO_CHANGE):
+        return None, "Nothing to do."
+    if fd.FIX_PAIR in (f["settled_by"] or ""):
+        return COLLECT, fd.FIX_PAIR
+    if f.get("vpn"):
+        return _vpn(f)
+    if status in (fd.SUPPORTED, fd.NOT_SUPPORTED):
+        return _direct([f], False)
+    if status == fd.CONFIGURED:
+        return PROVE, "Check on the device what a live session uses: it is set up, and nothing saved shows it in use."
+    return ASK if f["support"] and f["support"]["running"]["answer"] == fd.NOTHING else COLLECT, sentence(f["settled_by"])

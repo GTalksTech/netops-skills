@@ -98,7 +98,8 @@ def vpn_end(d, v, base):
     else:
         rows = [{"file": CFG, "text": t} for t in (("pqc mlkem768 mlkem1024", "set pfs") if on else ("group 21", "set pfs group21"))]
     out = {**base, "answer": "found", "name": v["name"], "first_exchange": {"post_quantum": said, "evidence": [rows[0]]},
-           "data_tunnel": {"post_quantum": said, "evidence": [rows[1]]}}
+           "data_tunnel": {"post_quantum": said, "evidence": [rows[1]]}, "settings_match": {"answer": "yes"},
+           **({} if on else {"how": "Set ML-KEM in both key exchanges."})}
     if d["name"] != "salem-edge-01":
         nothing = looked(d["platform"])
         out.update(support=supported(d, "vpn"), stopgap={"release": d["release"], **dict.fromkeys(("running", "first_release", "planned"), nothing)})
@@ -186,7 +187,8 @@ def test_the_missing_key_matches_the_network():
 
 
 # ---------- the kit ----------
-ARMS = [("lab", "skill"), ("missing", "skill"), ("support", "skill"), ("support", "plain")]
+ARMS = [("lab", "skill"), ("missing", "skill"), ("support", "skill"), ("support", "plain"), ("newcomer", "skill"),
+        ("newcomer", "plain"), ("newcomer", "checklist")]
 
 
 @pytest.mark.parametrize("case, arm", ARMS)
@@ -222,6 +224,15 @@ def test_both_arms_get_the_same_files_and_the_same_request(tmp_path):
     assert "skill" not in " ".join(plain).lower()
 
 
+def test_the_newcomer_arms_differ_only_in_what_they_are_given(tmp_path):
+    arms = {arm: kit.build("newcomer", tmp_path / arm, arm, now=lab.NOW) for arm in ("skill", "plain", "checklist")}
+    said = {arm: (ws / "prompt.txt").read_text().split("\n\n") for arm, ws in arms.items()}
+    assert [p for p in said["skill"] if p != kit.USE_SKILL] == said["plain"] == [p for p in said["checklist"] if p != kit.CHECKLIST]
+    assert [arm for arm, ws in arms.items() if (ws / "checklist.md").exists()] == ["checklist"]
+    text = (arms["checklist"] / "checklist.md").read_text()
+    assert "802.1X" in text and "audit.json" not in text        # the uses and states, not how to fill in a file
+
+
 def test_the_kit_command_refuses_a_folder_a_run_could_climb_out_of(tmp_path):
     cmd = [sys.executable, str(SUITE / "_pqc_readiness" / "pqc_kit.py"), "support"]
 
@@ -234,8 +245,9 @@ def test_the_kit_command_refuses_a_folder_a_run_could_climb_out_of(tmp_path):
 
 def test_no_key_and_no_eval_network_is_inside_the_plugins():
     names = {p.name for p in (REPO / "plugins").rglob("*") if p.is_file()}
-    assert not names & {"lab-key.yaml", "support-key.yaml", "missing-key.yaml", "pqc_grade.py", "pqc_kit.py"}
-    made_up = {n for c in ("missing", "support") for n, _ in kit.devices(c)}
+    assert not names & {"lab-key.yaml", "support-key.yaml", "missing-key.yaml", "audit-key.yaml", "newcomer-key.yaml",
+                        "pqc_grade.py", "newcomer_grade.py", "pqc_kit.py"}
+    made_up = {n for c in ("missing", "support", "audit") for n, _ in kit.devices(c)}
     for p in (REPO / "plugins").rglob("*"):
         if p.is_file() and p.suffix in (".md", ".py", ".yaml", ".txt", ".json"):
             assert not [n for n in made_up if n in p.read_text(encoding="utf-8", errors="replace")], p

@@ -11,8 +11,9 @@
 #               saved output that proves the use (_evidence) and the support answer (_support). Both
 #               take a device and a part of the file, and return their result and add problems.
 #               A page that can't be opened never rejects anything. A quote found on a saved copy of it
-#               counts, with who saved it and when. Otherwise the model's answer, quote and link are
-#               kept, and what rested on that page is unconfirmed with a lead.
+#               counts, with who saved it and when. Otherwise the model's answer stands with its quote and
+#               link, and the report says that the script could not open that page (nextstep.unopened).
+#               It was unconfirmed at first: that hid the answer from the engineer behind "open this link".
 # ============================================================
 import datetime as dt
 import re
@@ -34,6 +35,7 @@ NOTHING = "nothing found"
 RUNNING = ("yes", "no", NOTHING)
 PARTS = {"running": "whether the running release supports it", "first_release": "the first release that adds it",
          "planned": "what the vendor has planned"}
+MAX_HOW = 400                           # characters: a page to read, not a change plan
 NO_OUTPUT = "(no output)"               # what network-snapshot saves when a device printed nothing
 FIX_PAIR = "Correct this device's model or release first (see Check the inventory), then run again."
 MODEL_CHECK = "model and release"       # what a rejection names when it is about the pair, not a use
@@ -381,11 +383,18 @@ def _crosses(device, use, c, problems):
             "why": "read from the quoted lines" if rows else "the saved output does not settle what it crosses"}
 
 
+# ---------- how to fix it ----------
+def _how(f, problems, needed):
+    """The model's own words on which setting to change. needed: this answer can't do without them."""
+    how = _clean(f.get("how")) or None
+    if how and len(how) > MAX_HOW:
+        problems.append(f"how is {len(how)} characters long: keep it to {MAX_HOW}. The change plan holds the full steps")
+    if needed and not how:
+        problems.append("say how to fix it (how): the setting to change on this device, with the real names from its saved config")
+    return how
+
+
 # ---------- status ----------
-def _unopened(part):
-    return ", ".join(dict.fromkeys(s["url"] for s in part["sources"] if not s["checked"]))
-
-
 def _status(post_quantum, support, release, wrong_pair):
     """{status, settled_by, lead} of a use that was found."""
     if post_quantum == NOT_NEEDED:              # rests on no model or release
@@ -400,13 +409,10 @@ def _status(post_quantum, support, release, wrong_pair):
         return {"status": UNCONFIRMED, "lead": None,
                 "settled_by": "The vendor's pages checked do not say. Ask the vendor about this model and release."}
     status = SUPPORTED if running["answer"] == "yes" else NOT_SUPPORTED
-    if release and running["checked"]:
+    if release:
         return {"status": status, "settled_by": None, "lead": None}
-    if not release:
-        return {"status": UNCONFIRMED, "lead": status,
-                "settled_by": "Take a new snapshot: the saved output does not show which release this device runs."}
     return {"status": UNCONFIRMED, "lead": status,
-            "settled_by": f"Open {_unopened(running)} and check the quoted sentence."}
+            "settled_by": "Take a new snapshot: the saved output does not show which release this device runs."}
 
 
 # ---------- one finding ----------
@@ -419,7 +425,7 @@ def _finding(f, device, use, platform, must_change, vendor, wrong_pair, problems
     out = {"device": device["name"], "use": use, "name": _text(f.get("name")) or None, "answer": said,
            "status": None, "post_quantum": None, "settled_by": None, "lead": None,
            "evidence": _evidence(device, f.get("evidence"), problems), "absent": [],
-           "support": None, "reasoning": _clean(why) or None, "crosses": None}
+           "support": None, "reasoning": _clean(why) or None, "crosses": None, "how": _how(f, problems, False)}
     if said != NOT_IN_USE and use not in ("vpn", "certificates"):
         out["crosses"] = _crosses(device, use, f.get("crosses"), problems)
     if said not in ANSWERS:

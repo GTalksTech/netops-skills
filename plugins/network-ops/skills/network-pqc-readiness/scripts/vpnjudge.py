@@ -136,7 +136,9 @@ class Vpns:
         phases = {p: self._phase(device, end, label, p, f.get(p), cfg, platform, problems) for p in PHASES}
         out = {"device": device["name"], "use": "vpn", "name": name, "answer": said, "status": None, "post_quantum": None,
                "settled_by": None, "lead": None, "evidence": fd._evidence(device, f.get("evidence"), problems), "absent": [],
-               "support": None, "reasoning": fd._clean(f.get("reasoning")) or None, "end": end, "phases": phases, "stopgap": None}
+               "support": None, "reasoning": fd._clean(f.get("reasoning")) or None, "end": end, "phases": phases, "stopgap": None,
+               "how": fd._how(f, problems, not wrong and any(p["post_quantum"] == fd.NOT_SET for p in phases.values())),
+               "mismatch": self._settings(f, end, problems)}
         if not out["reasoning"]:
             problems.append("no reasoning")
         out["evidence"] += [r for p in phases.values() for r in p["evidence"] if r not in out["evidence"]]
@@ -150,6 +152,19 @@ class Vpns:
             out["post_quantum"] = max((p["post_quantum"] for p in phases.values()), key=WEAKEST.index)
             out.update(fd._status(out["post_quantum"], out["support"], device["release"], wrong))
         return out
+
+    def _settings(self, f, end, problems):
+        """What stops the two ends from agreeing, in the model's words, or None. Asked for every VPN whose two ends
+        are saved: a post-quantum change on top of settings that do not match can't work."""
+        if not end or not any(end in x["ends"] for x in self.net.edges):
+            return None
+        said = f.get("settings_match")
+        answer, why = (said.get("answer"), fd._clean(said.get("why"))) if isinstance(said, dict) else (None, "")
+        if answer not in ("yes", "no", "unknown"):
+            problems.append("compare the saved settings of both ends (settings_match): answer is not one of: yes, no, unknown")
+        elif answer != "yes" and not why:
+            problems.append("settings_match needs why: the two settings that differ, or what is not saved")
+        return why if answer == "no" else None
 
     def _off(self, device, cfg, problems):
         """'not in use' holds only when no saved section turns a VPN on, and every one of them is saved."""
@@ -254,7 +269,7 @@ class Vpns:
             if got["answer"] == fd.FOUND:
                 out.append(self._unlisted(device, f, got, reject))
             else:
-                out.append({k: v for k, v in got.items() if k not in ("end", "phases", "stopgap")})
+                out.append({k: v for k, v in got.items() if k not in ("end", "phases", "stopgap", "mismatch")})
         return out
 
     def _seen(self, address, device, name, why):
@@ -380,8 +395,8 @@ class Vpns:
         row = {"device": end["device"], "tunnel": end["tunnel"], "name": end["name"], "addresses": end["locals"],
                "points_at": end["peers"] + end["names"], "ike_version": end["ike"], "pre_shared_key": end["ppk"], "judged": bool(r)}
         keys = ("answer", "status", "post_quantum", "phases", "support", "stopgap", "settled_by", "lead", "evidence", "absent",
-                "reasoning")
-        return {**row, **{k: r[k] if r else None for k in keys}}
+                "reasoning", "how")
+        return {**row, **{k: r.get(k) if r else None for k in keys}}
 
     def _prove_with(self, ends, proven):
         """What shows the negotiation at each end of this run: the commands, and who runs them."""
@@ -404,21 +419,24 @@ class Vpns:
                 reject(r["device"], "vpn", f"{r['name'] or r['end'] and r['end']['name'] or 'this VPN'}: an end can't do ML-KEM, so "
                                            "both ends need the post-quantum pre-shared key looked up (stopgap)")
         parts = [(r["device"], (r["stopgap"] or {}).get("running") or {}) for r in ends]
-        said = [p.get("answer") if p.get("checked") else fd.NOTHING for _, p in parts]
+        said = [p.get("answer") or fd.NOTHING for _, p in parts]
         both = "no" if "no" in said else "yes" if not far and len(ends) == 2 and said == ["yes", "yes"] else "unknown"
         return {"both_ends": both, "ends": {d: p.get("answer") for d, p in parts}, "limits": STOPGAP, "source": RFC}
 
     def _row(self, got, status, name, reject, vpn):
         """The finding: the shape every other use has, filled from the weaker end, plus vpn."""
         worst = max(got, key=lambda r: ORDER.index(r["status"] or fd.UNCONFIRMED))
-        off = any(r["phases"] and any(p["post_quantum"] == fd.NOT_SET for p in r["phases"].values()) for r in got)
+        phases = [r["phases"] for r in got if r["phases"]]
+        # the data tunnel's keys are made from the first key exchange, so ML-KEM there covers a data tunnel without its own
+        off = any(p["first_exchange"]["post_quantum"] == fd.NOT_SET for p in phases)
         vpn["protected"] = "yes" if status["status"] == fd.CONFIRMED else \
             "no" if off or OLDER in [v["method"] for v in vpn["live"].values()] else "unknown"
         vpn["may_fall_back"] = any(p["fallback"] for r in got if r["phases"] for p in r["phases"].values())
         vpn["stopgap"] = self._stopgap(got, vpn["far_end"], reject)
+        vpn["mismatch"] = next((r["mismatch"] for r in got if r.get("mismatch")), None)
         return {"device": got[0]["device"], "use": "vpn", "name": name, "answer": worst["answer"], **status,
                 "post_quantum": worst["post_quantum"], "evidence": worst["evidence"], "absent": worst["absent"],
-                "support": worst["support"], "reasoning": worst["reasoning"], "vpn": vpn}
+                "support": worst["support"], "reasoning": worst["reasoning"], "how": worst.get("how"), "vpn": vpn}
 
 
 def first_pass(network, device):

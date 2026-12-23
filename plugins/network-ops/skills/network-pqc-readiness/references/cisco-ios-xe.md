@@ -42,7 +42,14 @@ finds `tunnel protection ipsec profile` under a tunnel interface and `crypto map
 - **Stopgap:** Cisco's name for a post-quantum pre-shared key is PPK: `ppk manual id ... key ...` in a
   `crypto ikev2 keyring`, used by `keyring ppk` in the IKEv2 profile
   ([Cisco blog](https://blogs.cisco.com/developer/post-quantum-key-exchange-on-cisco-routers-ipsec-series-part-9)).
-  `required` at the end of the line refuses a peer without it.
+  `required` at the end of the line refuses a peer without it. Look up its support on its own page: search
+  "Configuring Quantum-Safe Encryption Using Postquantum Preshared Keys" with the feature history table and the
+  list of supported platforms. It came to other releases and more models than ML-KEM, so a router that will wait
+  for ML-KEM may be able to do this today, or after a small upgrade. IKEv2 only.
+- **IKEv1:** its shared key goes into the encryption keys, so with a strong one it is "not vulnerable to quantum
+  attacks" ([RFC 8784, section 1](https://www.rfc-editor.org/rfc/rfc8784.html)). In IKEv2 the shared key only
+  proves who is there. So never write in `how` that a move to IKEv2 is enough: it needs ML-KEM or a PPK with it. The
+  strength of a hidden key is not known: say so.
 
 ## SSH
 

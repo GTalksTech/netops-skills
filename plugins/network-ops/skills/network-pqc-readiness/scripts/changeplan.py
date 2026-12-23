@@ -19,6 +19,7 @@ from pathlib import Path
 
 import catalog
 import findings as fd
+import nextstep
 import plancheck
 import planpage
 import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
@@ -74,8 +75,8 @@ def _report(folder):
 
 # ---------- what may be planned ----------
 def _can(support, settled_by):
-    """(state, why, first release) of one support answer. Only an answer that was checked on a vendor
-    page counts; anything else is not settled."""
+    """(state, why, first release) of one support answer. One the script could not check on the vendor's page
+    counts too: the plan then says to open that page first (run)."""
     if not support:
         return UNKNOWN, settled_by or "This end was not judged. Audit it too.", None
     now, first, planned = support["running"], support["first_release"], support["planned"]
@@ -83,14 +84,9 @@ def _can(support, settled_by):
         return UNKNOWN, "The saved output does not show which release it runs. Take a new snapshot.", None
     if now["answer"] == fd.NOTHING:
         return UNKNOWN, "The vendor's pages checked do not say whether it can. Ask the vendor about this model and release.", None
-    if not now["checked"]:
-        return UNKNOWN, f"Open {fd._unopened(now)} and check the quoted sentence.", None
     if now["answer"] == "yes":
         return YES, f"Release {support['release']} supports it.", None
     here = f"Release {support['release']} does not support it"
-    if not first["checked"]:
-        where = fd._unopened(first) or ", ".join(p["url"] for p in first["pages_checked"])
-        return UNKNOWN, f"{here}. Which release adds it could not be checked. Open {where}.", None
     if first["answer"] == fd.NOTHING:
         return NO, f"{here}, and the vendor's pages name no release that adds it.", None
     if planned["answer"] != fd.NOTHING and releases.named_in(first["answer"], planned["answer"]):
@@ -242,6 +238,11 @@ def run(repo, inventory, folder, wanted, written, now):
         path = planpage.write(folder / PLANS, head, planpage.no_plan(head, body))
         return {"status": "done", "item": head["key"], "planned": False, "why": body["kind"], "plan": path,
                 "rows": body["rows"], "known": body["known"], "warnings": head["warnings"], "how": DONE}, 0
+    if pages := nextstep.unopened(f):
+        head["warnings"].append(f"The script could not open the vendor's page behind this plan. Open {' and '.join(pages)} and compare "
+                                "the quote in the audit's report before the change.")
+    if (f.get("vpn") or {}).get("mismatch"):
+        head["warnings"].append(f"The saved settings of the two ends do not match: {f['vpn']['mismatch']}")
     if f.get("vpn"):
         head["warnings"] += [f"{e['device']} uses IKEv1 for this VPN. Post-quantum keys need IKEv2, so the plan has to move "
                              "both ends to IKEv2." for e in ends if e["ike_version"] == 1]

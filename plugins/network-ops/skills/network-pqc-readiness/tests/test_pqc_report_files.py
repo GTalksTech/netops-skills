@@ -17,7 +17,7 @@ from test_pqc_change_plan import plan  # noqa: F401
 from test_pqc_vpn import A, B, C, CFG, FW, HQ, OFF, audit, cisco, end, forti, fw_end, make, two_routers  # noqa: F401
 
 CDP, LLDP = "show-cdp-neighbors-detail.txt", "show-lldp-neighbors-detail.txt"
-HEADINGS = ["Do these first", "What is left, by use of encryption", "Seen but not audited", "What this audit could not check"]
+HEADINGS = ["Your VPNs", "Do these first", "After those", "Leave these alone", "Seen but not audited", "What this audit could not check"]
 SSH_LINE = "ip ssh version 2"
 
 
@@ -136,17 +136,27 @@ def test_each_top_item_has_its_next_step_and_the_key_a_change_plan_takes(two_vpn
     first = section(two_vpns, "Do these first")
     assert 0 < len(two_vpns["top_five"]) <= 5
     for i in two_vpns["top_five"]:
-        assert i["next_step"] in first and i["what"] in first
+        assert i["next_step"] in first and i["what"] in first and (i["when"] or "") in first
+        assert all(h["how"] in first for h in i["how"])
+        if i["when"] == "Collect output first":
+            continue
         assert i["keys"] and set(i["keys"]) <= keys and i["keys"][0] in first
     assert two_vpns["top_five"][0]["what"].startswith("VPN ")
     assert all(not k.startswith("certificates") for i in two_vpns["top_five"] for k in i["keys"])
 
 
-def test_the_page_says_how_many_things_it_left_out_and_the_workbook_has_them(two_vpns):
-    more = two_vpns["more_to_do"]
-    assert more > 0 and f"{more} more things to do are not listed here: the workbook has them all" in words(two_vpns)
-    ranked = [f for f in two_vpns["findings"] if f["rank"]]
-    assert [r["Order"] for r in lab.sheet(two_vpns) if r["Order"]] == [f["rank"] for f in ranked]
+def test_the_page_says_how_many_things_it_left_out_and_the_workbook_has_them(make, audit):  # noqa: F811
+    peers = [f"203.0.113.{n}" for n in range(101, 117)]
+    router = cisco(HQ, A, [(n, p, f"10.8.0.{n}") for n, p in enumerate(peers, 1)], pq=False)
+    code, got = audit(make(hq_rtr=router), *[end(HQ, f"Tunnel{n} to {p}", **OFF) for n, p in enumerate(peers, 1)])
+    assert code == 0, got
+    listed = [i["what"] for i in got["after_those"] if i["what"] in section(got, "After those")]
+    left = got["more_to_do"] - len(listed)
+    assert got["more_to_do"] == len(got["after_those"]) and listed and left > 0
+    assert f"{left} more things to do are not listed here: the workbook has them all" in words(got)
+    assert len(got["vpns"]) == 16 and "4 more are in the workbook." in section(got, "Your VPNs")
+    ranked = [f for f in got["findings"] if f["rank"]]
+    assert [r["Order"] for r in lab.sheet(got) if r["Order"]] == [f["rank"] for f in ranked]
 
 
 def test_certificates_never_fill_the_top_five_even_with_room(switches):
@@ -155,7 +165,7 @@ def test_certificates_never_fill_the_top_five_even_with_room(switches):
     cert, = [f for f in got["findings"] if f["rank"]]
     assert cert["use"] == "certificates" and cert["rank_step"] == 5
     assert got["top_five"] == [] and got["more_to_do"] == 0
-    assert "Certificates and host keys" in section(got, HEADINGS[1])
+    assert "Certificates and host keys" in section(got, "After those")
 
 
 def test_the_same_step_on_many_devices_is_one_thing_to_do(switches):
@@ -163,7 +173,6 @@ def test_the_same_step_on_many_devices_is_one_thing_to_do(switches):
     got = switches({n: switch(n) for n in names}, *[a for n in names for a in fine(n) if a["use"] != "ssh"])
     item = got["top_five"][0]
     assert item["what"].startswith("SSH on ") and "and 47 more" in item["what"] and len(item["keys"]) == 50
-    assert "50 Not supported here" in section(got, HEADINGS[1])
     assert len([r for r in lab.sheet(got) if r["Use of encryption"] == "SSH"]) == 50
     shown = re.sub(r"<style>.*?</style>|<details>.*?</details>|<[^>]+>", " ", page(got), flags=re.S)
     assert len(shown.split()) < 500                             # 50 devices still make a short page
@@ -191,7 +200,7 @@ def test_far_ends_and_neighbors_outside_the_inventory_are_listed_as_not_audited(
     assert code == 0, got
     assert [(s["what"], s["address"]) for s in got["seen_not_audited"]] == [("VPN far end", C), ("neighbor", "198.51.100.9")]
     assert got["seen_not_audited"][1]["seen_from"] == [{"device": HQ, "port": "GigabitEthernet3"}]
-    text = section(got, HEADINGS[2])
+    text = section(got, "Seen but not audited")
     assert C in text and "isp-rtr-01" in text
     assert {r["Address"] for r in lab.sheet(got, "Seen, not audited")} == {C, "198.51.100.9"}
 
@@ -216,7 +225,7 @@ def test_phones_access_points_and_hosts_are_counted_on_the_page_and_named_in_the
     cdp = (near("SEP001122334455", "Cisco IP Phone 8845", "Host Phone") + near("SEP001122334466", "Cisco IP Phone 8845", "Host Phone")
            + near("floor1-ap", "cisco AIR-AP3802I-B-K9", "Router Trans-Bridge") + near("edge-sw-09"))
     got = switches({"lab-sw-01": switch("lab-sw-01", **{CDP: cdp, LLDP: lldp})})
-    text = section(got, HEADINGS[2])
+    text = section(got, "Seen but not audited")
     assert "edge-sw-09" in text and "SEP0011" not in text and "floor1-ap" not in text and "print-01" not in text
     assert "2 phones, 1 access point, 1 host. Only counted here, named in the workbook." in text
     kinds = {r["Name"]: r["Kind"] for r in lab.sheet(got, "Seen, not audited")}
@@ -228,7 +237,7 @@ def test_a_device_with_no_neighbor_list_is_named_as_a_gap(switches):
     got = switches({"lab-sw-01": switch("lab-sw-01", **{CDP: "% CDP is not enabled\n"}),
                     "lab-sw-02": switch("lab-sw-02", **{CDP: "Total cdp entries displayed : 0\n"})})
     assert got["neighbors"] == {"read": ["lab-sw-02"], "not_read": ["lab-sw-01"], "no_name": 0}
-    assert "A neighbor list was read from 1 of 2 devices." in section(got, HEADINGS[2])
+    assert "A neighbor list was read from 1 of 2 devices." in section(got, "Seen but not audited")
 
 
 def test_a_neighbor_name_is_text_and_never_markup(switches):

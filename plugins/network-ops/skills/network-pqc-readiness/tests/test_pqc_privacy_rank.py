@@ -155,7 +155,7 @@ def test_not_sure_ranks_as_yes(make, skill):  # noqa: F811
     n = next(v["number"] for v in ask["vpns"] if v["id"] == HQ_BRANCH)
     skill.go(repo, "--judged", "--private-not-sure", n, "--private-no", "rest")
     got = by_vpn(skill.go(repo, "--judged", "--save-privacy"))
-    assert got[HQ_BRANCH]["rank_step"] == 1 and "not sure" in got[HQ_BRANCH]["rank_reason"]
+    assert got[HQ_BRANCH]["rank_step"] == 1 and "Nobody is sure" in got[HQ_BRANCH]["rank_reason"]
     assert [f["rank_step"] for i, f in got.items() if i != HQ_BRANCH] == [3]
     assert "not sure" in saved(repo).values()
 
@@ -271,7 +271,7 @@ def test_the_ranking_follows_the_five_steps_and_two_runs_agree(make, skill):  # 
     why = {(f["device"], f["name"]): f["rank_reason"] for f in got["findings"]}
     assert "What it crosses is not known" in why[THIRD, "Tunnel5 to 10.1.1.2"] and "stays inside" in why[THIRD, "Tunnel30 to 10.1.1.3"]
     page = vpn.page_of(got)
-    assert page.index(f"Tunnel10 to {C}") < page.index("Tunnel5 to 10.1.1.2") < page.index("What is left, by use of encryption</h2>")
+    assert page.index(f"Tunnel10 to {C}") < page.index("Tunnel5 to 10.1.1.2") < page.index("<h2>After those</h2>")
     # certificates never fill the top five, and the workbook has every finding in the same order
     assert not any("ertificates" in i["what"] for i in got["top_five"])
     assert [r["Order"] or None for r in lab.sheet(got)] == ranks
@@ -286,12 +286,25 @@ def test_the_ranking_follows_the_five_steps_and_two_runs_agree(make, skill):  # 
             [(f["rank"], f["rank_reason"], f["device"], f["use"], f["name"]) for f in got["findings"]]
 
 
-def test_a_partly_protected_vpn_ranks_as_unprotected_and_a_fallback_too(make, skill):  # noqa: F811
+def test_ml_kem_in_only_the_first_key_exchange_is_not_ranked_as_exposed(make, skill):  # noqa: F811
     routers = {"hq_rtr": cisco(HQ, A, [(10, B, "10.9.0.1")]), "branch_rtr": cisco(BRANCH, B, [(10, A, "10.9.0.2")], pfs="set pfs group21")}
     repo = make(**routers)
     skill(repo, end(HQ, f"Tunnel10 to {B}"), end(BRANCH, f"Tunnel10 to {A}", two="not configured", ipsec="set pfs group21"))
     f = by_vpn(skill.go(repo, "--judged", "--skip-privacy"))[HQ_BRANCH]
-    assert f["rank_step"] == 1 and "Only part of it" in f["rank_reason"]
+    # the data tunnel's keys are made from the first key exchange (RFC 9370, section 2.2.2)
+    assert f["rank_step"] == 2 and "stays protected" in f["rank_reason"] and f["when"] == "You can do this now"
+    row, = skill.go(repo, "--judged", "--skip-privacy")["vpns"]
+    assert row["today"] == "Partly" and BRANCH in row["why"]
+
+
+def test_ml_kem_in_only_the_data_tunnel_or_at_one_end_ranks_as_unprotected(make, skill):  # noqa: F811
+    routers = {"hq_rtr": cisco(HQ, A, [(10, B, "10.9.0.1")]), "branch_rtr": cisco(BRANCH, B, [(10, A, "10.9.0.2")], pq=False)}
+    repo = make(**routers)
+    skill(repo, end(HQ, f"Tunnel10 to {B}"), end(BRANCH, f"Tunnel10 to {A}", **vpn.OFF))
+    got = skill.go(repo, "--judged", "--skip-privacy")
+    f = by_vpn(got)[HQ_BRANCH]
+    assert f["rank_step"] == 1 and "Only one end" in f["rank_reason"]
+    assert got["vpns"][0]["today"] == "No" and f"{HQ} offers ML-KEM and {BRANCH} does not" in got["vpns"][0]["why"]
 
 
 def test_a_vpn_that_fell_back_ranks_as_unprotected(make, skill):  # noqa: F811

@@ -51,6 +51,7 @@ def vpn(device, n, far, on):
     support = {"release": "26.1.1", "running": {"answer": "yes", "sources": [lab.source(lab.ONLY_26_1, lab.SSH_PAGE)]},
                "first_release": pages, "planned": pages}
     return {"device": device, "use": "vpn", "name": f"Tunnel{n} to {far}", "answer": "found", "reasoning": "Read.", "support": support,
+            **({} if on else {"how": "Set ML-KEM in both key exchanges."}),
             **{p: {"post_quantum": said, "evidence": [{"file": CFG, "text": t}]}
                for p, t in zip(("first_exchange", "data_tunnel"), proof)}}
 

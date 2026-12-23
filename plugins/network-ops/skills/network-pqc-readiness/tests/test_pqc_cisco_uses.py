@@ -51,7 +51,8 @@ def vpn(peer, post_quantum="not configured", **fields):
     f = found("vpn", f"tunnel destination {peer}", name=f"Tunnel{10 if peer.endswith('.5') else 20} to {peer}", **fields)
     del f["post_quantum"]
     return {**f, "first_exchange": {"post_quantum": post_quantum, "evidence": [{"file": CFG, "text": "group 21"}]},
-            "data_tunnel": {"post_quantum": post_quantum, "evidence": [{"file": CFG, "text": "set ikev2-profile BRANCH"}]}}
+            "data_tunnel": {"post_quantum": post_quantum, "evidence": [{"file": CFG, "text": "set ikev2-profile BRANCH"}]},
+            **({"how": "Set ML-KEM in the IKEv2 proposal."} if post_quantum == "not configured" else {})}
 
 
 def fine(use, line, **fields):
@@ -117,10 +118,10 @@ def test_uses_that_do_not_have_to_change_share_one_short_line(tmp_path, audit):
     status = {f["use"]: f["status"] for f in got["findings"]}
     assert all(status[u] == "No change needed" for u, _ in FINE)
     page = page_of(got)
-    line = page.split("<p class=line>No change needed: ")[1].split("</p>")[0].strip()
-    assert line == (f"MACsec ({HW}), Wired logins (802.1X) ({HW}), SNMPv3 ({HW}), Routing authentication ({HW}), "
-                    f"NTP authentication ({HW}), Connections to log and login servers ({HW}).")
-    assert page.count("No change needed") == 1 and "<td>SNMPv3</td>" not in page
+    line = page.split("<p class=line><strong>No change needed:</strong> ")[1].split("</p>")[0].strip()
+    assert line.startswith(f"MACsec ({HW}), Wired logins (802.1X) ({HW}), SNMPv3 ({HW}), Routing authentication ({HW}), "
+                    f"NTP authentication ({HW}), Connections to log and login servers ({HW}). They rest on keys")
+    assert page.count("No change needed") == 1 and "<td>SNMPv3" not in page
     row, = [r for r in lab.sheet(got) if r["Use of encryption"] == "SNMPv3"]            # its proof is in the workbook
     assert "snmp-server group OPS v3 priv" in row["Proof"] and row["What to do next"] == "Nothing to do."
     # the verdict still counts what is open
@@ -133,7 +134,7 @@ def test_one_use_can_need_a_change_in_one_place_and_none_in_another(tmp_path, au
                       found("server_connections", "tls port 2083", name="ISE-2"), releases=REL)
     assert code == 0, got
     page = page_of(got)
-    assert f"No change needed: Connections to log and login servers ({HW} ISE-1)." in page
+    assert f"No change needed:</strong> Connections to log and login servers ({HW} ISE-1)." in page
     assert f"Connections to log and login servers on {HW}: ISE-2" in page
 
 
@@ -143,7 +144,7 @@ def test_many_devices_do_not_make_the_line_long(tmp_path, audit):
     repo = lab.network(tmp_path, {n: {**lab.hardware("17.12.1"), CFG: config} for n in names}, only=())
     code, got = audit(repo, *[fine("snmpv3", "snmp-server group OPS v3 priv", device=n) for n in names],
                       releases=[{**REL[0], "device": n} for n in names])
-    assert code == 0 and "<p class=line>No change needed: SNMPv3 (in 5 places). </p>" in page_of(got)
+    assert code == 0 and "<strong>No change needed:</strong> SNMPv3 (in 5 places). " in page_of(got)
 
 
 @pytest.mark.parametrize("use, line", [
@@ -227,7 +228,7 @@ def test_certificates_and_host_keys_are_decoded_with_type_size_and_expiry(tmp_pa
     assert (table[0]["Type"], table[0]["Size in bits"], table[0]["Expires"]) == ("RSA", 2048, "2030-01-01")
     # the pinned clock is 2026-12-23
     assert [r["Expires"] for r in table if r["Expired"]] == ["2026-06-01"]
-    assert f"4 in the workbook, 1 expired (LAB-CA on {HW})" in page_of(got)
+    assert f"4 are listed in the workbook, 1 expired (LAB-CA on {HW})" in page_of(got)
 
 
 def broken(config):

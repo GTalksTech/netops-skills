@@ -57,6 +57,7 @@ import catalog  # noqa: E402
 import changeplan  # noqa: E402
 import findings  # noqa: E402
 import missingcommands  # noqa: E402
+import nextstep  # noqa: E402
 import pqcdevices  # noqa: E402
 import pqcfolder  # noqa: E402
 import pqcrank  # noqa: E402
@@ -189,10 +190,12 @@ def run(args, loc):
         ask = privacy.settle(result["findings"], args)
         if ask:
             return ask, 0
+        for f in result["findings"]:
+            f["when"], f["next_step"] = nextstep.of(f)
         result["findings"] = pqcrank.rank(result["findings"], uses)
         common["notes"] += pages.notes + privacy.notes
     for f in result["findings"]:
-        f["key"], f["next_step"] = changeplan.key(f), pqcsummary.next_step(f)
+        f["key"] = changeplan.key(f)
     near, neighbors = seenneighbors.read(repo, inventory, covered + others)
     seen, scope = vpns.seen + near, {"site": args.site, "device": args.device}
     any_peer = any((f.get("vpn") or {}).get("takes_any_peer") for f in result["findings"])
@@ -205,6 +208,7 @@ def run(args, loc):
            "seen_not_audited": seen, "neighbors": neighbors, "privacy": privacy.report(result["findings"]),
            **{k: result[k] for k in ("wrong_pairs", "findings", "pages_not_opened")},
            "saved_pages_not_used": pages.not_used()}
+    rep["vpns"], rep["to_collect"] = (pqcsummary.vpn_table(rep["findings"]), pqcsummary.to_collect(rep["findings"], rep["use_titles"]))
     files = pqcreport.write(rep, folder["path"] / pqcfolder.REPORTS)
     if covered:
         audit.finish()
@@ -212,7 +216,7 @@ def run(args, loc):
     todo = [{k: v for k, v in i.items() if k != "findings"} for i in pqcsummary.top_items(
         result["findings"], result["wrong_pairs"], rep["use_titles"])]
     return {"status": "done", "report": files, "verdict": rep["verdict"], "top_five": todo[:pqcsummary.TOP],
-            "more_to_do": len(todo[pqcsummary.TOP:]), **{k: v for k, v in rep.items() if k != "use_titles"}}, 0
+            "after_those": todo[pqcsummary.TOP:], "more_to_do": len(todo[pqcsummary.TOP:]), **{k: v for k, v in rep.items() if k != "use_titles"}}, 0
 
 
 def plan(args, loc):

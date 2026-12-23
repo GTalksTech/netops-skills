@@ -3,17 +3,20 @@
 # Script:       pqc_kit.py
 # Purpose:      Build the folder one blinded run of a network-pqc-readiness release eval gets (issue #119), and
 #               nothing else: the snapshot repo in ./net, prompt.txt, for the support and audit cases the answer
-#               file to fill in, and for a skill run a copy of the skill without its tests. Hand the run only that folder.
+#               file to fill in, for a checklist run the skill's list of uses and states, and for a skill run a copy
+#               of the skill without its tests. Hand the run only that folder.
 # Usage:        python pqc_kit.py CASE DEST [--arm skill|plain|checklist]
 #               CASE: lab, missing, support, audit or newcomer. DEST: a new folder outside this repo. --arm plain is for
-#               support and audit, the two cases that compare the skill with a plain prompt.
+#               support, audit and newcomer, the cases that compare the skill with a plain prompt; --arm checklist
+#               is for newcomer.
 # Exit:         1 when anything of an answer key or a test would reach DEST (the folder is then removed), 2 for
 #               a DEST that can't be used.
 # Author:       G Talks Tech
 # Notes:        The lab's saved files come from the vulnerability scan's fixtures (its FX, also in a suite staged
 #               by stage_suite.py). The other networks are hand-written, in networks/. The snapshot is dated an
-#               hour ago. Both arms of the support and audit cases get the same files, answer format and request; the
-#               skill's prompt has one more paragraph, which says where the skill is and how to answer its questions.
+#               hour ago. Every arm of a case gets the same files, answer format and request; the skill's prompt has
+#               one more paragraph, which says where the skill is and how to answer its questions. newcomer uses
+#               the network of audit.
 # Dependencies: standard library only
 # ============================================================
 import argparse

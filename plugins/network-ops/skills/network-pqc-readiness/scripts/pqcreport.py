@@ -1,24 +1,26 @@
 # ============================================================
 # Script:       pqcreport.py
 # Purpose:      Write a checked audit as files in <folder>/reports: <date>.html, one self-contained page
-#               that fits one sheet of paper, <date>.xlsx with every finding (pqcworkbook.py), and the
+#               of one or two sheets of paper, <date>.xlsx with every finding (pqcworkbook.py), and the
 #               data as <date>.json and last-report.json.
 # Author:       G Talks Tech
 # Notes:        Shows what the report record holds (readiness.py builds it) and decides nothing.
 #               The page has the same sections in the same order on every run, also when one is empty:
-#               verdict, what to do first, what is left per use of encryption, seen but not audited, not
-#               checked. It shows the proof of the top five only, folded. Everything else is in the
+#               verdict, the VPNs, what to do first, what comes after, what to leave alone, seen but not
+#               audited, not checked. It is written for an engineer who is new to this, so what a term means is
+#               said once, on the page. It shows the proof of the top five only, folded. Everything else is in the
 #               workbook, and each list that is cut says by how much.
 #               Every value is escaped: device names, saved lines and vendor text are not ours. The page
 #               loads nothing and runs nothing.
 #               _link and _copy_text are used by planpage.py too.
 # ============================================================
 import json
+import re
 from html import escape
 from pathlib import Path
 
-import catalog
 import findings
+import nextstep
 import pqcsummary as say
 import pqcworkbook
 import seenneighbors
@@ -33,9 +35,9 @@ p{margin:.35rem 0}.meta,.small{color:#5a6374}.small{font-size:.87rem}a{color:#3b
 ol.first{list-style:none;margin:0;padding:0}ol.first>li{display:grid;grid-template-columns:1.7rem 1fr;padding:.55rem 0;border-bottom:1px solid #eceff4}
 .n{font-weight:700;color:#3b5bdb;font-size:1.05rem}.what{font-weight:600;margin-right:.4rem}ol.first p{margin:.15rem 0}
 .s{display:inline-block;font-size:.8rem;font-weight:600;border:1px solid;border-radius:.25rem;padding:0 .4rem;white-space:nowrap}
-.key code{white-space:nowrap}.key{font-size:.8rem;color:#5a6374;margin-left:.4rem;display:inline-block}.s.change{color:#9a3412;background:#fff4ec}.s.confirm{color:#7a4b00;background:#fff9e3}
+.key code{white-space:nowrap}.key{font-size:.8rem;color:#5a6374;margin-left:.4rem;display:inline-block}.s.change{color:#9a3412;background:#fff4ec}.s.confirm{color:#7a4b00;background:#fff9e3}.s.now{color:#17603a;background:#ecf8f0}.safe{border:1px solid #dde1e8;border-left:4px solid #c2410c;padding:.4rem .7rem}
 table{border-collapse:collapse;width:100%;margin:.3rem 0}th,td{text-align:left;vertical-align:top;padding:.35rem .6rem .35rem 0;border-bottom:1px solid #dde1e8}
-th{font-size:.85rem;color:#5a6374}td:first-child{width:43%}td:last-child{width:32%}.plain{display:block}
+th{font-size:.85rem;color:#5a6374}td:first-child{width:32%}td:last-child{width:46%}.plain{display:block}
 dl{display:grid;grid-template-columns:11rem 1fr;gap:.25rem .8rem;margin:.3rem 0}dt{font-weight:600}dd{margin:0}
 details{margin:.2rem 0}summary{cursor:pointer;color:#3b5bdb;font-size:.87rem}details>div{font-size:.87rem;border-left:3px solid #dde1e8;padding-left:.7rem;margin:.3rem 0}
 details h3{font-size:.95rem;margin:.6rem 0 .2rem}code{background:#f2f4f8;padding:.05rem .25rem;font-size:.92em}
@@ -43,12 +45,18 @@ blockquote{margin:.3rem 0;padding-left:.7rem;border-left:3px solid #c9d0dc}ul{ma
 @media(max-width:34rem){dl{grid-template-columns:1fr;gap:0}dd{margin-bottom:.45rem}td,th{font-size:.82rem;overflow-wrap:normal;padding-right:.4rem}td:first-child{width:36%}}
 @media print{@page{margin:8mm 11mm}body{font-size:8.1pt;line-height:1.22;margin:0;padding:0;max-width:none}h1{font-size:13pt}
 h2{font-size:10.5pt;margin:.35rem 0 .08rem;padding-bottom:0;break-after:avoid}.verdict{font-size:10.5pt;padding:.25rem .6rem;margin:.3rem 0}
-p{margin:.12rem 0}ol.first>li{padding:.06rem 0;break-inside:avoid}ol.first p{margin:.03rem 0}.small,.s,.key,th{font-size:7.6pt}.plain,.line{display:inline}td:first-child{width:45%}td:last-child{width:25%}th,td{padding:.05rem .5rem .05rem 0}tr{break-inside:avoid}td{line-height:1.2}
+p{margin:.12rem 0}ol.first>li{padding:.06rem 0;break-inside:avoid}ol.first p{margin:.03rem 0}.small,.s,.key,th{font-size:7.6pt}.plain,.line{display:inline}td:first-child{width:32%}td:last-child{width:46%}th,td{padding:.05rem .5rem .05rem 0}tr{break-inside:avoid}td{line-height:1.2}
 dl{gap:0 .8rem;grid-template-columns:9rem 1fr;margin:.15rem 0}details:not([open]){display:none}.verdict,.s{print-color-adjust:exact;-webkit-print-color-adjust:exact}}"""
 LABELS = {"running": "Running release", "first_release": "First release that adds it", "planned": "Planned"}
-ABOUT = ("Someone can record encrypted traffic today and read it years from now. Post-quantum encryption, such as "
-         "the ML-KEM standard, protects against that.")
+ABOUT = ("Someone can record encrypted traffic today and read it years from now, when a quantum computer can break the way two "
+         "devices agree on a key. That key exchange is what has to change. The encryption of the data itself (AES) is not the "
+         "problem. The fix is ML-KEM, a new key exchange. Where a device can't do that yet, a post-quantum pre-shared key (PPK) "
+         "helps: a long random secret that both ends mix in.")
+SAFELY = ("Before you change a VPN: have a way in to the far end that does not use that VPN, pick a change window, and know how "
+          "to go back. Afterwards, check on a live session that ML-KEM or the PPK is really in use")
+FINE = "They rest on keys or passwords that both ends already share, and a quantum computer does not break those this way"
 NONE = "None."
+MAX_VPNS, MAX_AFTER, MAX_COLLECT = 12, 8, 6              # rows of each list on the page: the workbook has the rest
 
 
 # ---------- proof and sources (folded) ----------
@@ -98,10 +106,11 @@ def _end_rows(f):
 
 
 def _proof(f):
+    status = f"<p>Status in the workbook: {escape(f['status'])}.</p>" if f["status"] else ""
     lead = f"<p>Lead, not a result: {escape(f['lead'])}.</p>" if f["lead"] else ""
     body = vpnreport.summary(f) + vpnreport.proof(f["vpn"], _end_rows) if f.get("vpn") else _end_rows(f)
     settled = f"<p>What settles it: {escape(f['settled_by'])}</p>" if f["settled_by"] else ""
-    return lead + settled + body
+    return status + lead + settled + body
 
 
 def _fold(title, body):
@@ -115,62 +124,94 @@ def _list(rows):
 
 
 # ---------- the sections ----------
-def _status(text):
-    kind = "change" if text in say.TO_CHANGE else "confirm"
-    return f"<span class=\"s {kind}\">{escape(text)}</span>"
+def _code(text):
+    """The text, with what stands between backticks shown as code."""
+    return re.sub(r"`([^`]+)`", r"<code>\1</code>", escape(text))
+
+
+def _when(i):
+    """When it can be done, and the status the workbook gives it."""
+    kind = "now" if i["when"] == nextstep.NOW else "change" if i["when"] in (nextstep.UPGRADE, nextstep.WAIT) else "confirm"
+    return f"<span class=\"s {kind}\">{escape(i['when'])}</span>" if i["when"] else ""
+
+
+def _how(i):
+    many = len(i["how"]) > 1 or any(f.get("vpn") for f in i["findings"])
+    out = ""
+    for h in i["how"]:
+        on = f" on {escape(h['device'])}" if many else ""
+        out += f"<p><strong>How{on}:</strong> {_code(h['how'])}</p>"
+    return out
+
+
+def _vpns(rep):
+    """Every VPN with what protects it today: the table a reader looks for first."""
+    rows = "".join(f"<tr><td>{escape(v['vpn'])}</td><td><strong>{escape(v['today'])}</strong></td><td>{escape(v['why'])}</td></tr>"
+                   for v in rep["vpns"][:MAX_VPNS])
+    more = len(rep["vpns"]) - MAX_VPNS
+    return "<h2>Your VPNs</h2>" + (
+        f"<table class=vpns><tr><th>Between</th><th>Post-quantum today?</th><th>Why</th></tr>{rows}</table>" if rows else
+        "<p>No VPN was found in what was checked.</p>") + (f"<p class=small>{more} more are in the workbook.</p>" if more > 0 else "")
 
 
 def _first(rep, items, book):
-    """What to do first: at most five things, each with its next step and the key of its change plan."""
+    """What to do first: at most five things, each with its next step, how, and the key of its change plan."""
     shown, out = items[:say.TOP], []
     for n, i in enumerate(shown, 1):
-        keys, found = i["keys"], i["findings"]
-        fold = _proof(found[0]) if found else _list(escape(w["text"]) + _sources(w) for w in rep["wrong_pairs"])
+        keys, found = i["keys"] if i["when"] != nextstep.COLLECT else [], i["findings"]
+        fold = _proof(found[0]) if keys and found else _list(escape(w["text"]) + _sources(w) for w in rep["wrong_pairs"]) \
+            if not found else ""
         of = f" of {found[0]['device']}" if len(found) > 1 else ""
         plan = f" <span class=key>Change plan key: <code>{escape(keys[0])}</code></span>" if keys else ""
         if len(keys) > 1:
             plan += f" <span class=key>for {escape(found[0]['device'])}, the other {len(keys) - 1} in the {book}</span>"
-        out.append(f"<li><span class=n>{n}</span><div><span class=what>{escape(i['what'])}</span>"
-                   + (_status(i["status"]) if i["status"] else "") + plan
-                   + f"<p><strong>Next:</strong> {escape(i['next_step'])}</p><p class=small>Why here: {escape(i['why'])}</p>"
-                   + _fold(f"Proof and sources{of}", fold) + "</div></li>")
-    more = len(items) - len(shown)
-    say_more = (f"{more} more {'thing' if more == 1 else 'things'} to do {'is' if more == 1 else 'are'} not listed here: the "
-                f"{book} has them all, in order." if more else "That is everything on this list." if shown else
-                "Nothing to do first in what was checked.")
-    asks = " For a change plan, ask Claude for one by its key." if any(i["keys"] for i in shown) else ""
+        out.append(f"<li><span class=n>{n}</span><div><span class=what>{escape(i['what'])}</span>" + _when(i) + plan
+                   + (f"<p><strong>Check first:</strong> {_code(i['check_first'])}</p>" if i["check_first"] else "")
+                   + f"<p><strong>Do:</strong> {_code(i['next_step'])}</p>" + _how(i)
+                   + f"<p class=small>Why here: {escape(i['why'])}"
+                   + "</p>" + _fold(f"Proof and sources{of}", fold) + "</div></li>")
+    asks = "For the exact steps of one item, with rollback, ask Claude for a change plan by its key." if any(i["keys"] for i in shown) else ""
+    closed = [str(n) for n, i in enumerate(shown, 1) if i["source_not_opened"]]
+    if closed:
+        asks += (f" The script could not open the vendor's page itself for number {say.names(closed, 5)}. "
+                 "Claude read it: compare the quote under Proof with the page before you act.")
     return "<h2>Do these first</h2>" + (f"<ol class=first>{''.join(out)}</ol>" if out else "") \
-        + f"<p class=small>{say_more}{asks}</p>"
+        + (f"<p class=small>{asks.strip()}</p>" if asks else "" if out else "<p class=small>Nothing to do first in what was checked.</p>") \
+        + (f"<p class=safe><strong>{escape(SAFELY)}</strong>{_checks(rep)}.</p>" if any(f.get("vpn") for i in shown for f in i["findings"])
+           else "")
 
 
-def _line(label, found, titles):
+def _checks(rep):
+    """The commands that show it, from the VPNs of this run."""
+    cmds = dict.fromkeys(c for f in rep["findings"] if f.get("vpn") for p in f["vpn"]["prove_with"] for c in p["commands"])
+    return f": {', '.join(f'<code>{escape(c)}</code>' for c in cmds)}" if cmds else ""
+
+
+def _after(rep, items, book):
+    """Everything after the top five, one row each, and what nobody has to touch."""
+    titles, rest = rep["use_titles"], items[say.TOP:]
+    out = "".join(f"<tr><td>{escape(i['what'])}</td><td>{escape(i['when'] or '')}</td><td>{escape(i['next_step'])}"
+                  + "".join(f" {_code(h['how'])}" for h in i["how"][:1]) + "</td></tr>" for i in rest[:MAX_AFTER])
+    more = len(rest) - MAX_AFTER
+    out = "<h2>After those</h2>" + (f"<table class=after><tr><th>What</th><th>When</th><th>Do</th></tr>{out}</table>" if out else
+                                   "<p>Nothing else is left in what was checked.</p>")
+    out += f"<p class=small>{more} more {'thing' if more == 1 else 'things'} to do {'is' if more == 1 else 'are'} not listed here: the " \
+           f"{book} has them all, in order.</p>" if more > 0 else ""
+    out += _certificates(rep, book)
+    fine = [f for f in rep["findings"] if f["status"] == findings.NO_CHANGE]
+    out += "<h2>Leave these alone</h2>" + _line("No change needed", fine, titles, FINE if fine else "")
+    out += _line("Confirmed in use", [f for f in rep["findings"] if f["status"] == findings.CONFIRMED], titles)
+    return out + _line("Not in use", [f for f in rep["findings"] if f["answer"] == findings.NOT_IN_USE], titles)
+
+
+def _line(label, found, titles, why=""):
     """Findings that ask nothing of the engineer: one line that names each use and where. A use found in
     more than three places gives their number."""
     where = {}
     for f in found:
         where.setdefault(f["use"], []).append(" and ".join(say.devices(f)) + (f" {f['name']}" if f["name"] else ""))
     said = ", ".join(f"{titles[u]} ({', '.join(w) if len(w) <= 3 else f'in {len(w)} places'})" for u, w in where.items())
-    return f"<p class=line>{label}: {escape(said) or 'none'}. </p>"
-
-
-def _table(rep, book):
-    """One row for each use with something left, always in the same order, and the uses that are fine."""
-    titles, plain, rows = rep["use_titles"], catalog.load_uses(), ""
-    left = [f for f in rep["findings"] if say.is_open(f)]
-    for u in titles:
-        mine = [f for f in left if f["use"] == u]
-        if mine:
-            counts = [(s, sum(f["status"] == s for f in mine)) for s in findings.STATUSES]
-            rows += (f"<tr><td><strong>{escape(titles[u])}</strong> <span class=\"small plain\">{escape(plain[u]['plain'])}</span></td><td>"
-                     + ", ".join(f"{n} {escape(s)}" for s, n in counts if n)
-                     + f"</td><td>{escape(say.names([d for f in mine for d in say.devices(f)]))}</td></tr>")
-    out = "<h2>What is left, by use of encryption</h2>"
-    out += ("<table><tr><th>Use of encryption</th><th>Findings by status</th><th>Devices</th></tr>" + rows + "</table>"
-            f"<p class=small>These are all {len(left)} open findings, grouped. Each one is a row in the {book}, with its proof."
-            "</p>" if rows else "<p>Nothing is left in what was checked.</p>")
-    out += _line("Confirmed in use", [f for f in rep["findings"] if f["status"] == findings.CONFIRMED], titles)
-    out += _line("No change needed", [f for f in rep["findings"] if f["status"] == findings.NO_CHANGE], titles)
-    return out + _line("Not in use", [f for f in rep["findings"] if f["answer"] == findings.NOT_IN_USE], titles)
+    return f"<p class=line><strong>{label}:</strong> {escape(said) or 'none'}. {escape(why + '. ' if why else '')}</p>"
 
 
 def _dl(rows):
@@ -212,11 +253,19 @@ def _output(rep):
     return ", ".join(said) + "." if said else NONE, rows
 
 
+def _collect(rep):
+    """How many uses on which device wait for output that is not saved, and what it is where one thing settles them all."""
+    rows = rep["to_collect"]
+    return " ".join(f"{r['device']}: {r['uses'][0] if len(r['uses']) == 1 else say._n(len(r['uses']), 'use')}"
+                    + (f", settled by {r['settle_with'][0]}" if len(r["settle_with"]) == 1 else ".") for r in rows[:MAX_COLLECT]) + (f" {len(rows) - MAX_COLLECT} more devices are in the workbook." if
+                                                     len(rows) > MAX_COLLECT else "") if rows else NONE
+
+
 def _pages(rep):
     """(sentence, folded rows) about the vendor pages the script could not open and the saved ones it used
     or could not use."""
     closed, unused, copies = rep["pages_not_opened"], rep["saved_pages_not_used"], [p["copy"] for p in rep["pages_not_opened"] if p["copy"]]
-    said = [f"{say._n(len(closed), 'page')} could not be opened, so answers may be unconfirmed"] if closed else []
+    said = [f"{say._n(len(closed), 'page')} could not be opened by the script. Claude read {'it' if len(closed) == 1 else 'them'} and quotes {'it' if len(closed) == 1 else 'them'}: compare the quote before you act on one"] if closed else []
     if copies:
         said.append(f"for {len(copies)} a saved copy was used, the oldest from {min(c['saved'] for c in copies)}")
     if unused:
@@ -243,7 +292,9 @@ def _unchecked(rep, book):
          _fold("Why", _list(f"{escape(d['name'])}: {escape(d['why'])}." for d in others))),
         ("Uses of encryption", "Not covered yet: " + say.names([f"{rep['use_titles'][u]} on {p}" for p, u in uses], 5) + "."
          if uses else NONE, ""),
-        ("Saved output", output, _fold("Which commands", _list(output_rows))),
+        ("Not settled yet", _collect(rep), _fold("Which uses, and what settles them", _list(
+            f"{escape(r['device'])}, {escape(', '.join(r['uses']))}: {escape(' '.join(r['settle_with']))}" for r in rep["to_collect"]))),
+        ("Commands asked for", output, _fold("Which commands", _list(output_rows))),
         ("VPN far ends", f"{len(far)} could not be judged." if far else NONE, _fold("Which ones", _list(far))),
         ("Vendor pages", pages, _fold("Which pages, and what to do", _list(page_rows))),
         ("Certificates and keys", f"{len(bad)} of {len(rep['certificates'])} could not be read." if bad else NONE, _fold(
@@ -260,9 +311,9 @@ def _unchecked(rep, book):
 def _certificates(rep, book):
     rows = rep["certificates"]
     old = [f"{c['name']} on {c['device']}" for c in rows if c["expires"] and c["expires"] < rep["date"]]
-    return ("<p class=line>Certificate and key list: " + (f"{len(rows)} in the {book}"
-            + (f", {len(old)} expired ({escape(say.names(old))})" if old else ", none expired that could be read")
-            + ". They prove who a device is, so they come last." if rows else "empty.") + "</p>")
+    return ("<p class=line><strong>Certificates and host keys come last:</strong> they prove who a device is, and a recording made "
+            "today does not expose them. " + (f"{len(rows)} are listed in the {book}" if len(rows) > 1 else f"One is listed in the {book}"
+            if rows else "None could be read") + (f", {len(old)} expired ({escape(say.names(old))})" if old else "") + ".</p>")
 
 
 def html(rep, items, book):
@@ -272,7 +323,7 @@ def html(rep, items, book):
     body = ["<h1>Post-quantum readiness</h1>",
             f"<p class=meta>{escape(rep['date'])}. Saved output: {escape(rep['snapshot']['text'])}.</p>",
             f"<p class=verdict>{escape(rep['verdict'])}</p><p>{ABOUT}</p>",
-            _first(rep, items, named), _table(rep, named), _certificates(rep, named), _seen(rep, named), _unchecked(rep, named),
+            _vpns(rep), _first(rep, items, named), _after(rep, items, named), _seen(rep, named), _unchecked(rep, named),
             "<p class=\"small line\">" + (f"Every finding, with proof and links: {files}." if files else
                                  "Every finding, with proof and links, is in the JSON file next to this page.")
             + (f" {escape(book['how'])}" if "how" in book else "") + " Keep these files private: they name weak spots.</p>"]

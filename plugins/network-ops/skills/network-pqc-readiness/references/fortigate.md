@@ -41,11 +41,14 @@ where 35 to 37 are ML-KEM and numbers from 1024 up are for private use.
   tunnels, `phase1` policy-based ones. The matching phase 2 entry names it in `set phase1name`.
 - `set addke1` to `set addke7` hold the extra key exchanges. Those in phase 1 answer `first_exchange`,
   those in phase 2 answer `data_tunnel`. Phase 2 with `set pfs disable` is `not configured`.
+- When phase 1 has ML-KEM at both ends and phase 2 does not, a recording stays protected: the phase 2 keys are made
+  from phase 1. Say in `reasoning` that only the fresh exchange at each rekey is missing, not that the data is exposed.
 - `set ike-version 1` can't carry these. `set childless-ike` is worth quoting: whether the first data
   tunnel is protected without it is not settled.
 - Stopgap: Fortinet's name for a post-quantum pre-shared key is also PPK: `set ppk`, `set ppk-identity` and
   `set ppk-secret` in phase 1. `allow` lets a peer without it in, `require`
-  does not (see Change plan).
+  does not (see Change plan). It came to FortiOS long before ML-KEM, so look up its own first release: search
+  "post-quantum preshared key" with "RFC 8784".
 - Agentless (SSL) VPN: `vpn ssl settings`. It is in use when `set status enable` and a
   `set source-interface` are there. `set status` is on by default, so read the full file. `set tls-groups`
   holds its key exchange groups. Some models lack this section. The script does not list it in `vpns`:

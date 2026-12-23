@@ -44,6 +44,7 @@ rejected.
 | `answer` | `found`, `not in use` or `unconfirmed`. |
 | `reasoning` | One or two plain sentences. Always required. It is shown in the report. |
 | `evidence` | Saved lines: `file` is a file name in the device's `folder`, `text` is the whole line, word for word. Keep `<hidden>` as shown. When the same line is there for several entries, quote the line that names the entry (`edit "to-branch"`) just before it. |
+| `how` | How to fix it on this device, for an engineer who never did it: the setting and its value, with the real names from the saved config ("in phase 2 `to-hq-p2`, set `addke1 ml-kem-768`"). One to three short sentences, 400 characters at most. Give what can be done today; when nothing can, what to do in the meantime. Required on a VPN end that lacks ML-KEM. Give it for every other `not configured` use that the running release supports. Take the setting from a vendor page, never from memory, and never write a key: `<NEW-KEY>`. |
 
 **`found`** also needs:
 
@@ -120,7 +121,8 @@ what the script read for both key exchanges, and what `live` output shows. In th
 | `first_exchange` | The first key exchange (IKE): `post_quantum` (`in use`, `configured` or `not configured`) and at least one line of `evidence`. |
 | `data_tunnel` | The same for the data tunnel (IPsec), with its rekey and perfect forward secrecy (PFS). The weaker of the two decides. |
 | `support` | As for every use, for ML-KEM in a VPN. |
-| `stopgap` | A second three-part support answer, for a post-quantum pre-shared key (RFC 8784). Required on every end you answer for when either end's `support.running` is `no`. |
+| `stopgap` | A second three-part support answer, for a post-quantum pre-shared key (RFC 8784). Required on every end you answer for when either end's `support.running` is `no`. It is often the only thing that helps today, so search for it as hard as for ML-KEM: it has its own page, its own first release and its own list of models. |
+| `settings_match` | Required when both ends are inventory devices (`far_ends` names a `device`): `{"answer": "yes", "no" or "unknown", "why"}`. Lay the two saved configs side by side: the encryption, hash and key exchange groups of the first key exchange, then those of the data tunnel. `no` when an end offers nothing the other accepts: `why` names both settings. The report then says to check that VPN before anything is changed on it. `unknown` when a side is not saved. |
 | `far_end` | Optional. Only when you can tie an end the script left unpaired: `{"device", "name", "evidence"}`, where each evidence line also has its `device`. The lines must tie the two: the IKE identity one end sends and the other expects, each from its own config, or a NAT line with both addresses. Otherwise leave it unpaired. |
 | `crosses` | Optional, as for every use. Whether the link crosses the internet or a carrier: `{"answer": "yes", "no" or "unknown", "evidence"}`. A yes or no needs a saved line, such as an interface description. Leave it out when no line says so. |
 
@@ -144,15 +146,18 @@ You never rank. In the report's JSON `findings` is in order, and each has `rank`
 (1 to 5) and `rank_reason` in plain words:
 
 1. Unprotected links that cross the internet or a carrier, with data that must stay private for more than 5 years.
-2. Links set up for post-quantum encryption, but not confirmed.
+2. Links set up for post-quantum encryption, but not completely or not confirmed. A VPN with ML-KEM in the first key
+   exchange at both ends and not in the data tunnel is here: the data tunnel's keys are made from the first exchange.
 3. Other unprotected links that cross the internet or a carrier.
 4. Everything inside the network.
 5. Certificates and host keys, as their own list.
 
+Within a step, what can be done today comes before what needs an upgrade or the vendor.
+
 `rank` is null when there is nothing to do: confirmed in use, no change needed or not in use. The top-level
 `privacy` has `not_answered` (VPNs nobody answered for) and `saved_lines` (what was added to the inventory).
 
-Each finding also has its `next_step`, one line on what to do next, and `key`, the name `readiness.py plan
+Each finding also has its `next_step`, one or two sentences on what to do next, `when` it can be done, and `key`, the name `readiness.py plan
 --item` takes. You write neither.
 
 At the top level the script adds:
@@ -163,10 +168,13 @@ At the top level the script adds:
 | `seen_not_audited` | What the saved output shows and the inventory lacks. `what` is `VPN far end` (`address`, `why`, `seen_from`: `{"device", "vpn"}`) or `neighbor`, from CDP and LLDP (`kind`: `network device`, `phone`, `access point` or `host`; `name`, `address`, `platform`, `why`, `seen_from`: `{"device", "port"}`). |
 | `neighbors` | The devices a neighbor list was `read` from and `not_read` from, and how many neighbors gave `no_name`. |
 
-What the second pass prints also has `top_five` and `more_to_do`. An item of `top_five` has `what`,
-`status`, `next_step`, `why` and the `keys` of its findings: the same step for the same use on several
-devices is one item. `more_to_do` counts the items after those five. Certificates and host keys are in
-neither.
+What the second pass prints also has:
+
+| Field | What it holds |
+|---|---|
+| `vpns` | Each VPN: `vpn` (its two ends), `today` (`Yes`, `Set up, not proven`, `Partly`, `No` or `Not known`) and `why`. |
+| `top_five`, `after_those` | What to do, in order: `what`, `when`, `next_step`, `how` (`{"device", "how"}`), `check_first`, `why`, `source_not_opened`, `status` and the `keys` of its findings. The same step for the same use on several devices is one item, and all missing output is one item. `more_to_do` counts `after_those`. Certificates and host keys are in neither. |
+| `to_collect` | Each device with uses that wait for output: `uses` and `settle_with`. |
 
 ## support: three parts
 
@@ -204,8 +212,9 @@ device. A virtual image has `check_release` false and needs no entry.
 - **A page the script can't open** is not your mistake. www.cisco.com refuses scripts. Give the
   answer, the quote and the link anyway. The script then looks for the quote on a saved page: one an
   earlier run kept, or one the user saved from a browser (`vendor_pages` in the first pass). Found
-  there, it counts, and the report shows whose copy it is and its age. Not found, or no saved page: it
-  is kept as a lead, and the report says how to save the page.
+  there, it counts, and the report shows whose copy it is and its age. Not found, or no saved page: your
+  answer stands, and the report says that the script could not check the quote, with the link. So copy
+  the words from the page itself: nobody but the engineer catches a wrong one.
 - `url` is the address of the page you read, after any redirect. A saved page is matched by it. You
   can quote a file listed in `vendor_pages`: copy its `url`.
 - A page the script did open and that does not hold the quote is a rejection. Read the page

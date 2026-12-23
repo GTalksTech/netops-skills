@@ -201,8 +201,9 @@ Nothing has proven the answer yet. It always says what settles it. In a vulnerab
 matches the device's version but no call is proven, and it carries one reason: not judged yet, the
 saved output lacks what the condition needs, the advisory source could not be fetched, the proof could
 not be verified, or it looks not affected on a platform that is not lab-tested. In a post-quantum
-readiness audit: the saved output does not settle how a use of encryption is set up, or whether the
-device supports the change could not be checked on a vendor page.
+readiness audit: the saved output does not settle how a use of encryption is set up, or the vendor's
+pages do not say whether the device supports the change. A vendor page that only the script could not
+open does not make an answer unconfirmed: it stands, with a note (ADR 0008).
 _Avoid_: Possible, maybe affected, needs review (as a call of its own)
 
 **Lead**:

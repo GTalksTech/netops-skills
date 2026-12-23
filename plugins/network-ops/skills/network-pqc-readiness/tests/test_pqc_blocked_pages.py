@@ -80,6 +80,12 @@ def report(got):
     return Path(got["report"]["html"]).read_text(encoding="utf-8")
 
 
+def unread(got):
+    """The answer stands, and it is said that the script did not read its page."""
+    f = ssh_of(got)
+    return f["status"] and f["lead"] is None and not f["support"]["running"]["checked"]
+
+
 def closed(got, url=SSH_PAGE):
     return next(p for p in got["pages_not_opened"] if p["url"] == url)
 
@@ -90,7 +96,9 @@ def test_with_every_page_unreachable_the_audit_finishes_and_fills_nothing_in(mon
     code, got = audit(repo, lab.ssh())
     assert code == 0 and got["status"] == "done"
     f = ssh_of(got)
-    assert f["status"] == "Unconfirmed" and f["lead"] == "Not supported here"
+    assert unread(got) and f["status"] == "Not supported here"
+    assert "The script could not open the vendor's page itself" in report(got)      # beside the answer, not in its place
+    assert all(i["source_not_opened"] for i in got["top_five"] if f["key"] in i["keys"])
     assert not any(f["support"][p]["checked"] for p in ("running", "first_release", "planned"))
     assert {p["url"] for p in got["pages_not_opened"]} == {SSH_PAGE, BLOG}
     page, folder = report(got), repo.parent / "network-pqc-readiness" / "vendor-pages" / "from-browser"
@@ -216,10 +224,10 @@ def test_a_damaged_copy_is_no_copy(monkeypatch, repo, audit, damage):
         p.write_text(damage, encoding="utf-8")
     fail_all(monkeypatch)
     code, got = audit(repo, lab.ssh())
-    assert code == 0 and ssh_of(got)["status"] == "Unconfirmed"
+    assert code == 0 and unread(got)
 
 
-def test_a_copy_that_lacks_the_quote_keeps_the_answer_as_a_lead(monkeypatch, repo, audit):
+def test_a_copy_that_lacks_the_quote_does_not_count_as_checked(monkeypatch, repo, audit):
     lab.serve(monkeypatch)
     audit(repo, lab.ssh())
     fail_all(monkeypatch)
@@ -227,8 +235,7 @@ def test_a_copy_that_lacks_the_quote_keeps_the_answer_as_a_lead(monkeypatch, rep
     part = {"answer": "yes", "sources": [source(new, SSH_PAGE)]}
     code, got = audit(repo, lab.ssh(support=lab.support(running=part, first_release={
         "answer": "nothing found", "pages_checked": [SSH_PAGE]})))
-    f = ssh_of(got)
-    assert code == 0 and f["status"] == "Unconfirmed" and f["lead"] == "Supported, not configured"
+    assert code == 0 and unread(got) and ssh_of(got)["status"] == "Supported, not configured"
     assert "does not hold a quoted sentence" in closed(got)["what_to_do"]
     assert "does not hold this sentence" in report(got)
 
@@ -259,11 +266,11 @@ def test_a_page_saved_from_a_browser_is_read_and_marked_as_supplied(monkeypatch,
 def test_a_page_saved_after_the_report_is_read_on_the_next_judged_run(monkeypatch, capsys, repo, audit):
     fail_all(monkeypatch)
     _, got = audit(repo, lab.ssh())
-    assert ssh_of(got)["status"] == "Unconfirmed"
+    assert unread(got)
     drop(repo, "page.mhtml", mhtml())
     drop(repo, "blog.html", complete(BLOG, (lab.FX / "vendor-pages" / "cisco-blog-pqc-wan.html").read_text("utf-8")))
     code, got, _ = lab.command(monkeypatch, capsys, "--repo", repo, "--judged")
-    assert code == 0 and ssh_of(got)["status"] == "Not supported here"
+    assert code == 0 and ssh_of(got)["status"] == "Not supported here" and not unread(got)
     assert ssh_of(got)["support"]["planned"]["checked"] is True and PLANNED in report(got)
 
 
@@ -303,7 +310,7 @@ def test_a_file_that_cannot_be_matched_is_listed_and_not_used(monkeypatch, repo,
     fail_all(monkeypatch)
     drop(repo, name, content)
     code, got = audit(repo, lab.ssh())
-    assert code == 0 and ssh_of(got)["status"] == "Unconfirmed"
+    assert code == 0 and unread(got)
     row, = got["saved_pages_not_used"]
     assert row["file"] == name and why in row["why"]
     assert "1 saved page could not be used" in report(got)
@@ -329,7 +336,7 @@ def test_a_link_to_a_file_elsewhere_is_never_followed(monkeypatch, tmp_path, rep
     except OSError:
         pytest.skip("this system does not allow links")
     _, got = audit(repo, lab.ssh())
-    assert "not a plain file" in got["saved_pages_not_used"][0]["why"] and ssh_of(got)["status"] == "Unconfirmed"
+    assert "not a plain file" in got["saved_pages_not_used"][0]["why"] and unread(got)
 
 
 def test_nothing_in_a_saved_page_or_its_name_reaches_the_report_as_html(monkeypatch, repo, audit):

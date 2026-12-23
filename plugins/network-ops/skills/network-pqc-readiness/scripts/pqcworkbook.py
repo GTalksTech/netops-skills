@@ -30,7 +30,7 @@ TAKEN = ("{old} could not be replaced: it is probably open in Excel. It still ho
 FAILED = ("The {kind} could not be written ({error}). Close {name} if it is open and run the same command again. The page and "
           "the JSON file are complete.")
 TRIES = 9
-FINDINGS = ("Order", "Status", "Use of encryption", "Devices", "Name", "What to do next", "Why it has this place", "What was found",
+FINDINGS = ("Order", "Status", "Use of encryption", "Devices", "Name", "When", "What to do next", "How", "Why it has this place", "What was found",
             "Proof", "Works on the running release", "First release that adds it", "Planned", "Sources", "Ranking step",
             "Crosses the internet or a carrier", "Private for more than 5 years", "Lead, not a result", "Change plan key")
 SOURCES = ("Order", "Devices", "Use of encryption", "Question", "Answer", "Vendor's words", "Link", "Page date", "Checked",
@@ -39,7 +39,7 @@ CERTIFICATES = ("Device", "Name", "What it is", "Type", "Size in bits", "Expires
 SEEN = ("What", "Kind", "Name", "Address", "Model it gives", "Seen from", "Why it is here")
 UNCHECKED = ("What", "Item", "Why", "What to do")
 WIDTHS = {
-    "Findings": dict(zip(FINDINGS, (7, 20, 20, 22, 26, 46, 46, 40, 60, 14, 14, 24, 60, 30, 14, 14, 24, 22))),
+    "Findings": dict(zip(FINDINGS, (7, 20, 20, 22, 26, 18, 46, 46, 46, 40, 60, 14, 14, 24, 60, 30, 14, 14, 24, 22))),
     "Sources": dict(zip(SOURCES, (7, 22, 20, 34, 16, 70, 60, 12, 22, 24, 13, 10, 40))),
     "Certificates": dict(zip(CERTIFICATES, (22, 28, 24, 12, 10, 12, 10, 50, 34, 8))),
     "Seen, not audited": dict(zip(SEEN, (16, 18, 28, 18, 28, 50, 50))),
@@ -150,7 +150,8 @@ def finding_rows(rep):
         crosses = vpn["crosses"] if vpn else f.get("crosses")
         out.append({
             "Order": f["rank"], "Status": f["status"] or "Not in use", "Use of encryption": rep["use_titles"][f["use"]],
-            "Devices": " and ".join(say.devices(f)), "Name": f["name"], "What to do next": f["next_step"],
+            "Devices": " and ".join(say.devices(f)), "Name": f["name"], "What to do next": f["next_step"], "How": _lines(
+                (f"{e['device']}: " if vpn else "") + e["how"] for e in _ends(f) if e.get("how")), "When": f["when"],
             "Why it has this place": f["rank_reason"], "What was found": _lines(
                 (f"{e['device']}: " if vpn else "") + e["reasoning"] for e in _ends(f) if e["reasoning"]),
             "Proof": _proof(f), "Works on the running release": answers("running"),

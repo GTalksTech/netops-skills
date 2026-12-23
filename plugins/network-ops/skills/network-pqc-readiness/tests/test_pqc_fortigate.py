@@ -93,7 +93,7 @@ def vpn(post_quantum, one, two, name=None, **kw):
         {"file": P1, "text": t} for t in one]}, "data_tunnel": {"post_quantum": post_quantum, "evidence": [
             {"file": P2, "text": t} for t in two]}}
     del f["post_quantum"]
-    return f
+    return {**f, "how": "Set addke1 ml-kem-768 in phase 1 and phase 2."} if post_quantum == "not configured" else f
 
 
 def end_of(got, tunnel="branch"):

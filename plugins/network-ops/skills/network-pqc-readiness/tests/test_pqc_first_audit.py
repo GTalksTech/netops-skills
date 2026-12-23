@@ -256,20 +256,20 @@ def test_a_findings_file_that_is_missing_or_broken_is_rejected_not_a_crash(tmp_p
 
 
 # ---------- a page that can't be opened ----------
-def test_a_page_that_refuses_the_script_leaves_the_answer_unconfirmed_with_its_lead(tmp_path, monkeypatch, audit):
+def test_a_page_that_refuses_the_script_leaves_the_answer_standing_and_says_so(tmp_path, monkeypatch, audit):
     lab.serve(monkeypatch, blocked=["www.cisco.com"])
     repo = lab.network(tmp_path)
     code, got = audit(repo, lab.ssh())
     assert code == 0 and got["status"] == "done"
     f = ssh_of(got)
-    assert f["status"] == "Unconfirmed" and f["lead"] == "Not supported here" and SSH_PAGE in f["settled_by"]
+    assert (f["status"], f["lead"], f["settled_by"]) == ("Not supported here", None, None)
     assert f["support"]["running"] == {"answer": "no", "checked": False, "pages_checked": [], "sources": [
         {"url": SSH_PAGE, "quote": ONLY_26_1, "page_date": None, "checked": False, "copy": None}]}
     assert f["support"]["planned"]["checked"] is True               # Cisco's blog did open
     closed, = got["pages_not_opened"]
     assert (closed["url"], closed["why"], closed["needed_for"]) == (SSH_PAGE, "HTTP 403", [f"{LAB}: ssh"])
     page = Path(got["report"]["html"]).read_text(encoding="utf-8")
-    assert "could not be opened (HTTP 403)" in page and "Lead, not a result: Not supported here" in page
+    assert "could not be opened (HTTP 403)" in page and "The script could not open the vendor's page itself" in page
 
 
 def test_a_quote_from_a_page_that_did_open_is_still_rejected_when_others_are_blocked(tmp_path, monkeypatch, audit):
@@ -367,7 +367,7 @@ def test_a_page_that_opens_but_cannot_be_read_counts_as_not_opened(tmp_path, mon
     monkeypatch.setattr(lab.vendorpages, "http_get", get)
     repo = lab.network(tmp_path)
     code, got = audit(repo, lab.ssh())
-    assert code == 0 and ssh_of(got)["status"] == "Unconfirmed"
+    assert code == 0 and ssh_of(got)["support"]["running"]["checked"] is False
     assert why in got["pages_not_opened"][0]["why"]
 
 

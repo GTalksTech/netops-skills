@@ -16,24 +16,25 @@
 #               5. back-compat: no settings yet but ~/network-snapshots/inventory.yaml exists:
 #                  adopt that path, save it as the default, and say so once (`note`)
 #               6. nothing: RepoError code no_snapshot_repo. Never prompts, guesses or
-#                  creates a repo; the agent asks the user and runs --set-repo.
+#                  creates a repo; the message (lib/prereq) points to network-setup.
 # Settings:     NETOPS_CONFIG if set, else %APPDATA%\netops\config.yaml on Windows, else
 #               $XDG_CONFIG_HOME/netops/config.yaml (default ~/.config/netops/config.yaml).
 #               networks: {NAME: PATH}, default: NAME
 # Author:       G Talks Tech
 # GitHub:       github.com/GTalksTech/netops-skills (plugins/network-ops)
 # ============================================================
-import json
 import os
 import sys
 from pathlib import Path
 
 import yaml
 
+import prereq
+
 POINTER = ".netops.yaml"
 LEGACY = "~/network-snapshots"     # the default every skill used before 0.3.2
 FIRST_NAME = "main"                # the name a network gets when the user never picks one
-EXIT_CODE = 3                      # exit status when no repo can be found (argparse uses 2)
+EXIT_CODE = prereq.EXIT_CODE       # exit status when no repo can be found
 HEADER = ("# network-ops settings: where each network's snapshot repo lives.\n"
           "# Written by `snapshot.py --set-repo PATH [--network NAME]`; editing by hand is fine.\n")
 
@@ -153,8 +154,7 @@ def resolve(repo=None, network=None, cwd=None, env=None):
             note = (f"Found snapshots in {legacy} (the old default location) and saved it as your "
                     f"snapshot repo in {spath}. Change it with snapshot.py --set-repo PATH --replace.")
             return _loc(legacy, FIRST_NAME, "adopted", note)
-        raise RepoError("no_snapshot_repo", "no snapshot repo is set up yet: choose a folder and run "
-                        "snapshot.py --set-repo PATH (or pass --repo PATH)")
+        raise RepoError("no_snapshot_repo", prereq.message("no_snapshot_repo"))
     raise RepoError("no_snapshot_repo", f"several networks in {spath} and no default: pass --network NAME "
                     f"(one of {', '.join(sorted(nets))}) or put `network: NAME` in a {POINTER}",
                     networks=sorted(nets))
@@ -212,7 +212,9 @@ def announce(loc, stream=None):
     print(banner(loc), file=stream)
 
 
-def fail(err, stream=None):
-    """Print a RepoError as one JSON line on stderr and exit with EXIT_CODE."""
-    print(json.dumps(err.as_dict()), file=stream or sys.stderr)
-    sys.exit(EXIT_CODE)
+def fail(err, skill=None):
+    """Print a RepoError as one JSON line on stderr and exit with EXIT_CODE. skill: the skill that
+    stopped, named in the message when the repo was never set up."""
+    if err.code == "no_snapshot_repo" and not err.extra:    # with extra: another problem, its own message
+        prereq.stop(skill, err.code, settings=str(settings_path()))
+    prereq.relay(err.as_dict())

@@ -110,3 +110,10 @@ def test_a_failed_api_read_is_reported_and_the_snapshot_goes_on(lab, capsys):
                                     "error": rep["api"]["fortigate_logs"][0]["error"]}]
     assert "HTTP 401" in rep["api_failures"][0]["error"] and "r1" in rep["devices_ok"]
     assert rep["commit"]
+
+
+@pytest.mark.parametrize("device", ["fw-01", None])
+def test_an_api_that_can_be_read_keeps_the_run_going_without_an_ssh_password(lab, capsys, monkeypatch, device):
+    monkeypatch.delenv(snapshot.credentials.env_name("ro"))
+    rep = run(lab, capsys, device=device)       # fw-01: its API key works; no target: the FMC too
+    assert rep["devices_ok"] == [] and rep["failures"] and rep["api"]["fortigate_logs"][0]["ok"]

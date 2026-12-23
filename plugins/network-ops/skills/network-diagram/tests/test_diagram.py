@@ -192,12 +192,43 @@ def test_run_names_its_snapshot_repo_and_tag_finds_the_saved_one(repo, tmp_path)
     assert json.loads(r.stdout)["network"] == "lab"
 
 
+def stopped(*args, cwd=None):
+    r = subprocess.run([sys.executable, str(SCRIPTS / "diagram.py"), *args], capture_output=True, text=True, cwd=cwd,
+                       stdin=subprocess.DEVNULL)
+    assert r.returncode == 3 and r.stdout == ""
+    return json.loads(r.stderr.strip().splitlines()[-1])
+
+
+def test_nothing_collected_yet_offers_a_snapshot_not_setup(tmp_path):
+    empty = tmp_path / "snapshots"
+    empty.mkdir()
+    (empty / "inventory.yaml").write_text("devices:\n  - {name: r1, host: 10.0.0.1, site: hq}\n", encoding="utf-8")
+    err = stopped("run", "--repo", str(empty), "--no-export")
+    assert err["error"] == "no_snapshot" and "network-snapshot" in err["message"]
+    assert "network-setup" not in err["message"] and not (empty / "diagrams").exists()
+    f = tmp_path / "links.csv"
+    f.write_text("sw-a,Gi1/0/1,Gi1/0/1,sw-b\n", encoding="utf-8")
+    assert run("run", "--repo", str(empty), "--links", str(f), "--no-export")["links_by_kind"] == {"spreadsheet": 1}
+
+
+def test_a_snapshot_is_drawn_without_an_inventory_but_a_tag_needs_one(repo):
+    (repo / "inventory.yaml").unlink()
+    assert run("run", "--repo", str(repo), "--no-export", "--no-commit")["links_by_kind"]["neighbor"]
+    err = stopped("tag", "--repo", str(repo), "--device", "r1", "--role", "access")
+    assert err["error"] == "no_inventory" and "/network-ops:network-setup" in err["message"]
+
+
 def test_no_snapshot_repo_is_a_clear_error_unless_spreadsheet_only(tmp_path):
     r = subprocess.run([sys.executable, str(SCRIPTS / "diagram.py"), "run", "--no-export"],
                        capture_output=True, text=True, cwd=tmp_path)
-    assert r.returncode == 3 and json.loads(r.stderr.strip().splitlines()[-1])["error"] == "no_snapshot_repo"
+    err = json.loads(r.stderr.strip().splitlines()[-1])
+    assert r.returncode == 3 and err["error"] == "no_snapshot_repo" and "settings" in err
+    assert err["message"].startswith("network-diagram needs") and "/network-ops:network-setup" in err["message"]
     f = tmp_path / "links.csv"
     f.write_text("sw-a,Gi1/0/1,Gi1/0/1,sw-b\n", encoding="utf-8")
+    # a spreadsheet with no --out is asked for a folder, never sent to setup
+    err = stopped("run", "--links", str(f), "--no-export", cwd=tmp_path)
+    assert err["needs"] == "--out" and "--out DIR" in err["message"] and "network-setup" not in err["message"]
     rep = run("run", "--links", str(f), "--out", str(tmp_path / "out"), "--no-export", cwd=tmp_path)
     assert rep["repo"] is None and rep["git"] == "not committed (no snapshot repo)"
 

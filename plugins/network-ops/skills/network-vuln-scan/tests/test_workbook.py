@@ -267,7 +267,9 @@ def test_no_snapshot_repo_set_up_stops_with_the_shared_error(tmp_path, monkeypat
     monkeypatch.setattr(sys, "argv", ["vulnscan.py", "run", "--offline", "--unattended"])
     with pytest.raises(SystemExit) as e:
         vulnscan.main()
-    assert e.value.code == 3 and json.loads(capsys.readouterr().err)["error"] == "no_snapshot_repo"
+    err = json.loads(capsys.readouterr().err)
+    assert e.value.code == 3 and err["error"] == "no_snapshot_repo" and "settings" in err
+    assert err["message"].startswith("network-vuln-scan needs") and "/network-ops:network-setup" in err["message"]
 
 
 def test_an_id_not_in_the_report_says_so(net, monkeypatch, capsys, no_openpyxl):

@@ -9,8 +9,10 @@ You run a bundled script, then explain its report. The script never touches a de
 
 1. **The snapshot repo** that network-snapshot keeps (the one chosen on first use, or
    `--network NAME` / `--repo PATH`; the run prints `Snapshot repo: <path> (network: <name>)`):
-   each device's saved config and version output. With none set up yet the run exits with
-   `"error": "no_snapshot_repo"`: follow network-snapshot's first-time setup, then run again.
+   each device's saved config and version output. Exit code 3 means something the scan needs is
+   missing: give the user the `message` from the last line on stderr (JSON). When it names
+   `/network-ops:network-setup`, start that skill, then run again. On `"error": "no_snapshot"`,
+   offer to run network-snapshot first instead.
 2. **A local advisory cache** (`advisories/` in the scan folder, below) built from public
    sources: CVE.org, NVD, CISA KEV, FIRST EPSS, Palo Alto's advisory JSON.
 3. **Firewall threat logs.** A FortiGate with an API entry in the inventory has its IPS log read

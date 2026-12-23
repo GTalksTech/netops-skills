@@ -46,6 +46,10 @@ Files in this skill's folder:
 
 ## First-time setup (only if the run says the snapshot repo, inventory or a password is missing)
 
+When a run exits with code 3, give the user the `message` from the last line on stderr (JSON). When
+it names `/network-ops:network-setup`, start that skill: it does the steps below with the user, then
+run again. The steps are here for a user who wants to do them by hand.
+
 1. Python: find an interpreter that imports `netmiko`, `keyring` and `yaml`
    (`python3`, `python` or `py`). If none does, install from `requirements.txt` after the user
    agrees.

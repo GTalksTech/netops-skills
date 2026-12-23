@@ -32,7 +32,8 @@
 #               OS credential store. Never from files or arguments; never printed.
 #               The snapshot repo comes from the shared resolver (lib/snapshotrepo): no
 #               repo set up exits 3 with {"error": "no_snapshot_repo"} on stderr; every
-#               run prints "Snapshot repo: <path> (network: <name>)" on stderr.
+#               run prints "Snapshot repo: <path> (network: <name>)" on stderr. Missing
+#               packages, no inventory and no usable password stop it the same way (lib/prereq).
 # ============================================================
 import argparse
 import datetime as dt
@@ -46,20 +47,22 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import yaml
-
 import pluginlib  # noqa: F401  (puts plugins/network-ops/lib on sys.path)
-import api_collectors
-import credentials
-import devicelogin
-import hosttable
-import snapshotrepo
-from snapshotfiles import slug  # the file each command's output is saved to
+import prereq
+# before the first import that needs one; a health check is this script with --health
+prereq.require_packages("network-health-check" if "--health" in sys.argv else "network-snapshot")
+
+import api_collectors  # noqa: E402
+import credentials  # noqa: E402
+import devicelogin  # noqa: E402
+import hosttable  # noqa: E402
+import snapshotrepo  # noqa: E402
+from snapshotfiles import slug  # noqa: E402  (the file each command's output is saved to)
 # the read-only rule, shared with the skills that ask this script to run a command
-from snapshotfiles import check_command
+from snapshotfiles import check_command  # noqa: E402
 # the read-only login every skill that reads a device uses
-from devicelogin import conn_params, connect, is_unsupported
-from devicefacts.mask import redact
+from devicelogin import conn_params, connect, is_unsupported  # noqa: E402
+from devicefacts.mask import redact  # noqa: E402
 
 # a VRF name comes from device output, so it is untrusted text until it matches this
 VRF_NAME = re.compile(r"^[A-Za-z0-9_.:-]{1,32}$")
@@ -356,16 +359,35 @@ def git(repo, *args, check=True):
     return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=check).stdout
 
 
+def skill_name(args):
+    """The skill this run is for, named in the message when something it needs is missing."""
+    return "network-health-check" if args.health else "network-snapshot"
+
+
+def load_inventory(args, repo, skill):
+    """(path, inventory). A path the user gave (--inventory) that isn't there is their typo, not a
+    setup gap."""
+    path = Path(args.inventory) if args.inventory else repo / "inventory.yaml"
+    if args.inventory and not path.exists():
+        sys.exit(f"no inventory at {path}")
+    return path, prereq.read_inventory(skill, path)
+
+
+def has_secret(creds, name):
+    try:
+        return bool(creds.get(name))
+    except credentials.CredentialError:
+        return False
+
+
 def run(args):
+    skill = skill_name(args)
     loc = snapshotrepo.resolve(repo=args.repo, network=getattr(args, "network", None))
     snapshotrepo.announce(loc)
     repo = loc["path"]
-    inv_path = Path(args.inventory) if args.inventory else repo / "inventory.yaml"
-    if not inv_path.exists():
-        sys.exit(f"no inventory at {inv_path}: copy inventory.example.yaml there and edit it")
-    inv = yaml.safe_load(inv_path.read_text(encoding="utf-8"))
+    inv_path, inv = load_inventory(args, repo, skill)
     defaults = inv.get("defaults", {})
-    devices = [{**defaults, **d} for d in inv["devices"]]
+    devices = [{**defaults, **d} for d in inv.get("devices") or []]
     if args.site:
         devices = [d for d in devices if d.get("site") == args.site]
     if args.device:
@@ -374,6 +396,28 @@ def run(args):
     fmcs, fgts, api_problems = api_collectors.targets(inv, devices, args.site, args.device)
     if not devices and not fmcs:
         sys.exit("no devices match that target")
+
+    try:
+        creds = credentials.Credentials(inv.get("credentials"))
+    except credentials.CredentialError as e:
+        sys.exit(f"{inv_path}: {e}")
+    profiles, passwords, failures, results, locked = {}, {}, [], {}, []
+    for d in devices:
+        try:
+            profiles.setdefault(d["device_type"], load_profile(d["device_type"]))
+        except ValueError as e:
+            failures.append({"device": d["name"], "error": str(e)})
+            continue
+        try:
+            passwords[cred_key(d)] = creds.get(cred_key(d))  # one lookup per name, then cached
+        except credentials.CredentialError as e:
+            failures.append({"device": d["name"], "error": str(e)})
+            locked.append(cred_key(d))
+    # one device without a password is that device's failure; stop only when nothing can be read
+    if locked and not passwords and not fmcs and not any(has_secret(creds, e["credential"]) for e in fgts):
+        prereq.stop(skill, "no_password", names=list(dict.fromkeys(locked)), failures=failures)
+    failed = {f["device"] for f in failures}
+    todo = [d for d in devices if d["name"] not in failed]
 
     repo.mkdir(parents=True, exist_ok=True)
     if not (repo / ".git").exists():
@@ -385,24 +429,6 @@ def run(args):
     last_up = json.loads(up_file.read_text()) if up_file.exists() else {}
 
     taken_iso = dt.datetime.now().isoformat(timespec="seconds")
-    try:
-        creds = credentials.Credentials(inv.get("credentials"))
-    except credentials.CredentialError as e:
-        sys.exit(f"{inv_path}: {e}")
-    profiles, passwords, failures, results = {}, {}, [], {}
-    for d in devices:
-        try:
-            profiles.setdefault(d["device_type"], load_profile(d["device_type"]))
-        except ValueError as e:
-            failures.append({"device": d["name"], "error": str(e)})
-            continue
-        try:
-            passwords[cred_key(d)] = creds.get(cred_key(d))  # one lookup per name, then cached
-        except credentials.CredentialError as e:
-            failures.append({"device": d["name"], "error": str(e)})
-    failed = {f["device"] for f in failures}
-    todo = [d for d in devices if d["name"] not in failed]
-
     do_state = not getattr(args, "no_state", False)
     full = getattr(args, "full", False)
 
@@ -554,10 +580,7 @@ def run_asked(args):
     loc = snapshotrepo.resolve(repo=args.repo, network=getattr(args, "network", None))
     snapshotrepo.announce(loc)
     repo = loc["path"]
-    inv_path = Path(args.inventory) if args.inventory else repo / "inventory.yaml"
-    if not inv_path.exists():
-        sys.exit(f"no inventory at {inv_path}")
-    inv = yaml.safe_load(inv_path.read_text(encoding="utf-8")) or {}
+    inv_path, inv = load_inventory(args, repo, "network-snapshot")
     defaults = inv.get("defaults", {})
     by_name = {d["name"]: {**defaults, **d} for d in inv.get("devices") or []}
     try:
@@ -584,12 +607,16 @@ def run_asked(args):
         creds = credentials.Credentials(inv.get("credentials"))
     except credentials.CredentialError as e:
         sys.exit(f"{inv_path}: {e}")
-    ready = []
+    ready, locked = [], []
     for d, cmds in todo:
         try:
             ready.append((d, cmds, load_profile(d["device_type"]), creds.get(cred_key(d))))
         except (ValueError, KeyError, credentials.CredentialError) as e:
             failures.append({"device": d["name"], "error": str(e)})
+            if isinstance(e, credentials.CredentialError):
+                locked.append(cred_key(d))
+    if locked and not ready:
+        prereq.stop("network-snapshot", "no_password", names=list(dict.fromkeys(locked)), failures=failures)
 
     def work(item):
         d, cmds, prof, pw = item
@@ -693,7 +720,7 @@ def main():
             return
         run(args)
     except snapshotrepo.RepoError as e:
-        snapshotrepo.fail(e)
+        snapshotrepo.fail(e, skill_name(args))
 
 
 if __name__ == "__main__":

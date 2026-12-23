@@ -40,6 +40,9 @@ PAGER = re.compile(r"(?:-+\s*\(?more\b[^\n]*|<-+ *more[^\n]*|\(END\)|lines \d+-\
 INTERFACE = re.compile(r"[A-Za-z0-9][A-Za-z0-9/._:-]{0,63}")
 MODEL = re.compile(r"(?:[Cc]isco )?[A-Za-z0-9][A-Za-z0-9./+-]{1,29}")
 
+# How phones, access points and servers name themselves. In public ntc-templates neighbor samples: IP Phone,
+# AIR-, AP3G2-K9W8, "ArubaOS (MODEL", VMware and Linux. The other words were not found in what a neighbor
+# sends: unconfirmed, written from memory.
 ACCESS_POINT = re.compile(r"\bAIR-(?!CT)|(?<!-)\bC91\d\d|\bCW91\d\d|\bCisco AP Software|\bAP\w+-K9W\d|\bFortiAP|"
                           r"\bArubaOS \(MODEL|\bMeraki (?:MR|CW)\d|\bAccess Point\b", re.I)
 PHONE = re.compile(r"\bIP Phone\b", re.I)
@@ -69,6 +72,10 @@ def sighting(entry, protocol, device):
     platform = identify.from_neighbor(model, entry["description"])
     system = None if platform else identify.unsupported(text)
     known = platform or system
+    # CDP: a Cisco access point says Trans-Bridge, seen in a user's post, not in a Cisco document:
+    # https://community.cisco.com/t5/wireless/wireless-endpoint-cannot-communicate-with-default-gateway/m-p/2472339
+    # So Trans-Bridge is not taken as a sign of a switch. Some old Cisco switches say "Trans-Bridge Switch":
+    # https://www3-realm.cisco.com/en/US/docs/wireless/access_point/12.3_4_JA/configuration/guide/s34cdp.html
     if protocol == "cdp":
         network = bool({"Router", "Switch"} & set(caps)) if caps else None
         phone, radio = "Phone" in caps and not network, False

@@ -41,6 +41,7 @@ def test_lldp_off_reads_nothing():
     assert p.lldp_enabled("% LLDP is not enabled") is False
 
 
+# Shortened from Arista's format: https://www.arista.com/en/um-eos/eos-link-layer-discovery-protocol
 def test_lldp_arista_style():
     text = textwrap.dedent("""
         Interface Ethernet1 detected 1 LLDP neighbors:
@@ -55,6 +56,8 @@ def test_lldp_arista_style():
 LAB = Path(__file__).resolve().parents[2] / "skills" / "network-vuln-scan" / "tests" / "fixtures" / "lab-v2"
 
 
+# Real IOS output. It ends in "Management address(es):", which the samples in Cisco's CDP command reference
+# don't show: https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/cdp/command/cdp-cr-book/cdp-cr-a1.html
 def test_cdp_from_the_lab_gives_address_capabilities_and_version_text():
     [n] = p.cdp((LAB / "hq-edge-rtr-01" / "show-cdp-neighbors-detail.txt").read_text(encoding="utf-8"))
     assert (n["remote"], n["platform"], n["address"], n["capabilities"]) == (
@@ -62,19 +65,22 @@ def test_cdp_from_the_lab_gives_address_capabilities_and_version_text():
     assert n["description"].startswith("Cisco IOS Software [IOSXE]")
 
 
-# Format from Cisco documentation (no NX-OS in the lab).
+# No NX-OS in the lab. "Mgmt address(es):" and the rest of the layout are in Cisco's command reference:
+# https://www.cisco.com/c/en/us/td/docs/switches/datacenter/nexus5000/sw/interfaces/command/cisco_nexus_5000_interfaces_command_ref/show_commands.html
+# The "Device ID:name(serial)" form and the capability names are in a public ntc-templates test sample:
+# https://github.com/networktocode/ntc-templates/blob/master/tests/cisco_nxos/show_cdp_neighbors_detail/cisco_nxos_show_cdp_neighbors_detail.raw
 NXOS_CDP = """----------------------------------------
 Device ID:dc-sw-02(FDO00000001)
 System Name: dc-sw-02
 
 Interface address(es):
     IPv4 Address: 10.0.5.2
-Platform: N9K-C93180YC-EX, Capabilities: Router Switch IGMP Filtering Supports-STP-Dispute
+Platform: N9K-C9372TX, Capabilities: Router Switch IGMP Filtering Supports-STP-Dispute
 Interface: Ethernet1/1, Port ID (outgoing port): Ethernet1/2
 Holdtime: 130 sec
 
 Version:
-Cisco Nexus Operating System (NX-OS) Software, Version 9.3(5)
+Cisco Nexus Operating System (NX-OS) Software, Version 7.0(3)I5(1)
 
 Advertisement Version: 2
 Mgmt address(es):
@@ -86,7 +92,7 @@ Mgmt address(es):
 def test_cdp_prefers_the_management_address(newline):
     text = NXOS_CDP.replace("\n", newline)
     [n] = p.cdp(text)
-    assert (n["remote"], n["address"], n["platform"]) == ("dc-sw-02", "192.0.2.12", "N9K-C93180YC-EX")
+    assert (n["remote"], n["address"], n["platform"]) == ("dc-sw-02", "192.0.2.12", "N9K-C9372TX")
     assert n["capabilities"][:2] == ["Router", "Switch"] and "NX-OS" in n["description"]
     [n] = p.cdp(text.split("Mgmt address")[0])
     assert n["address"] == "10.0.5.2"
@@ -96,6 +102,9 @@ def test_cdp_prefers_the_management_address(newline):
 
 @pytest.mark.parametrize("newline", ["\n", "\r\n"])
 def test_lldp_gives_address_enabled_capabilities_and_description(newline):
+    # Both layouts follow public ntc-templates test samples, cisco_ios and arista_eos show_lldp_neighbors_detail:
+    # https://github.com/networktocode/ntc-templates/tree/master/tests
+    # Arista's system description is also in https://www.arista.com/en/um-eos/eos-link-layer-discovery-protocol
     ios = ("Local Intf: Gi1/0/1\nChassis id: aabb.cc00.0100\nPort id: Gi0/1\nSystem Name: acc-sw-02.lab.example\n\n"
            "System Description: \nCisco IOS Software, C2960X Software, Version 15.2(7)E\nCompiled by someone\n\n"
            "Time remaining: 96 seconds\nSystem Capabilities: B,R\nEnabled Capabilities: B\n"
@@ -105,12 +114,12 @@ def test_lldp_gives_address_enabled_capabilities_and_description(newline):
     assert n["description"] == "Cisco IOS Software, C2960X Software, Version 15.2(7)E Compiled by someone"
     eos = ('Interface Ethernet1 detected 1 LLDP neighbors:\n\n  Neighbor 001c.7300.0001/"Ethernet2", age 12 seconds\n'
            '  - Port ID     : "Ethernet2"\n  - System Name: "leaf-02.lab"\n'
-           '  - System Description: "Arista Networks EOS version 4.30.1F"\n'
+           '  - System Description: "Arista Networks EOS version 4.13.2F running on an Arista Networks DCS-7150S-64-CL"\n'
            "  - System Capabilities : Bridge, Router\n    Enabled Capabilities: Bridge, Router\n"
            "  - Management Address Subtype: IPv4 (1)\n    Management Address        : 10.0.0.32\n")
     [n] = p.lldp(eos.replace("\n", newline))
     assert (n["address"], n["capabilities"]) == ("10.0.0.32", ["B", "R"])
-    assert n["description"].startswith("Arista Networks EOS version 4.30.1F")
+    assert n["description"].startswith("Arista Networks EOS version 4.13.2F")
 
 
 def test_vlan_brief_wrapped_ports_and_reserved_vlans():

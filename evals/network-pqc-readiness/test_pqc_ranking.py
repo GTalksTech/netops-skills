@@ -45,7 +45,7 @@ def files():
 
 
 def vpn(device, n, far, on):
-    pages = {"answer": "nothing found", "pages_checked": [lab.SSH_PAGE]}
+    pages = {"answer": "nothing found", "pages_checked": [lab.SSH_PAGE, lab.BLOG]}
     said = "configured" if on else "not configured"
     proof = ("pqc mlkem768", "set pfs") if on else ("group 21", "set pfs group21")
     support = {"release": "26.1.1", "running": {"answer": "yes", "sources": [lab.source(lab.ONLY_26_1, lab.SSH_PAGE)]},

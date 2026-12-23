@@ -35,7 +35,7 @@ def cite(name, n=0):
 
 
 def looked(platform):
-    return {"answer": "nothing found", "pages_checked": [SRC["forti-hardening" if platform == "fortinet" else "cisco-ssh"]["url"]]}
+    return {"answer": "nothing found", "pages_checked": [SRC["forti-hardening" if platform == "fortinet" else "cisco-blog"]["url"]]}
 
 
 def supported(d, use):

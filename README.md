@@ -28,7 +28,7 @@ Add the marketplace once, then install the plugin:
 | network-vuln-scan | Read-only vulnerability scan from your snapshots: CVEs on the versions you run, checked against the features you have on, ranked with CISA's BOD 26-04 method. Preview. |
 | network-diagram | Editable draw.io diagram from your snapshots and/or a spreadsheet of links: physical, subnet and VLAN pages, including the firewalls and tunnels CDP/LLDP can't see. Read-only, kept in git next to the snapshots. |
 
-Setup, vendors and read-only account steps: [plugins/network-ops/README.md](plugins/network-ops/README.md).
+Setup and vendors: [plugins/network-ops/README.md](plugins/network-ops/README.md). Read-only account steps: [accounts.md](plugins/network-ops/skills/network-setup/references/accounts.md).
 
 ## Contributing
 

@@ -3,17 +3,21 @@
 # Script:       access.py
 # Purpose:      Try a quick login on every device in the inventory at once and say which ones the
 #               skills can reach, with a reason for each one they can't. Read-only: a login, and the
-#               platform's own command for the account's privilege level where it has one.
+#               platform's own command for the account's privilege level where it has one. With
+#               --commands, also what a default snapshot sends, on one device per platform.
 # Usage:        python access.py [--repo PATH | --network NAME] [--device NAME ...] [--failed]
-#                                [--workers N]
+#                                [--commands] [--workers N]
 #                 --device NAME   only this device (repeat for more)
 #                 --failed        only devices with no working login on record
+#                 --commands      then log in once more to one working device per platform and list
+#                                 the snapshot commands it refuses; their output is thrown away
 # Dependencies: netmiko, keyring, pyyaml (network-snapshot's requirements.txt).
 # Author:       G Talks Tech
 # GitHub:       github.com/GTalksTech/netops-skills (plugins/network-ops)
-# Notes:        Prints one JSON report: {kind, ready, counts, devices, stopped, ...}. "ready" is true
-#               when at least one inventory device has a working login on record. One attempt per
-#               device; a password that the first devices all refuse is not tried on the rest
+# Notes:        Prints one JSON report: {kind, ready, counts, devices, stopped, notice, level_unknown,
+#               commands (with --commands), ...}. notice: an admin account was used. Neither that nor
+#               a refused command changes "ready", which is true when at least one inventory device
+#               has a working login on record. One login test per device; a password that the first devices all refuse is not tried on the rest
 #               (logins.py). Results are kept in <repo>/.snapshot/setup/access.json, outside git and
 #               without secrets; a changed address or account makes a device's result void. When it
 #               can't start, it prints one JSON line on stderr and exits 3, like the other skills.
@@ -23,7 +27,9 @@ import datetime as dt
 import json
 import os
 import re
+import sys
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pluginlib  # noqa: F401  (puts plugins/network-ops/lib on sys.path)
@@ -32,9 +38,16 @@ import credentials
 import logins
 import snapshotrepo
 from devicelogin import is_unsupported
-from snapshotfiles import check_command, read_json
+from snapshotfiles import check_command, read_json, slug
 
 RESULTS = Path(".snapshot") / "setup" / "access.json"
+SNAPSHOT_SCRIPTS = Path(__file__).resolve().parents[2] / "network-snapshot" / "scripts"
+ADMIN_LEVEL = 15    # Cisco's highest; the only platform whose profile reads a level
+SPARSE = 5          # a config with fewer lines than this is not a whole config
+NOTICE = ("This is an admin account. Setup continues. With a read-only account the device itself blocks changes. "
+          "With an admin account the only protection is that these skills send read-only commands. network-push is "
+          "the only skill that changes a device, and it shows every command before anything is sent. Consider a "
+          "read-only account later.")
 
 
 def _account(device):
@@ -88,11 +101,82 @@ def quick_check(conn, job):
     return int(m.group(1)) if m else None
 
 
+def level_unknown(jobs, results):
+    """[{platform, note}] for each platform with a login whose account level could not be read."""
+    unread = {}
+    for job, r in zip(jobs, results):
+        if r["status"] == "ok" and r["value"] is None:
+            unread.setdefault(str(job.device["device_type"]), (job.profile, []))[1].append(r["device"])
+    return [{"platform": p, "note": (f"the account's level could not be read on {', '.join(names)}" if prof.get("privilege")
+                                     else "the skills can't read the account's level on this platform")
+             + ", so setup can't say whether it is read-only"} for p, (prof, names) in unread.items()]
+
+
+def load_snapshot():
+    """network-snapshot's engine, so the commands tried are the ones a snapshot sends."""
+    if str(SNAPSHOT_SCRIPTS) not in sys.path:
+        sys.path.append(str(SNAPSHOT_SCRIPTS))
+    import snapshot
+    return snapshot
+
+
+def config_seen(res, prof):
+    """Whether the device showed its config. The when: rules read it, so without it some commands are never sent."""
+    text = res["files"].get(slug(prof["commands"][0]["cmd"]), "")
+    return sum(1 for line in text.splitlines() if line.strip() and line[0] not in "!#") >= SPARSE
+
+
+def try_commands(job, snapshot):
+    """Run a default snapshot's commands on one device and report only which ones it refused."""
+    prof, out = job.profile, {"platform": str(job.device["device_type"]), "device": str(job.device["name"]),
+                              "credential": job.credential, "ran": 0, "refused": [], "no_answer": [],
+                              "config_read": None, "note": None}
+    try:
+        res = snapshot.collect(job.device, prof, job.password, state=True)
+    except Exception as e:  # the login test already counted; this only leaves the commands unproven
+        return {**out, "note": f"the commands could not be tried: {logins._why_no_login(e, job)[1]}"}
+    refused = list(dict.fromkeys(res["unsupported"] + res["unsupported_state"]))
+    no_answer = [e["cmd"] for e in res["command_errors"]]  # the error text can hold device output
+    note = []
+    if refused:
+        note.append("A refused command may be not permitted for this account or not supported on this device: "
+                    "the device's answer doesn't say which.")
+    seen = config_seen(res, prof)
+    if not seen:
+        note.append("The config was refused or came back nearly empty, so the account probably can't read it, and "
+                    "commands that depend on what is configured were not tried.")
+    if prof.get("vrfs") and not res["vrfs_read"]:
+        note.append("The VRF list could not be read, so the per-VRF commands were not tried.")
+    if res["uptime"] is None:
+        note.append(f"No uptime was found in the answer to '{prof['uptime']['cmd']}'.")
+    return {**out, "ran": res["run"]["commands_sent"] - len(refused) - len(no_answer), "refused": refused,
+            "no_answer": no_answer, "config_read": seen, "note": " ".join(note) or None}
+
+
+def command_check(jobs, results, snapshot, workers):
+    """try_commands on the first device of each platform that this run logged in to."""
+    chosen = {}
+    for job, r in zip(jobs, results):
+        if job.profile:
+            platform = str(job.device["device_type"])
+            if r["status"] == "ok" and not chosen.get(platform):
+                chosen[platform] = job
+            chosen.setdefault(platform, None)
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        tried = pool.map(lambda j: try_commands(j, snapshot), [j for j in chosen.values() if j])
+        done = {t["platform"]: t for t in tried}
+    return [done.get(p) or {"platform": p, "device": None, "credential": None, "ran": 0, "refused": [],
+                            "no_answer": [], "config_read": None,
+                            "note": "No device of this platform let the login in, so its commands were not tried."}
+            for p in chosen]
+
+
 def fail(code, message):
     snapshotrepo.fail(snapshotrepo.RepoError(code, message))
 
 
 def run(args):
+    snapshot = load_snapshot() if args.commands else None  # stops here, before any login, if packages are missing
     loc = snapshotrepo.resolve(repo=args.repo, network=args.network)
     snapshotrepo.announce(loc)
     repo = loc["path"]
@@ -111,12 +195,15 @@ def run(args):
         last = last_results(repo, devices)
         todo = [d for d in todo if last.get(str(d.get("name")), {}).get("status") != "ok"]
 
-    results = logins.run(logins.prepare(todo, creds), quick_check, workers=args.workers)
+    jobs = logins.prepare(todo, creds)
+    results = logins.run(jobs, quick_check, workers=args.workers)
     report = {"kind": "access-test", **snapshotrepo.report_fields(loc), "ready": False,
               "counts": dict(Counter(r["status"] for r in results)),
               "devices": [{"name": r["device"], "host": r["host"], "credential": r["credential"],
                            "status": r["status"], "reason": r["reason"], "privilege": r["value"]} for r in results],
-              "stopped": logins.stopped(results)}
+              "stopped": logins.stopped(results),
+              "notice": NOTICE if any((r["value"] or 0) >= ADMIN_LEVEL for r in results) else None,
+              "level_unknown": level_unknown(jobs, results)}
     try:
         if results:
             save(repo, todo, results)
@@ -124,6 +211,8 @@ def run(args):
         report["not_saved"] = f"{repo / RESULTS}: {e.strerror or type(e).__name__}"
     report["ready"] = (any(r["status"] == "ok" for r in results)
                        or any(r["status"] == "ok" for r in last_results(repo, devices).values()))
+    if snapshot:
+        report["commands"] = command_check(jobs, results, snapshot, args.workers)
     print(json.dumps(report, indent=1))
 
 
@@ -133,6 +222,8 @@ def main(argv=None):
     ap.add_argument("--network", help="use this network's snapshot repo")
     ap.add_argument("--device", action="append", default=[], metavar="NAME", help="only this device; repeat for more")
     ap.add_argument("--failed", action="store_true", help="only devices with no working login on record")
+    ap.add_argument("--commands", action="store_true",
+                    help="also try a snapshot's commands on one device per platform")
     ap.add_argument("--workers", type=int, default=logins.WORKERS, help="logins at once (default %(default)s)")
     args = ap.parse_args(argv)
     try:

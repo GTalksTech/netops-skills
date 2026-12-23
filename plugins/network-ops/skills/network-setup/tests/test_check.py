@@ -48,6 +48,15 @@ def run(capsys, *argv):
     return rep, {i["id"]: i for i in rep["items"]}
 
 
+def logged_in(repo, *names, status="ok", host="10.0.0.1"):
+    """What access.py leaves behind (tests/test_access.py checks the two together)."""
+    folder = repo / ".snapshot" / "setup"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "access.json").write_text(json.dumps({"devices": {n: {
+        "host": host, "credential": "svc-netops-ro", "username": "svc-netops-ro", "status": status,
+        "reason": None if status == "ok" else "why"} for n in names}}), encoding="utf-8")
+
+
 def files(folder):
     return {p.relative_to(folder).as_posix(): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
 
@@ -62,7 +71,7 @@ def test_a_new_computer_is_told_about_the_packages_before_any_is_installed():
     for package in ("netmiko", "keyring", "pyyaml"):
         assert package in items["packages"]["detail"]
     assert sys.executable in items["packages"]["fix"] and "pip install" in items["packages"]["fix"]
-    assert [items[i]["status"] for i in ("snapshot_repo", "inventory", "password")] == ["waiting"] * 3
+    assert [items[i]["status"] for i in ("snapshot_repo", "inventory", "password", "login")] == ["waiting"] * 4
 
 
 def test_with_the_packages_in_place_the_snapshot_repo_is_next(store, capsys):
@@ -98,6 +107,7 @@ def test_a_password_can_be_checked_before_the_inventory_exists(store, repo, caps
 def test_everything_in_place_is_ready_and_checking_again_changes_nothing(store, repo, capsys, isolated_settings):
     (repo / "inventory.yaml").write_text(INVENTORY, encoding="utf-8")
     store[("netops-skills", "svc-netops-ro")] = SECRET
+    logged_in(repo, "core-01")
     before = files(repo), files(isolated_settings)
     first, items = run(capsys)
     second, _ = run(capsys)
@@ -110,6 +120,7 @@ def test_everything_in_place_is_ready_and_checking_again_changes_nothing(store, 
 def test_a_password_from_an_environment_variable_counts(store, repo, monkeypatch, capsys):
     (repo / "inventory.yaml").write_text(INVENTORY, encoding="utf-8")
     monkeypatch.setenv("NETOPS_SECRET_SVC_NETOPS_RO", SECRET)
+    logged_in(repo, "core-01")
     rep, items = run(capsys)
     assert rep["ready"] is True
     assert "NETOPS_SECRET_SVC_NETOPS_RO" in items["password"]["detail"]
@@ -119,6 +130,7 @@ def test_one_missing_password_of_two_does_not_block(store, repo, capsys):
     (repo / "inventory.yaml").write_text(INVENTORY + "  - {name: fw-01, host: 10.0.0.2, site: hq, "
                                          "device_type: fortinet, credential: fw-ro}\n", encoding="utf-8")
     store[("netops-skills", "svc-netops-ro")] = SECRET
+    logged_in(repo, "core-01")
     rep, items = run(capsys)
     assert rep["ready"] is True
     assert items["password"]["not_found"] == ["fw-ro"]
@@ -150,6 +162,7 @@ def test_a_saved_repo_whose_folder_is_gone_is_missing(store, repo, capsys):
 def test_optional_extras_fit_the_inventory_and_never_block(store, repo, capsys):
     (repo / "inventory.yaml").write_text(INVENTORY.replace("cisco_ios", "arista_eos"), encoding="utf-8")
     store[("netops-skills", "svc-netops-ro")] = SECRET
+    logged_in(repo, "core-01")
     rep, items = run(capsys)
     optional = {i for i, v in items.items() if not v["required"]}
     assert rep["ready"] is True and optional == {"nvd_key"}
@@ -159,3 +172,39 @@ def test_optional_extras_fit_the_inventory_and_never_block(store, repo, capsys):
     optional = {i for i, v in items.items() if not v["required"]}
     assert optional == {"cisco_psirt_key", "nvd_key", "fortigate_api_user"}
     assert all(items[i]["for"].startswith("vulnerability scan") for i in optional)
+
+
+def test_a_login_is_needed_and_comes_after_the_password(store, repo, capsys):
+    (repo / "inventory.yaml").write_text(INVENTORY, encoding="utf-8")
+    rep, items = run(capsys)
+    assert rep["next"] == "password" and items["login"]["status"] == "waiting"
+    store[("netops-skills", "svc-netops-ro")] = SECRET
+    rep, items = run(capsys, "--repo", str(repo))
+    assert (rep["ready"], rep["next"]) == (False, "login")
+    assert "no login tried yet" in items["login"]["detail"]
+    assert "access.py" in items["login"]["fix"] and str(repo) in items["login"]["fix"]
+
+
+def test_one_working_login_is_enough_and_the_others_are_listed(store, repo, capsys):
+    (repo / "inventory.yaml").write_text(INVENTORY + "  - {name: sw-02, host: 10.0.0.1, site: hq, "
+                                         "device_type: cisco_ios}\n", encoding="utf-8")
+    store[("netops-skills", "svc-netops-ro")] = SECRET
+    logged_in(repo, "core-01", "sw-02", status="timed_out")
+    rep, items = run(capsys)
+    assert rep["next"] == "login" and items["login"]["detail"].startswith("0 of 2")
+    assert [f["device"] for f in items["login"]["failed"]] == ["core-01", "sw-02"]
+    saved = repo / ".snapshot" / "setup" / "access.json"
+    data = json.loads(saved.read_text(encoding="utf-8"))
+    data["devices"]["core-01"]["status"] = "ok"
+    saved.write_text(json.dumps(data), encoding="utf-8")
+    rep, items = run(capsys)
+    assert rep["ready"] is True and "sw-02: timed out" in items["login"]["detail"]
+
+
+def test_a_login_to_an_old_address_or_a_removed_device_does_not_count(store, repo, capsys):
+    (repo / "inventory.yaml").write_text(INVENTORY, encoding="utf-8")
+    store[("netops-skills", "svc-netops-ro")] = SECRET
+    logged_in(repo, "core-01", host="10.0.0.99")
+    assert run(capsys)[0]["next"] == "login"
+    logged_in(repo, "gone-01")
+    assert run(capsys)[0]["next"] == "login"

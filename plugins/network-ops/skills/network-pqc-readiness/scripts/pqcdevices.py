@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
 import devicefacts
+import pqccerts
 import snapshotage
 from snapshotfiles import slug
 
@@ -48,7 +49,7 @@ def _answer_for(folder, platform):
 
 def read(repo, inventory, platforms, site=None, device=None):
     """(covered, not covered): covered devices as {name, site, platform, folder, model, release,
-    virtual_image, check_release, answer_for, notes}; the others as {name, site, platform, why}."""
+    virtual_image, check_release, answer_for, certificates, notes}; the others as {name, site, platform, why}."""
     readers = devicefacts.load_platforms()
     covered, others = [], []
     for d in in_scope(inventory, site, device):
@@ -71,7 +72,8 @@ def read(repo, inventory, platforms, site=None, device=None):
                         "virtual_image": virtual,
                         # a virtual image is no hardware model, and an unread model or release can't be judged
                         "check_release": bool(rec["model"] and rec["version"] and not virtual),
-                        "answer_for": _answer_for(folder, cfg), "notes": rec["notes"]})
+                        "answer_for": _answer_for(folder, cfg),
+                        "certificates": pqccerts.saved(folder, cfg.get("saved_keys")), "notes": rec["notes"]})
     return covered, others
 
 

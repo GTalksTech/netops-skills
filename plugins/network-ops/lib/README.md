@@ -18,6 +18,7 @@ One Python package per job, each a folder directly under `lib/`:
 | `topology/` | Devices and links from saved show output: CDP/LLDP neighbor links, subnet and tunnel links, port-channels, VLANs, trunks, spreadsheet links | network-diagram |
 | `devicefacts/tables.py` | Rows from host and link tables: ARP, MAC table, trunks, CDP/LLDP, DHCP snooping and server bindings, FortiGate ARP and interface addresses; `norm_mac`, `short_if` | hosttable |
 | `snapshotrepo/` | Which snapshot repo a run uses (flags, `NETOPS_REPO`, a `.netops.yaml` pointer, the saved default), and `--set-repo`'s writer of the user settings file (ADR 0003) | network-snapshot (and health check through it), network-diagram, network-push |
+| `askedcommands/` | Which read-only command network-snapshot would run for one a skill needs (`runnable`), and the run of the commands the user said yes to through `snapshot.py --run-commands` (`run`) | network-vuln-scan, network-pqc-readiness |
 | `snapshotage/` | When each device's saved output was taken (network-snapshot's last run report, else git), and an age in words | network-vuln-scan, network-pqc-readiness |
 | `datafolder/` | The folder a skill keeps one network's data in, outside git: read from the inventory, refused inside the snapshot repo, saved there keeping comments | network-vuln-scan, network-pqc-readiness |
 | `hosttable/` | The host table: those rows joined into one row per address (ip, mac, vrf, vlan, device, port, kind, sources, note), CSV in and out, new and gone since the last run | network-snapshot |

@@ -6,20 +6,23 @@ description: Read-only audit of how ready a network is for post-quantum encrypti
 # Network post-quantum readiness
 
 You read the saved output and the vendor's pages and answer. A bundled script checks your answers
-and writes the report. It reads files only and never touches a device.
+and writes the report. It works from saved files. When an answer needs output the snapshot lacks, it
+asks the user, and only after a yes does network-snapshot run those read-only commands.
 
 It answers for SSH on Cisco IOS XE today. The report lists every other use and platform as not
 covered yet: say so, and never let the user read silence as a pass.
 
 ## Rules
 
-- Read-only. Never connect to a device, change one, or offer to push a change.
+- Read-only. Never connect to a device, change one, or offer to push a change. Never run a device
+  command yourself or start network-snapshot's `--run-commands`: the script does that.
 - Never send device names, addresses or configs to an outside service. Search by product, release
   and feature only.
 - Never answer vendor support from memory, and never write a status yourself. The script works it
   out.
 - When the script prints `"status": "question"`, ask the user its `question` word for word. Then run
-  the same command with the flag of their answer. Never answer for them.
+  the same command with the flag of their answer. Never answer for them, and never add
+  `--run-missing` or `--skip-missing` on your own.
 - The report names real weak spots. Keep it local.
 
 ## Run
@@ -36,11 +39,19 @@ first-time setup, then run again.
    for, the files to look in and the age of the snapshot. Tell the user how old the snapshot is. If
    it is days old, suggest a new one with network-snapshot before you go on.
 2. **Your answers.** Read `findings_format`, then the `notes` of each platform listed. Read the
-   saved files, look up support on the vendor's pages, and write `findings_file`.
+   saved files, look up support on the vendor's pages, and write `findings_file`. Where missing
+   output would settle an answer, name the exact command in its `commands`.
 3. **Second pass.** Run the same command with `--judged`.
    - `"status": "rejected"` (exit code 1): nothing was reported. Each entry of `rejected` names the
      device, the use and the reason. Go back to the saved output or the page and correct it. When
      nothing settles it, the answer is `unconfirmed`. Then run `--judged` again.
+   - `"status": "question"`: output is missing. Show the user every command and device it lists.
+     - **Yes** (`--run-missing`): network-snapshot runs only those commands. When any output was
+       saved, you get `"status": "judge"` again: go back to step 2, read each device's
+       `asked_output` too, and correct the findings file. Then run `--judged` without
+       `--run-missing`. When nothing was saved, the report is written.
+     - **No** (`--skip-missing`): nothing runs, those answers stay as they are, and the report is
+       written.
    - `"status": "done"`: the report is written.
 
 ## Tell the user
@@ -54,9 +65,14 @@ In this order, in plain words:
    adds it or what is planned. Never suggest new hardware when `planned` was not checked.
 4. What stays open: `Unconfirmed` items with what settles each, and the pages in `pages_not_opened`
    for the user to open. A `lead` is what the evidence suggests, never a result.
-5. What was not covered: `not_covered` and `uses_not_covered`.
+5. `missing_output`: what the user declined, and two lists to keep apart. `refused` is a command the
+   device or a guard turned down: give its `why` and the `permission` that fixes it, for the user to
+   change. `not_run` never got an answer, such as a device that could not be reached: give its `why`.
+   After either is fixed, a new audit asks again.
+6. What was not covered: `not_covered` and `uses_not_covered`.
 
 Never say that every use of encryption was found.
 
 Python 3.9+ with `pyyaml`. The second pass needs HTTPS to the vendors' sites. Without it the audit
-still finishes, and the support answers stay unconfirmed.
+still finishes, and the support answers stay unconfirmed. Running missing commands needs what
+network-snapshot needs (`netmiko`, `keyring`, the read-only account): use the Python it runs with.

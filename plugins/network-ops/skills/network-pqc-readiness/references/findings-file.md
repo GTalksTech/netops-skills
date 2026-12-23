@@ -74,6 +74,21 @@ rejected.
 never saved proves nothing. It needs `settled_by`: what would settle it, such as the exact show
 command. `lead` is optional: what you think it is, shown beside the answer and never counted.
 
+**`commands`** is optional, on an `unconfirmed` answer, or on a `found` one that only live output can
+confirm: a list of the exact read-only commands whose output would settle it on this device, such as
+`["show ip ssh"]`. The script asks the user once and runs nothing without a yes.
+
+- Only `show`, `get` and `display` commands, with real values in them. Spell each word out. An output
+  filter (`| include ...`) is left off, and the whole output is saved.
+- Name only commands whose output is not saved yet, and only those that would change the answer.
+- A command whose output can hold keys is refused, and so is anything behind `diagnose`. Put it in
+  `settled_by` instead, for the user to run.
+- `settled_by` is still required: it is what the report shows when the command does not run.
+- After a yes, the new files are in the device's `asked_output`. Quote them as `evidence` like any
+  saved file, and take the command out of `commands`. For `absent`, only the use's `look_in` counts.
+- A command in `missing_output` was already run, declined, refused or not run in this audit. It is not
+  asked about again.
+
 ## support: three parts
 
 All three are required on every `found` use, also when the first answer is yes. `release` is the

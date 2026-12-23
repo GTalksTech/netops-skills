@@ -305,3 +305,12 @@ def test_ios_snmpv3_users_are_committed_and_listening_udp_ports_are_state():
     where = {k: [e["cmd"] for e in prof[k]] for k in ("commands", "state_commands")}
     assert "show snmp user" in where["commands"] and "show udp" in where["state_commands"]
     assert "show udp" not in where["commands"]
+
+
+def test_state_never_reaches_a_git_repo_the_user_made_without_a_gitignore(lab, capsys):
+    git = lambda *a: subprocess.run(["git", "-C", str(lab.repo), *a], check=True, capture_output=True, text=True).stdout
+    git("init", "-q")
+    snapshot.run(lab.args)
+    files = git("ls-tree", "-r", "--name-only", "HEAD").split()
+    assert "hq/r1/show-running-config.txt" in files and not [f for f in files if f.startswith(".snapshot")]
+    assert (lab.repo / ".snapshot" / "state" / "hq" / "r1" / "show-ip-arp.txt").is_file()

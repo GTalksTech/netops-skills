@@ -168,6 +168,7 @@ def test_show_running_config_filters_give_the_exact_lines_with_file_and_line(tmp
     sec = evidence.run("show running-config | section router bgp", f, CONFIG)
     assert shown(sec) == [(6, "router bgp 65001"), (7, " neighbor 10.0.0.2 remote-as 65002"),
                           (8, " address-family ipv4"), (9, "  neighbor 10.0.0.2 activate")]
+    assert shown(evidence.run("show running-configuration | section router bgp", f, CONFIG)) == shown(sec)
     beg = evidence.run("show run | begin ^ip http", f, CONFIG)
     assert shown(beg) == [(11, "ip http server"), (12, "snmp-server community <hidden> RO")]     # secret hidden
     exc = evidence.run("show running-config | exclude ^ |^!|snmp", f, CONFIG)

@@ -16,7 +16,8 @@ switchport, trunks, status), VLANs and private VLANs, VTP, EtherChannel, LACP an
 spanning tree per VLAN, HSRP / VRRP / GLBP, CDP and LLDP neighbors, VRFs with RD and route
 targets, routing protocols globally and per VRF, routes in every VRF (IPv4, and IPv6 when
 configured) with counts per VRF, OSPF interfaces and neighbors, EIGRP neighbors, BGP sessions in
-every address family, DHCP snooping, VXLAN VNIs, ACLs, SSH, SNMPv3 users (no keys).
+every address family, DHCP snooping, VXLAN VNIs, ACLs, SSH, SNMPv3 users (`show snmp user`,
+refused at privilege 5 unless the account is allowed it).
 
 **Device state (not diffed):** ARP globally and per VRF, IPv6 neighbors, MAC address table, DHCP
 server and snooping bindings, device-tracking (Catalyst 9000), 802.1X / MAB sessions, full

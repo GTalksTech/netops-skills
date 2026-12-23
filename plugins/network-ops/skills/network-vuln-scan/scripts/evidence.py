@@ -69,7 +69,7 @@ def split(command):
 
 def _is_running_config(base):
     w = base.lower().split()
-    return len(w) == 2 and w[0] == "show" and len(w[1]) >= 3 and "running-config".startswith(w[1])
+    return len(w) == 2 and w[0] == "show" and len(w[1]) >= 3 and "running-configuration".startswith(w[1])
 
 
 def _asa_section(base):

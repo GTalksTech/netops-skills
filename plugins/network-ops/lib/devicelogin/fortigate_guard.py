@@ -1,5 +1,5 @@
 # ============================================================
-# Script:       fortigate_guard.py
+# Module:       devicelogin.fortigate_guard
 # Purpose:      A read-only SSH connection to a FortiGate. Netmiko's Fortinet driver
 #               (checked in 4.8.0, netmiko/fortinet/fortinet_ssh.py) turns paging off by
 #               writing config ('config system console' / 'set output standard' / 'end'),
@@ -8,10 +8,11 @@
 #               it reads the console mode with 'get system console' and refuses the device,
 #               with the one-line fix, when the mode is not 'standard' or cannot be read.
 # Usage:        conn = fortigate_guard.connect(**netmiko_params)   # raises ReadOnlyRefused
+#               (devicelogin.connect calls it for every FortiGate)
 # Author:       G Talks Tech
 # Notes:        VDOM-mode FortiGates are refused: their console mode cannot be read without
 #               'config global'. Whether to support them is an open decision.
-#               tests/test_fortigate_guard.py checks the installed driver still has the
+#               lib/tests/test_fortigate_guard.py checks the installed driver still has the
 #               methods overridden here.
 # ============================================================
 import re

@@ -18,6 +18,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
+import prereq
+
 DEFAULT_MAX_AGE_HOURS = 24
 SETTING = "snapshot_max_age_hours"          # under 'vuln_scan:' in the inventory
 SNAPSHOT_TIMEOUT = 3600                     # seconds network-snapshot may take before it is stopped
@@ -136,13 +139,14 @@ def question(res, total):
 
 def run_snapshot(script, repo, site=None, device=None, timeout=SNAPSHOT_TIMEOUT):
     """Run network-snapshot's script for the same scope, read-only, with no terminal to prompt on.
-    Returns {ok, command, error}. Its own report lands in <repo>/.snapshot/last-report.json."""
+    Returns {ok, command, error, stopped}; stopped: the error it stopped with when something it needs
+    is missing (lib/prereq). Its own report lands in <repo>/.snapshot/last-report.json."""
     argv = [sys.executable, str(script), "--repo", str(repo)]
     if site:
         argv += ["--site", site]
     if device:
         argv += ["--device", device]
-    res = {"ok": False, "command": " ".join(["snapshot.py"] + argv[2:]), "error": None}
+    res = {"ok": False, "command": " ".join(["snapshot.py"] + argv[2:]), "error": None, "stopped": None}
     try:
         p = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -152,8 +156,8 @@ def run_snapshot(script, repo, site=None, device=None, timeout=SNAPSHOT_TIMEOUT)
         res["error"] = f"could not start network-snapshot: {type(e).__name__}: {e}"
         return res
     if p.returncode:
-        tail = (p.stderr.strip().splitlines() or [f"exit code {p.returncode}"])[-1]
-        res["error"] = f"network-snapshot stopped: {tail[:300]}"
+        res["stopped"], text = prereq.why_stopped(p.stderr)
+        res["error"] = f"network-snapshot stopped: {(text or f'exit code {p.returncode}')[:300]}"
     else:
         res["ok"] = True
     return res

@@ -17,7 +17,7 @@
 # fmc:
 #   - {name: hq-fmc, host: fmc.example.net, site: hq, username: svc-netops-ro, credential: fmc-ro}
 defaults:
-  username: claude-ro          # a read-only account (see README for each vendor)
+  username: claude-ro          # a read-only account (network-setup/references/accounts.md)
   device_type: cisco_ios
 devices:
   - {name: hq-edge-rtr-01,  host: 192.168.1.231, site: hq}

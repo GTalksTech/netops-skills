@@ -5,11 +5,14 @@ you get every skill, including the ones that ship with future videos.
 
 | Skill | What it does |
 |---|---|
+| network-setup | Start here. Gets everything ready: checks what is missing, finds your devices from one address over CDP and LLDP (it logs in only to the ones you approve), tests the logins and offers the first snapshot. Never changes a device. New: lab-tested on Cisco IOS and FortiGate |
 | network-snapshot | Read-only snapshot of every device, saved to git, with what changed since last time, plus ARP, MAC and DHCP tables and a host table of where each address sits |
 | network-push | Puts an approved change on the network: shows every switch command in the approval prompt, pushes one device at a time (descriptions can batch) with a separate change account, stops on errors, logs what it sent |
 | network-health-check | Is the network healthy right now: whole network, one site or one device. Read-only; findings worst first with evidence and fix, then what checked out healthy |
 | network-vuln-scan | Read-only vulnerability scan from your snapshots: CVEs on the versions you run, whether the affected feature faces the internet, and what to patch first (preview) |
 | network-diagram | Editable draw.io diagram from your snapshots and/or a spreadsheet of links: physical, subnet and VLAN pages, including the firewalls and tunnels CDP/LLDP can't see, spanning-tree roots and blocked ports, and OSPF/EIGRP/BGP adjacencies. Read-only; kept in git next to the snapshots |
+
+First time? Run `/network-ops:network-setup`.
 
 ## network-snapshot
 
@@ -205,7 +208,15 @@ unattended too, see [network-vuln-scan, Fully automatic](#fully-automatic-option
 
 ## Set up (once)
 
-1. **A read-only account on every device.** See the table below. The skill never configures
+Run `/network-ops:network-setup`. It checks what is already in place and helps with the rest: the
+Python packages, the snapshot repo, a read-only account, the password, the inventory and a login test.
+Give it the address of one core device and it finds the others through CDP and LLDP, one hop at a time,
+logging in only to addresses you approve. Rerun it any time to add devices or find out what is wrong.
+
+To do it by hand instead:
+
+1. **A read-only account on every device.** The recipes are in
+   [accounts.md](skills/network-setup/references/accounts.md). The skill never configures
    anything, but a read-only account means it can't, even by mistake.
 2. **A snapshot repo.** One git repo per network holds its snapshots, kept outside your project
    folders: the network outlives any project, and its configs are too sensitive for a project
@@ -221,8 +232,8 @@ unattended too, see [network-vuln-scan, Fully automatic](#fully-automatic-option
    later with `--set-repo PATH --replace`. More than one network: add `--network NAME` when you
    set each one, then pick one per run with `--network NAME`, or put a `.netops.yaml` holding
    `network: NAME` in a project folder (it holds no data, so it's safe to commit). The settings
-   live in `%APPDATA%\netops\config.yaml` on Windows and `~/.config/netops/config.yaml`
-   elsewhere (`NETOPS_CONFIG` overrides). Upgrading from 0.3 with snapshots in
+   live in `~/.config/netops/config.yaml`, on Windows too (`NETOPS_CONFIG` overrides). Settings
+   saved in `%APPDATA%\netops` by 0.4.1 or older are copied over on the first run. Upgrading from 0.3 with snapshots in
    `~/network-snapshots`: the first run finds them, saves that folder and says so.
 3. **An inventory.** Copy `skills/network-snapshot/inventory.example.yaml` to
    `inventory.yaml` in your snapshot repo and list your devices: name, IP or hostname, site, and
@@ -311,6 +322,30 @@ it.
 | HPE ArubaOS-Switch | `hp_procurve` | Untested: written from HPE Aruba docs |
 | Nokia SR OS | `nokia_sros` | Untested: written from Nokia docs |
 
+**Finding devices (network-setup).** Run in our lab on 2026-12-23 with a read-only account: discovery on
+Cisco IOS, and a FortiGate added from a list. Discovery is untested on every other platform. This is what
+each one's recognition was checked against, and whether its neighbor list can be read. Where it can't, the
+device is still added and you name its neighbors.
+
+| Platform | Recognized after login | Recognized as a neighbor | Its neighbors are read |
+|---|---|---|---|
+| Cisco IOS / IOS-XE (`cisco_ios`) | Lab output | Lab output | Yes |
+| Cisco NX-OS (`cisco_nxos`) | Public sample output | Public sample output | Yes |
+| Cisco ASA (`cisco_asa`) | Documented output | Unconfirmed | None |
+| Arista EOS (`arista_eos`) | Public sample output | Documented output | Yes |
+| Juniper Junos (`juniper_junos`) | Public sample output | Public sample output | Not yet |
+| Fortinet FortiGate (`fortinet`) | Documented output | Unconfirmed | Not yet |
+| Palo Alto PAN-OS (`paloalto_panos`) | Documented output | Public sample output | Not yet |
+| HPE Aruba AOS-CX (`aruba_aoscx`) | Documented output | Public sample output | Not yet |
+| HPE ArubaOS-Switch (`hp_procurve`) | Public sample output | Public sample output | Not yet |
+| Dell EMC OS10 (`dell_os10`) | Documented output | Unconfirmed | Not yet |
+| Extreme EXOS (`extreme_exos`) | Documented output | Unconfirmed | Not yet |
+| Huawei VRP (`huawei_vrp`) | Public sample output | Public sample output | Not yet |
+| Nokia SR OS (`nokia_sros`) | Documented output | Unconfirmed | Not yet |
+
+Lab output was saved from our lab, documented output is printed in a vendor document, public samples
+are ntc-templates test files that users sent in, and unconfirmed means no source was found.
+
 Untested means the commands come from the vendor's documentation but haven't run on a device yet.
 Lab-tested means they ran on a virtual image (CML, containerlab, a vendor VM). Tested means real
 hardware. If you run a skill on any of these, a [test report](../../CONTRIBUTING.md) moves the
@@ -324,113 +359,12 @@ commands, per-VRF commands, `when:` conditions, masks) are in
 
 ## Read-only accounts, by vendor
 
-Give the skills their own account, used by nothing else: a dedicated read-only automation
-identity such as `svc-netops-ro`, never a person's account, a shared admin, or the device's
-break-glass local account.
-
-- **TACACS+, where you have it:** define the account on the TACACS+ server with command
-  authorization that allows only `show`, `display` and `get` style commands, plus command
-  accounting, so every command the skills run is logged centrally.
-- **RADIUS otherwise:** return a read-only role for the account (Cisco privilege level, Juniper
-  class, Arista role, Aruba read-only role). RADIUS can't authorize per command, so the role is the
-  limit.
-- **Local, with no AAA (home lab, small sites):** a local read-only user per device, as below.
-  STIG-bound networks allow one local account (break-glass), so there the account has to come
-  from AAA.
-
-Keep its password in a vault ([Credentials](#credentials)) and rotate it on your usual schedule.
-
-Lab examples. Use your own names and strong passwords, or your TACACS/RADIUS read-only role.
-
-**Cisco IOS / IOS-XE** (lab-tested): a privilege 5 user that can still read the full config.
-
-```
-aaa new-model
-aaa authentication login default local
-aaa authorization exec default local
-username netops-ro privilege 5 secret <password>
-privilege exec level 5 show running-config view full
-privilege exec level 5 show startup-config
-privilege exec level 5 show spanning-tree inconsistentports
-privilege exec level 5 show spanning-tree blockedports
-privilege exec level 5 show logging
-privilege exec level 5 show snmp user
-```
-
-For the full health check, a privilege 5 account also needs the health commands lowered to its
-level (each `show ...` in the `health_commands` list of `platforms/cisco_ios.yaml`), or it gets
-"% Invalid input" for them and the report lists them as not checked. The quickest way is
-`privilege exec all level 5 show`, which lowers every `show` command.
-
-Plain `show running-config` comes back empty at privilege 5, which is why the profile uses
-`show running-config view full`. The other lines open up commands that privilege 5 can't
-run by default (tested on IOS-XE 17.16; privilege 5 is refused `show snmp user` there, and its
-line is not lab-tested yet). Hardware commands (`show environment all`,
-`show power inline`, `show platform resources`, transceivers, stacks, licenses) only answer on
-physical devices. On virtual ones they're listed as unsupported, which is expected.
-
-**Fortinet FortiGate** (tested): a read-only admin profile plus an SSH admin that uses it. SSH
-must be allowed on the management interface (`set allowaccess ping https ssh`). Custom profiles
-start with every CLI permission off, so a read-only admin can log in but can't run `show` or
-`get` until you turn on `cli-get` and `cli-show`. Leave `cli-config`, `cli-exec` and
-`cli-diagnose` off. If the name is already taken by a REST API user, pick another name: FortiOS
-won't let an admin and an API user share one.
-
-```
-config system accprofile
-    edit "read-only"
-        set cli-get enable
-        set cli-show enable
-        set secfabgrp read
-        set ftviewgrp read
-        set authgrp read
-        set sysgrp read
-        set netgrp read
-        set loggrp read
-        set fwgrp read
-        set vpngrp read
-        set utmgrp read
-        set wanoptgrp read
-        set wifi read
-    next
-end
-config system admin
-    edit "netops-ro"
-        set accprofile "read-only"
-        set vdom "root"
-        set trusthost1 <your-mgmt-subnet> <mask>
-        set password <password>
-    next
-end
-```
-
-The console must print output without paging. Most FortiGates already do; if yours pages (the
-skill refuses it and says so), set it once from an admin session:
-
-```
-config system console
-    set output standard
-end
-```
-
-The skill never makes this change itself. The SSH library it uses (Netmiko) would quietly do it
-on login and put it back on logout; the skill turns that off and refuses instead, because a
-read-only tool should not write config. FortiGates with VDOMs on are refused for the same reason
-(reading the setting needs `config global`); VDOM support isn't built yet.
-
-**Untested vendors**, built-in read-only roles:
-- Cisco NX-OS: role `network-operator`.
-- Arista EOS: role `network-operator`.
-- Juniper Junos: login class `read-only`.
-- HPE Aruba AOS-CX: group `operators`.
-- Palo Alto PAN-OS: admin role "Superuser (read-only)".
-- Huawei VRP: a level 1 (monitoring) user; `display` commands are available in user view.
-- Extreme EXOS: a user-level (non-admin) account.
-- Dell OS10: role `netoperator`.
-- HPE ArubaOS-Switch: the operator account.
-- Nokia SR OS: a user profile that allows `show` only.
-- Cisco ASA: a user at a privilege level that has the show commands in the profile (ASA command
-  authorization).
+Give the skills their own read-only account, such as `svc-netops-ro`, used by nothing else. The
+recipe for each platform, with its lab-tested or untested status, and how to do it on a TACACS+ or
+RADIUS server, are in
+[skills/network-setup/references/accounts.md](skills/network-setup/references/accounts.md).
+`/network-ops:network-setup` shows the one for your platform, never applies it, and then checks
+that the account can run what a snapshot sends.
 
 ## network-vuln-scan (preview)
 

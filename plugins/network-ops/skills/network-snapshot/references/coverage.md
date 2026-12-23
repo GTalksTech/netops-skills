@@ -31,7 +31,9 @@ does not run DHCP snooping and a switch without BGP does not run BGP detail.
 
 ## Fortinet FortiGate (lab-tested)
 
-**Committed:** the full configuration (`show`), system status, hardware, interfaces (physical
+**Committed:** the configuration (`show`, which leaves out settings at their default), the IPsec and
+SSL VPN sections, `system global` and `system ssh-config` with their defaults shown
+(`show full-configuration ...`, secret values hidden; not yet run on the lab FortiGate), system status, hardware, interfaces (physical
 and every logical interface), HA, DNS, NTP, routing table (all VRFs), IPv6 routes, OSPF and BGP,
 policy routes, FortiGuard status, VRRP, managed FortiSwitches and FortiAPs.
 

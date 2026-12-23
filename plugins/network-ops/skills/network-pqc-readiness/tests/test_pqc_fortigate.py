@@ -1,0 +1,258 @@
+# Tests for the FortiGate in the post-quantum readiness audit (issue #111). Seam: the skill's own command
+# (pqc_lab.command). The saved output below is HAND-WRITTEN from Fortinet's CLI reference (8.0.0, and 7.6.4
+# for the numbered groups), not read from a device. Offline: the vendor page is made up, the clock is pinned.
+import json
+from pathlib import Path
+
+import pytest
+
+import pqc_lab as lab
+
+FW = "fw-01"
+NOTES = "https://docs.fortinet.com/example/made-up-fortios-notes.html"
+P1, P2 = "show-full-configuration-vpn-ipsec-phase1-interface.txt", "show-full-configuration-vpn-ipsec-phase2-interface.txt"
+SSH, GLOBAL = "show-full-configuration-system-ssh-config.txt", "show-full-configuration-system-global.txt"
+SSL = "show-full-configuration-vpn-ssl-settings.txt"
+OLD_KEX = "set ssh-kex-algo diffie-hellman-group14-sha256 curve25519-sha256@libssh.org"
+NEW_KEX = OLD_KEX + " mlkem768x25519-sha256"
+
+
+def phase1(**tunnels):
+    """The full phase 1 section. tunnels: {name: its addke1 value}."""
+    body = "".join(f'    edit "{n}"\n        set ike-version 2\n        set dhgrp 20\n        set addke1 {kem}\n'
+                   f"        set psksecret ENC <hidden>\n    next\n" for n, kem in tunnels.items())
+    return f"config vpn ipsec phase1-interface\n{body}end\n"
+
+
+def saved(kex=NEW_KEX, **change):
+    files = {
+        "get-system-status.txt": "Version: FortiGate-VM64 v8.0.1,build0245,251117 (GA.F)\nHostname: fw-01\n",
+        "show.txt": "config system global\n    set hostname \"fw-01\"\nend\nconfig system interface\n    edit \"port1\"\n"
+                    "        set allowaccess ping https ssh\n    next\nend\n",
+        SSH: f"config system ssh-config\n    {kex}\n    set ssh-mac-algo hmac-sha2-256\nend\n",
+        GLOBAL: "config system global\n    set admin-https-ssl-versions tlsv1-2 tlsv1-3\nend\n",
+        P1: phase1(), P2: phase1().replace("phase1", "phase2"),
+        SSL: "config vpn ssl settings\n    set status disable\nend\n"}
+    files.update(change)
+    return files
+
+
+@pytest.fixture
+def network(tmp_path):
+    def make(files):
+        folder = tmp_path / "network-snapshots" / "hq" / FW
+        folder.mkdir(parents=True)
+        (folder.parents[1] / "inventory.yaml").write_text(
+            f"devices:\n  - {{name: {FW}, site: hq, device_type: fortinet}}\n", encoding="utf-8")
+        for name, text in files.items():
+            (folder / name).write_text(text, encoding="utf-8")
+        return folder.parents[1]
+    return make
+
+
+@pytest.fixture
+def audit(monkeypatch, capsys):
+    monkeypatch.setitem(lab.PAGES, NOTES, "made-up-fortios-notes.html")
+    lab.serve(monkeypatch)
+    pair = {"device": FW, "first_release": "8.0.1", "sources": [
+        lab.source("FortiOS 8.0.1 supports the following models.", NOTES),
+        lab.source("FG-VM64, FG-VM64-AWS, FG-VM64-KVM, FG-VM64-XEN", NOTES)]}
+
+    def run(repo, *findings, releases=(pair,), **kw):
+        return lab.audit(monkeypatch, capsys, repo, *findings, releases=releases, **kw)
+    return run
+
+
+ADDED = {"ssh": ("SSH access to the FortiGate supports ML-KEM key exchange starting with FortiOS 8.0.0.", "8.0.0"),
+         "vpn": ("IPsec VPN supports ML-KEM key exchange starting with FortiOS 7.6.1.", "7.6.1"),
+         "web_admin": ("HTTPS access to the FortiGate supports ML-KEM key exchange starting with FortiOS 7.6.5.", "7.6.5")}
+
+
+def found(use, post_quantum, *evidence, name=None, running="yes"):
+    quote, release = ADDED.get(use, ADDED["ssh"])
+    s = [lab.source(quote, NOTES)]
+    return {"device": FW, "use": use, "name": name, "answer": "found", "post_quantum": post_quantum,
+            "evidence": [{"file": f, "text": t} for f, t in evidence], "reasoning": "Read from the saved output.",
+            "support": {"release": "8.0.1", "running": {"answer": running, "sources": s},
+                        "first_release": {"answer": release, "sources": s},
+                        "planned": {"answer": "nothing found", "pages_checked": [NOTES]}}}
+
+
+def off(use, **proof):
+    return {"device": FW, "use": use, "answer": "not in use", "reasoning": "Nothing turns it on.", **proof}
+
+
+def status(got, use, name=None):
+    return next(f["status"] for f in got["findings"] if (f["use"], f["name"]) == (use, name))
+
+
+# ---------- what a FortiGate answers for ----------
+def test_a_fortigate_answers_for_every_use_from_its_own_notes(network, monkeypatch, capsys):
+    repo = network(saved())
+    _, got, _ = lab.command(monkeypatch, capsys, "--repo", repo, "--folder", repo.parent / "pqc")
+    d, = got["devices"]
+    assert (d["platform"], d["model"], d["release"]) == ("fortinet", "FortiGate-VM64", "8.0.1")
+    uses = [a["use"] for a in d["answer_for"]]
+    assert set(uses) >= {"vpn", "ssh", "web_admin", "macsec", "wifi_login", "wired_login", "snmpv3", "routing_auth",
+                         "ntp_auth", "server_connections", "certificates"}
+    assert got["uses_not_covered"]["FortiGate (FortiOS)"] == [] and got["not_covered"] == []
+    look = {x["command"]: x["saved"] for a in d["answer_for"] if a["use"] == "vpn" for x in a["look_in"]}
+    assert look["show full-configuration vpn ipsec phase1-interface"] is True
+    notes = Path(got["platforms"]["fortinet"]["notes"])
+    assert notes.name == "fortigate.md" and notes.is_file()
+
+
+# ---------- defaults that show leaves out ----------
+@pytest.mark.parametrize("use", ["vpn", "ssh", "web_admin", "snmpv3", "certificates"])
+def test_a_setting_missing_from_show_is_never_read_as_off(network, audit, use):
+    code, got = audit(network(saved()), off(use, absent=[{"file": "show.txt", "text": "phase1-interface"}]))
+    assert code == 1 and "a missing line there never means off" in lab.reasons(got, FW, use)
+
+
+def test_a_line_that_sets_nothing_does_not_turn_a_use_off(network, audit):
+    repo = network(saved())
+    code, got = audit(repo, off("vpn", evidence=[{"file": "show.txt", "text": "config system global"}]))
+    assert code == 1 and "is not a setting" in lab.reasons(got, FW, "vpn")
+
+
+def test_a_full_section_proves_that_a_use_is_off(network, audit):
+    code, got = audit(network(saved()), off("vpn", absent=[{"file": P1, "text": "edit"}],
+                                            evidence=[{"file": SSL, "text": "set status disable"}]))
+    assert code == 0 and status(got, "vpn") is None
+
+
+@pytest.mark.parametrize("text", ["(no output)\n", "", None])
+def test_a_full_section_that_came_back_empty_or_was_never_saved_proves_nothing(network, audit, text):
+    files = saved(**{P1: text})
+    if text is None:
+        del files[P1]
+    code, got = audit(network(files), off("vpn", absent=[{"file": P1, "text": "edit"}]))
+    assert code == 1 and "is not saved for this device" in lab.reasons(got, FW, "vpn")
+
+
+def test_a_hidden_default_is_never_read_as_not_configured(network, audit):
+    repo = network(saved())
+    code, got = audit(repo, found("ssh", "not configured", ("show.txt", "set allowaccess ping https ssh")))
+    why = lab.reasons(got, FW, "ssh")
+    assert code == 1 and "show.txt leaves out every setting at its default" in why and SSH in why
+    assert "mlkem768x25519-sha256" in why                       # the full file holds the real answer
+
+
+def test_a_value_read_from_the_full_output_is_proof(network, audit):
+    code, got = audit(network(saved()), found("ssh", "configured", (SSH, NEW_KEX)))
+    assert code == 0 and status(got, "ssh") == "Configured, not confirmed"
+
+
+def test_ml_kem_left_off_the_ssh_list_is_not_configured(network, audit):
+    code, got = audit(network(saved(kex=OLD_KEX)), found("ssh", "not configured", (SSH, OLD_KEX)))
+    assert code == 0 and status(got, "ssh") == "Supported, not configured"
+
+
+def test_a_setting_that_show_does_print_is_proof_without_the_full_output(network, audit):
+    files = saved()
+    del files[SSH], files[GLOBAL]
+    files["show.txt"] += f"config system ssh-config\n    {OLD_KEX}\nend\n"
+    code, got = audit(network(files), found("ssh", "not configured", ("show.txt", OLD_KEX)))
+    assert code == 0 and status(got, "ssh") == "Supported, not configured"
+
+
+def test_an_ml_kem_line_beside_the_quoted_one_cannot_be_left_out(network, audit):
+    code, got = audit(network(saved()), found("ssh", "not configured", (SSH, "set ssh-mac-algo hmac-sha2-256")))
+    assert code == 1 and "the answer leaves it out" in lab.reasons(got, FW, "ssh")
+
+
+# ---------- which groups count ----------
+@pytest.mark.parametrize("kem", ["ml-kem-768", "36", "1081 37", "kyber768 ml-kem-1024"])
+def test_a_standardized_ml_kem_group_counts(network, audit, kem):
+    repo = network(saved(**{P1: phase1(branch=kem)}))
+    code, got = audit(repo, found("vpn", "configured", (P1, 'edit "branch"'), (P1, f"set addke1 {kem}"), name="branch"))
+    assert code == 0 and status(got, "vpn", "branch") == "Configured, not confirmed"
+
+
+@pytest.mark.parametrize("kem, method", [("kyber768", "Kyber"), ("1080", "Kyber"), ("1082 1081", "Kyber"),
+                                         ("frodo-l3", "FrodoKEM"), ("1083", "FrodoKEM"), ("bike-l5", "BIKE"),
+                                         ("1090", "BIKE"), ("hqc256", "HQC"), ("1094", "HQC")])
+@pytest.mark.parametrize("answer", ["configured", "in use"])
+def test_kyber_and_other_older_methods_do_not_count(network, audit, kem, method, answer):
+    repo = network(saved(**{P1: phase1(branch=kem)}))
+    line = (P1, f"set addke1 {kem}")
+    code, got = audit(repo, found("vpn", answer, line))
+    why = lab.reasons(got, FW, "vpn")
+    assert code == 1 and "only standardized ML-KEM groups count" in why and f"name only {method}" in why
+
+
+def test_a_kyber_tunnel_is_reported_as_not_configured(network, audit):
+    repo = network(saved(**{P1: phase1(branch="kyber768")}))
+    code, got = audit(repo, found("vpn", "not configured", (P1, "set addke1 kyber768")))
+    assert code == 0 and status(got, "vpn") == "Supported, not configured"
+
+
+def test_a_tunnel_with_no_key_exchange_line_quoted_is_not_configured_post_quantum(network, audit):
+    repo = network(saved(**{P1: phase1(branch="none")}))
+    code, got = audit(repo, found("vpn", "configured", (P1, "set dhgrp 20")))
+    assert code == 1 and "names a standardized ML-KEM group" in lab.reasons(got, FW, "vpn")
+
+
+def test_each_tunnel_is_judged_on_its_own_lines(network, audit):
+    repo = network(saved(**{P1: phase1(hq="ml-kem-768", branch="none")}))
+    hq = found("vpn", "configured", (P1, 'edit "hq"'), (P1, "set addke1 ml-kem-768"), name="hq")
+    branch = found("vpn", "not configured", (P1, 'edit "branch"'), (P1, "set dhgrp 20"), name="branch")
+    code, got = audit(repo, hq, branch)
+    assert code == 0 and status(got, "vpn", "branch") == "Supported, not configured"
+    lines = {f["name"]: [e["line"] for e in f["evidence"]] for f in got["findings"] if f["use"] == "vpn"}
+    assert lines == {"hq": [2, 5], "branch": [8, 10]}           # the same line in two tunnels: the one asked about
+    code, got = audit(repo, hq, {**branch, "evidence": [{"file": P1, "text": 'edit "hq"'}]})
+    assert code == 1 and "ml-kem-768" in lab.reasons(got, FW, "vpn")
+
+
+# ---------- web admin and servers: nothing saved names the group ----------
+def test_web_admin_that_may_be_post_quantum_by_itself_stays_unconfirmed(network, audit):
+    repo = network(saved())
+    tls = (GLOBAL, "set admin-https-ssl-versions tlsv1-2 tlsv1-3")
+    code, got = audit(repo, found("web_admin", "not configured", tls))
+    assert code == 1 and "no setting for the key exchange of admin HTTPS" in lab.reasons(got, FW, "web_admin")
+    code, got = audit(repo, found("web_admin", "configured", tls))
+    assert code == 1 and "answer unconfirmed" in lab.reasons(got, FW, "web_admin")
+    code, got = audit(repo, found("web_admin", "not configured", tls, running="no"))
+    assert code == 0 and status(got, "web_admin") == "Not supported here"
+
+
+def test_a_server_connection_is_off_only_where_the_policy_line_says_so(network, audit):
+    name = "show-full-configuration-user-ldap.txt"
+    ldap = ('config user ldap\n    edit "a"\n        set secure ldaps\n        set pqc-policy disable\n    next\n'
+            '    edit "b"\n        set secure ldaps\n        set pqc-policy enable\n    next\nend\n')
+    repo = network(saved(**{name: ldap}))
+    a = found("server_connections", "not configured", (name, 'edit "a"'), (name, "set pqc-policy disable"), name="a")
+    b = found("server_connections", "not configured", (name, 'edit "b"'), (name, "set pqc-policy enable"), name="b")
+    code, got = audit(repo, a)
+    assert code == 0 and status(got, "server_connections", "a") == "Supported, not configured"
+    code, got = audit(repo, a, b)
+    assert code == 1 and "no saved line names the key exchange group" in lab.reasons(got, FW, "server_connections")
+
+
+# ---------- model and release ----------
+def test_a_fortigate_vm_is_checked_like_any_other_model(network, audit):
+    repo = network(saved())
+    ssh = found("ssh", "configured", (SSH, NEW_KEX))
+    code, got = audit(repo, ssh)
+    assert code == 0 and got["wrong_pairs"] == [] and got["virtual_images"] == []
+    code, got = audit(repo, ssh, releases=())
+    assert code == 1 and "no answer" in lab.reasons(got, FW, "model and release")
+
+
+def test_a_fortigate_older_than_its_models_first_release_is_reported(network, audit):
+    status_text = "Version: FortiGate-9999 v8.0.1,build0245,251117 (GA.F)\n"
+    repo = network(saved(**{"get-system-status.txt": status_text}))
+    rel = {"device": FW, "first_release": "8.0.2",
+           "sources": [lab.source("The FG-9999 is supported starting with FortiOS 8.0.2.", NOTES)]}
+    code, got = audit(repo, releases=[rel])
+    assert code == 0 and got["wrong_pairs"][0]["model"] == "FortiGate-9999"
+
+
+def test_a_secret_in_an_older_fortigate_snapshot_never_reaches_the_report(network, audit):
+    line = 'set psksecret-remote "Planted99 with words"'
+    repo = network(saved(**{P1: f'config vpn ipsec phase1-interface\n    edit "a"\n        {line}\n    next\nend\n'}))
+    code, got = audit(repo, found("vpn", "not configured", (P1, line)))
+    assert code == 0
+    text = json.dumps(got) + "".join(Path(p).read_text(encoding="utf-8") for p in got["report"].values())
+    assert "Planted99" not in text and "with words" not in text

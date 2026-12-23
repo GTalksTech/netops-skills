@@ -27,9 +27,11 @@ _KEEP = {"chain", "key-chain", "key-string", "generate", "key", "md5", "text", "
 # Words between a keyword and its secret that name something else: the access of a Huawei or EXOS
 # community, the ProCurve account a password belongs to.
 _SKIP_AFTER = {"community": {"read", "write", "readonly", "readwrite"}, "password": {"manager", "operator"}}
-# FortiOS: 'set <name> [ENC] <value>' where the name holds a secret.
+# FortiOS: 'set <name> [ENC] <value>' where the name holds a secret. ssh-hsk is the SSH host's private
+# key. After any name, ENC marks an encrypted value.
 _FGT_SECRET = re.compile(r"^([\w-]*-)?(password|passwd|pwd|secret|passphrase|psksecret|private-key|key|"
-                         r"ppk-secret|ldap-password)(-l\d|\d)?$", re.I)
+                         r"ppk-secret|ldap-password|authpasswd|psksecret-remote|ssh-hsk|authkey|enckey)"
+                         r"(-l\d|\d)?$", re.I)
 _FHRP = {"standby", "vrrp", "glbp"}
 # Words that never hold a secret when masking prose (a finding's detail): stops a sentence such as
 # "VTP mode server with no password on a switch" losing the word "on".
@@ -77,7 +79,9 @@ def mask(line, prose=False):
     low = [x.lower() for x in w]
     hide = set()
     first = next((k for k, x in enumerate(low) if x), None)
-    if first is not None and low[first] == "set" and first + 1 < len(w) and _FGT_SECRET.match(w[first + 1]):
+    value = [x for x in low[first + 2:] if x] if first is not None and low[first] == "set" else []
+    # 'set save-password disable' is an on/off setting whose name only sounds like a secret
+    if value and (value[0] == "enc" or _FGT_SECRET.match(w[first + 1]) and value not in (["enable"], ["disable"])):
         hide |= {k for k in range(first + 2, len(w)) if w[k] and low[k] not in ("enc",)}
     for i, x in enumerate(low):
         if x in _KEYWORDS:

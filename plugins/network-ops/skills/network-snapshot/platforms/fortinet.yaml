@@ -11,6 +11,16 @@ uptime:
 commands:
   - cmd: show                                   # the whole non-default configuration
     timeout: 180
+  # 'show' leaves out every setting at its default. These print the defaults too, so a missing line is
+  # never read as off. An empty section still prints its 'config' and 'end' lines. Section names from
+  # Fortinet's 8.0 CLI reference; not yet run on the lab FortiGate.
+  - {cmd: show full-configuration vpn ipsec phase1-interface, redact: true}
+  - {cmd: show full-configuration vpn ipsec phase2-interface, redact: true}
+  - {cmd: show full-configuration vpn ipsec phase1, redact: true}      # policy-based VPNs
+  - {cmd: show full-configuration vpn ipsec phase2, redact: true}
+  - {cmd: show full-configuration vpn ssl settings, redact: true}      # Agentless (SSL) VPN; some models lack it
+  - {cmd: show full-configuration system global, redact: true}
+  - {cmd: show full-configuration system ssh-config, redact: true}     # older releases keep these in system global
   - cmd: get system status
   - cmd: get hardware status
   - cmd: get system interface physical

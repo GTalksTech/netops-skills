@@ -1,0 +1,118 @@
+# FortiGate (FortiOS)
+
+Read this when a device's platform is `fortinet`. It says where each use shows in the saved output
+and how to read it. It holds no support facts: which model and release can do what comes from
+Fortinet's pages, every time. Fortinet's pages below were read 2026-12-23 with a web tool.
+
+## Defaults are hidden
+
+- `show.txt` prints only what differs from the default
+  ([Fortinet, show and show full-configuration](https://community.fortinet.com/t5/FortiGate/Technical-Tip-Explaining-the-difference-between-show-and-show/ta-p/333305)).
+  A line that is missing there proves nothing: not that a use is off, and not that post-quantum is not
+  configured. A default can be the post-quantum choice.
+- The `show-full-configuration-...` files print the defaults too. A value read there is proof, and so
+  is an empty section (only `config` and `end`).
+- network-snapshot collects the VPN sections, `system global` and `system ssh-config` this way. The
+  other files in `look_in` show `"saved": false` until someone runs the command. Until then, a use you
+  can't find in `show.txt` is `unconfirmed`, and `settled_by` is that command.
+- A read-only account may not see every section. When a whole section you expect is missing, say so.
+
+## What counts as post-quantum
+
+Only the standardized ML-KEM groups. Quote the line that names one.
+
+| Counts | Does not count |
+|---|---|
+| `ml-kem-512`, `ml-kem-768`, `ml-kem-1024`, printed as `35`, `36`, `37` on some releases | `kyber512` to `kyber1024`, printed as `1080` to `1082` |
+| `mlkem768x25519-sha256` (SSH) | FrodoKEM (`1083` to `1085`), BIKE (`1089` to `1091`), HQC (`1092` to `1094`) |
+| TLS groups with ML-KEM in the name, such as `X25519-MLKEM768` | a post-quantum pre-shared key (`ppk`) or quantum key distribution (`qkd`): mention them in `reasoning` |
+
+Sources: Fortinet's CLI reference for
+[8.0.0](https://docs.fortinet.com/document/fortigate/8.0.0/cli-reference/305883427/config-vpn-ipsec-phase1-interface)
+(names) and
+[7.6.4](https://docs.fortinet.com/document/fortigate/7.6.4/cli-reference/305883427/config-vpn-ipsec-phase1-interface)
+(numbers), and the [IANA registry](https://www.iana.org/assignments/ikev2-parameters/ikev2-parameters.xhtml),
+where 35 to 37 are ML-KEM and numbers from 1024 up are for private use.
+
+## VPN
+
+- One finding per tunnel, each with its own `name`. List the tunnels here; do not judge the far end.
+- IPsec: each `edit "<name>"` in the phase 1 files is a tunnel. `phase1-interface` holds route-based
+  tunnels, `phase1` policy-based ones. The matching phase 2 entry names it in `set phase1name`.
+- `set addke1` to `set addke7` hold the extra key exchanges, in phase 1 and again in phase 2. Phase 1
+  protects the first key exchange, phase 2 the data tunnel. Quote both, each after its `edit` line, and
+  say in `reasoning` when only one has ML-KEM.
+- `set ike-version 1` can't carry these. `set childless-ike` is worth quoting: whether the first data
+  tunnel is protected without it is not settled.
+- Agentless (SSL) VPN: `vpn ssl settings`. It is in use when `set status enable` and a
+  `set source-interface` are there. `set status` is on by default, so read the full file. `set tls-groups`
+  holds its key exchange groups. Some models lack this section.
+- Not in use needs every one of these empty or off. Give an `absent` entry with the text `edit` for both
+  phase 1 files, and the SSL VPN line that shows it is off.
+
+## SSH
+
+- `set ssh-kex-algo` in `show-full-configuration-system-ssh-config.txt` decides `post_quantum`. Older
+  releases keep it in `system global`. Quote the whole line. On some releases the default list holds
+  ML-KEM, so nothing about it shows in `show.txt`.
+- SSH is on for each interface whose `set allowaccess` holds `ssh`. Quote that line. It is off only when
+  no interface has it: `absent` with `ssh` in `show-full-configuration-system-interface.txt`.
+
+## Web admin
+
+- On for each interface whose `set allowaccess` holds `https`. The TLS versions are in `system global`
+  (`set admin-https-ssl-versions`).
+- FortiOS has no setting for the key exchange group of admin HTTPS, and a release that supports the
+  post-quantum group uses it when the browser does too
+  ([Fortinet](https://docs.fortinet.com/document/fortigate/7.6.0/new-features/980825/enhanced-https-management-security-with-post-quantum-tls-algorithms-7-6-5)).
+  So `configured` is always rejected. When the running release supports it, answer `unconfirmed`, give
+  the vendor's page in `reasoning`, and say what settles it: a capture of a login to the admin page,
+  where the Server Hello names the group. When it does not support it, answer `not configured`.
+
+## The other uses
+
+| Use | Where it shows |
+|---|---|
+| MACsec | `set wan-port-auth-macsec` in the FortiAP profiles (`wireless-controller wtp-profile`). Fortinet's reference shows no other MACsec setting on the FortiGate; the list was not read to its end |
+| Wi-Fi logins | `set security` and `set auth` of each `wireless-controller vap` entry |
+| Wired logins | `set security-mode 802.1X` on an interface, or an entry in `switch-controller security-policy 802-1X` |
+| SNMPv3 | each `system snmp user` entry: `set security-level`, `set auth-proto`, `set priv-proto` |
+| Routing authentication | `authentication`, `md5-keys` and `password` lines in the `router` sections |
+| NTP authentication | `set authentication` and `set key-type` in `system ntp`; `get-system-ntp.txt` |
+| Log and login servers | `set enc-algorithm` in `log syslogd setting` and `log fortianalyzer setting`; `set transport-protocol tls` in `user radius`; `set secure` in `user ldap`; `user tacacs+` |
+| Certificates and host keys | `vpn certificate local` in `show.txt`; `set admin-server-cert` and `set ssh-hsk-algo` in the full files |
+
+- `set pqc-policy` on a RADIUS or LDAP server only allows post-quantum and names no group, and its default
+  is on. With `disable`, answer `not configured`. Everything else that uses TLS is `unconfirmed` when the
+  running release supports post-quantum for it: no saved line names the group.
+- `system ntp` with `set authentication disable` is proof that NTP authentication is not in use.
+
+## Live proof
+
+No saved output shows which group a tunnel negotiated, so the best answer is `configured`. The proof is
+`diagnose vpn ike gateway list`, which network-snapshot never runs because the full output prints session
+keys. Say so in `reasoning`; never run it.
+
+## Finding Fortinet's support pages
+
+- Search docs.fortinet.com for the release's "New Features" guide, release notes and CLI reference, with
+  "post-quantum" and the use. VPN, SSH and web admin were added in different releases, so look up each.
+- The CLI reference of the exact release shows whether the setting exists there. Fortinet may show a newer
+  patch of the same version under an older address: check the release in the page's text.
+- For what is planned, look at the newer releases' notes and Fortinet's community articles.
+
+## Model and release, and virtual machines
+
+- Every FortiGate with `check_release` true needs a `model_releases` entry. Each release's notes have an
+  "Introduction and supported models" page, such as
+  [8.0.1](https://docs.fortinet.com/document/fortigate/8.0.1/fortios-release-notes/760203/introduction-and-supported-models).
+  It writes `FG-60F` for the model `FortiGate-60F`.
+- When the running release's page lists the model, the pair is possible: give that release as
+  `first_release` and quote both its "supports the following models" sentence and the table cell with the
+  model. When it does not, look for the first release that does.
+- A FortiGate VM is a product Fortinet lists on that page (`FG-VM64`, `FG-VM64-KVM`), so it is checked the
+  same way and is not marked as a lab image. Say in `reasoning` that it is virtual.
+- A VM on the permanent trial license supports
+  [low encryption only](https://docs.fortinet.com/document/fortigate/8.0.0/administration-guide/441460/permanent-trial-mode-for-fortigate-vm),
+  except for admin access. The release can support ML-KEM and the VM still be unable to use it in a VPN.
+  If the saved output does not show the license, say so.

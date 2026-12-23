@@ -132,7 +132,7 @@ def ios_host_keys(lines):
     the key over several lines."""
     for n, line in enumerate(lines):
         m = _HOST_KEY.match(line.strip())
-        if not m:
+        if not m or m.group(2).upper() == "NONE":       # the device says it has no such key
             continue
         kind, body, size = m.group(1), "", None
         for ln in (x.strip() for x in lines[n + 1:]):

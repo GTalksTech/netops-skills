@@ -59,6 +59,11 @@ def hardware(release, model="C8999"):
             "show-running-config-view-full.txt": f"hostname {HW}\nip ssh version 2\nline vty 0 4\n transport input ssh\n"}
 
 
+def whole(file, text):
+    """A running config as a device prints it, with its closing 'end'. Any other file stays as it is."""
+    return text if not file.startswith("show-running-config") or text.endswith("\nend\n") else text + "end\n"
+
+
 def network(tmp_path, extra=None, only=(LAB, "srx-01")):
     """Write a snapshot repo. extra: {device: {file: text}} for more Cisco devices. Returns its path."""
     repo = tmp_path / "network-snapshots"
@@ -73,7 +78,7 @@ def network(tmp_path, extra=None, only=(LAB, "srx-01")):
     for name, files in (extra or {}).items():
         (repo / "branch1" / name).mkdir(parents=True)
         for fn, text in files.items():
-            (repo / "branch1" / name / fn).write_text(text, encoding="utf-8")
+            (repo / "branch1" / name / fn).write_text(whole(fn, text), encoding="utf-8")
     (repo / ".snapshot").mkdir()
     (repo / ".snapshot" / "last-report.json").write_text(json.dumps(
         {"taken": "2026-12-20 09:00", "devices_ok": list(only) + list(extra or {})}), encoding="utf-8")

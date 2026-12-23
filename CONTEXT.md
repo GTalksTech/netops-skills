@@ -51,6 +51,14 @@ _Avoid_: Orphan, missing device
 A device that a neighbor link reports but the inventory does not list.
 _Avoid_: Unmanaged device, rogue device
 
+**Discovery**:
+Finding the network's devices from the neighbors that devices already logged in to report, one hop at a time. The engineer approves each new list before anything on it is logged in to.
+_Avoid_: Scan, crawl, sweep
+
+**Seed device**:
+The one device the engineer names for discovery to start from.
+_Avoid_: Root device (reads as the spanning-tree root), first hop, gateway
+
 ### Intent and state
 
 These follow the Network Automation Forum (NAF) framework's Intent and Observability blocks.

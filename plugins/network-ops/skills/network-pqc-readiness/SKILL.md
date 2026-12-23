@@ -1,6 +1,6 @@
 ---
 name: network-pqc-readiness
-description: Read-only audit of how ready a network is for post-quantum encryption (PQC, ML-KEM, "harvest now, decrypt later"), from network-snapshot files. Finds where routers use encryption, checks the vendor's own pages for the exact model and release, and says what to configure, upgrade or check by hand. Use when someone asks if their network is post-quantum or quantum ready, or which devices support ML-KEM. Today it covers SSH on Cisco IOS XE.
+description: Read-only audit of how ready a network is for post-quantum encryption (PQC, ML-KEM, "harvest now, decrypt later"), from network-snapshot files. Finds where routers, switches and firewalls use encryption, checks the vendor's own pages for the exact model and release, and says what to configure, upgrade or check by hand. Use when someone asks if their network is post-quantum or quantum ready, or which devices support ML-KEM. Today it covers Cisco IOS XE and FortiGate: VPN, SSH, web admin, MACsec, Wi-Fi and wired logins, SNMPv3, routing and NTP authentication, log and login servers, and certificates.
 ---
 
 # Network post-quantum readiness
@@ -9,8 +9,9 @@ You read the saved output and the vendor's pages and answer. A bundled script ch
 and writes the report. It works from saved files. When an answer needs output the snapshot lacks, it
 asks the user, and only after a yes does network-snapshot run those read-only commands.
 
-It answers for SSH on Cisco IOS XE today. The report lists every other use and platform as not
-covered yet: say so, and never let the user read silence as a pass.
+It answers for every use of encryption in its list on Cisco IOS XE and FortiGate today. VPNs are
+found and listed one end at a time. The report lists every other platform as not covered yet: say so,
+and never let the user read silence as a pass.
 
 ## Rules
 
@@ -63,16 +64,19 @@ In this order, in plain words:
    corrected before anything else about that device counts.
 3. Each finding: its status and what comes next. For "Not supported here", give the release that
    adds it or what is planned. Never suggest new hardware when `planned` was not checked.
-4. What stays open: `Unconfirmed` items with what settles each, and the pages in `pages_not_opened`
+4. Uses that need no change: one short line, never a list of reasons. Then `certificates`: any that
+   expired or could not be decoded.
+5. What stays open: `Unconfirmed` items with what settles each, and the pages in `pages_not_opened`
    for the user to open. A `lead` is what the evidence suggests, never a result.
-5. `missing_output`: what the user declined, and two lists to keep apart. `refused` is a command the
+6. `missing_output`: what the user declined, and two lists to keep apart. `refused` is a command the
    device or a guard turned down: give its `why` and the `permission` that fixes it, for the user to
    change. `not_run` never got an answer, such as a device that could not be reached: give its `why`.
    After either is fixed, a new audit asks again.
-6. What was not covered: `not_covered` and `uses_not_covered`.
+7. What was not covered: `not_covered` and `uses_not_covered`.
 
 Never say that every use of encryption was found.
 
-Python 3.9+ with `pyyaml`. The second pass needs HTTPS to the vendors' sites. Without it the audit
+Python 3.9+ with `pyyaml`. `cryptography` decodes certificates; without it they are listed as not
+decoded. The second pass needs HTTPS to the vendors' sites. Without it the audit
 still finishes, and the support answers stay unconfirmed. Running missing commands needs what
 network-snapshot needs (`netmiko`, `keyring`, the read-only account): use the Python it runs with.

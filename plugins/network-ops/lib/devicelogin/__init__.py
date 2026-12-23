@@ -16,6 +16,7 @@
 #               only when a connection is opened. network-push, which writes, does not use this.
 # ============================================================
 import re
+import threading
 from pathlib import Path
 
 import yaml
@@ -25,6 +26,7 @@ from snapshotfiles import check_command
 from . import fortigate_guard
 
 PLATFORMS = Path(__file__).resolve().parents[2] / "skills" / "network-snapshot" / "platforms"
+_loading = threading.Lock()
 
 
 def load_profile(device_type, platforms=None):
@@ -69,9 +71,10 @@ def is_unsupported(output, prof):
 def connect(prof, params):
     """A Netmiko connection. FortiGate goes through the read-only guard (devicelogin/fortigate_guard.py),
     which refuses a device rather than let the driver write console config."""
+    with _loading:      # two first logins at once, one of them a FortiGate, can deadlock loading it
+        from netmiko import ConnectHandler
     if prof["netmiko_device_type"] == "fortinet":
         return fortigate_guard.connect(**params)
-    from netmiko import ConnectHandler
     return ConnectHandler(**params)
 
 

@@ -37,6 +37,7 @@ privilege exec level 5 show startup-config
 privilege exec level 5 show spanning-tree inconsistentports
 privilege exec level 5 show spanning-tree blockedports
 privilege exec level 5 show logging
+privilege exec level 5 show snmp user
 ```
 
 For the full health check, a privilege 5 account also needs the health commands lowered to its
@@ -45,8 +46,9 @@ level (each `show ...` in the `health_commands` list of `skills/network-snapshot
 `privilege exec all level 5 show`, which lowers every `show` command.
 
 Plain `show running-config` comes back empty at privilege 5, which is why the profile uses
-`show running-config view full`. The other three lines open up commands that privilege 5 can't
-run by default (tested on IOS-XE 17.16). Hardware commands (`show environment all`,
+`show running-config view full`. The other lines open up commands that privilege 5 can't
+run by default (tested on IOS-XE 17.16; privilege 5 is refused `show snmp user` there, and its
+line is not lab-tested yet). Hardware commands (`show environment all`,
 `show power inline`, `show platform resources`, transceivers, stacks, licenses) only answer on
 physical devices. On virtual ones they're listed as unsupported, which is expected.
 

@@ -129,17 +129,23 @@ def redact_text(text, prof):
     return redact(text)
 
 
-def _head(cmd, n):
-    return cmd.split("|")[0].lower().split()[:n]
+# Config-printing commands no profile runs, but another skill can ask for.
+_CONFIG_WORDS = ("startup-config", "tech-support", "derived-config", "full-configuration", "candidate-config")
 
 
 def asked_redacts(cmd, prof):
-    """An asked command is redacted when it starts like one of the profile's redacted commands
-    ('show running-config | include snmp' like 'show running-config view full'; any FortiOS 'show')."""
+    """An asked command is redacted when it can print a config: it starts like one of the profile's
+    redacted commands, spelled out or shortened the way a device accepts it ('show run' for
+    'show running-config view full'; any FortiOS 'show'), or names another config ('show
+    startup-config', 'show archive config'). A shortening that could mean something else ('show r')
+    counts too: hiding too much is safe, a saved password is not."""
+    words = cmd.split("|")[0].lower().split()
+    if len(words) > 1 and (any("conf" in w for w in words[1:]) or any(c.startswith(words[1]) for c in _CONFIG_WORDS)):
+        return True
     for c in prof["commands"]:
         if c["redact"]:
-            n = min(2, len(_head(c["cmd"], 2)))
-            if _head(cmd, n) == _head(c["cmd"], n):
+            head = c["cmd"].split("|")[0].lower().split()[:2]
+            if len(words) >= len(head) and all(h.startswith(w) for h, w in zip(head, words)):
                 return True
     return False
 
@@ -515,6 +521,8 @@ def run(args):
     stamp = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
     target = f"site {args.site}" if args.site else f"device {args.device}" if args.device else "all"
     git(repo, "add", "-A")
+    # device state is never committed, also where the user's own repo has no .gitignore for it
+    git(repo, "rm", "-rq", "--cached", "--ignore-unmatch", ".snapshot")
     changed = [l.split("\t", 1) for l in git(repo, "diff", "--cached", "--name-status").splitlines() if l]
     commit = None
     if changed:

@@ -142,6 +142,7 @@ def asked_question(repo, out, monkeypatch, capsys):
 # ---------- yes ----------
 def test_yes_runs_exactly_the_listed_command_saves_it_with_the_snapshot_and_judges_the_call(
         tmp_path, monkeypatch, capsys, runner):
+    lab.profile_without(monkeypatch, tmp_path, "show snmp user")
     repo, out = network(tmp_path)
     _, argv = asked_question(repo, out, monkeypatch, capsys)
     assert FakeConn.sent == [] and runner == []                 # nothing runs before the answer
@@ -268,6 +269,7 @@ def test_a_device_that_rejects_the_command_leaves_the_call_unconfirmed(tmp_path,
 
 
 def test_the_judge_pass_after_a_yes_keeps_the_offers_and_never_asks_again(tmp_path, monkeypatch, capsys, runner):
+    lab.profile_without(monkeypatch, tmp_path, "show snmp user")
     repo, out = network(tmp_path)
     _, argv = asked_question(repo, out, monkeypatch, capsys)
     monkeypatch.setattr(FakeConn, "send_command",       # rtr-01 refuses it, rtr-02 answers
@@ -281,3 +283,12 @@ def test_the_judge_pass_after_a_yes_keeps_the_offers_and_never_asks_again(tmp_pa
     mo = report(out)["missing_output"]
     assert mo["decision"] == "ran" and mo["ran"]["rejected"] == {"rtr-01": ["show snmp user"]}
     assert [o["devices"] for o in mo["offers"]] == [["rtr-02"]]
+
+def test_a_command_the_device_refused_in_the_last_snapshot_is_not_asked_for_again():
+    unconfirmed = [{"id": SNMP, "devices": [{"device": d, "reason": {
+        "code": "output missing", "commands": ["show snmp user"]}} for d in ("rtr-01", "rtr-02")]}]
+    inv = [{"name": n, "device_type": "cisco_ios"} for n in ("rtr-01", "rtr-02")]
+    p = missingoutput.plan(unconfirmed, inv, {"unsupported_commands": {"rtr-01": ["show snmp user"]}})
+    assert [e["device"] for e in p["devices"]] == ["rtr-02"] and "rtr-01" not in missingoutput.question(p)["question"]
+    assert [(e["device"], e["commands"]) for e in p["not_runnable"]] == [("rtr-01", ["show snmp user"])]
+    assert "not allowed for the snapshot account" in p["not_runnable"][0]["why"]

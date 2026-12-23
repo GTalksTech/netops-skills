@@ -59,10 +59,15 @@ def runnable(command):
     return base
 
 
-def plan(unconfirmed, inventory_devices):
+def plan(unconfirmed, inventory_devices, snapshot_report=None):
     """What the run would ask for: {devices: [{device, platform, commands, cves}], refused: [{device,
     command, error}], not_runnable: [{device, commands, why}]}. From every unconfirmed call whose
-    reason is 'output missing'; only inventory devices (network-snapshot reaches them over SSH)."""
+    reason is 'output missing'; only inventory devices (network-snapshot reaches them over SSH).
+    snapshot_report: network-snapshot's last report. A command the device refused in that run is not
+    asked for again: it needs a right the account lacks, or the device does not have it."""
+    snap = snapshot_report or {}
+    said_no = {n: set(c) for n, c in (snap.get("unsupported_commands") or {}).items()}
+    denied = {}
     inv = {d["name"]: d for d in inventory_devices or []}
     by, refused, elsewhere = {}, [], {}
     for f in unconfirmed or []:
@@ -84,12 +89,18 @@ def plan(unconfirmed, inventory_devices):
                         "not a device in the inventory: network-snapshot reaches only those over SSH")})
                     e["commands"] += [cmd] if cmd not in e["commands"] else []
                     continue
+                if cmd in said_no.get(name, ()):
+                    e = denied.setdefault(name, {"device": name, "commands": [], "why": (
+                        "the device refused it in the last snapshot: not supported there, or not allowed for the "
+                        "snapshot account; allow it for that account or check by hand")})
+                    e["commands"] += [cmd] if cmd not in e["commands"] else []
+                    continue
                 e = by.setdefault(name, {"device": name, "platform": inv[name].get("device_type"),
                                          "commands": [], "cves": []})
                 e["commands"] += [cmd] if cmd not in e["commands"] else []
                 e["cves"] += [f["id"]] if f["id"] not in e["cves"] else []
     return {"devices": [by[n] for n in sorted(by)], "refused": refused,
-            "not_runnable": [elsewhere[n] for n in sorted(elsewhere)]}
+            "not_runnable": [x[n] for x in (elsewhere, denied) for n in sorted(x)]}
 
 
 def count(p):

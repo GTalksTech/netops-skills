@@ -372,7 +372,10 @@ def reason(code, req, detail=None, url=None):
                 "closes": "run the scan in an AI harness without --unattended: the model reads the vendor's "
                           f"condition with the evidence the script gathered and makes the call; {hand}"}
     if code == OUTPUT_MISSING:
-        missing = [r["command"] for r in req.get("evidence") or [] if r["status"] == evidence.MISSING]
+        ran = {r["command"] for r in req.get("evidence") or [] if r["status"] == evidence.RAN}
+        # "use A or B": with one of them saved, the other is not missing
+        missing = [r["command"] for r in req.get("evidence") or []
+                   if r["status"] == evidence.MISSING and not ran & set(r.get("instead") or [])]
         return {"code": code, "text": "the saved output lacks what the condition needs", "commands": missing,
                 "closes": (f"add {_quoted(missing)} to the snapshot (network-snapshot, after the user approves "
                            "it) and run the scan again" if missing else
@@ -482,9 +485,10 @@ class Session:
         adv = rec["advisory"] if has_text(rec) else {"id": None, "url": url}
         folder = self.repo / str(dev.get("site")) / str(dev["name"])
         config = pcfg.get("config") or {}
-        # the check commands are written for the platform's own CLI: FortiOS show and grep, else IOS
-        syntax = evidence.FORTIOS if config.get("parser") == evidence.FORTIOS else evidence.IOS
-        results = [evidence.run(c["command"], folder, config.get("file"), self._files, syntax)
+        # whose CLI the device speaks: an advisory can give the checks of several
+        syntax = config.get("parser") if config.get("parser") in (evidence.IOS, evidence.ASA, evidence.FORTIOS) else None
+        results = [{**evidence.run(c["command"], folder, config.get("file"), self._files, syntax),
+                    **({"instead": c["instead"]} if c.get("instead") else {})}
                    for c in adv.get("check_commands") or []]
         ident = adv if adv["id"] else {"id": f"{rec['id']} {url}"}
         return {"cve": rec["id"], "device": dev["name"], "title": rec.get("title"), "advisory": adv["id"],

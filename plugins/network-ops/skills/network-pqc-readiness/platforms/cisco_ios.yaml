@@ -1,0 +1,28 @@
+# Cisco IOS XE for the post-quantum readiness audit. One file per platform, named after the
+# inventory's device_type; adding a platform adds a file here and its notes, nothing else.
+#
+#   name:            what the report calls the platform
+#   os:              the OS this file covers, where one device_type covers two (devicefacts 'os')
+#   notes:           the reference file the model reads for this platform
+#   vendor_domains:  the vendor's own sites; a page anywhere else is rejected as a source
+#   virtual_images:  [{name, file, regex}]: a saved line that marks a virtual image. It is not a
+#                    hardware model, so its model and release are not checked as a pair
+#   uses:            the uses of encryption (settings/uses.yaml) this platform answers for:
+#     commands:      the saved show commands to read. "not in use" can rest only on these
+#     live_commands: the ones that show what a live session negotiated: the only proof for
+#                    "in use". Empty = nothing saved can prove it
+name: Cisco IOS XE
+os: IOS XE
+notes: references/cisco-ios-xe.md
+vendor_domains: [cisco.com]
+virtual_images:
+  # seen in the lab (CML)
+  - {name: IOL (Cisco Modeling Labs), file: show-version.txt, regex: 'X86_64BI_LINUX'}
+  # written from the image names, not yet read from a device
+  - {name: Catalyst 8000V, file: show-version.txt, regex: '(?m)^cisco C8000V\b'}
+  - {name: CSR 1000v, file: show-version.txt, regex: '(?m)^cisco CSR1000V\b'}
+  - {name: Catalyst 9000v (Cisco Modeling Labs), file: show-version.txt, regex: '(?m)^cisco C9KV'}
+uses:
+  ssh:
+    commands: [show ip ssh, show running-config view full]
+    live_commands: []

@@ -14,7 +14,7 @@ SKILL = Path(__file__).resolve().parent.parent
 
 
 def load_uses():
-    """{use: {title, what, must_change}} in report order."""
+    """{use: {title, plain, what, must_change}} in report order."""
     return yaml.safe_load((SKILL / "settings" / "uses.yaml").read_text(encoding="utf-8"))
 
 

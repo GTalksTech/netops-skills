@@ -7,6 +7,7 @@
 # ============================================================
 from html import escape
 
+import findings
 from vpnproof import PHASES
 
 SAYS = {"in use": "ML-KEM in use", "configured": "ML-KEM configured", "not configured": "no ML-KEM"}
@@ -88,7 +89,7 @@ def gaps(rep):
     out = []
     for f in rep["findings"]:
         far = (f.get("vpn") or {}).get("far_end")
-        if far:
+        if far and f["status"] != findings.CONFIRMED:
             out.append(escape(f"{f['device']}, VPN {f['name'] or ''}: {far['why']}"))
         for d in (f.get("vpn") or {}).get("takes_any_peer", []):
             line = escape(f"{d}: it takes any VPN peer, so it may have far ends the saved config does not show.")

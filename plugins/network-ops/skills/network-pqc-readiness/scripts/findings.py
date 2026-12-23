@@ -35,6 +35,7 @@ RUNNING = ("yes", "no", NOTHING)
 PARTS = {"running": "whether the running release supports it", "first_release": "the first release that adds it",
          "planned": "what the vendor has planned"}
 NO_OUTPUT = "(no output)"               # what network-snapshot saves when a device printed nothing
+FIX_PAIR = "Correct this device's model or release first (see Check the inventory), then run again."
 MODEL_CHECK = "model and release"       # what a rejection names when it is about the pair, not a use
 
 
@@ -364,8 +365,7 @@ def _status(post_quantum, support, release, wrong_pair):
     if post_quantum == NOT_NEEDED:              # rests on no model or release
         return {"status": NO_CHANGE, "settled_by": None, "lead": None}
     if wrong_pair:
-        return {"status": UNCONFIRMED, "lead": None,
-                "settled_by": "Correct this device's model or release first (see Check the inventory), then run again."}
+        return {"status": UNCONFIRMED, "lead": None, "settled_by": FIX_PAIR}
     if post_quantum in (IN_USE, SET):
         return {"status": {IN_USE: CONFIRMED, SET: CONFIGURED}[post_quantum],
                 "settled_by": None, "lead": None}

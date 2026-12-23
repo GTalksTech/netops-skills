@@ -312,7 +312,7 @@ def test_a_virtual_lab_image_is_labeled_and_never_called_a_wrong_pair(tmp_path, 
     code, got = audit(repo, lab.ssh(), releases=[impossible])
     assert code == 0 and got["wrong_pairs"] == []
     assert got["virtual_images"] == [{"device": LAB, "image": "IOL (Cisco Modeling Labs)"}]
-    assert "Virtual images" in Path(got["report"]["html"]).read_text(encoding="utf-8")
+    assert f"{LAB}: no hardware model" in Path(got["report"]["html"]).read_text(encoding="utf-8")
 
 
 def test_a_device_with_no_saved_output_is_still_answered_for(tmp_path, pages, audit):
@@ -367,4 +367,4 @@ def test_a_secret_in_an_old_snapshot_never_reaches_the_report(tmp_path, pages, a
     quoted = [{"file": "show-running-config-view-full.txt", "text": "username ops secret 0 Planted99"}]
     code, got = audit(repo, lab.ssh(HW, support=lab.support("17.12.1"), evidence=quoted), releases=[rel])
     assert code == 0 and "<hidden>" in ssh_of(got, HW)["evidence"][0]["text"]
-    assert "Planted99" not in str(got) + "".join(Path(p).read_text(encoding="utf-8") for p in got["report"].values())
+    assert "Planted99" not in str(got) + lab.report_text(got)

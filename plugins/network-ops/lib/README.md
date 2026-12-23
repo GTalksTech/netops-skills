@@ -22,6 +22,7 @@ One Python package per job, each a folder directly under `lib/`:
 | `snapshotage/` | When each device's saved output was taken (network-snapshot's last run report, else git), and an age in words | network-vuln-scan, network-pqc-readiness |
 | `datafolder/` | The folder a skill keeps one network's data in, outside git: read from the inventory, refused inside the snapshot repo, saved there keeping comments | network-vuln-scan, network-pqc-readiness |
 | `vpnfacts/` | What the engineer said about a VPN, kept in the inventory's `vpns:` list (ADR 0002): whether its data must stay private for more than 5 years. Reads it, finds one VPN's answer, and is the approved-only writer | network-pqc-readiness |
+| `tablefile/` | Tables a person opens in Excel: a workbook sheet with a frozen header, filters, widths and links, or a CSV without `openpyxl`. Text is never a formula | network-vuln-scan, network-pqc-readiness |
 | `inventoryedit/` | How a writer changes `inventory.yaml`: as text, so comments, layout and line endings stay, written beside it and swapped in only when it reads back as it should | devicetags, datafolder, vpnfacts |
 | `hosttable/` | The host table: those rows joined into one row per address (ip, mac, vrf, vlan, device, port, kind, sources, note), CSV in and out, new and gone since the last run | network-snapshot |
 

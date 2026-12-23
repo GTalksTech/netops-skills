@@ -19,8 +19,9 @@
 #               changeplan.py).
 #               Exit code: 0; 1 findings rejected; 2 bad arguments, inventory or folder; 3 no
 #               snapshot repo.
-# Dependencies: Python 3.9+, pyyaml. The second pass needs HTTPS to the vendors' sites; without it
-#               the run uses saved pages, and what rested on any other page is unconfirmed.
+# Dependencies: Python 3.9+, pyyaml; openpyxl optional (the workbook; without it, CSV files);
+#               cryptography optional (reads certificates). The second pass needs HTTPS to the vendors'
+#               sites; without it the run uses saved pages, and what rested on any other page is unconfirmed.
 # Author:       G Talks Tech
 # GitHub:       github.com/GTalksTech/netops-skills (plugins/network-ops)
 # Notes:        Never contacts a network device itself. When an answer needs output the snapshot lacks,
@@ -32,7 +33,9 @@
 #               question, vpnpairs.py which VPN ends belong together, vpnproof.py live VPN output,
 #               vpnjudge.py one finding per VPN, vpnreport.py its part of the report,
 #               vpnprivacy.py how long a VPN's data must stay private, pqcrank.py the order,
-#               pqcfolder.py the data folder, pqcreport.py the report files,
+#               pqcfolder.py the data folder, pqcsummary.py the verdict and what to do next,
+#               seenneighbors.py neighbors outside the inventory, pqcreport.py the page and the other
+#               report files, pqcworkbook.py the workbook,
 #               changeplan.py, plancheck.py and planpage.py the change plan for one finding.
 # ============================================================
 import argparse
@@ -54,6 +57,8 @@ import pqcdevices  # noqa: E402
 import pqcfolder  # noqa: E402
 import pqcrank  # noqa: E402
 import pqcreport  # noqa: E402
+import pqcsummary  # noqa: E402
+import seenneighbors  # noqa: E402
 import vendorpages  # noqa: E402
 import vpnjudge  # noqa: E402
 import vpnpairs  # noqa: E402
@@ -94,20 +99,6 @@ def add_live(covered, platforms, repo, folder, now):
         cfg = platforms[d["platform"]]["uses"].get("vpn") or {}
         d["live_files"], d["supply"] = vpnproof.live_files(d, cfg, repo, folder, now)
         d["live_commands"] = cfg.get("live_commands") or []
-
-
-def verdict(checked, covered):
-    """One sentence on what was checked, never on the whole network."""
-    if not covered:
-        return "Nothing was checked: no device in this run is covered yet."
-    used = [f for f in checked if f["status"]]
-    if not used:
-        return "No use of encryption was found in what this audit checked."
-    ready = sum(f["status"] in (findings.CONFIRMED, findings.NO_CHANGE) for f in used)
-    n = f"{len(used)} use{'s' if len(used) != 1 else ''} of encryption checked"
-    if ready == len(used):
-        return f"Ready in what was checked: {n}, and none needs a change."
-    return f"Not ready yet: {n}, {len(used) - ready} still to change or confirm."
 
 
 def load_findings(path):
@@ -195,18 +186,28 @@ def run(args, loc):
             return ask, 0
         result["findings"] = pqcrank.rank(result["findings"], uses)
         common["notes"] += pages.notes + privacy.notes
-    rep = {"date": now.date().isoformat(), "verdict": verdict(result["findings"], covered), **common,
+    for f in result["findings"]:
+        f["key"], f["next_step"] = changeplan.key(f), pqcsummary.next_step(f)
+    near, neighbors = seenneighbors.read(repo, inventory, covered + others)
+    seen, scope = vpns.seen + near, {"site": args.site, "device": args.device}
+    any_peer = any((f.get("vpn") or {}).get("takes_any_peer") for f in result["findings"])
+    gaps = bool(others or seen or any_peer or any(scope.values()) or any(common["uses_not_covered"].values())
+                or any(common["missing_output"][k] for k in ("declined", "refused", "not_run")))
+    rep = {"date": now.date().isoformat(), "verdict": pqcsummary.verdict(result["findings"], covered, gaps), "scope": scope, **common,
            "use_titles": {u: v["title"] for u, v in uses.items()},
            "virtual_images": [{"device": d["name"], "image": d["virtual_image"]} for d in covered if d["virtual_image"]],
            "certificates": [{"device": d["name"], **c} for d in covered for c in d["certificates"]],
-           "seen_not_audited": vpns.seen, "privacy": privacy.report(result["findings"]),
+           "seen_not_audited": seen, "neighbors": neighbors, "privacy": privacy.report(result["findings"]),
            **{k: result[k] for k in ("wrong_pairs", "findings", "pages_not_opened")},
            "saved_pages_not_used": pages.not_used()}
     files = pqcreport.write(rep, folder["path"] / pqcfolder.REPORTS)
     if covered:
         audit.finish()
         privacy.finish()
-    return {"status": "done", "report": files, **{k: v for k, v in rep.items() if k != "use_titles"}}, 0
+    todo = [{k: v for k, v in i.items() if k != "findings"} for i in pqcsummary.top_items(
+        result["findings"], result["wrong_pairs"], rep["use_titles"])]
+    return {"status": "done", "report": files, "verdict": rep["verdict"], "top_five": todo[:pqcsummary.TOP],
+            "more_to_do": len(todo[pqcsummary.TOP:]), **{k: v for k, v in rep.items() if k != "use_titles"}}, 0
 
 
 def plan(args, loc):

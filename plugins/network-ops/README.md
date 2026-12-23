@@ -9,6 +9,7 @@ you get every skill, including the ones that ship with future videos.
 | network-push | Puts an approved change on the network: shows every switch command in the approval prompt, pushes one device at a time (descriptions can batch) with a separate change account, stops on errors, logs what it sent |
 | network-health-check | Is the network healthy right now: whole network, one site or one device. Read-only; findings worst first with evidence and fix, then what checked out healthy |
 | network-vuln-scan | Read-only vulnerability scan from your snapshots: CVEs on the versions you run, whether the affected feature faces the internet, and what to patch first (preview) |
+| network-pqc-readiness | Read-only audit of how ready the network is for post-quantum encryption, from your snapshots: where encryption is used, what each model and release supports, and what to do first (preview; Cisco IOS XE and FortiGate) |
 | network-diagram | Editable draw.io diagram from your snapshots and/or a spreadsheet of links: physical, subnet and VLAN pages, including the firewalls and tunnels CDP/LLDP can't see, spanning-tree roots and blocked ports, and OSPF/EIGRP/BGP adjacencies. Read-only; kept in git next to the snapshots |
 
 ## network-snapshot
@@ -367,6 +368,11 @@ run by default (tested on IOS-XE 17.16). Hardware commands (`show environment al
 `show power inline`, `show platform resources`, transceivers, stacks, licenses) only answer on
 physical devices. On virtual ones they're listed as unsupported, which is expected.
 
+To prove that a VPN uses post-quantum encryption, network-pqc-readiness reads `show crypto ikev2 sa
+detail` and `show crypto ipsec sa detail` from the snapshot. The account may need more rights for these
+two. Which privilege level they need is not verified: the lab's privilege 5 account was refused the
+same commands without `detail`. Without them the audit still finishes, and lists the VPN as not confirmed.
+
 **Fortinet FortiGate** (tested): a read-only admin profile plus an SSH admin that uses it. SSH
 must be allowed on the management interface (`set allowaccess ping https ssh`). Custom profiles
 start with every CLI permission off, so a read-only admin can log in but can't run `show` or
@@ -497,6 +503,30 @@ their own skills, network-hardening-audit and network-lifecycle-check
 The release evals and the answer-key eval live in the repo's `evals/` folder, outside this plugin:
 Claude Code installs a plugin's whole folder, and the evals hold expected results. How to run them:
 `evals/release/README.md` in the [repo](https://github.com/GTalksTech/netops-skills).
+
+## network-pqc-readiness (preview)
+
+Someone can record encrypted traffic today and read it years from now, once a quantum computer can break
+the key exchange. This skill shows where your network is open to that. Ask "is my network ready for
+post-quantum?".
+
+It reads what network-snapshot saved and never logs in itself. Claude looks up each model and release on
+the vendor's own pages, and a script checks every quoted line and works out the result. You get one page
+(the verdict, the five things to do first, what could not be checked) and an Excel workbook with every
+finding, its proof and its links. For one finding you pick, it writes a change plan. It never makes the
+change.
+
+Limits:
+
+- Cisco IOS XE and FortiGate only. Every other platform is listed as not covered yet.
+- It may not find every use of encryption. VPN far ends and neighbors outside your inventory are listed
+  as seen but not audited.
+- A vendor page that refuses the script, or a missing one, leaves an answer unconfirmed. www.cisco.com
+  refuses scripts; the report says which pages to save by hand.
+
+Two optional packages: `pip install cryptography` to read certificates, and `pip install openpyxl` for the
+workbook (CSV files instead until then). The files go in the skill's own folder next to the snapshot repo,
+outside git; the first run asks where. They describe your weak spots, so keep them private.
 
 ## Safety
 

@@ -4,6 +4,7 @@
 # other use here is reported as "not covered yet" for that platform, so silence is never a pass.
 #
 #   title:        the words the report uses
+#   plain:        the same for a reader with no cryptography background, on the report page
 #   what:         what counts as this use, for the model
 #   must_change:  true = it always rests on public-key cryptography (a key exchange or a signature),
 #                 which a quantum computer breaks, so an answer may never call it "not needed".
@@ -15,53 +16,64 @@
 # both ends already share, used with a block cipher or a hash, is symmetric.
 vpn:
   title: VPN
+  plain: encrypted links between sites, or for remote users
   what: site-to-site and remote access tunnels (IKE, IPsec)
   must_change: true
 ssh:
   title: SSH
+  plain: how engineers log in to the device
   what: the SSH server engineers log in to, and the device's own SSH client
   must_change: true
 web_admin:
   title: Web admin
+  plain: the web page that manages the device
   what: the HTTPS pages and APIs that manage the device
   must_change: true
 macsec:
   title: MACsec
+  plain: encrypted cables between switches or routers
   what: >-
     encrypted Ethernet links, and how their keys are agreed. A shared key typed in on both ends does not
     have to change. Keys that come from an 802.1X login with certificates (EAP-TLS) do
 wifi_login:
   title: Wi-Fi logins
+  plain: how wireless users prove who they are
   what: >-
     how wireless users and access points prove who they are. A WPA2 shared passphrase does not have to
     change. WPA3 passphrases (SAE), Enhanced Open (OWE), certificate or TLS logins, and access point
     tunnels (DTLS) do
 wired_login:
   title: Wired logins (802.1X)
+  plain: how wired users prove who they are
   what: >-
     how wired users and devices prove who they are. Logins inside TLS (EAP-TLS, PEAP, EAP-TTLS, TEAP) have to
     change, on the clients and the login server; the switch only passes them on
 snmpv3:
   title: SNMPv3
+  plain: how monitoring tools read the device
   what: >-
     SNMP users with authentication and privacy. Their keys come from passwords, so they do not have to
     change. SNMP carried over TLS, DTLS or SSH does
 routing_auth:
   title: Routing authentication
+  plain: how routers trust each other
   what: >-
     keys on OSPF, EIGRP, BGP and similar neighbors. They are shared keys, so they do not have to change,
     unless IKE agrees them
 ntp_auth:
   title: NTP authentication
+  plain: how the time source proves who it is
   what: >-
     keys that prove the time source. Shared keys do not have to change. Network Time Security (NTS) gets its
     keys over TLS, so it does
 server_connections:
   title: Connections to log and login servers
+  plain: where logs and logins go
   what: >-
     connections from the device to syslog, RADIUS, TACACS+ and LDAP servers. TLS and DTLS have to change. A
     RADIUS or TACACS+ shared secret alone does not. Plain syslog is not encrypted, so it does not count
 certificates:
   title: Certificates and host keys
+  plain: what proves a device is real
   what: the keys that prove the device's identity; each is decoded by the script
   must_change: true

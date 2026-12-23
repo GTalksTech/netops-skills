@@ -117,11 +117,12 @@ def test_uses_that_do_not_have_to_change_share_one_short_line(tmp_path, audit):
     status = {f["use"]: f["status"] for f in got["findings"]}
     assert all(status[u] == "No change needed" for u, _ in FINE)
     page = page_of(got)
-    line = page.split("<p>No change needed: ")[1].split("</p>")[0]
+    line = page.split("<p class=line>No change needed: ")[1].split("</p>")[0].strip()
     assert line == (f"MACsec ({HW}), Wired logins (802.1X) ({HW}), SNMPv3 ({HW}), Routing authentication ({HW}), "
                     f"NTP authentication ({HW}), Connections to log and login servers ({HW}).")
     assert page.count("No change needed") == 1 and "<td>SNMPv3</td>" not in page
-    assert "snmp-server group OPS v3 priv" in page      # the proof is folded under the line
+    row, = [r for r in lab.sheet(got) if r["Use of encryption"] == "SNMPv3"]            # its proof is in the workbook
+    assert "snmp-server group OPS v3 priv" in row["Proof"] and row["What to do next"] == "Nothing to do."
     # the verdict still counts what is open
     assert got["verdict"].startswith("Not ready yet")
 
@@ -133,7 +134,7 @@ def test_one_use_can_need_a_change_in_one_place_and_none_in_another(tmp_path, au
     assert code == 0, got
     page = page_of(got)
     assert f"No change needed: Connections to log and login servers ({HW} ISE-1)." in page
-    assert "<td>Connections to log and login servers: ISE-2</td>" in page
+    assert f"Connections to log and login servers on {HW}: ISE-2" in page
 
 
 def test_many_devices_do_not_make_the_line_long(tmp_path, audit):
@@ -142,7 +143,7 @@ def test_many_devices_do_not_make_the_line_long(tmp_path, audit):
     repo = lab.network(tmp_path, {n: {**lab.hardware("17.12.1"), CFG: config} for n in names}, only=())
     code, got = audit(repo, *[fine("snmpv3", "snmp-server group OPS v3 priv", device=n) for n in names],
                       releases=[{**REL[0], "device": n} for n in names])
-    assert code == 0 and "<p>No change needed: SNMPv3 (in 5 places).</p>" in page_of(got)
+    assert code == 0 and "<p class=line>No change needed: SNMPv3 (in 5 places). </p>" in page_of(got)
 
 
 @pytest.mark.parametrize("use, line", [
@@ -184,7 +185,7 @@ def test_each_vpn_is_listed_with_its_far_end_that_no_inventory_device_has(tmp_pa
     assert [f["name"] for f in got["findings"] if f["use"] == "vpn"] == ["Tunnel10 to 203.0.113.5",
                                                                          "Tunnel20 to 203.0.113.9"]
     page = page_of(got)
-    assert "VPN: Tunnel10 to 203.0.113.5" in page and "203.0.113.9, is no address of an inventory device" in page
+    assert f"VPN on {HW}: Tunnel10 to 203.0.113.5" in page and "203.0.113.9, is no address of an inventory device" in page
 
 
 # ---------- certificates ----------
@@ -206,10 +207,11 @@ def test_certificates_and_host_keys_are_decoded_with_type_size_and_expiry(tmp_pa
     assert CONFIG.splitlines()[first["line"] - 1] == " certificate self-signed 01"
     code, got = audit(repo, releases=REL)
     assert code == 0 and len(got["certificates"]) == 4 and got["certificates"][0]["device"] == HW
-    table = page_of(got).split("<h2>Certificates and host keys</h2>")[1].split("</table>")[0]
-    assert "<td>RSA</td><td>2048 bits</td><td>2030-01-01</td>" in table
+    table = lab.sheet(got, "Certificates")
+    assert (table[0]["Type"], table[0]["Size in bits"], table[0]["Expires"]) == ("RSA", 2048, "2030-01-01")
     # the pinned clock is 2026-12-23
-    assert table.count("Expired") == 1 and "2026-06-01 <strong>Expired</strong>" in table
+    assert [r["Expires"] for r in table if r["Expired"]] == ["2026-06-01"]
+    assert f"4 in the workbook, 1 expired (LAB-CA on {HW})" in page_of(got)
 
 
 def broken(config):

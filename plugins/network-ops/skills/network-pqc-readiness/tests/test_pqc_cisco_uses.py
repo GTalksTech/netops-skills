@@ -46,6 +46,14 @@ def found(use, line, post_quantum="not configured", file=CFG, device=HW, **field
     return f
 
 
+def vpn(peer, post_quantum="not configured", **fields):
+    """The answer for one of the made-up device's two VPNs."""
+    f = found("vpn", f"tunnel destination {peer}", name=f"Tunnel{10 if peer.endswith('.5') else 20} to {peer}", **fields)
+    del f["post_quantum"]
+    return {**f, "first_exchange": {"post_quantum": post_quantum, "evidence": [{"file": CFG, "text": "group 21"}]},
+            "data_tunnel": {"post_quantum": post_quantum, "evidence": [{"file": CFG, "text": "set ikev2-profile BRANCH"}]}}
+
+
 def fine(use, line, **fields):
     return found(use, line, "not needed", **fields)
 
@@ -141,7 +149,8 @@ def test_many_devices_do_not_make_the_line_long(tmp_path, audit):
     ("vpn", "tunnel protection ipsec profile BRANCH"), ("ssh", "ip ssh version 2"),
     ("web_admin", "ip http secure-server"), ("certificates", "crypto pki certificate chain LAB-CA")])
 def test_a_use_built_on_public_keys_can_never_be_called_no_change_needed(tmp_path, audit, use, line):
-    code, got = audit(made_up(tmp_path), fine(use, line), releases=REL)
+    answer = vpn("203.0.113.5", "not needed") if use == "vpn" else fine(use, line)
+    code, got = audit(made_up(tmp_path), answer, releases=REL)
     assert code == 1 and "has to change" in lab.reasons(got, HW, use)
 
 
@@ -154,11 +163,12 @@ def test_ssh_web_admin_and_vpn_support_are_answered_separately(tmp_path, audit):
         def sup(running):
             return lab.support("17.12.1", running=running, first_release=NOTHING, planned=NOTHING)
         return [found("ssh", "ip ssh version 2", support=sup(yes)),
-                found("vpn", "tunnel protection ipsec profile BRANCH", support=sup(no)),
+                vpn("203.0.113.5", support=sup(no), stopgap=sup(NOTHING)),
+                vpn("203.0.113.9", support=sup(no), stopgap=sup(NOTHING)),
                 found("web_admin", "ip http secure-server", support=web_support and sup(NOTHING))]
     code, got = audit(made_up(tmp_path), *answers(True), releases=REL)
     assert code == 0, got
-    status = {f["use"]: f["status"] for f in got["findings"]}
+    status = {f["use"]: f["vpn"]["ends"][0]["status"] if f["use"] == "vpn" else f["status"] for f in got["findings"]}
     assert (status["ssh"], status["vpn"], status["web_admin"]) == (
         "Supported, not configured", "Not supported here", "Unconfirmed")
     # one use with no support answer of its own is not covered by the other two
@@ -168,17 +178,13 @@ def test_ssh_web_admin_and_vpn_support_are_answered_separately(tmp_path, audit):
 
 
 # ---------- VPNs are listed ----------
-def test_each_vpn_is_listed_with_its_far_end_which_is_not_judged(tmp_path, audit):
-    def vpn(tunnel, peer):
-        f = found("vpn", "tunnel protection ipsec profile BRANCH", name=f"{tunnel} to {peer}")
-        f["evidence"].append({"file": CFG, "text": f"tunnel destination {peer}"})
-        return f
-    code, got = audit(made_up(tmp_path), vpn("Tunnel10", "203.0.113.5"), vpn("Tunnel20", "203.0.113.9"), releases=REL)
+def test_each_vpn_is_listed_with_its_far_end_that_no_inventory_device_has(tmp_path, audit):
+    code, got = audit(made_up(tmp_path), vpn("203.0.113.5"), vpn("203.0.113.9"), releases=REL)
     assert code == 0, got
     assert [f["name"] for f in got["findings"] if f["use"] == "vpn"] == ["Tunnel10 to 203.0.113.5",
                                                                          "Tunnel20 to 203.0.113.9"]
     page = page_of(got)
-    assert "VPN: Tunnel10 to 203.0.113.5" in page and "this device's end only" in page.replace("&#x27;", "'")
+    assert "VPN: Tunnel10 to 203.0.113.5" in page and "203.0.113.9, is no address of an inventory device" in page
 
 
 # ---------- certificates ----------

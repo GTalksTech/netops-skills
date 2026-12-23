@@ -11,6 +11,7 @@ from html import escape
 from pathlib import Path
 
 import findings
+import vpnreport
 
 CSS = """body{font:15px/1.5 system-ui,sans-serif;max-width:60rem;margin:2rem auto;padding:0 1rem;color:#1d2433;background:#fff}
 h1{font-size:1.5rem;margin:0}h2{font-size:1.1rem;margin:1.6rem 0 .4rem}.meta{color:#5a6374}.verdict{font-size:1.15rem;font-weight:600}
@@ -41,8 +42,15 @@ def _sources(part):
 
 
 def _proof_rows(f):
+    if f.get("vpn"):
+        return vpnreport.proof(f["vpn"], _end_rows)
+    return _end_rows(f)
+
+
+def _end_rows(f):
     rows = [f"<p>{escape(f['reasoning'])}</p>"]
-    rows += [f"<div>{escape(e['file'])} line {e['line']}: <code>{escape(e['text'])}</code></div>" for e in f["evidence"]]
+    rows += [f"<div>{escape(e['file'])} line {e['line']}: <code>{escape(e['text'])}</code>"
+             f"{vpnreport.taken(e)}</div>" for e in f["evidence"]]
     rows += [f"<div>Not in {escape(a['file'])}: <code>{escape(a['text'])}</code></div>" for a in f["absent"]]
     for key, label in LABELS.items():
         part = (f["support"] or {}).get(key)
@@ -58,6 +66,8 @@ def _proof(f):
 def _next(f):
     """What the status needs beside it: the release that helps, or what settles it."""
     sup = f["support"] or {}
+    if f.get("vpn") and f["status"] == findings.CONFIGURED:
+        return f["settled_by"] or NEXT[f["status"]]
     if f["status"] == findings.NOT_SUPPORTED:
         said = [f"{label}: {sup[key]['answer']}{'' if sup[key]['checked'] else ' (not checked)'}"
                 for key, label in list(LABELS.items())[1:]]
@@ -108,8 +118,8 @@ def html(rep):
     fine = [f for f in rep["findings"] if f["status"] == findings.NO_CHANGE]
     off = [f for f in rep["findings"] if f["answer"] == findings.NOT_IN_USE]
     rows = "".join(
-        f"<tr><td>{escape(f['device'])}</td><td>{escape(titles[f['use']])}{': ' + escape(f['name']) if f['name'] else ''}"
-        f"</td><td>{escape(f['status'])}</td><td>{escape(_next(f))}{_proof(f)}</td></tr>"
+        f"<tr><td>{escape(vpnreport.devices(f))}</td><td>{escape(titles[f['use']])}{': ' + escape(f['name']) if f['name'] else ''}"
+        f"</td><td>{escape(f['status'])}</td><td>{escape(_next(f))}{vpnreport.summary(f)}{_proof(f)}</td></tr>"
         for f in rep["findings"] if f["status"] not in (None, findings.NO_CHANGE))
     body.append("<h2>Findings</h2>")
     if rows:
@@ -127,8 +137,7 @@ def html(rep):
              for p, us in rep["uses_not_covered"].items() if us]
     gaps += [f"{_link(p['url'])} could not be opened ({escape(p['why'])}). Needed for {escape(', '.join(p['needed_for']))}."
              for p in rep["pages_not_opened"]]
-    if any(f["use"] == "vpn" and f["status"] for f in rep["findings"]):
-        gaps.append("The far end of each VPN: a VPN finding here is about this device's end only.")
+    gaps += vpnreport.gaps(rep)
     gaps += [escape(n) for n in rep["notes"]]
     body.append("<h2>What this audit did not check</h2>" + _items(gaps)
                 + "<p>This audit reads saved output only. It may not have found every use of encryption.</p>")

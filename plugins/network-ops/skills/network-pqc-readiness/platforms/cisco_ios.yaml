@@ -13,6 +13,12 @@
 #     commands:      the saved show commands to read. "not in use" can rest only on these
 #     live_commands: the ones that show what a live session negotiated: the only proof for
 #                    "in use". Empty = nothing saved can prove it
+#   for vpn also:
+#     pq_lines:      a line that names a standardized ML-KEM group, for a VPN the script can't read
+#     proves_on:     {command: [regex]}: a saved line for each regex means a VPN is set up there, and
+#                    each file has to be saved before "not in use" can hold
+#   for vpn, live_commands are device state: network-snapshot keeps them out of git and
+#   scripts/vpnproof.py reads them, with their age
 name: Cisco IOS XE
 os: IOS XE
 notes: references/cisco-ios-xe.md
@@ -30,7 +36,10 @@ saved_keys:
 uses:
   vpn:
     commands: [show running-config view full]
-    live_commands: []
+    live_commands: [show crypto ikev2 sa detail, show crypto ipsec sa detail]
+    pq_lines: '^pqc .*\bmlkem(512|768|1024)\b'
+    proves_on:
+      show running-config view full: ['^\s+(tunnel protection ipsec|crypto map) |^crypto (gdoi group|ssl policy) ']
   ssh:
     commands: [show ip ssh, show running-config view full]
     live_commands: []

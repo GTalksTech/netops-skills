@@ -63,6 +63,8 @@ rejected.
     does not make this `not configured`.
 - `support`: see below. Leave it out only for `not needed`, or when the model and release can't be right.
 
+A VPN has no `post_quantum` of its own: see [VPNs](#vpns-one-entry-per-end).
+
 **`not in use`** needs proof, one of:
 
 - `evidence`: a line that turns the use off.
@@ -88,6 +90,45 @@ confirm: a list of the exact read-only commands whose output would settle it on 
   saved file, and take the command out of `commands`. For `absent`, only the use's `look_in` counts.
 - A command in `missing_output` was already run, declined, refused or not run in this audit. It is not
   asked about again.
+
+## VPNs: one entry per end
+
+The script finds the VPN ends in the saved configs and joins the two ends into one finding. You answer
+for each end in this run. Each device's `vpns` in the first pass has the `name` to copy, `far_ends`,
+what the script read for both key exchanges, and what `live` output shows. In this example `support` and
+`stopgap` are cut short: both are full three-part answers.
+
+```json
+{"device": "hq-rtr", "use": "vpn", "name": "Tunnel10 to 203.0.113.5", "answer": "found",
+ "first_exchange": {"post_quantum": "configured",
+                    "evidence": [{"file": "show-running-config-view-full.txt", "text": "pqc mlkem768"}]},
+ "data_tunnel": {"post_quantum": "not configured",
+                 "evidence": [{"file": "show-running-config-view-full.txt", "text": "set pfs group21"}]},
+ "support": {"...": "..."}, "stopgap": {"...": "..."}, "reasoning": "Only the first key exchange has ML-KEM."}
+```
+
+| Field | Rule |
+|---|---|
+| `name` | Copied from `vpns`. For a VPN the script did not list, such as remote access, a short name of your own. |
+| `first_exchange` | The first key exchange (IKE): `post_quantum` (`in use`, `configured` or `not configured`) and at least one line of `evidence`. |
+| `data_tunnel` | The same for the data tunnel (IPsec), with its rekey and perfect forward secrecy (PFS). The weaker of the two decides. |
+| `support` | As for every use, for ML-KEM in a VPN. |
+| `stopgap` | A second three-part support answer, for a post-quantum pre-shared key (RFC 8784). Required on every end you answer for when either end's `support.running` is `no`. |
+| `far_end` | Optional. Only when you can tie an end the script left unpaired: `{"device", "name", "evidence"}`, where each evidence line also has its `device`. The lines must tie the two: the IKE identity one end sends and the other expects, each from its own config, or a NAT line with both addresses. Otherwise leave it unpaired. |
+| `crosses` | Optional. Whether the link crosses the internet or a carrier: `{"answer": "yes", "no" or "unknown", "evidence"}`. A yes or no needs a saved line, such as an interface description. Leave it out when no line says so. |
+
+- `in use` needs a line of live output (`live_files`) that shows this VPN up with ML-KEM in that key
+  exchange. The file names are in `live_files`. One with a `why_not` can't be quoted: it is too old, has
+  no time, or may hold keys.
+- One `unconfirmed` answer with no `name` covers every VPN of the device.
+- `not in use` is rejected when the script finds a VPN, or when a section that could hold one is not saved.
+- A far end outside the inventory or outside this run leaves the VPN unconfirmed, unless live output
+  proves both key exchanges. Answer for your end as usual.
+
+In the report's JSON each VPN finding has a `vpn` block: `id` (its two ends, `device/tunnel <->
+device/tunnel`, with an address or `any peer` for an unknown end), `ends`, `paired`, `far_end`, `live`,
+`crosses`, `protected` (`yes`, `no` or `unknown`), `may_fall_back`, `prove_with` and `stopgap`. The
+top-level `seen_not_audited` lists far ends that are not in the inventory.
 
 ## support: three parts
 

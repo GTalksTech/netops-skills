@@ -22,7 +22,9 @@
 #               and the first pass comes again. Files: catalog.py the skill's settings,
 #               pqcdevices.py devices and snapshot age, findings.py the checks and statuses,
 #               vendorpages.py the only internet access, missingcommands.py the missing-output
-#               question, pqcfolder.py the data folder, pqcreport.py the report files.
+#               question, vpnpairs.py which VPN ends belong together, vpnproof.py live VPN output,
+#               vpnjudge.py one finding per VPN, vpnreport.py its part of the report,
+#               pqcfolder.py the data folder, pqcreport.py the report files.
 # ============================================================
 import argparse
 import datetime as dt
@@ -42,6 +44,9 @@ import pqcdevices  # noqa: E402
 import pqcfolder  # noqa: E402
 import pqcreport  # noqa: E402
 import vendorpages  # noqa: E402
+import vpnjudge  # noqa: E402
+import vpnpairs  # noqa: E402
+import vpnproof  # noqa: E402
 import snapshotrepo  # noqa: E402  (after pluginlib, which puts it on the path)
 
 FORMAT = HERE.parent / "references" / "findings-file.md"
@@ -69,6 +74,14 @@ def load_inventory(repo):
     if not isinstance(inv, dict):
         raise ValueError(f"the inventory {path} is not a mapping with a devices list")
     return inv
+
+
+def add_live(covered, platforms, repo, folder, now):
+    """Give each covered device its live VPN output (vpnproof): live_files, live_commands and supply."""
+    for d in covered:
+        cfg = platforms[d["platform"]]["uses"].get("vpn") or {}
+        d["live_files"], d["supply"] = vpnproof.live_files(d, cfg, repo, folder, now)
+        d["live_commands"] = cfg.get("live_commands") or []
 
 
 def verdict(checked, covered):
@@ -120,22 +133,30 @@ def run(args, loc):
         notes.append(f"{missingcommands.NO}: no question about missing output was open")
     if covered and not judged and not new_output:
         audit.begin()
+    add_live(covered, platforms, repo, folder["path"], now)
+    network = vpnpairs.read(repo, inventory, platforms)
     here = {d["platform"]: platforms[d["platform"]] for d in covered}
     findings_file = folder["path"] / pqcfolder.FINDINGS
     common = {**snapshotrepo.report_fields(loc), "folder": str(folder["path"]), "folder_chosen_by": folder["chosen_by"],
               "snapshot": pqcdevices.snapshot_age(repo, covered + others, now), "not_covered": others,
               "uses_not_covered": {p["name"]: [u for u in uses if u not in p["uses"]] for p in here.values()},
               "missing_output": audit.report(covered),
-              "notes": folder["notes"] + notes + [f"{d['name']}: {n}" for d in covered for n in d["notes"]]}
+              "notes": folder["notes"] + notes + [f"{d['name']}: {n}" for d in covered for n in d["notes"]]
+              + [f"{d['name']}: {d['supply']['problem']}" for d in covered if d["supply"] and d["supply"]["problem"]]}
     if covered and not judged:
+        for d in covered:
+            if d["supply"] and network.of(d["name"]):       # where the engineer saves what only they may run
+                Path(d["supply"]["save_as"]).parent.mkdir(parents=True, exist_ok=True)
         return {"status": "judge", "how": HOW_NEW if new_output else HOW,
                 "findings_file": str(findings_file), "findings_format": str(FORMAT),
                 "platforms": {k: {"name": p["name"], "notes": catalog.notes_path(p), "vendor_domains": p["vendor_domains"]}
                               for k, p in here.items()},
                 "uses": {u: {"title": uses[u]["title"], "what": uses[u]["what"]}
                          for u in uses if any(u in p["uses"] for p in here.values())},
-                "devices": [{**d, "asked_output": audit.output_of(d)} for d in covered], **common}, 0
+                "devices": [{**d, "vpns": vpnjudge.first_pass(network, d), "asked_output": audit.output_of(d)}
+                            for d in covered], **common}, 0
     result = {"rejected": [], "findings": [], "wrong_pairs": [], "pages_not_opened": []}
+    vpns = vpnjudge.Vpns(network, covered)
     if covered:
         doc, problem = load_findings(findings_file)
         if problem:
@@ -145,7 +166,7 @@ def run(args, loc):
         # every other inventory device: why it can't be answered for, or "" when it is only out of this run's scope
         no_answer = {d["name"]: "" for d in inventory.get("devices") or [] if isinstance(d, dict) and d.get("name")}
         no_answer.update({d["name"]: d["why"] for d in others})
-        result = findings.check(doc, covered, uses, platforms, no_answer, vendorpages.Pages())
+        result = findings.check(doc, covered, uses, platforms, no_answer, vendorpages.Pages(), vpns)
         ask, problems = audit.plan(doc, covered)
         result["rejected"] += problems
         if result["rejected"]:
@@ -157,6 +178,7 @@ def run(args, loc):
            "use_titles": {u: v["title"] for u, v in uses.items()},
            "virtual_images": [{"device": d["name"], "image": d["virtual_image"]} for d in covered if d["virtual_image"]],
            "certificates": [{"device": d["name"], **c} for d in covered for c in d["certificates"]],
+           "seen_not_audited": vpns.seen,
            **{k: result[k] for k in ("wrong_pairs", "findings", "pages_not_opened")}}
     files = pqcreport.write(rep, folder["path"] / pqcfolder.REPORTS)
     if covered:

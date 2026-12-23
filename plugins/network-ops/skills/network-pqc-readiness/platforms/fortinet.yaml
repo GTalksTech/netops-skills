@@ -5,6 +5,7 @@
 #                    proves a use is off, and never proves post-quantum is not configured
 #   older_methods:   {name: regex}: pre-standard or non-ML-KEM methods. A line that names only these
 #                    never counts as post-quantum
+#   supplied:        in vpn: the filtered command an engineer runs, where network-snapshot may not
 #   in a use:
 #     pq_lines:      the lines that name a standardized ML-KEM group. "in use" and "configured" need
 #                    one. Empty = no saved output names the group for this use
@@ -42,8 +43,16 @@ uses:
       - show full-configuration vpn ssl settings
       - show
     live_commands: []       # the proof needs a diagnose command, which network-snapshot never runs
+    # so the engineer runs it, filtered: the full output prints session keys (SK_ei and more). Labels from
+    # https://docs.fortinet.com/document/fortigate/8.0.0/new-features/316673, the filter's form from
+    # https://community.fortinet.com/fortigate-3/technical-tip-the-usage-of-grep-filter-command-on-the-fortigate-cli-96797
+    # (both read 2026-12-23 with a web tool). The two together were not run on a FortiGate
+    supplied: diagnose vpn ike gateway list | grep 'name:\|addr:\|status:\|PQC-KEM'
+    proves_on:
+      show full-configuration vpn ipsec phase1-interface: ['^\s*edit ']
+      show full-configuration vpn ipsec phase1: ['^\s*edit ']
+      show full-configuration vpn ssl settings: ['^\s*set status enable', '^\s*set source-interface ']
     pq_lines: '^set addke[1-7] .*(?<!\S)(ml-kem-(512|768|1024)|3[567])(?!\S)|^set tls-groups .*ML-KEM(512|768|1024)|^set tls-groups .*-MLKEM(768|1024)'
-    decides: '^set (addke[1-7]|tls-groups) '
   ssh:
     commands:
       - show full-configuration system ssh-config

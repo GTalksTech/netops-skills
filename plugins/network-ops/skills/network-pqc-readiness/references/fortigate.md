@@ -25,7 +25,7 @@ Only the standardized ML-KEM groups. Quote the line that names one.
 |---|---|
 | `ml-kem-512`, `ml-kem-768`, `ml-kem-1024`, printed as `35`, `36`, `37` on some releases | `kyber512` to `kyber1024`, printed as `1080` to `1082` |
 | `mlkem768x25519-sha256` (SSH) | FrodoKEM (`1083` to `1085`), BIKE (`1089` to `1091`), HQC (`1092` to `1094`) |
-| TLS groups with ML-KEM in the name, such as `X25519-MLKEM768` | a post-quantum pre-shared key (`ppk`) or quantum key distribution (`qkd`): mention them in `reasoning` |
+| TLS groups with ML-KEM in the name, such as `X25519-MLKEM768` | a post-quantum pre-shared key (`ppk`) or quantum key distribution (`qkd`): see the stopgap under VPN |
 
 Sources: Fortinet's CLI reference for
 [8.0.0](https://docs.fortinet.com/document/fortigate/8.0.0/cli-reference/305883427/config-vpn-ipsec-phase1-interface)
@@ -36,17 +36,20 @@ where 35 to 37 are ML-KEM and numbers from 1024 up are for private use.
 
 ## VPN
 
-- One finding per tunnel, each with its own `name`. List the tunnels here; do not judge the far end.
+- One entry per tunnel, with the names in `vpns` (see the findings file's VPN section).
 - IPsec: each `edit "<name>"` in the phase 1 files is a tunnel. `phase1-interface` holds route-based
   tunnels, `phase1` policy-based ones. The matching phase 2 entry names it in `set phase1name`.
-- `set addke1` to `set addke7` hold the extra key exchanges, in phase 1 and again in phase 2. Phase 1
-  protects the first key exchange, phase 2 the data tunnel. Quote both, each after its `edit` line, and
-  say in `reasoning` when only one has ML-KEM.
+- `set addke1` to `set addke7` hold the extra key exchanges. Those in phase 1 answer `first_exchange`,
+  those in phase 2 answer `data_tunnel`. Phase 2 with `set pfs disable` is `not configured`.
 - `set ike-version 1` can't carry these. `set childless-ike` is worth quoting: whether the first data
   tunnel is protected without it is not settled.
+- Stopgap: Fortinet's name for a post-quantum pre-shared key is also PPK: `set ppk`, `set ppk-identity` and
+  `set ppk-secret` in phase 1. `allow` lets a peer without it in. The value that demands it was not read on
+  a page *(unverified)*.
 - Agentless (SSL) VPN: `vpn ssl settings`. It is in use when `set status enable` and a
   `set source-interface` are there. `set status` is on by default, so read the full file. `set tls-groups`
-  holds its key exchange groups. Some models lack this section.
+  holds its key exchange groups. Some models lack this section. The script does not list it in `vpns`:
+  add an entry with a name of your own, and quote `set tls-groups` for both key exchanges.
 - Not in use needs every one of these empty or off. Give an `absent` entry with the text `edit` for both
   phase 1 files, and the SSL VPN line that shows it is off.
 
@@ -89,9 +92,24 @@ where 35 to 37 are ML-KEM and numbers from 1024 up are for private use.
 
 ## Live proof
 
-No saved output shows which group a tunnel negotiated, so the best answer is `configured`. The proof is
-`diagnose vpn ike gateway list`, which network-snapshot never runs because the full output prints session
-keys. Say so in `reasoning`; never run it.
+The proof for a tunnel is `diagnose vpn ike gateway list`. network-snapshot never runs it, because the full
+output prints session keys (`SK_ei`, `SK_er` and more)
+([Fortinet](https://docs.fortinet.com/document/fortigate/8.0.0/new-features/316673)). The engineer can run
+it filtered. Give them the `command` in the device's `supply`, word for word:
+
+```
+diagnose vpn ike gateway list | grep 'name:\|addr:\|status:\|PQC-KEM'
+```
+
+- *(Unverified)*: the filter follows [Fortinet's grep article](https://community.fortinet.com/fortigate-3/technical-tip-the-usage-of-grep-filter-command-on-the-fortigate-cli-96797),
+  but this exact command was not run on a FortiGate. Tell the engineer to look at the output before they
+  save it: a line with `SK_` or `key` in it must not be there.
+- They save the output as `save_as`. The script refuses a file with any other line in it, reads nothing
+  from it and says to delete it. Never ask for the unfiltered output.
+- `PQC-KEM (IKE): yes` answers `first_exchange`, `PQC-KEM (all IPsec): yes` answers `data_tunnel`. A yes
+  names no group, so it counts only when the saved config names no older method for that tunnel.
+- The report marks these lines as supplied by the engineer. Without the file the best answer is
+  `configured`.
 
 ## Finding Fortinet's support pages
 

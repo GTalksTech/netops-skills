@@ -1,0 +1,340 @@
+# ============================================================
+# Script:       findings.py
+# Purpose:      Check the findings file the model wrote (format: references/findings-file.md) and
+#               give each finding its status. Nothing is taken on trust: every device and use needs
+#               an answer, every quoted line must be in the saved output, every vendor quote must be
+#               on the page it names, and the status is worked out here, never read from the file.
+# Usage:        result = findings.check(doc, devices, uses, platforms, other_devices, pages)
+#               result["rejected"]    # [{device, use, reason}]: any entry means no report
+# Author:       G Talks Tech
+# Notes:        A finding is checked in two halves that later work can reuse for each end of a VPN:
+#               the saved output that proves the use (_evidence) and the support answer (_support).
+#               Both take a device and a part of the file, and return their result and add problems.
+#               A page that can't be opened never rejects anything: the model's answer, quote and
+#               link are kept, and what rested on that page is unconfirmed with a lead.
+# ============================================================
+from pathlib import Path
+
+import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
+import releases
+from devicefacts.mask import mask
+from vendorpages import MIN_QUOTE_WORDS, on_vendor_site
+
+CONFIRMED, CONFIGURED, SUPPORTED, NOT_SUPPORTED, UNCONFIRMED, NO_CHANGE = STATUSES = (
+    "Confirmed in use", "Configured, not confirmed", "Supported, not configured", "Not supported here",
+    "Unconfirmed", "No change needed")
+FOUND, NOT_IN_USE, NOT_SETTLED = ANSWERS = ("found", "not in use", "unconfirmed")
+IN_USE, SET, NOT_SET, NOT_NEEDED = POST_QUANTUM = ("in use", "configured", "not configured", "not needed")
+NOTHING = "nothing found"
+RUNNING = ("yes", "no", NOTHING)
+PARTS = {"running": "whether the running release supports it", "first_release": "the first release that adds it",
+         "planned": "what the vendor has planned"}
+MODEL_CHECK = "model and release"       # what a rejection names when it is about the pair, not a use
+
+
+def _text(v):
+    return " ".join(v.split()) if isinstance(v, str) else ""
+
+
+def _short(v, prose=True):
+    s = mask(_text(v) or repr(v), prose=prose)
+    return s if len(s) <= 160 else s[:157] + "..."
+
+
+def _dicts(v):
+    """The value as a list of mappings; anything else in it comes back as an empty mapping."""
+    return [x if isinstance(x, dict) else {} for x in v] if isinstance(v, list) else []
+
+
+def _entries(v):
+    """[(the entry's name in a rejection, entry)] of a list in the findings file."""
+    return [(x.get("device") if isinstance(x.get("device"), str) else None, x) for x in _dicts(v)]
+
+
+# ---------- saved output ----------
+def _saved_lines(device, name):
+    """The lines of one saved file of a device, or None. Only a plain file name in its folder."""
+    if not isinstance(name, str) or not name or Path(name).name != name or "\\" in name or name in (".", ".."):
+        return None
+    path = Path(device["folder"]) / name
+    return path.read_text(encoding="utf-8", errors="replace").splitlines() if path.is_file() else None
+
+
+def _evidence(device, items, problems):
+    """The quoted lines that are in the device's saved output, with their line numbers. A line must
+    be quoted whole, so a quote can't drop the 'no ' it starts with."""
+    out = []
+    for e in _dicts(items):
+        want, lines = _text(e.get("text")), _saved_lines(device, e.get("file"))
+        if lines is None:
+            problems.append(f"no saved file named {_short(e.get('file'))} for this device")
+            continue
+        at = next((n for n, ln in enumerate(lines, 1) if want and want in (_text(ln), _text(mask(ln)))), None)
+        if at is None:
+            problems.append(f"this config quote is not a whole line of the saved {e['file']}: "
+                            f"\"{_short(want, prose=False)}\"")
+        else:
+            out.append({"file": e["file"], "line": at,
+                        "text": mask(lines[at - 1].strip(), prose="config" not in e["file"])})
+    return out
+
+
+def _absent(device, items, files, problems):
+    """The searched-for words that are not in the saved files this use rests on."""
+    out = []
+    for e in _dicts(items):
+        want, name = _text(e.get("text")), e.get("file")
+        lines = _saved_lines(device, name) if name in files else None
+        if name not in files:
+            problems.append(f"{_short(name)} can't show that this use is off (use one of: {', '.join(files)})")
+        elif not lines or not any(ln.strip() for ln in lines):
+            problems.append(f"{name} is not saved for this device, so it can't show that this use is off")
+        elif len(want) < 3:
+            problems.append("absent needs the words you searched for in text")
+        elif any(want.lower() in _text(ln).lower() for ln in lines):
+            problems.append(f"\"{_short(want)}\" is in the saved {name}, so it is not absent")
+        else:
+            out.append({"file": name, "text": want})
+    return out
+
+
+# ---------- vendor pages ----------
+class _Vendor:
+    """One device's vendor sources: its vendor's domains, the run's pages, and the pages that could
+    not be opened."""
+
+    def __init__(self, pages, domains, unopened, about):
+        self.pages, self.domains, self.unopened, self.about = pages, domains, unopened, about
+
+    def open(self, url, problems):
+        """The page, or None with the problem when it is not on the vendor's site."""
+        if not on_vendor_site(url, self.domains):
+            problems.append(f"{_short(url)} is not an https page on a known vendor site ({', '.join(self.domains)})")
+            return None
+        page = self.pages.open(url, self.domains)
+        if page.why_not:
+            row = self.unopened.setdefault(url, {"url": url, "why": page.why_not, "needed_for": []})
+            if self.about not in row["needed_for"]:
+                row["needed_for"].append(self.about)
+        return page
+
+    def answer(self, part, label, problems, release=False):
+        """One answer that must rest on the vendor's pages: {answer, checked, sources,
+        pages_checked}. checked is True when a page that opened holds the quote. release: the answer
+        is a release number, and the quote that proves it must name it."""
+        said = part.get("answer")
+        out = {"answer": said, "checked": False, "sources": [], "pages_checked": []}
+        mine = []
+        if said == NOTHING:
+            urls = part.get("pages_checked")
+            if not isinstance(urls, list) or not urls:
+                mine.append(f"\"{NOTHING}\" must list the pages checked (pages_checked)")
+            for url in urls if isinstance(urls, list) else []:
+                page = self.open(url, mine)
+                if page:
+                    out["pages_checked"].append({"url": url, "opened": not page.why_not})
+            out["checked"] = any(p["opened"] for p in out["pages_checked"])
+        else:
+            sources = _dicts(part.get("sources"))
+            if not sources:
+                mine.append("no vendor quote (sources)")
+            if release and sources and not any(releases.named_in(said, s.get("quote")) for s in sources):
+                mine.append(f"no quote names the release {said}")
+            for s in sources:
+                quote, page = _text(s.get("quote")), self.open(s.get("url"), mine)
+                if page is None:
+                    continue
+                if len(quote.split()) < MIN_QUOTE_WORDS:
+                    mine.append(f"the vendor quote \"{_short(quote)}\" is under {MIN_QUOTE_WORDS} words")
+                elif not page.why_not and not page.has(quote):
+                    mine.append(f"this vendor quote is not on {page.url} as a whole sentence, heading or table cell: "
+                                f"\"{_short(quote)}\"")
+                else:
+                    out["sources"].append({"url": page.url, "quote": quote, "page_date": _text(s.get("page_date")) or None,
+                                           "checked": not page.why_not})
+                    if not page.why_not and (not release or releases.named_in(said, quote)):
+                        out["checked"] = True
+        problems += [f"{label}: {p}" for p in mine]
+        return out
+
+
+def _support(device, doc, vendor, problems):
+    """The three-part support answer for one use on one device."""
+    if not isinstance(doc, dict):
+        problems.append("no support answer (support)")
+        return None
+    out = {"release": device["release"]}
+    if device["release"] and not releases.same(doc.get("release"), device["release"]):
+        problems.append(f"the support answer is for release {_short(doc.get('release'))}, but this device runs "
+                        f"{device['release']}")
+    for name, means in PARTS.items():
+        part = doc.get(name)
+        said = part.get("answer") if isinstance(part, dict) else None
+        if not _text(said):
+            problems.append(f"the support answer is missing one of its three parts: {name} ({means})")
+        elif name == "running" and said not in RUNNING:
+            problems.append(f"support {name}: answer {_short(said)} is not one of: {', '.join(RUNNING)}")
+        elif name == "first_release" and said != NOTHING and not releases.is_release(said):
+            problems.append(f"support {name}: answer {_short(said)} is not a release number or \"{NOTHING}\"")
+        else:
+            out[name] = vendor.answer(part, f"support {name}", problems,
+                                      release=name == "first_release" and said != NOTHING)
+    if len(out) == 4 and out["running"]["answer"] == "yes" and \
+            releases.older(device["release"], out["first_release"]["answer"]):
+        problems.append(f"support: the running release {device['release']} can't have it when the first release that "
+                        f"adds it is {out['first_release']['answer']}")
+    return out
+
+
+# ---------- model and release ----------
+def _model_releases(doc, devices, vendors, reject):
+    """{device: the pair that can't be}, for each device running a release older than the first one
+    its vendor lists for the model."""
+    given = {}
+    for name, e in _entries(doc.get("model_releases")):
+        given[name] = e
+    out = {}
+    for name, d in devices.items():
+        if not d["check_release"]:
+            continue
+        e, problems = given.get(name), []
+        if e is None:
+            reject(name, MODEL_CHECK, "no answer: give the first release the vendor lists for this model "
+                                      "(model_releases)")
+            continue
+        first = e.get("first_release")
+        if first != NOTHING and not releases.is_release(first):
+            problems.append(f"first_release {_short(first)} is not a release number or \"{NOTHING}\"")
+        else:
+            got = vendors(d, MODEL_CHECK).answer({**e, "answer": first}, "first_release", problems,
+                                                 release=first != NOTHING)
+            if not problems and first != NOTHING and releases.older(d["release"], first):
+                out[name] = {"device": name, "model": d["model"], "release": d["release"], "first_release": first,
+                             "checked": got["checked"], "sources": got["sources"],
+                             "text": f"{name}: {d['model']} is listed on {d['release']}, but the vendor's first release "
+                                     f"for that model is {first}. "
+                                     + ("Correct the inventory or take a new snapshot first." if got["checked"] else
+                                        "The vendor's page could not be opened, so check this first.")}
+        for p in problems:
+            reject(name, MODEL_CHECK, p)
+    return out
+
+
+# ---------- status ----------
+def _unopened(part):
+    return ", ".join(dict.fromkeys(s["url"] for s in part["sources"] if not s["checked"]))
+
+
+def _status(post_quantum, support, release, wrong_pair):
+    """{status, settled_by, lead} of a use that was found."""
+    if wrong_pair:
+        return {"status": UNCONFIRMED, "lead": None,
+                "settled_by": "Correct this device's model or release first (see Check the inventory), then run again."}
+    if post_quantum in (IN_USE, SET, NOT_NEEDED):
+        return {"status": {IN_USE: CONFIRMED, SET: CONFIGURED, NOT_NEEDED: NO_CHANGE}[post_quantum],
+                "settled_by": None, "lead": None}
+    running = support["running"]
+    if running["answer"] == NOTHING:
+        return {"status": UNCONFIRMED, "lead": None,
+                "settled_by": "The vendor's pages checked do not say. Ask the vendor about this model and release."}
+    status = SUPPORTED if running["answer"] == "yes" else NOT_SUPPORTED
+    if release and running["checked"]:
+        return {"status": status, "settled_by": None, "lead": None}
+    if not release:
+        return {"status": UNCONFIRMED, "lead": status,
+                "settled_by": "Take a new snapshot: the saved output does not show which release this device runs."}
+    return {"status": UNCONFIRMED, "lead": status,
+            "settled_by": f"Open {_unopened(running)} and check the quoted sentence."}
+
+
+# ---------- one finding ----------
+def _finding(f, device, use, cfg, must_change, vendor, wrong_pair, problems):
+    """One entry of the findings file, checked, as the report shows it."""
+    files = [x["file"] for a in device["answer_for"] if a["use"] == use for x in a["look_in"]]
+    said, why = f.get("answer"), _text(f.get("reasoning"))
+    out = {"device": device["name"], "use": use, "name": _text(f.get("name")) or None, "answer": said,
+           "status": None, "post_quantum": None, "settled_by": None, "lead": None,
+           "evidence": _evidence(device, f.get("evidence"), problems), "absent": [],
+           "support": None, "reasoning": mask(why, prose=True) or None}
+    if said not in ANSWERS:
+        problems.append(f"answer {_short(said)} is not one of: {', '.join(ANSWERS)}")
+    elif not why:
+        problems.append("no reasoning")
+    elif said == NOT_SETTLED:
+        if not _text(f.get("settled_by")):
+            problems.append("an unconfirmed answer must say what settles it (settled_by)")
+        out.update(status=UNCONFIRMED, settled_by=_text(f.get("settled_by")), lead=_text(f.get("lead")) or None)
+    elif said == NOT_IN_USE:
+        out["absent"] = _absent(device, f.get("absent"), files, problems)
+        if not problems and not out["evidence"] and not out["absent"]:
+            problems.append("\"not in use\" needs proof: a saved line that turns it off (evidence), or the words you "
+                            "searched for and did not find (absent)")
+    else:
+        pq = out["post_quantum"] = f.get("post_quantum")
+        if not out["evidence"] and not problems:
+            problems.append("a use that was found needs at least one saved line that shows it (evidence)")
+        if pq not in POST_QUANTUM:
+            problems.append(f"post_quantum {_short(pq)} is not one of: {', '.join(POST_QUANTUM)}")
+            return out
+        live = [x["file"] for a in device["answer_for"] if a["use"] == use for x in a["look_in"]
+                if x["command"] in cfg["live_commands"]]
+        if pq == IN_USE and not any(e["file"] in live for e in out["evidence"]):
+            problems.append("\"in use\" needs a saved line that shows what a live session negotiated"
+                            + (f" (from {', '.join(live)})" if live else ", and no saved output shows that for this use")
+                            + ": answer \"configured\" instead")
+        if pq == NOT_NEEDED and must_change:
+            problems.append("this use agrees keys in a way that has to change, so it can't be \"not needed\"")
+        if pq != NOT_NEEDED and not wrong_pair:
+            out["support"] = _support(device, f.get("support"), vendor, problems)
+        if not problems:
+            out.update(_status(pq, out["support"], device["release"], wrong_pair))
+    return out
+
+
+def check(doc, devices, uses, platforms, others, pages):
+    """Check a findings file against this run. devices: the covered devices (pqcdevices.read); others:
+    {name: why it needs no answer} for every other inventory device. Returns {rejected, findings,
+    wrong_pairs, pages_not_opened}."""
+    rejected, findings, unopened, answered = [], [], {}, {}
+    by_name = {d["name"]: d for d in devices}
+
+    def reject(device, use, reason):
+        rejected.append({"device": device, "use": use, "reason": reason})
+
+    def vendors(d, use):
+        return _Vendor(pages, platforms[d["platform"]]["vendor_domains"], unopened, f"{d['name']}: {use}")
+
+    if not isinstance(doc, dict) or not isinstance(doc.get("findings"), list):
+        doc = {"findings": []} if not isinstance(doc, dict) else {**doc, "findings": []}
+        reject(None, None, "the findings file must be a mapping with a findings list (references/findings-file.md)")
+    wrong = _model_releases(doc, by_name, vendors, reject)
+    for name, f in _entries(doc["findings"]):
+        use = f.get("use") if isinstance(f.get("use"), str) else None
+        d = by_name.get(name)
+        if d is None:
+            if others.get(name) != "":              # "" = in the inventory, but not in this run's scope
+                reject(name, use, others.get(name) or "no device of this name is in the inventory")
+            continue
+        if use not in [a["use"] for a in d["answer_for"]]:
+            reject(name, use, f"{_short(use)} is not a use this device answers for")
+            continue
+        problems = []
+        got = _finding(f, d, use, platforms[d["platform"]]["uses"][use], uses[use].get("must_change"),
+                       vendors(d, use), wrong.get(name), problems)
+        before = answered.setdefault((name, use), [])
+        if got["name"] in [b["name"] for b in before]:
+            problems.append("answered twice: give each finding of the same use its own name")
+        elif before and NOT_IN_USE in [got["answer"]] + [b["answer"] for b in before]:
+            problems.append("answered both \"not in use\" and something else")
+        before.append(got)
+        for p in problems:
+            reject(name, use, p)
+        findings.append(got)
+    for d in devices:
+        for a in d["answer_for"]:
+            if (d["name"], a["use"]) not in answered:
+                reject(d["name"], a["use"], "no answer: say found, not in use or unconfirmed")
+    order = {(d["name"], a["use"]): i for i, (d, a) in enumerate((d, a) for d in devices for a in d["answer_for"])}
+    findings.sort(key=lambda f: (order[(f["device"], f["use"])], f["name"] or ""))
+    return {"rejected": rejected, "findings": findings, "wrong_pairs": list(wrong.values()),
+            "pages_not_opened": list(unopened.values())}

@@ -1,0 +1,45 @@
+# Every use of encryption this audit is meant to cover, in the order it is reported.
+#
+# A platform file (platforms/<device_type>.yaml) names the uses it can answer for today. Every
+# other use here is reported as "not covered yet" for that platform, so silence is never a pass.
+#
+#   title:        the words the report uses
+#   what:         what counts as this use, for the model
+#   must_change:  true = it agrees keys in a way a quantum computer breaks, so an answer may
+#                 never call it "not needed". Left out = the model may, with its reasoning.
+vpn:
+  title: VPN
+  what: site-to-site and remote access tunnels (IKE, IPsec)
+  must_change: true
+ssh:
+  title: SSH
+  what: the SSH server engineers log in to, and the device's own SSH client
+  must_change: true
+web_admin:
+  title: Web admin
+  what: the HTTPS pages and APIs that manage the device
+  must_change: true
+macsec:
+  title: MACsec
+  what: encrypted Ethernet links, and how their keys are agreed
+wifi_login:
+  title: Wi-Fi logins
+  what: how wireless users and access points prove who they are
+wired_login:
+  title: Wired logins (802.1X)
+  what: how wired users and devices prove who they are
+snmpv3:
+  title: SNMPv3
+  what: SNMP users with authentication and privacy
+routing_auth:
+  title: Routing authentication
+  what: keys on OSPF, EIGRP, BGP and similar neighbors
+ntp_auth:
+  title: NTP authentication
+  what: keys that prove the time source
+server_connections:
+  title: Connections to log and login servers
+  what: encrypted connections from the device to syslog, RADIUS, TACACS+ and LDAP servers
+certificates:
+  title: Certificates and host keys
+  what: the keys that prove the device's identity

@@ -153,6 +153,16 @@ A check of each device's configuration against published secure-configuration gu
 a ranked list of config changes.
 _Avoid_: Misconfiguration scan, compliance check, security check
 
+**Post-quantum readiness**:
+How far a network's uses of encryption have moved to methods a quantum computer can't break, judged
+for the exact model and release of each device. An audit of it reads saved output and vendor pages.
+_Avoid_: Quantum-proof, quantum-safe score
+
+**Use of encryption**:
+One job encryption does on a device, such as SSH, a VPN or web admin. Each is answered as found, not
+in use or unconfirmed.
+_Avoid_: Cipher, crypto feature
+
 **Advisory source**:
 A place a vulnerability scan fetches from on every run: a vendor's advisory feed, API or page, or a
 common source such as CVE.org or CISA KEV. The skill holds the list of sources, never their contents.
@@ -169,15 +179,17 @@ confirmed in the device's saved output.
 _Avoid_: Vulnerable, hit
 
 **Unconfirmed**:
-A CVE matches the device's version but no call is proven yet. It always carries one reason and what
-closes it: not judged yet, the saved output lacks what the condition needs, the advisory source could
-not be fetched, the proof could not be verified, or it looks not affected on a platform that is not
-lab-tested.
+Nothing has proven the answer yet. It always says what settles it. In a vulnerability scan: a CVE
+matches the device's version but no call is proven, and it carries one reason: not judged yet, the
+saved output lacks what the condition needs, the advisory source could not be fetched, the proof could
+not be verified, or it looks not affected on a platform that is not lab-tested. In a post-quantum
+readiness audit: the saved output does not settle how a use of encryption is set up, or whether the
+device supports the change could not be checked on a vendor page.
 _Avoid_: Possible, maybe affected, needs review (as a call of its own)
 
 **Lead**:
-What the reasoning on an unconfirmed call suggests (looks affected, looks not affected), shown beside
-the call and never counted as the call.
+What the reasoning on an unconfirmed answer suggests (looks affected, looks not supported), shown
+beside the answer and never counted as the answer.
 _Avoid_: Likely, probable, tentative call
 
 **Not affected**:

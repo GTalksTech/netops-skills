@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+# ============================================================
+# Script:       readiness.py
+# Purpose:      Post-quantum readiness audit from saved snapshot output. The first pass lists the
+#               devices and the uses of encryption to answer for; the model reads the saved output and
+#               the vendor's pages and writes a findings file; the second pass (--judged) checks that
+#               file and writes the report (ADR 0004: the model judges, the script checks).
+# Usage:        python readiness.py run [--repo DIR | --network NAME] [--site S | --device D]
+#                                       [--folder DIR]   (the answer to the first-run question)
+#                                       [--judged]       (second pass, after the findings are written)
+# Output:       One JSON document on stdout. status: question, judge, rejected or done.
+#               Exit code: 0; 1 findings rejected; 2 bad arguments, inventory or folder; 3 no
+#               snapshot repo.
+# Dependencies: Python 3.9+, pyyaml. The second pass needs HTTPS to the vendors' sites; without it
+#               the run finishes and what rested on a page is unconfirmed.
+# Author:       G Talks Tech
+# GitHub:       github.com/GTalksTech/netops-skills (plugins/network-ops)
+# Notes:        Never contacts a network device. Files: catalog.py the skill's settings,
+#               pqcdevices.py devices and snapshot age, findings.py the checks and statuses,
+#               vendorpages.py the only internet access, pqcfolder.py the data folder,
+#               pqcreport.py the report files.
+# ============================================================
+import argparse
+import datetime as dt
+import json
+import sys
+from pathlib import Path
+
+import yaml
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import catalog  # noqa: E402
+import findings  # noqa: E402
+import pluginlib  # noqa: E402,F401  (puts the network-ops lib on the path)
+import pqcdevices  # noqa: E402
+import pqcfolder  # noqa: E402
+import pqcreport  # noqa: E402
+import vendorpages  # noqa: E402
+import snapshotrepo  # noqa: E402  (after pluginlib, which puts it on the path)
+
+FORMAT = HERE.parent / "references" / "findings-file.md"
+HOW = ("Read findings_format and each platform's notes. For every device answer every use in its answer_for from the "
+       "saved files in its folder, and every device with check_release true its model and release. Write them all to "
+       "findings_file, replacing any older one, then run the same command with --judged added.")
+HOW_AGAIN = ("Nothing was reported. Correct each rejected answer in the findings file from the saved output or the "
+             "vendor's page, or answer unconfirmed when nothing settles it. Then run the same command again.")
+
+
+def _now():
+    return dt.datetime.now()
+
+
+def load_inventory(repo):
+    """The inventory as a mapping. Raises ValueError with the reason in words."""
+    path = Path(repo) / "inventory.yaml"
+    try:
+        inv = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError) as e:
+        raise ValueError(f"the inventory {path} could not be read ({type(e).__name__})")
+    if not isinstance(inv, dict):
+        raise ValueError(f"the inventory {path} is not a mapping with a devices list")
+    return inv
+
+
+def verdict(checked, covered):
+    """One sentence on what was checked, never on the whole network."""
+    if not covered:
+        return "Nothing was checked: no device in this run is covered yet."
+    used = [f for f in checked if f["status"]]
+    if not used:
+        return "No use of encryption was found in what this audit checked."
+    ready = sum(f["status"] in (findings.CONFIRMED, findings.NO_CHANGE) for f in used)
+    n = f"{len(used)} use{'s' if len(used) != 1 else ''} of encryption checked"
+    if ready == len(used):
+        return f"Ready in what was checked: {n}, and none needs a change."
+    return f"Not ready yet: {n}, {len(used) - ready} still to change or confirm."
+
+
+def load_findings(path):
+    """(document, None), or (None, why it could not be read)."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8-sig")), None
+    except FileNotFoundError:
+        return None, f"there is no findings file at {path}: write it first"
+    except (OSError, ValueError) as e:
+        return None, f"the findings file {path} could not be read ({type(e).__name__}: {e})"
+
+
+def run(args, loc):
+    """One pass. Returns (JSON document, exit code). Raises ValueError or FolderError to stop."""
+    repo = loc["path"]
+    inventory = load_inventory(repo)
+    uses, platforms = catalog.load_uses(), catalog.load_platforms()
+    covered, others = pqcdevices.read(repo, inventory, platforms, args.site, args.device)
+    folder, ask = pqcfolder.settle(repo, inventory, args.folder)
+    if ask:
+        return ask, 0
+    now = _now()
+    here = {d["platform"]: platforms[d["platform"]] for d in covered}
+    findings_file = folder["path"] / pqcfolder.FINDINGS
+    common = {**snapshotrepo.report_fields(loc), "folder": str(folder["path"]), "folder_chosen_by": folder["chosen_by"],
+              "snapshot": pqcdevices.snapshot_age(repo, covered + others, now), "not_covered": others,
+              "uses_not_covered": {p["name"]: [u for u in uses if u not in p["uses"]] for p in here.values()},
+              "notes": folder["notes"] + [f"{d['name']}: {n}" for d in covered for n in d["notes"]]}
+    if covered and not args.judged:
+        folder["path"].mkdir(parents=True, exist_ok=True)
+        return {"status": "judge", "how": HOW, "findings_file": str(findings_file), "findings_format": str(FORMAT),
+                "platforms": {k: {"name": p["name"], "notes": catalog.notes_path(p), "vendor_domains": p["vendor_domains"]}
+                              for k, p in here.items()},
+                "uses": {u: {"title": uses[u]["title"], "what": uses[u]["what"]}
+                         for u in uses if any(u in p["uses"] for p in here.values())},
+                "devices": covered, **common}, 0
+    result = {"rejected": [], "findings": [], "wrong_pairs": [], "pages_not_opened": []}
+    if covered:
+        doc, problem = load_findings(findings_file)
+        if problem:
+            return {"status": "rejected", "problem": problem, "how": HOW, "rejected": [
+                {"device": d["name"], "use": a["use"], "reason": "no answer: the findings file could not be read"}
+                for d in covered for a in d["answer_for"]], "findings_file": str(findings_file)}, 1
+        # every other inventory device: why it can't be answered for, or "" when it is only out of this run's scope
+        no_answer = {d["name"]: "" for d in inventory.get("devices") or [] if isinstance(d, dict) and d.get("name")}
+        no_answer.update({d["name"]: d["why"] for d in others})
+        result = findings.check(doc, covered, uses, platforms, no_answer, vendorpages.Pages())
+        if result["rejected"]:
+            return {"status": "rejected", "how": HOW_AGAIN, "rejected": result["rejected"],
+                    "findings_file": str(findings_file), "findings_format": str(FORMAT)}, 1
+    rep = {"date": now.date().isoformat(), "verdict": verdict(result["findings"], covered), **common,
+           "use_titles": {u: v["title"] for u, v in uses.items()},
+           "virtual_images": [{"device": d["name"], "image": d["virtual_image"]} for d in covered if d["virtual_image"]],
+           **{k: result[k] for k in ("wrong_pairs", "findings", "pages_not_opened")}}
+    files = pqcreport.write(rep, folder["path"] / pqcfolder.REPORTS)
+    return {"status": "done", "report": files, **{k: v for k, v in rep.items() if k != "use_titles"}}, 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Post-quantum readiness audit from saved snapshot output (read-only).")
+    ap.add_argument("action", choices=["run"])
+    ap.add_argument("--repo", help="the snapshot repo; default: the one chosen on first use (lib/snapshotrepo)")
+    ap.add_argument("--network", help="use this network's snapshot repo from the network-ops settings file")
+    scope = ap.add_mutually_exclusive_group()
+    scope.add_argument("--site", help="audit one site")
+    scope.add_argument("--device", help="audit one device")
+    ap.add_argument("--folder", help="the user's answer to the first-run question: keep this network's findings and "
+                                     "reports in this folder from now on (saved in the inventory)")
+    ap.add_argument("--judged", action="store_true", help="second pass: check the findings file and write the report")
+    args = ap.parse_args()
+    try:
+        loc = snapshotrepo.resolve(repo=args.repo, network=args.network)
+    except snapshotrepo.RepoError as e:
+        snapshotrepo.fail(e)
+    snapshotrepo.announce(loc)
+    try:
+        doc, code = run(args, loc)
+    except (ValueError, pqcfolder.FolderError) as e:
+        ap.exit(2, f"readiness.py {args.action}: {e}\n")
+    print(json.dumps(doc, indent=1))
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

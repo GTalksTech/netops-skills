@@ -1,0 +1,110 @@
+# ============================================================
+# Script:       pqcreport.py
+# Purpose:      Write a checked audit as files in <folder>/reports: <date>.html, one self-contained
+#               page, and the same data as <date>.json and last-report.json.
+# Author:       G Talks Tech
+# Notes:        Shows what the report record holds (readiness.py builds it) and decides nothing.
+#               Every value is escaped: device names, saved lines and vendor text are not ours.
+# ============================================================
+import json
+from html import escape
+from pathlib import Path
+
+import findings
+
+CSS = """body{font:15px/1.5 system-ui,sans-serif;max-width:60rem;margin:2rem auto;padding:0 1rem;color:#1d2433;background:#fff}
+h1{font-size:1.5rem;margin:0}h2{font-size:1.1rem;margin:1.6rem 0 .4rem}.meta{color:#5a6374}.verdict{font-size:1.15rem;font-weight:600}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;vertical-align:top;padding:.45rem .6rem;border-bottom:1px solid #dde1e8}
+details{margin-top:.3rem}summary{cursor:pointer;color:#3b5bdb}code{background:#f2f4f8;padding:.1rem .25rem;overflow-wrap:anywhere}
+blockquote{margin:.3rem 0;padding-left:.7rem;border-left:3px solid #c9d0dc}a{color:#3b5bdb;overflow-wrap:anywhere}"""
+LABELS = {"running": "Running release", "first_release": "First release that adds it", "planned": "Planned"}
+
+
+NEXT = {findings.SUPPORTED: "The running release supports it. It is not turned on yet.",
+        findings.CONFIGURED: "It is set up, but no saved output shows a live session using it."}
+
+
+def _link(url):
+    return f'<a href="{escape(url)}">{escape(url)}</a>'
+
+
+def _sources(part):
+    out = "".join(f"<blockquote>\"{escape(s['quote'])}\"<br>{_link(s['url'])}"
+                  + (f" (page dated {escape(s['page_date'])})" if s["page_date"] else "")
+                  + ("" if s["checked"] else " <strong>Not checked: the page could not be opened.</strong>")
+                  + "</blockquote>" for s in part["sources"])
+    if part.get("pages_checked"):
+        out += "<br>Pages checked: " + ", ".join(
+            _link(p["url"]) + ("" if p["opened"] else " (could not be opened by the script)")
+            for p in part["pages_checked"])
+    return out
+
+
+def _proof(f):
+    rows = [f"<p>{escape(f['reasoning'])}</p>"]
+    rows += [f"<div>{escape(e['file'])} line {e['line']}: <code>{escape(e['text'])}</code></div>" for e in f["evidence"]]
+    rows += [f"<div>Not in {escape(a['file'])}: <code>{escape(a['text'])}</code></div>" for a in f["absent"]]
+    for key, label in LABELS.items():
+        part = (f["support"] or {}).get(key)
+        if part:
+            rows.append(f"<div><strong>{label}:</strong> {escape(part['answer'])}{_sources(part)}</div>")
+    return f"<details><summary>Proof and sources</summary>{''.join(rows)}</details>"
+
+
+def _next(f):
+    """What the status needs beside it: the release that helps, or what settles it."""
+    sup = f["support"] or {}
+    if f["status"] == findings.NOT_SUPPORTED:
+        said = [f"{label}: {sup[key]['answer']}{'' if sup[key]['checked'] else ' (not checked)'}"
+                for key, label in list(LABELS.items())[1:]]
+        return ". ".join(said) + "."
+    if f["lead"]:
+        return f"{f['settled_by']} Lead, not a result: {f['lead']}."
+    return f["settled_by"] or NEXT.get(f["status"], "")
+
+
+def _items(rows):
+    return "<ul>" + "".join(f"<li>{r}</li>" for r in rows) + "</ul>"
+
+
+def html(rep):
+    titles = rep["use_titles"]
+    body = ["<h1>Post-quantum readiness</h1>",
+            f"<p class=meta>{escape(rep['date'])}. Snapshot: {escape(rep['snapshot']['text'])}.</p>",
+            f"<p class=verdict>{escape(rep['verdict'])}</p>"]
+    if rep["wrong_pairs"]:
+        body.append("<h2>Check the inventory</h2>"
+                    + _items(escape(w["text"]) + _sources(w) for w in rep["wrong_pairs"]))
+    rows = "".join(
+        f"<tr><td>{escape(f['device'])}</td><td>{escape(titles[f['use']])}{': ' + escape(f['name']) if f['name'] else ''}"
+        f"</td><td>{escape(f['status'] or 'Not in use')}</td><td>{escape(_next(f))}{_proof(f)}</td></tr>"
+        for f in rep["findings"])
+    body.append("<h2>Findings</h2>" + (f"<table><tr><th>Device</th><th>Use of encryption</th><th>Status</th><th>Details"
+                                       f"</th></tr>{rows}</table>" if rows else "<p>No device here is covered yet.</p>"))
+    if rep["virtual_images"]:
+        body.append("<h2>Virtual images</h2>" + _items(
+            f"{escape(v['device'])}: {escape(v['image'])}. A virtual image, not a hardware model, so only its release "
+            "was judged." for v in rep["virtual_images"]))
+    gaps = [f"{escape(d['name'])}: {escape(d['why'])}." for d in rep["not_covered"]]
+    gaps += [f"{escape(p)}: {escape(', '.join(titles[u] for u in us))}. Not covered yet."
+             for p, us in rep["uses_not_covered"].items() if us]
+    gaps += [f"{_link(p['url'])} could not be opened ({escape(p['why'])}). Needed for {escape(', '.join(p['needed_for']))}."
+             for p in rep["pages_not_opened"]]
+    gaps += [escape(n) for n in rep["notes"]]
+    body.append("<h2>What this audit did not check</h2>" + _items(gaps)
+                + "<p>This audit reads saved output only. It may not have found every use of encryption.</p>")
+    return ("<!DOCTYPE html><html lang=en><head><meta charset=utf-8><meta name=viewport "
+            "content=\"width=device-width,initial-scale=1\"><title>Post-quantum readiness</title>"
+            f"<style>{CSS}</style></head><body>{''.join(body)}</body></html>")
+
+
+def write(rep, folder):
+    """Write the report files. Returns {html, json}: where they are."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    data = json.dumps(rep, indent=1)
+    page, record = folder / f"{rep['date']}.html", folder / f"{rep['date']}.json"
+    page.write_text(html(rep), encoding="utf-8")
+    record.write_text(data, encoding="utf-8")
+    (folder / "last-report.json").write_text(data, encoding="utf-8")
+    return {"html": str(page), "json": str(record)}

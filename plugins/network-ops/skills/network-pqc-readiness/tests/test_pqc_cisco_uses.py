@@ -189,10 +189,10 @@ def test_each_vpn_is_listed_with_its_far_end_that_no_inventory_device_has(tmp_pa
 
 
 def test_a_config_that_was_cut_short_never_shows_that_a_use_is_off(tmp_path, audit):
-    repo, answer = made_up(tmp_path, "hostname x\n"), off("ntp_auth", "ntp authentication-key", device=HW)
+    repo, answer = lab.network(tmp_path, only=(LAB,)), off("ntp_auth", "ntp authentication-key")
     code, got = audit(repo, answer)
     assert code == 0 and [f["answer"] for f in got["findings"] if f["use"] == "ntp_auth"] == ["not in use"]
-    (repo / "branch1" / HW / CFG).write_text("hostname x\ninterface Gig", encoding="utf-8")
+    (repo / "hq" / LAB / CFG).write_text("hostname x\ninterface Gig", encoding="utf-8")
     code, got = audit(repo, answer)
     assert code == 1
     assert [r["use"] for r in got["rejected"] if "cut short" in r["reason"]] == ["ntp_auth"]

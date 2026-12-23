@@ -160,7 +160,23 @@ Check 2, the whole audit. Not run yet. Score of 154 and wrong answers for each r
 
 | Date | Model, effort | Pair 1 (skill / plain) | Pair 2 | Pair 3 | Check 2 |
 |---|---|---|---|---|---|
-| | | | | | |
+| 2026-12-23 | Claude Opus 5.6, session default | 154 / 142 | 154 / 150 | 154 / 154 | **fail**: two wins and a tie |
+
+The best score is 154. What the runs showed:
+
+- Both arms got every use, every VPN, and all the missing data right in all six runs. No run gave a wrong answer. So the
+  skill did not find more than the plain prompt did.
+- The whole difference is vendor support for two routers, quincy-rtr-01 and ovando-rtr-01. The skill found Cisco's plan
+  for 27.1.1 in all three runs, after the fix that makes it look where the vendor announces plans. The plain prompt found it
+  once.
+- That plan is disputed. Cisco's blog plans 27.1.1 for the family, and Cisco Live 2026 deck BRKSEC-2175 says "No Post
+  Quantum in Gen 1 Routers". Plain run 1 followed the deck. The grader accepts only cisco.com, so its quotes from
+  ciscolive.com earned 0. Counting them would make pair 1 150 for the plain prompt. Without the plan itself, it is a tie.
+- `audit-format.md` gives both arms the 11 uses and the rules for each state. That is much of what the skill teaches, so
+  the plain arm is closer to a prompt pack than to a one-line question.
+- The network was too easy to separate the arms: the skill can't win a pair when the plain prompt gets everything right.
+- The script could open no vendor page here, so it checked 0 quotes. A person has not opened them either.
+- The keys were not on disk while the runs worked. The runs' own command logs were not kept, so nobody read them.
 
 ### Results of the first version, vendor lookups only
 

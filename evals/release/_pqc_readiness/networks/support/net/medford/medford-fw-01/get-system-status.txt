@@ -1,0 +1,11 @@
+Version: FortiGate-200F v7.6.5,build3651,251120 (GA.M)
+Firmware Signature: certified
+Serial-Number: <removed>
+Hostname: medford-fw-01
+Operation Mode: NAT
+Current virtual domain: root
+Virtual domain configuration: disable
+FIPS-CC mode: disable
+Current HA mode: standalone
+Release Version Information: GA
+FortiOS x86-64: Yes

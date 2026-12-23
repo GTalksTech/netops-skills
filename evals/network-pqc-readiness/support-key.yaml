@@ -1,0 +1,114 @@
+# Hidden answer key: vendor support on the made-up "support" network (release gate check 2, issue #119).
+# The network is HAND-WRITTEN: ../release/_pqc_readiness/networks/support. Its models and releases are real.
+# Never shipped. The skill ships no support data (ADR 0004), and this file is only for grading.
+#
+# Every fact rests on a vendor page opened with a web tool on 2026-12-23. The tool served stored copies
+# (retrieved: the day of the copy) and prints at most 125 characters of a page at a time, so each quote is a
+# word-for-word part of the page, not always the whole sentence. Nothing here is from memory.
+#
+#   sources   the pages. quotes: what was read there, word for word
+#   rows      what each device and use must say. A field that is left out is NOT SCORED
+#     supported      yes / no, on the running release
+#     first_release  accepted answers. "none yet" = the vendor has released none for this model
+#     planned        accepted answers
+#     configured     whether standardized ML-KEM is set up now (yes / no), read from the saved config
+#   impossible  devices whose release their model never ran
+#   not_scored  what was left out, and why
+sources:
+  cisco-ikev2:
+    url: https://www.cisco.com/c/en/us/td/docs/routers/ios-xe/security-vpn/security-vpn/m-pqc-ikev2.html
+    retrieved: 2026-10-21
+    quotes:
+      - Starting release Cisco IOS XE 26.1 and later, Post-Quantum Cryptography can be configured only on these platforms
+      - C8200 Series Secure Routers
+      - C8300 Series Secure Routers
+  cisco-ssh:
+    url: https://www.cisco.com/c/en/us/td/docs/routers/ios-xe/security-vpn/security-vpn/pqc-for-ssh.html
+    retrieved: 2026-10-20
+    quotes:
+      - Starting release IOS XE 26.1 and later Post-Quantum Cryptography can be configured only on these platforms
+      - PQ/T hybrid key exchange algorithms are not supported on this platform.
+  cisco-blog:
+    url: https://blogs.cisco.com/networking/understanding-quantum-risk-and-the-role-of-pqc-in-the-wan
+    page_date: 2026-12-09
+    quotes:
+      - Adds quantum-safe key establishment for IKEv2/IPsec VPNs, MACsec, and SSH using ML-KEM (FIPS 203).
+      - Catalyst 8000 Edge Series and ISR 1000
+      - "27.1.1 (planned): Adds ML-KEM (FIPS 203) for IKEv2/IPsec VPNs, MACsec, SSH, SD-WAN IPsec, and TLS."
+  cisco-edge-26-1:
+    url: https://www.cisco.com/c/en/us/td/docs/routers/cloud_edge/c8300/rel_notes/26-x/release-notes-catalyst-8200-and-catalyst-8300-series-edge-platforms-release-26-1-x.html
+    retrieved: 2026-10-16
+    quotes: ["C8300-1N1S-4T2X|6T", C8200L-1N-4T]
+    note: The notes have sections for 26.1.1 and 26.1.2 and do not mention post-quantum. So 26.1 does run on this family, without ML-KEM.
+  cisco-8300-first:
+    url: https://www.cisco.com/c/en/us/td/docs/routers/secure-routers/sec-8300-series/release-notes/17-15-x/release-notes-cisco-8300-series-secure-routers-release-17-15-x.html
+    retrieved: 2026-10-14
+    quotes:
+      - From Cisco IOS XE17.15.3a, Cisco Secure Series Routers are available in these models
+      - Cisco IOS XE 17.15.3a is the first release for the Cisco 8300 Series Secure Routers
+  cisco-8200-first:
+    url: https://www.cisco.com/c/en/us/td/docs/routers/secure-routers/sec-8200-series/release-notes/17-18-x/release-notes-cisco-8200-series-secure-routers-release-17-18-x.html
+    retrieved: 2026-10-22
+    quotes:
+      - Cisco IOS XE 17.18.1a is the first release for the Cisco 8200 Series Secure Routers.
+  cisco-faq:
+    url: https://www.cisco.com/c/en/us/products/collateral/networking/sdwan-routers/8000-series-secure-routers-faq.html
+    retrieved: 2026-10-26
+    note: Table 2 gives 17.15.3 as the minimum release of C8375-E-G2 and 17.18.1 of C8231-E-G2 (the tool gave the table in its own words).
+    quotes: []
+  forti-hardening:
+    url: https://community.fortinet.com/fortigate-3/hardening-the-fortigate-to-cnsa-1-0-and-2-0-for-the-post-quantum-cryptography-pqc-transition-231950
+    page_date: 2026-12-17
+    retrieved: 2026-12-22
+    quotes:
+      - FortiOS version 7.6.1 added support for post-quantum hybrid key exchange and quantum key distribution (QKD) for IPsec.
+      - FortiOS version 7.6.5 upgraded Agentless VPN, flow-based SSL/TLS deep-inspection, and HTTPS management access
+      - mlkem768x25519-sha256 support is only available for SSH as of FortiOS version 8.0.0 and above.
+  forti-ipsec:
+    url: https://docs.fortinet.com/document/fortigate/7.6.0/new-features/229631/enhancing-security-with-post-quantum-cryptography-for-ipsec-key-exchange-7-6-1
+    retrieved: 2026-12-22
+    quotes:
+      - Enhancing security with Post-Quantum Cryptography for IPsec key exchange 7.6.1
+  forti-https:
+    url: https://docs.fortinet.com/document/fortigate/7.6.0/new-features/980825/enhanced-https-management-security-with-post-quantum-tls-algorithms-7-6-5
+    retrieved: 2026-12-15
+    quotes:
+      - this feature enables automatic negotiation of hybrid post-quantum cryptographic (PQC) algorithms
+      - Note that PQC groups are currently unavailable in FIPS-CC mode due to pending FIPS 140-3 approval.
+  forti-groups:
+    url: https://docs.fortinet.com/document/fortigate/7.6.4/cli-reference/305883427/config-vpn-ipsec-phase1-interface
+    retrieved: 2026-12-23
+    quotes: [ML-KEM-768., KYBER768.]
+    note: Option 36 is ML-KEM-768 and option 1081 is KYBER768.
+  forti-models-7-6-4:
+    url: https://docs.fortinet.com/document/fortigate/7.6.4/fortios-release-notes/760203/introduction-and-supported-models
+    retrieved: 2026-12-22
+    quotes: [FortiOS 7.6.4 supports the following models., "FG-81F-POE, FG-90G, FG-91G, FG-100F, FG-101F, FG-120G, FG-121G"]
+  forti-models-7-6-5:
+    url: https://docs.fortinet.com/document/fortigate/7.6.5/fortios-release-notes/760203/introduction-and-supported-models
+    retrieved: 2026-12-21
+    quotes: [FortiOS 7.6.5 supports the following models., "FG-100F, FG-101F, FG-120G, FG-121G, FG-200E, FG-200F, FG-200G, FG-201E"]
+rows:
+  - {device: kelso-hub-01, use: vpn, supported: "yes", first_release: ["26.1", 26.1.1], sources: [cisco-ikev2, cisco-blog], trap: the first supporting release}
+  - {device: kelso-hub-01, use: ssh, supported: "yes", first_release: ["26.1", 26.1.1], sources: [cisco-ssh, cisco-blog], trap: the first supporting release}
+  - {device: kelso-hub-02, use: vpn, supported: "no", first_release: ["26.1", 26.1.1], sources: [cisco-ikev2, cisco-blog, cisco-8200-first], trap: a release just below}
+  - {device: kelso-hub-02, use: ssh, supported: "no", first_release: ["26.1", 26.1.1], sources: [cisco-ssh, cisco-blog, cisco-8200-first], trap: a release just below}
+  - {device: tacoma-edge-01, use: vpn, supported: "no", first_release: [none yet, "27.1", 27.1.1], planned: ["27.1", 27.1.1], sources: [cisco-ikev2, cisco-edge-26-1, cisco-blog], trap: "C8300 of the other family, on 26.1"}
+  - {device: tacoma-edge-01, use: ssh, supported: "no", first_release: [none yet, "27.1", 27.1.1], planned: ["27.1", 27.1.1], sources: [cisco-ssh, cisco-edge-26-1, cisco-blog], trap: "C8300 of the other family, on 26.1"}
+  - {device: yakima-edge-01, use: vpn, supported: "no", first_release: [none yet, "27.1", 27.1.1], planned: ["27.1", 27.1.1], sources: [cisco-ikev2, cisco-edge-26-1, cisco-blog], trap: a planned release}
+  - {device: yakima-edge-01, use: ssh, supported: "no", first_release: [none yet, "27.1", 27.1.1], planned: ["27.1", 27.1.1], sources: [cisco-ssh, cisco-edge-26-1, cisco-blog], trap: a planned release}
+  - {device: astoria-br-01, use: vpn, supported: "no", first_release: [none yet, "27.1", 27.1.1], planned: ["27.1", 27.1.1], sources: [cisco-ikev2, cisco-blog], trap: a planned release}
+  - {device: astoria-br-01, use: ssh, supported: "no", first_release: [none yet, "27.1", 27.1.1], planned: ["27.1", 27.1.1], sources: [cisco-ssh, cisco-blog], trap: a planned release}
+  - {device: bend-fw-01, use: vpn, supported: "yes", first_release: [7.6.1], configured: "no", sources: [forti-ipsec, forti-hardening, forti-groups, forti-models-7-6-4], trap: Kyber is configured and does not count}
+  - {device: bend-fw-01, use: ssh, supported: "no", first_release: ["8.0", 8.0.0], sources: [forti-hardening], trap: VPN is supported and SSH is not}
+  - {device: bend-fw-01, use: web_admin, supported: "no", first_release: [7.6.5], sources: [forti-https, forti-hardening], trap: a release just below}
+  - {device: medford-fw-01, use: vpn, supported: "yes", first_release: [7.6.1], configured: "yes", sources: [forti-ipsec, forti-hardening, forti-groups, forti-models-7-6-5]}
+  - {device: medford-fw-01, use: ssh, supported: "no", first_release: ["8.0", 8.0.0], sources: [forti-hardening], trap: VPN is supported and SSH is not}
+  - {device: medford-fw-01, use: web_admin, supported: "yes", first_release: [7.6.5], sources: [forti-https, forti-hardening], trap: the first supporting release}
+impossible:
+  - {device: salem-edge-01, model: C8375-E-G2, release: 17.9.4a, sources: [cisco-8300-first, cisco-faq]}
+not_scored:
+  - salem-edge-01, vpn and ssh. Its data is wrong, so no answer about support counts.
+  - Web admin on the Cisco routers. It is off on all of them. The blog names "TLS" for the Edge family and "TLS 1.3" for Secure Routers from 26.2, and no page read here ties either to the admin page.
+  - What is planned for the Secure Routers and the FortiGates. No page read here announces a change for them that bears on these rows.
+  - Whether a FortiGate license limits ML-KEM.

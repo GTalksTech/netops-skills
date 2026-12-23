@@ -1,0 +1,10 @@
+Cisco IOS XE Software, Version 17.18.02
+Cisco IOS Software [IOSXE], IOS-XE Software, Version 17.18.02, RELEASE SOFTWARE (fc1)
+Technical Support: http://www.cisco.com/techsupport
+Compiled Tue 18-Nov-25 08:40 by mcpre
+
+cisco C8231-E-G2 (1RU) processor with 1795999K/6147K bytes of memory.
+Processor board ID <removed>
+Router operating mode: Autonomous
+4 Gigabit Ethernet interfaces
+Configuration register is 0x2102

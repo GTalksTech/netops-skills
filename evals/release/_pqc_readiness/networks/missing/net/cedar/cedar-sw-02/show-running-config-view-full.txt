@@ -1,0 +1,45 @@
+!
+version 17.15
+service timestamps log datetime msec
+!
+hostname cedar-sw-02
+!
+aaa new-model
+!
+aaa authentication login default local
+aaa session-id common
+!
+ip domain name example.net
+!
+username netops privilege 15 secret 9 <hidden>
+!
+spanning-tree mode rapid-pvst
+!
+vlan 10
+ name USERS
+!
+interface GigabitEthernet0/0
+ vrf forwarding Mgmt-vrf
+ no ip address
+!
+interface GigabitEthernet1/0/1
+ description user port 1
+ switchport access vlan 10
+ switchport mode access
+ spanning-tree portfast
+!
+interface GigabitEthernet1/0/2
+ description user port 2
+ switchport access vlan 10
+ switchport mode access
+ spanning-tree portfast
+!
+interface GigabitEthernet1/0/3
+ description user port 3
+ switchport access vlan 10
+ switchport mode access
+ spanning-tree portfast
+!
+interface GigabitEthernet1/0/4
+ description user port 4
+ switchport acc

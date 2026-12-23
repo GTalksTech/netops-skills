@@ -84,7 +84,7 @@ def found(use, post_quantum, *evidence, name=None, running="yes"):
             "evidence": [{"file": f, "text": t} for f, t in evidence], "reasoning": "Read from the saved output.",
             "support": {"release": "8.0.1", "running": {"answer": running, "sources": s},
                         "first_release": {"answer": release, "sources": s},
-                        "planned": {"answer": "nothing found", "pages_checked": [NOTES]}}}
+                        "planned": {"answer": "nothing found", "pages_checked": [NOTES, lab.FORTI_NEWS]}}}
 
 
 def vpn(post_quantum, one, two, name=None, **kw):

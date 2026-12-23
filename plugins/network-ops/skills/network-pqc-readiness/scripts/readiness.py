@@ -155,7 +155,8 @@ def run(args, loc):
                 Path(d["supply"]["save_as"]).parent.mkdir(parents=True, exist_ok=True)
         return {"status": "judge", "how": HOW_NEW if new_output else HOW,
                 "findings_file": str(findings_file), "findings_format": str(FORMAT),
-                "platforms": {k: {"name": p["name"], "notes": catalog.notes_path(p), "vendor_domains": p["vendor_domains"]}
+                "platforms": {k: {"name": p["name"], "notes": catalog.notes_path(p), "vendor_domains": p["vendor_domains"],
+                                  "announced_on": p.get("announced_on") or []}
                               for k, p in here.items()},
                 "uses": {u: {"title": uses[u]["title"], "what": uses[u]["what"]}
                          for u in uses if any(u in p["uses"] for p in here.values())},

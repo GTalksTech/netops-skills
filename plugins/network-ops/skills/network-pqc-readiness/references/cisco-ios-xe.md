@@ -184,8 +184,10 @@ One finding per kind of server that is in the config.
 - Search Cisco's site for the model's family name with "post-quantum" and the use, such as "SSH".
 - Search again for each use: SSH, web admin and VPN each need their own page. A page about one is no
   answer for another. One sentence that names several uses (a roadmap line) may serve each it names.
-- Look for: the feature's configuration guide for that family, its release notes, and Cisco's blog
-  for what is planned.
+- Look for: the feature's configuration guide for that family and its release notes.
+- For what is planned, search blogs.cisco.com. Release notes and roadmap papers rarely name a later release. Search
+  for "post-quantum" or "ML-KEM" with the family's name and "planned", not the model number. Open the newest posts
+  first, and read their tables: one post often covers several families, each with its own release.
 - www.cisco.com refuses scripts, so the script will often mark a correct Cisco quote as not
   checked. Quote it exactly all the same: the engineer opens the link and compares. When
   blogs.cisco.com says the same thing, add it as a second source, because the script can open it.

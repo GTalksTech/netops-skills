@@ -124,7 +124,7 @@ diagnose vpn ike gateway list | grep 'name:\|addr:\|status:\|PQC-KEM'
   "post-quantum" and the use. VPN, SSH and web admin were added in different releases, so look up each.
 - The CLI reference of the exact release shows whether the setting exists there. Fortinet may show a newer
   patch of the same version under an older address: check the release in the page's text.
-- For what is planned, look at the newer releases' notes and Fortinet's community articles.
+- For what is planned, search community.fortinet.com and Fortinet's blog, newest first, then the newer releases' notes.
 
 ## Model and release, and virtual machines
 

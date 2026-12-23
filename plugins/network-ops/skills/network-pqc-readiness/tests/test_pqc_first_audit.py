@@ -200,6 +200,8 @@ def missing(part):
     # a support answer without one of its three parts
     *[({"support": missing(p)}, f"missing one of its three parts: {p}") for p in ("running", "first_release", "planned")],
     ({"support": lab.support(planned={"answer": "nothing found"})}, "must list the pages checked"),
+    *[({"support": lab.support(planned={"answer": "nothing found", "pages_checked": [u]})}, "must list a page read on blogs.cisco.com")
+      for u in (SSH_PAGE, "https://www.cisco.com/blogs.cisco.com/x", "https://blogs.cisco.com.www.cisco.com/x")],
     ({"support": None}, "no support answer"),
     # an answer for another release, or one that contradicts itself
     ({"support": lab.support("17.12.4")}, "this device runs 17.16.1a"),

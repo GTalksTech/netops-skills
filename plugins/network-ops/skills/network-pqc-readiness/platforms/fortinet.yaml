@@ -27,6 +27,7 @@
 name: FortiGate (FortiOS)
 notes: references/fortigate.md
 vendor_domains: [fortinet.com]
+announced_on: [community.fortinet.com, www.fortinet.com/blog]
 release_built: {file: get-system-status.txt, regex: '^Version: .*,build\d+,(\d{6})\b', format: '%y%m%d'}
 ends_with: {show full-configuration: '^end$'}
 hides_defaults: [show]

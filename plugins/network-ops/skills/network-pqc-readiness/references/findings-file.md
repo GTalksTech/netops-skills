@@ -181,7 +181,8 @@ device's `release`, copied. Look up each use on its own: support for one never p
 
 - An answer needs `sources`: one or more `{"url", "quote"}`. When two pages disagree, give both and
   add each page's own date as `page_date`.
-- `nothing found` needs `pages_checked`: the addresses you read.
+- `nothing found` needs `pages_checked`: the addresses you read. For `planned`, one of them must be on the
+  site where the vendor announces what is coming (`announced_on`). The platform's notes say how to search it.
 - Match the full product family name. Similar model numbers can be different products.
 - Never answer from memory. If you did not read it on a vendor page, it is `nothing found`.
 

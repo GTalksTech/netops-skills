@@ -5,6 +5,8 @@
 #   os:              the OS this file covers, where one device_type covers two (devicefacts 'os')
 #   notes:           the reference file the model reads for this platform
 #   vendor_domains:  the vendor's own sites; a page anywhere else is rejected as a source
+#   announced_on:    where the vendor announces what is coming. "Nothing found" for what is planned has to
+#                    list a page read there, because release notes rarely name a later release
 #   release_built:   {file, regex, format}: where the device prints the day its release was built, and
 #                    how the date is written. A vendor page saved before that day gets a warning
 #   ends_with:       {start of a command: regex}: how that output's last line reads. Without it the file
@@ -29,6 +31,7 @@ name: Cisco IOS XE
 os: IOS XE
 notes: references/cisco-ios-xe.md
 vendor_domains: [cisco.com]
+announced_on: [blogs.cisco.com]
 release_built: {file: show-version.txt, regex: '^Compiled \w{3} (\d{1,2}-\w{3}-\d{2})\b', format: '%d-%b-%y'}
 ends_with: {show running-config: '^end$'}
 virtual_images:

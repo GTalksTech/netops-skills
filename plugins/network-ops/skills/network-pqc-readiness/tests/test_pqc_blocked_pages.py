@@ -117,7 +117,7 @@ def test_a_refused_page_does_not_stop_the_next_page_of_its_host(monkeypatch, rep
 
 def test_a_page_that_is_gone_or_no_web_page_is_not_one_to_save(monkeypatch, repo, audit):
     lab.serve(monkeypatch)
-    gone = "https://www.cisco.com/example/gone.html"
+    gone = "https://blogs.cisco.com/example/gone"
     planned = {"answer": "nothing found", "pages_checked": [gone]}
     _, got = audit(repo, lab.ssh(support=lab.support(planned=planned)))
     assert "no page at this address" in closed(got, gone)["what_to_do"]
@@ -176,7 +176,7 @@ def test_a_fortigate_prints_its_build_day_too(monkeypatch, tmp_path, audit):
          saved=(2026, 11, 16))
     pair = {"device": "fw-01", "first_release": "8.0.1", "sources": [
         source("FortiOS 8.0.1 supports the following models.", url)]}
-    planned = {"answer": "nothing found", "pages_checked": [url]}
+    planned = {"answer": "nothing found", "pages_checked": [url, lab.FORTI_NEWS]}
     said = {"answer": "yes", "sources": [source(
         "SSH access to the FortiGate supports ML-KEM key exchange starting with FortiOS 8.0.0.", url)]}
     line = {"file": "show-full-configuration-system-ssh-config.txt", "text": "set ssh-kex-algo curve25519-sha256@libssh.org"}
@@ -346,7 +346,7 @@ def test_kept_copies_have_safe_names_and_hold_words_only(monkeypatch, repo, audi
     odd = "https://www.cisco.com/../..%2f..%2fCON:x|y*?a=../b"
     monkeypatch.setitem(lab.PAGES, odd, "made-up-release-notes.html")
     audit(repo, lab.ssh())
-    audit(repo, lab.ssh(support=lab.support(planned={"answer": "nothing found", "pages_checked": [odd]})))
+    audit(repo, lab.ssh(support=lab.support(planned={"answer": "nothing found", "pages_checked": [odd, BLOG]})))
     files = list((repo.parent / "network-pqc-readiness" / "vendor-pages" / "by-script").iterdir())
     assert len(files) == 3 and all(f.name.endswith(("-www.cisco.com.json", "-blogs.cisco.com.json")) for f in files)
     assert "<script" not in "".join(f.read_text(encoding="utf-8") for f in files)

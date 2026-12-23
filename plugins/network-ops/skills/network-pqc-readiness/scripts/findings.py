@@ -207,6 +207,7 @@ class _Vendor:
 
     def __init__(self, pages, platform, unopened, device, use):
         self.pages, self.domains, self.unopened = pages, platform["vendor_domains"], unopened
+        self.announced_on = platform.get("announced_on") or []
         self.about, self.release, self.built = f"{device['name']}: {use}", device["release"], _built(device, platform)
 
     def open(self, url, problems):
@@ -233,11 +234,17 @@ class _Vendor:
             warnings.append(f"It is over {OLD_DAYS} days old, so the vendor may have changed the page since.")
         return {**page.copy, "warnings": warnings}
 
-    def answer(self, part, label, problems, release=False):
+    def _announced(self, urls):
+        """True when one of the pages read is where this vendor announces what is coming."""
+        read = [re.sub(r"^https://", "", str(u).strip().lower()) for u in urls]
+        return not self.announced_on or any(u == a or u.startswith(a + "/") for u in read for a in self.announced_on)
+
+    def answer(self, part, label, problems, release=False, planned=False):
         """One answer that must rest on the vendor's pages: {answer, checked, sources,
         pages_checked}. checked is True when a page holds the quote: the page itself, or the saved one
         used because it did not open (copy says which). release: the answer is a release number, and
-        the quote that proves it must name it."""
+        the quote that proves it must name it. planned: the answer is what the vendor has
+        announced, so "nothing found" needs a page where it announces things."""
         said = part.get("answer")
         out = {"answer": said, "checked": False, "sources": [], "pages_checked": []}
         mine = []
@@ -245,6 +252,9 @@ class _Vendor:
             urls = part.get("pages_checked")
             if not isinstance(urls, list) or not urls:
                 mine.append(f"\"{NOTHING}\" must list the pages checked (pages_checked)")
+            elif planned and not self._announced(urls):
+                mine.append(f"\"{NOTHING}\" for what is planned must list a page read on {' or '.join(self.announced_on)}: "
+                            "release notes rarely name a later release")
             for url in urls if isinstance(urls, list) else []:
                 page = self.open(url, mine)
                 if page:
@@ -298,7 +308,7 @@ def _support(device, doc, vendor, problems):
             problems.append(f"support {name}: answer {_short(said)} is not a release number or \"{NOTHING}\"")
         else:
             out[name] = vendor.answer(part, f"support {name}", problems,
-                                      release=name == "first_release" and said != NOTHING)
+                                      release=name == "first_release" and said != NOTHING, planned=name == "planned")
     if len(out) == 4 and out["running"]["answer"] == "yes" and \
             releases.older(device["release"], out["first_release"]["answer"]):
         problems.append(f"support: the running release {device['release']} can't have it when the first release that "

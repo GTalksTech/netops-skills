@@ -26,7 +26,9 @@ LAB, HW = "hq-edge-rtr-01", "branch-rtr-01"
 SSH_PAGE = "https://www.cisco.com/c/en/us/td/docs/routers/ios-xe/security-vpn/security-vpn/pqc-for-ssh.html"
 BLOG = "https://blogs.cisco.com/networking/understanding-quantum-risk-and-the-role-of-pqc-in-the-wan"
 NOTES = "https://www.cisco.com/example/made-up-release-notes.html"
-PAGES = {SSH_PAGE: "cisco-pqc-for-ssh.html", BLOG: "cisco-blog-pqc-wan.html", NOTES: "made-up-release-notes.html"}
+FORTI_NEWS = "https://community.fortinet.com/example/made-up-article"
+PAGES = {SSH_PAGE: "cisco-pqc-for-ssh.html", BLOG: "cisco-blog-pqc-wan.html", NOTES: "made-up-release-notes.html",
+         FORTI_NEWS: "made-up-fortios-notes.html"}
 KEX = ("KEX Algorithms:curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,"
        "ecdh-sha2-nistp521,diffie-hellman-group14-sha256,diffie-hellman-group16-sha512")
 ONLY_26_1 = ("Starting in IOS XE 26.1, PQC can be configured only on these platforms in autonomous mode: C8100, C8200, "

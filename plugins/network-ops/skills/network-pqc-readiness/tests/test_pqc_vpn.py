@@ -135,7 +135,8 @@ def sup(device, answer="yes"):
     quote = "IPsec VPN supports ML-KEM key exchange starting with FortiOS 7.6.1."
     fw = device.startswith("fw")
     said = {"answer": answer, "sources": [lab.source(quote, PAGE) if fw else lab.source(lab.ONLY_26_1, lab.SSH_PAGE)]}
-    return {"release": "8.0.1" if fw else "26.1.1", "running": said, "first_release": nothing(device), "planned": nothing(device)}
+    return {"release": "8.0.1" if fw else "26.1.1", "running": said, "first_release": nothing(device),
+            "planned": {"answer": "nothing found", "pages_checked": [lab.FORTI_NEWS if fw else lab.BLOG]}}
 
 
 def end(device, name, pq="configured", two=None, ike="pqc mlkem768 mlkem1024", ipsec="set pfs", files=(CFG, CFG), can="yes", **more):

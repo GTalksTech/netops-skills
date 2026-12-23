@@ -120,6 +120,8 @@ def audit(monkeypatch, capsys, repo, *findings, releases=(), leave_out=(), argv=
     doc = {"model_releases": list(releases), "findings": list(findings) + rest}
     Path(first["findings_file"]).write_text(json.dumps(doc), encoding="utf-8")
     code, got, err = command(monkeypatch, capsys, *base, "--judged")
+    if got and "--skip-privacy" in got.get("answers", {}).values():     # test_pqc_privacy_rank.py answers it
+        code, got, err = command(monkeypatch, capsys, *base, "--judged", "--skip-privacy")
     assert got is not None, err
     return code, got
 

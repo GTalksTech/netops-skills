@@ -1,0 +1,96 @@
+# ============================================================
+# Script:       pqcrank.py
+# Purpose:      Put the findings of one audit in the order to work on them. The model never ranks.
+# Usage:        ordered = pqcrank.rank(findings, uses)    # each gets rank, rank_step and rank_reason
+# Author:       G Talks Tech
+# Notes:        The five steps are the ones of the spec (issue #98), in STEPS. What it leaves open is
+#               settled here, always so that a gap in what is known never hides a risk:
+#               - What a VPN crosses is unknown: it ranks as crossing the internet, and says so. The same for
+#                 SSH and web admin on a device that faces the internet when the saved output can't tell
+#                 whether they are closed there. Every other use counts as inside until a saved line shows
+#                 it crosses.
+#               - "Not sure" and no answer both rank as yes. Only VPNs are asked about, so nothing else
+#                 reaches step 1: SSH, web admin or MACsec that crosses is step 3.
+#               - Steps 1 to 3 are about links that cross. A link that is proven to stay inside is step 4,
+#                 whatever its status.
+#               - A VPN with post-quantum encryption in only one key exchange, on only one end, or whose
+#                 live output shows older encryption, ranks as unprotected.
+#               - Unconfirmed: a link whose read ends all have it configured is step 2 (its far end is what is
+#                 not known). Any other unconfirmed one ranks as unprotected. When it is not even known
+#                 whether a device has a VPN, nobody could be asked about it: step 3.
+#               - "Confirmed in use", "No change needed" and "not in use" leave nothing to do: no rank.
+#               Within a step: the engineer's yes (also for a use nobody is asked about), then not sure, then no
+#               answer; what is known to cross, then what may; the order of PROTECTION; the order of
+#               settings/uses.yaml; the two ends or the device; the name. None of it depends on the order in
+#               the findings file.
+# ============================================================
+import findings as fd
+from vpnfacts import NO, NOT_SURE, YES
+from vpnproof import PHASES
+
+STEPS = {1: "Unprotected links that cross the internet or a carrier, with data that must stay private for more than 5 years",
+         2: "Links set up for post-quantum encryption, but not confirmed",
+         3: "Other unprotected links that cross the internet or a carrier",
+         4: "Inside the network",
+         5: "Certificates and host keys"}
+NONE, PART, OLD, OPEN, SET = "none", "part", "old", "open", "set"
+PROTECTION = {NONE: "It has no post-quantum encryption yet.",
+              PART: "Only part of it has post-quantum encryption, which leaves the link unprotected.",
+              OLD: "Live output shows it up without post-quantum encryption.",
+              OPEN: "Whether it is protected is not settled, so it ranks as unprotected.",
+              SET: "Post-quantum encryption is set up, but nothing shows it is in use."}
+PRIVACY = {YES: "Its data must stay private for more than 5 years.",
+           NOT_SURE: "The answer on how long its data must stay private is \"not sure\", so it ranks as more than 5 years.",
+           None: "Nobody answered how long its data must stay private, so it ranks as more than 5 years.",
+           NO: "Its data does not have to stay private for more than 5 years."}
+
+
+def _protection(f):
+    """How far a finding that is still open is protected: a key of PROTECTION."""
+    vpn = f.get("vpn")
+    if not vpn:
+        return {fd.NOT_SET: NONE, fd.SET: SET, fd.IN_USE: SET}.get(f["post_quantum"], OPEN)
+    said = [e["phases"][p]["post_quantum"] for e in vpn["ends"] if e["phases"] for p in PHASES]
+    if fd.NOT_SET in said:
+        return NONE if set(said) == {fd.NOT_SET} else PART
+    if vpn["protected"] == "no":                # configured, and live output shows older encryption
+        return OLD
+    return SET if said and all(e["phases"] for e in vpn["ends"] if e["judged"]) else OPEN
+
+
+def _place(f):
+    """(step, why, tie-break within the step) of one finding; step None when there is nothing to do."""
+    if f["status"] in (None, fd.CONFIRMED, fd.NO_CHANGE):
+        return None, {None: "It is not in use.", fd.CONFIRMED: "Post-quantum encryption is confirmed in use."}.get(
+            f["status"], "It does not have to change."), ()
+    if f["use"] == "certificates":
+        return 5, ("Certificates and host keys prove identity. Traffic recorded today is not exposed by them later, so they "
+                   "come last."), ()
+    vpn, protection = f.get("vpn"), _protection(f)
+    crosses = vpn["crosses"] if vpn else f.get("crosses") or {
+        "answer": "unknown", "why": "it is not settled whether this device has a VPN"}
+    if crosses["answer"] == "no":
+        return 4, f"It stays inside the network: {crosses['why']}. {PROTECTION[protection]}", (0, 0, list(PROTECTION).index(protection))
+    where = "It crosses the internet or a carrier." if crosses["answer"] == "yes" else \
+        f"What it crosses is not known ({crosses['why']}), so it ranks as crossing the internet."
+    tie = (1 if crosses["answer"] == "unknown" else 0, list(PROTECTION).index(protection))
+    if not vpn:
+        return 2 if protection == SET else 3, f"{where} {PROTECTION[protection]}", (0, *tie)
+    private = vpn["privacy"]["answer"]
+    tie = ([YES, NOT_SURE, None, NO].index(private), *tie)
+    step = 2 if protection == SET else 3 if private == NO else 1
+    return step, f"{where} {PROTECTION[protection]} {PRIVACY[private]}", tie
+
+
+def rank(findings, uses):
+    """The findings in order, each with rank (1 is first; None when there is nothing to do), rank_step (the
+    step of STEPS) and rank_reason (plain words). Those with no rank come last."""
+    order = list(uses)
+    placed = []
+    for f in findings:
+        step, why, tie = _place(f)
+        which = f["vpn"]["id"] if f.get("vpn") else f["device"]
+        placed.append(((step or len(STEPS) + 1, tie, order.index(f["use"]), which, f["name"] or ""), step, why, f))
+    placed.sort(key=lambda p: p[0])
+    return [{**f, "rank": n if step else None, "rank_step": step, "rank_reason": why}
+            for n, (_, step, why, f) in enumerate(placed, 1)]

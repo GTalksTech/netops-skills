@@ -129,7 +129,7 @@ def _certificates(rows, today):
         out += "<tr>" + "".join(f"<td>{escape(v)}</td>" for v in cells)
         ends = escape(c["expires"] or "") + (" <strong>Expired</strong>" if c["expires"] and c["expires"] < today else "")
         out += f"<td>{ends}{escape(c['problem'] or '')}</td></tr>"
-    return ("<h2>Certificates and host keys</h2><table><tr><th>Device</th><th>Name</th><th>What</th><th>Type</th>"
+    return ("<table><tr><th>Device</th><th>Name</th><th>What</th><th>Type</th>"
             f"<th>Size</th><th>Expires</th></tr>{out}</table>") if out else ""
 
 
@@ -147,6 +147,17 @@ def _pages(rep):
             + ("<h2>Saved pages that were not used</h2>" + _items(unused) if unused else ""))
 
 
+def _findings(found, titles):
+    """A table of findings in the order they come, with the place of each and why it has it."""
+    rows = "".join(
+        f"<tr><td>{f['rank'] or ''}</td><td>{escape(vpnreport.devices(f))}</td><td>{escape(titles[f['use']])}"
+        f"{': ' + escape(f['name']) if f['name'] else ''}</td><td>{escape(f['status'])}</td><td>{escape(_next(f))}"
+        f"{_saved_support(f['support'] or {})}{vpnreport.summary(f)}<div>Why here: {escape(f['rank_reason'])}</div>{_proof(f)}"
+        "</td></tr>" for f in found)
+    return ("<table><tr><th>Order</th><th>Device</th><th>Use of encryption</th><th>Status</th><th>Details</th></tr>"
+            f"{rows}</table>") if rows else ""
+
+
 def html(rep):
     titles = rep["use_titles"]
     body = ["<h1>Post-quantum readiness</h1>",
@@ -157,17 +168,17 @@ def html(rep):
                     + _items(escape(w["text"]) + _sources(w) for w in rep["wrong_pairs"]))
     fine = [f for f in rep["findings"] if f["status"] == findings.NO_CHANGE]
     off = [f for f in rep["findings"] if f["answer"] == findings.NOT_IN_USE]
-    rows = "".join(
-        f"<tr><td>{escape(vpnreport.devices(f))}</td><td>{escape(titles[f['use']])}{': ' + escape(f['name']) if f['name'] else ''}"
-        f"</td><td>{escape(f['status'])}</td><td>{escape(_next(f))}{_saved_support(f['support'] or {})}{vpnreport.summary(f)}{_proof(f)}</td></tr>"
-        for f in rep["findings"] if f["status"] not in (None, findings.NO_CHANGE))
-    body.append("<h2>Findings</h2>")
+    shown = [f for f in rep["findings"] if f["status"] not in (None, findings.NO_CHANGE)]
+    keys = [f for f in shown if f["use"] == "certificates"]             # their own list, after everything else
+    rows = _findings([f for f in shown if f["use"] != "certificates"], titles)
+    body.append("<h2>Findings, in the order to work on them</h2>")
     if rows:
-        body.append(f"<table><tr><th>Device</th><th>Use of encryption</th><th>Status</th><th>Details</th></tr>{rows}</table>")
+        body.append(rows)
     elif not rep["findings"]:
         body.append("<p>No device here is covered yet.</p>")
     body += [_one_line("No change needed", fine, titles), _one_line("Not in use", off, titles),
-             _certificates(rep["certificates"], rep["date"])]
+             "<h2>Certificates and host keys</h2>" if keys or rep["certificates"] else "",
+             _certificates(rep["certificates"], rep["date"]), _findings(keys, titles)]
     if rep["virtual_images"]:
         body.append("<h2>Virtual images</h2>" + _items(
             f"{escape(v['device'])}: {escape(v['image'])}. A virtual image, not a hardware model, so only its release "

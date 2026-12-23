@@ -13,6 +13,7 @@ import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
 import devicefacts
 import pqccerts
 import snapshotage
+from devicefacts.mask import mask
 from snapshotfiles import slug
 
 
@@ -47,9 +48,36 @@ def _answer_for(folder, platform):
             for use, cfg in platform["uses"].items()]
 
 
+def _management(rec):
+    """{use: {answer, why, evidence}}: whether SSH and web admin can be reached from the internet, as far as
+    the saved interfaces and settings tell. A session an engineer opens from there can be recorded."""
+    facts, facing = (rec["_parsed"] or {}).get("facts"), rec["internet_interfaces"]
+
+    def says(answer, why, lines=()):
+        return {"answer": answer, "why": why, "evidence": [{"device": rec["name"], "text": mask(t)} for t in lines]}
+    if rec.get("internet_facing") is False:         # no such interface, or the inventory's exposure tag says so
+        out = says("no", f"the device does not face the internet: {rec['exposure_reason']}")
+        return {"ssh": out, "web_admin": out}
+    if not facts or not facing:
+        out = says("unknown", f"it is not known what can reach the device: {rec.get('exposure_reason') or 'no saved output'}")
+        return {"ssh": out, "web_admin": out}
+    names, shown = ", ".join(i["name"] for i in facing), [t for i in facing for t in i["evidence"]]
+    ssh = web = says("unknown", f"{names} faces the internet, and the script can't tell whether this is closed there", shown)
+    feature = next((rec["features"][f] for f in ("admin_web", "http_server") if f in rec["features"]), {"internet": None})
+    if feature["internet"] is not None:
+        web = says("yes", f"it is open on an interface that faces the internet ({names})", shown + feature["evidence"]) \
+            if feature["internet"] else says("no", "the saved settings do not open it to the internet", feature["evidence"])
+    if any("allowaccess" in i for i in facts["interfaces"]):        # FortiGate: each interface lists what it lets in
+        on = [i for i in facts["interfaces"] if "ssh" in i["allowaccess"] and "internet_evidence" in i]
+        ssh = says("yes", f"SSH is allowed on {', '.join(i['name'] for i in on)}, which faces the internet",
+                   [t for i in on for t in i["internet_evidence"]]) if on else \
+            says("no", "no interface that faces the internet allows SSH")
+    return {"ssh": ssh, "web_admin": web}
+
+
 def read(repo, inventory, platforms, site=None, device=None):
     """(covered, not covered): covered devices as {name, site, platform, folder, model, release,
-    virtual_image, check_release, answer_for, certificates, notes}; the others as {name, site, platform, why}."""
+    virtual_image, check_release, answer_for, management, certificates, notes}; the others as {name, site, platform, why}."""
     readers = devicefacts.load_platforms()
     covered, others = [], []
     for d in in_scope(inventory, site, device):
@@ -72,7 +100,7 @@ def read(repo, inventory, platforms, site=None, device=None):
                         "virtual_image": virtual,
                         # a virtual image is no hardware model, and an unread model or release can't be judged
                         "check_release": bool(rec["model"] and rec["version"] and not virtual),
-                        "answer_for": _answer_for(folder, cfg),
+                        "answer_for": _answer_for(folder, cfg), "management": _management(rec),
                         "certificates": pqccerts.saved(folder, cfg.get("saved_keys")), "notes": rec["notes"]})
     return covered, others
 

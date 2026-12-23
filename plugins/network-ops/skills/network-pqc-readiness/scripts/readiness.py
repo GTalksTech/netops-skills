@@ -10,6 +10,9 @@
 #                                       [--judged]       (second pass, after the findings are written)
 #                                       [--run-missing | --skip-missing]   (the answer to the
 #                                       missing-output question)
+#                                       [--private-yes N.. --private-no N.. --private-not-sure N..
+#                                       | --skip-privacy] [--save-privacy | --no-save-privacy]
+#                                       [--change-privacy]   (the privacy question, vpnprivacy.py)
 #               python readiness.py plan [--repo DIR | --network NAME] [--item KEY] [--written]
 #                                       (a change plan for one finding of the last report)
 # Output:       One JSON document on stdout. status: question, judge, rejected or done (plan: see
@@ -28,6 +31,7 @@
 #               blocked, pagetext.py a page's words, missingcommands.py the missing-output
 #               question, vpnpairs.py which VPN ends belong together, vpnproof.py live VPN output,
 #               vpnjudge.py one finding per VPN, vpnreport.py its part of the report,
+#               vpnprivacy.py how long a VPN's data must stay private, pqcrank.py the order,
 #               pqcfolder.py the data folder, pqcreport.py the report files,
 #               changeplan.py, plancheck.py and planpage.py the change plan for one finding.
 # ============================================================
@@ -48,10 +52,12 @@ import missingcommands  # noqa: E402
 import pluginlib  # noqa: E402,F401  (puts the network-ops lib on the path)
 import pqcdevices  # noqa: E402
 import pqcfolder  # noqa: E402
+import pqcrank  # noqa: E402
 import pqcreport  # noqa: E402
 import vendorpages  # noqa: E402
 import vpnjudge  # noqa: E402
 import vpnpairs  # noqa: E402
+import vpnprivacy  # noqa: E402
 import vpnproof  # noqa: E402
 import snapshotrepo  # noqa: E402  (after pluginlib, which puts it on the path)
 
@@ -125,7 +131,8 @@ def run(args, loc):
         return ask, 0
     now = _now()
     audit, notes = missingcommands.Audit(folder["path"], repo), []
-    judged, new_output = args.judged or args.skip_missing, False
+    privacy = vpnprivacy.Privacy(folder["path"], Path(repo) / "inventory.yaml")
+    judged, new_output = args.judged or args.skip_missing or vpnprivacy.answered(args), False
     if args.run_missing:
         ran = audit.run(covered)
         new_output = any(r["result"] == missingcommands.SAVED for r in ran)
@@ -139,6 +146,7 @@ def run(args, loc):
         notes.append(f"{missingcommands.NO}: no question about missing output was open")
     if covered and not judged and not new_output:
         audit.begin()
+        privacy.begin()
     add_live(covered, platforms, repo, folder["path"], now)
     network = vpnpairs.read(repo, inventory, platforms)
     here = {d["platform"]: platforms[d["platform"]] for d in covered}
@@ -161,7 +169,8 @@ def run(args, loc):
                 "uses": {u: {"title": uses[u]["title"], "what": uses[u]["what"]}
                          for u in uses if any(u in p["uses"] for p in here.values())},
                 "devices": [{**d, "vpns": vpnjudge.first_pass(network, d), "asked_output": audit.output_of(d)}
-                            for d in covered], "vendor_pages": pages.saved(), **common}, 0
+                            for d in covered],
+                "privacy_saved": privacy.list_saved(), "vendor_pages": pages.saved(), **common}, 0
     result = {"rejected": [], "findings": [], "wrong_pairs": [], "pages_not_opened": []}
     vpns = vpnjudge.Vpns(network, covered)
     if covered:
@@ -181,17 +190,22 @@ def run(args, loc):
                     "findings_file": str(findings_file), "findings_format": str(FORMAT)}, 1
         if ask:
             return audit.question(ask), 0
-        common["notes"] += pages.notes
+        ask = privacy.settle(result["findings"], args)
+        if ask:
+            return ask, 0
+        result["findings"] = pqcrank.rank(result["findings"], uses)
+        common["notes"] += pages.notes + privacy.notes
     rep = {"date": now.date().isoformat(), "verdict": verdict(result["findings"], covered), **common,
            "use_titles": {u: v["title"] for u, v in uses.items()},
            "virtual_images": [{"device": d["name"], "image": d["virtual_image"]} for d in covered if d["virtual_image"]],
            "certificates": [{"device": d["name"], **c} for d in covered for c in d["certificates"]],
-           "seen_not_audited": vpns.seen,
+           "seen_not_audited": vpns.seen, "privacy": privacy.report(result["findings"]),
            **{k: result[k] for k in ("wrong_pairs", "findings", "pages_not_opened")},
            "saved_pages_not_used": pages.not_used()}
     files = pqcreport.write(rep, folder["path"] / pqcfolder.REPORTS)
     if covered:
         audit.finish()
+        privacy.finish()
     return {"status": "done", "report": files, **{k: v for k, v in rep.items() if k != "use_titles"}}, 0
 
 
@@ -221,13 +235,15 @@ def main():
                               "showed, and the first pass comes again with their output")
     missing.add_argument(missingcommands.NO, action="store_true",
                          help="the user said no to the missing-output question: nothing runs and the audit finishes")
+    vpnprivacy.add_flags(ap)
     of_plan = ap.add_argument_group("plan")
     of_plan.add_argument("--item", metavar="KEY", help="the finding to plan; without it, the ones to pick from are listed")
     of_plan.add_argument("--written", action="store_true", help="second pass: check the plan file and write the plan")
     args = ap.parse_args()
     if args.action == "run" and (args.item or args.written):
         ap.error("--item and --written belong to plan")
-    if args.action == "plan" and (args.site or args.device or args.judged or args.run_missing or args.skip_missing):
+    if args.action == "plan" and (args.site or args.device or args.judged or args.run_missing or args.skip_missing
+                                  or vpnprivacy.answered(args)):
         ap.error("plan takes only --item and --written, beside the repo and folder")
     if args.written and not args.item:
         ap.error("--written needs --item")

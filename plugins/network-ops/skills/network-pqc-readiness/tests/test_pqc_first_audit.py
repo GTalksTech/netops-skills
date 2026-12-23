@@ -107,7 +107,7 @@ def test_a_checked_answer_becomes_a_one_page_report(tmp_path, pages, audit):
     assert f["evidence"] == [{"file": "show-ip-ssh.txt", "line": 7, "text": KEX}]
     assert [f["support"][p]["answer"] for p in ("running", "first_release", "planned")] == ["no", "26.1", "27.1.1"]
     assert got["verdict"].startswith("Not ready yet")
-    assert "vpn" in got["uses_not_covered"]["Cisco IOS XE"]         # silence is never a pass
+    assert got["uses_not_covered"] == {"Cisco IOS XE": []}
     html = Path(got["report"]["html"])
     assert html == tmp_path / "network-pqc-readiness" / "reports" / "2026-12-23.html"
     page = html.read_text(encoding="utf-8")

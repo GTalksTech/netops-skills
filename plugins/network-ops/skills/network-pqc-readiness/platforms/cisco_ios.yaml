@@ -7,6 +7,8 @@
 #   vendor_domains:  the vendor's own sites; a page anywhere else is rejected as a source
 #   virtual_images:  [{name, file, regex}]: a saved line that marks a virtual image. It is not a
 #                    hardware model, so its model and release are not checked as a pair
+#   saved_keys:      [{file, reader}]: saved files that hold certificates or host keys, and the reader
+#                    in scripts/pqccerts.py that finds them there. The script decodes them
 #   uses:            the uses of encryption (settings/uses.yaml) this platform answers for:
 #     commands:      the saved show commands to read. "not in use" can rest only on these
 #     live_commands: the ones that show what a live session negotiated: the only proof for
@@ -22,7 +24,40 @@ virtual_images:
   - {name: Catalyst 8000V, file: show-version.txt, regex: '(?m)^cisco C8000V\b'}
   - {name: CSR 1000v, file: show-version.txt, regex: '(?m)^cisco CSR1000V\b'}
   - {name: Catalyst 9000v (Cisco Modeling Labs), file: show-version.txt, regex: '(?m)^cisco C9KV'}
+saved_keys:
+  - {file: show-running-config-view-full.txt, reader: ios_certificates}
+  - {file: show-ip-ssh.txt, reader: ios_host_keys}
 uses:
+  vpn:
+    commands: [show running-config view full]
+    live_commands: []
   ssh:
     commands: [show ip ssh, show running-config view full]
+    live_commands: []
+  web_admin:
+    commands: [show running-config view full]
+    live_commands: []
+  macsec:
+    commands: [show running-config view full]
+    live_commands: []
+  wifi_login:
+    commands: [show running-config view full]
+    live_commands: []
+  wired_login:
+    commands: [show running-config view full]
+    live_commands: []
+  snmpv3:
+    commands: [show running-config view full]
+    live_commands: []
+  routing_auth:
+    commands: [show running-config view full]
+    live_commands: []
+  ntp_auth:
+    commands: [show running-config view full]
+    live_commands: []
+  server_connections:
+    commands: [show running-config view full]
+    live_commands: []
+  certificates:
+    commands: [show running-config view full, show ip ssh]
     live_commands: []

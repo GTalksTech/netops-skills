@@ -53,7 +53,11 @@ rejected.
     the script rejects it and the answer is `configured`.
   - `configured`: a post-quantum algorithm is on in the config or the enabled list.
   - `not configured`: it is not.
-  - `not needed`: this use does not have to change. Never for VPN, SSH or web admin.
+  - `not needed`: this use does not have to change, because it rests only on shared keys, ciphers
+    and hashes. Never for VPN, SSH, web admin or certificates. For the others, the use's `what` says
+    what decides it, and `reasoning` names what you saw. When the saved output does not show it, the
+    answer is `unconfirmed`. An old cipher or hash (MD5, DES) may be mentioned in `reasoning`, but it
+    does not make this `not configured`.
 - `support`: see below. Leave it out only for `not needed`, or when the model and release can't be right.
 
 **`not in use`** needs proof, one of:
@@ -102,3 +106,13 @@ device. A virtual image has `check_release` false and needs no entry.
   answer, the quote and the link anyway: it is kept as a lead, and the report links the page.
 - A page the script did open and that does not hold the quote is a rejection. Read the page
   again. Never reword a quote until it passes.
+
+## Certificates and host keys: decoded for you
+
+The script decodes them. Each device in the first pass has `certificates`: a list of `{name, what,
+type, size, expires, subject, problem, file, line}`. `size` is in bits. `expires` is a UTC date, empty
+for a host key. Never read a certificate block yourself, and never copy its type or size by hand: the
+report shows the same list. A `problem` says why one could not be read. Mention it, and carry on.
+
+Answer the `certificates` use from that list. `evidence` is the saved line at `line`. `post_quantum` is
+`configured` only when every `type` is post-quantum (a name that starts with `ML-DSA`).

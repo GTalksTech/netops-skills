@@ -40,7 +40,7 @@ def _sources(part):
     return out
 
 
-def _proof(f):
+def _proof_rows(f):
     rows = [f"<p>{escape(f['reasoning'])}</p>"]
     rows += [f"<div>{escape(e['file'])} line {e['line']}: <code>{escape(e['text'])}</code></div>" for e in f["evidence"]]
     rows += [f"<div>Not in {escape(a['file'])}: <code>{escape(a['text'])}</code></div>" for a in f["absent"]]
@@ -48,7 +48,11 @@ def _proof(f):
         part = (f["support"] or {}).get(key)
         if part:
             rows.append(f"<div><strong>{label}:</strong> {escape(part['answer'])}{_sources(part)}</div>")
-    return f"<details><summary>Proof and sources</summary>{''.join(rows)}</details>"
+    return "".join(rows)
+
+
+def _proof(f):
+    return f"<details><summary>Proof and sources</summary>{_proof_rows(f)}</details>"
 
 
 def _next(f):
@@ -63,6 +67,32 @@ def _next(f):
     return f["settled_by"] or NEXT.get(f["status"], "")
 
 
+def _one_line(label, found, titles):
+    """Findings that ask nothing of the engineer: one line that names each use and where, with the
+    reasons folded under it. A use found in more than three places gives their number."""
+    if not found:
+        return ""
+    where = {}
+    for f in found:
+        where.setdefault(f["use"], []).append(f["device"] + (f" {f['name']}" if f["name"] else ""))
+    said = ", ".join(f"{titles[u]} ({', '.join(w) if len(w) <= 3 else f'in {len(w)} places'})" for u, w in where.items())
+    why = "".join(f"<div><strong>{escape(f['device'])}, {escape(titles[f['use']])}"
+                  f"{': ' + escape(f['name']) if f['name'] else ''}</strong>{_proof_rows(f)}</div>" for f in found)
+    return f"<p>{label}: {escape(said)}.</p><details><summary>Why</summary>{why}</details>"
+
+
+def _certificates(rows, today):
+    """The table of certificates and host keys, as the script decoded them."""
+    out = ""
+    for c in rows:
+        cells = [c["device"], c["name"], c["what"], c["type"] or "", f"{c['size']} bits" if c["size"] else ""]
+        out += "<tr>" + "".join(f"<td>{escape(v)}</td>" for v in cells)
+        ends = escape(c["expires"] or "") + (" <strong>Expired</strong>" if c["expires"] and c["expires"] < today else "")
+        out += f"<td>{ends}{escape(c['problem'] or '')}</td></tr>"
+    return ("<h2>Certificates and host keys</h2><table><tr><th>Device</th><th>Name</th><th>What</th><th>Type</th>"
+            f"<th>Size</th><th>Expires</th></tr>{out}</table>") if out else ""
+
+
 def _items(rows):
     return "<ul>" + "".join(f"<li>{r}</li>" for r in rows) + "</ul>"
 
@@ -75,12 +105,19 @@ def html(rep):
     if rep["wrong_pairs"]:
         body.append("<h2>Check the inventory</h2>"
                     + _items(escape(w["text"]) + _sources(w) for w in rep["wrong_pairs"]))
+    fine = [f for f in rep["findings"] if f["status"] == findings.NO_CHANGE]
+    off = [f for f in rep["findings"] if f["answer"] == findings.NOT_IN_USE]
     rows = "".join(
         f"<tr><td>{escape(f['device'])}</td><td>{escape(titles[f['use']])}{': ' + escape(f['name']) if f['name'] else ''}"
-        f"</td><td>{escape(f['status'] or 'Not in use')}</td><td>{escape(_next(f))}{_proof(f)}</td></tr>"
-        for f in rep["findings"])
-    body.append("<h2>Findings</h2>" + (f"<table><tr><th>Device</th><th>Use of encryption</th><th>Status</th><th>Details"
-                                       f"</th></tr>{rows}</table>" if rows else "<p>No device here is covered yet.</p>"))
+        f"</td><td>{escape(f['status'])}</td><td>{escape(_next(f))}{_proof(f)}</td></tr>"
+        for f in rep["findings"] if f["status"] not in (None, findings.NO_CHANGE))
+    body.append("<h2>Findings</h2>")
+    if rows:
+        body.append(f"<table><tr><th>Device</th><th>Use of encryption</th><th>Status</th><th>Details</th></tr>{rows}</table>")
+    elif not rep["findings"]:
+        body.append("<p>No device here is covered yet.</p>")
+    body += [_one_line("No change needed", fine, titles), _one_line("Not in use", off, titles),
+             _certificates(rep["certificates"], rep["date"])]
     if rep["virtual_images"]:
         body.append("<h2>Virtual images</h2>" + _items(
             f"{escape(v['device'])}: {escape(v['image'])}. A virtual image, not a hardware model, so only its release "
@@ -90,6 +127,8 @@ def html(rep):
              for p, us in rep["uses_not_covered"].items() if us]
     gaps += [f"{_link(p['url'])} could not be opened ({escape(p['why'])}). Needed for {escape(', '.join(p['needed_for']))}."
              for p in rep["pages_not_opened"]]
+    if any(f["use"] == "vpn" and f["status"] for f in rep["findings"]):
+        gaps.append("The far end of each VPN: a VPN finding here is about this device's end only.")
     gaps += [escape(n) for n in rep["notes"]]
     body.append("<h2>What this audit did not check</h2>" + _items(gaps)
                 + "<p>This audit reads saved output only. It may not have found every use of encryption.</p>")

@@ -128,6 +128,7 @@ def run(args, loc):
     rep = {"date": now.date().isoformat(), "verdict": verdict(result["findings"], covered), **common,
            "use_titles": {u: v["title"] for u, v in uses.items()},
            "virtual_images": [{"device": d["name"], "image": d["virtual_image"]} for d in covered if d["virtual_image"]],
+           "certificates": [{"device": d["name"], **c} for d in covered for c in d["certificates"]],
            **{k: result[k] for k in ("wrong_pairs", "findings", "pages_not_opened")}}
     files = pqcreport.write(rep, folder["path"] / pqcfolder.REPORTS)
     return {"status": "done", "report": files, **{k: v for k, v in rep.items() if k != "use_titles"}}, 0

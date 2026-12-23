@@ -151,7 +151,7 @@ def redact_text(text, prof):
 
 
 # Config-printing commands no profile runs, but another skill can ask for.
-_CONFIG_WORDS = ("startup-config", "tech-support")
+_CONFIG_WORDS = ("startup-config", "tech-support", "derived-config", "full-configuration", "candidate-config")
 
 
 def asked_redacts(cmd, prof):

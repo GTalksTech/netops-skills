@@ -295,7 +295,7 @@ def test_asked_config_commands_are_redacted(lab, capsys):
 
 # Issue #124: 'show run' was saved with its secrets.
 @pytest.mark.parametrize("cmd", ["show run", "show runn | include snmp", "show running", "show startup-config", "show start",
-                                 "show archive config differences", "show tech"])
+                                 "show archive config differences", "show tech", "show derived-config", "show der"])
 def test_a_shortened_or_other_config_command_is_redacted_and_its_secret_never_committed(lab, capsys, monkeypatch, cmd):
     path = lab.tmp / "asked.json"
     path.write_text(json.dumps({"devices": [{"device": "r1", "commands": [cmd]}]}), encoding="utf-8")

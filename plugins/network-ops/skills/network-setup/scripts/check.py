@@ -18,8 +18,6 @@
 #               finds the snapshot folder that versions before 0.3.2 used (lib/snapshotrepo).
 # ============================================================
 import argparse
-import importlib.metadata
-import importlib.util
 import json
 import os
 import re
@@ -28,12 +26,10 @@ import sys
 from pathlib import Path
 
 import pluginlib  # noqa: F401  (puts plugins/network-ops/lib on sys.path)
+import prereq
 
 MIN_PYTHON = (3, 9)
-SNAPSHOT_SKILL = Path(__file__).resolve().parents[2] / "network-snapshot"
-REQUIREMENTS = SNAPSHOT_SKILL / "requirements.txt"
-SNAPSHOT = SNAPSHOT_SKILL / "scripts" / "snapshot.py"
-IMPORT_NAME = {"pyyaml": "yaml"}  # where the import name is not the package name
+SNAPSHOT = Path(__file__).resolve().parents[2] / "network-snapshot" / "scripts" / "snapshot.py"
 PSIRT_NAMES = ("cisco-psirt-client-id", "cisco-psirt-client-secret")
 SNAPSHOTS = "every skill that reads your network"
 
@@ -45,28 +41,6 @@ def quoted(*words):
 
 def item(id, status, detail, fix=None, required=True, purpose=SNAPSHOTS):
     return {"id": id, "required": required, "status": status, "detail": detail, "fix": fix, "for": purpose}
-
-
-def _numbers(version):
-    return tuple(int(n) for n in re.findall(r"\d+", version)[:3])
-
-
-def missing_packages():
-    """The lines of requirements.txt this Python does not satisfy."""
-    out = []
-    for line in REQUIREMENTS.read_text(encoding="utf-8").splitlines():
-        m = re.match(r"([A-Za-z0-9_.-]+)\s*(?:>=\s*([\d.]+))?", line.strip())
-        if not m:
-            continue
-        name, least = m.groups()
-        try:
-            found = importlib.util.find_spec(IMPORT_NAME.get(name.lower(), name)) is not None
-            old = found and least and _numbers(importlib.metadata.version(name)) < _numbers(least)
-        except importlib.metadata.PackageNotFoundError:
-            old = False  # importable, but installed some other way: its version is unknown
-        if not found or old:
-            out.append(line.strip())
-    return out
 
 
 def check_python():
@@ -86,10 +60,10 @@ def check_git():
 
 
 def check_packages():
-    missing = missing_packages()
+    missing = prereq.missing_packages()
     if missing:
         return item("packages", "missing", "not installed for this Python: " + ", ".join(missing),
-                    quoted(sys.executable, "-m", "pip", "install", "-r", REQUIREMENTS))
+                    quoted(sys.executable, "-m", "pip", "install", "-r", prereq.REQUIREMENTS))
     return item("packages", "ready", "all installed")
 
 

@@ -53,6 +53,10 @@ today); anything else is refused.
 
 ## Setup
 
+If a run exits with code 3, something it needs is missing and nothing was sent: give the user the
+`message` from the last line on stderr (JSON). When it names `/network-ops:network-setup`, start
+that skill, then run again.
+
 The change account's password goes into the OS credential store once:
 `python <this skill>/scripts/push.py --set-credential admin`
 It can come from `NETOPS_SECRET_ADMIN` or the inventory's vault command instead (plugin README,

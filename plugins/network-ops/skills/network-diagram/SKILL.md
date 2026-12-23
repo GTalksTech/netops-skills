@@ -35,9 +35,11 @@ python <skill folder>/scripts/diagram.py run [--network NAME | --repo PATH] [--l
 
 - Snapshot repo: with no `--network` or `--repo`, the one network-snapshot uses (same settings).
   The run prints `Snapshot repo: <path> (network: <name>)` on stderr and `repo` in the report;
-  tell the user where the diagram went. If it exits with `"error": "no_snapshot_repo"`, none is
-  set up yet: follow network-snapshot's first-time setup (ask the user where to keep it, then
-  `snapshot.py --set-repo PATH`), and run this again.
+  tell the user where the diagram went.
+- Exit code 3: something it needs is missing. Give the user the `message` from the last line on
+  stderr (JSON). When it names `/network-ops:network-setup`, start that skill, then run this
+  again. On `"error": "no_snapshot"`, offer to run network-snapshot first instead. Any other
+  message says what to change in the command.
 
 - `--links`: a CSV of links, repeatable. Columns `device, port, port, device` (header row
   optional); with a header, the columns `description`, `vlan`, `speed` and `site` are read too.

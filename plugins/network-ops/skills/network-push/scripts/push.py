@@ -31,6 +31,8 @@
 #               description. Pushes only on tested profiles (cisco_ios). Refuses
 #               destructive lines (reload, erase, format, delete) and a trunk
 #               "allowed vlan <list>" without add/remove, which replaces the list.
+#               A missing prerequisite (packages, snapshot repo, inventory, the change account's
+#               password) exits 3 with one JSON line on stderr (lib/prereq); nothing is sent.
 # ============================================================
 import argparse
 import datetime as dt
@@ -39,11 +41,14 @@ import re
 import sys
 from pathlib import Path
 
-import yaml
-
 import pluginlib  # noqa: F401  (puts plugins/network-ops/lib on sys.path)
-import credentials
-import snapshotrepo
+import prereq
+prereq.require_packages("network-push")  # before the first import that needs one
+
+import yaml  # noqa: E402
+
+import credentials  # noqa: E402
+import snapshotrepo  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 PLATFORMS = HERE.parent.parent / "network-snapshot" / "platforms"
@@ -59,11 +64,11 @@ STDIN_HINT = ("pass the commands in the command itself, as a here-doc on stdin "
 
 def load_device(repo, inventory, name, user):
     inv_path = Path(inventory) if inventory else Path(repo).expanduser() / "inventory.yaml"
-    if not inv_path.exists():
-        sys.exit(f"no inventory at {inv_path} (set it up with the network-snapshot skill)")
-    inv = yaml.safe_load(inv_path.read_text(encoding="utf-8"))
+    if inventory and not inv_path.exists():
+        sys.exit(f"no inventory at {inv_path}")
+    inv = prereq.read_inventory("network-push", inv_path)
     defaults = inv.get("defaults", {})
-    for d in inv.get("devices", []):
+    for d in inv.get("devices") or []:
         if d["name"] == name:
             dev = {**defaults, **d}
             dev["username"] = user  # pushes use the change account, never the read-only one
@@ -148,6 +153,18 @@ def password_for(dev):
     return dev["_creds"].get(dev["username"])
 
 
+def need_password(devs):
+    """Stop, with nothing sent, when no device has a password for the change account."""
+    why = []
+    for dev in devs:
+        try:
+            password_for(dev)
+            return
+        except credentials.CredentialError as e:
+            why.append({"device": dev["name"], "error": str(e)})
+    prereq.stop("network-push", "no_password", names=[devs[0]["username"]], failures=why)
+
+
 def connect(dev):
     from netmiko import ConnectHandler
     return ConnectHandler(device_type=netmiko_type(dev["device_type"]), host=dev["host"],
@@ -167,10 +184,6 @@ def do_push(dev, lines, log_dir):
     record(log_dir, f"{dev['name']}.txt", f"# {stamp} pushed as {dev['username']}\n" + "\n".join(lines))
     try:
         conn = connect(dev)
-    except credentials.CredentialError as e:
-        print(f"FAILED {dev['name']}: {e}. Nothing was sent.")
-        record(log_dir, "push-log.md", f"## {stamp} push {dev['name']}: NO PASSWORD ({e})")
-        return 1
     except Exception as e:
         print(f"FAILED to connect to {dev['name']} ({dev['host']}): {e}. Nothing was sent.")
         record(log_dir, "push-log.md", f"## {stamp} push {dev['name']}: NOT CONNECTED ({e})")
@@ -197,9 +210,6 @@ def do_push(dev, lines, log_dir):
 def do_save(dev, log_dir):
     try:
         conn = connect(dev)
-    except credentials.CredentialError as e:
-        print(f"FAILED {dev['name']}: {e}. Not saved.")
-        return 1
     except Exception as e:
         print(f"FAILED to connect to {dev['name']} ({dev['host']}): {e}. Not saved.")
         return 1
@@ -251,7 +261,7 @@ def main():
         try:
             loc = snapshotrepo.resolve(repo=args.repo, network=args.network)
         except snapshotrepo.RepoError as e:
-            snapshotrepo.fail(e)
+            snapshotrepo.fail(e, "network-push")
         snapshotrepo.announce(loc)
         args.repo = str(loc["path"])
     load = lambda n: load_device(args.repo, args.inventory, n, args.user)  # noqa: E731
@@ -259,7 +269,9 @@ def main():
     if args.action == "save":
         if not args.devices:
             ap.error("save needs at least one DEVICE")
-        return max(do_save(load(n), args.log) for n in args.devices)
+        devs = [load(n) for n in args.devices]
+        need_password(devs)
+        return max(do_save(dev, args.log) for dev in devs)
 
     if args.action == "batch":
         if args.devices:
@@ -271,6 +283,7 @@ def main():
         if problems:
             print("REFUSED, nothing sent:\n  " + "\n  ".join(problems))
             return 2
+        need_password([dev for dev, _ in jobs])
         print(f"BATCH {len(jobs)} device(s), in this order: {', '.join(d['name'] for d, _ in jobs)}\n")
         done = []
         for dev, lines in jobs:
@@ -294,6 +307,7 @@ def main():
     if args.action == "preview":
         show(dev, lines)
         return 0
+    need_password([dev])
     return do_push(dev, lines, args.log)
 
 

@@ -19,6 +19,7 @@ One Python package per job, each a folder directly under `lib/`:
 | `topology/` | Devices and links from saved show output: CDP/LLDP neighbor links, subnet and tunnel links, port-channels, VLANs, trunks, spreadsheet links | network-diagram |
 | `devicefacts/tables.py` | Rows from host and link tables: ARP, MAC table, trunks, CDP/LLDP, DHCP snooping and server bindings, FortiGate ARP and interface addresses; `norm_mac`, `short_if` | hosttable |
 | `snapshotrepo/` | Which snapshot repo a run uses (flags, `NETOPS_REPO`, a `.netops.yaml` pointer, the saved default), and `--set-repo`'s writer of the user settings file (ADR 0003) | network-snapshot (and health check through it), network-diagram, network-push, network-setup |
+| `prereq/` | What each skill needs before it can run (packages, snapshot repo, inventory, password, a first snapshot) and the message it stops with when one is missing | every skill with a script, snapshotrepo |
 | `hosttable/` | The host table: those rows joined into one row per address (ip, mac, vrf, vlan, device, port, kind, sources, note), CSV in and out, new and gone since the last run | network-snapshot |
 
 Rules for a new package:
@@ -38,6 +39,33 @@ library does it with the same three-line module, `scripts/pluginlib.py`:
 import pluginlib  # noqa: F401  (puts plugins/network-ops/lib on sys.path)
 import devicefacts
 ```
+
+## prereq
+
+```python
+import pluginlib, prereq
+prereq.require_packages("network-diagram")                  # before the script's own `import yaml`
+inv = prereq.read_inventory("network-push", repo / "inventory.yaml")
+prereq.stop("network-snapshot", "no_password", names=["svc-ro"], failures=failures)
+```
+
+`prereq.SKILLS` lists, per skill, the packages its script imports and what else it can stop for. A
+new skill adds its entry there and writes no message of its own. When something is missing the run
+prints one JSON line on stderr and exits 3; nothing ever prompts, so a scheduled run gets the same.
+It is the last line on stderr (the snapshot repo banner may come before it):
+
+| `error` | Extra keys | The message sends the user to |
+|---|---|---|
+| `missing_packages` | `packages` (requirement lines), `python` | network-setup |
+| `no_snapshot_repo` | `settings` | network-setup |
+| `no_inventory` | `inventory` (path), `found` (the file is there but lists nothing) | network-setup |
+| `no_password` | `names`, `failures` (per device: the methods tried) | network-setup |
+| `no_snapshot` | `repo` | network-snapshot |
+
+Every one also has `message` and `skill`. One device with no password is that device's failure in
+the report, not a stop. `no_snapshot_repo` with a `networks` key (several networks, no default) or a
+`needs` key (a diagram from a spreadsheet, no `--out`) is not a setup gap: its message says which
+flag to add.
 
 ## snapshotrepo
 
@@ -60,8 +88,8 @@ One snapshot repo per network, outside project folders, its location asked on fi
    default before 0.3.2). That folder is saved as network `main`, the default, and `loc["note"]`
    says so once; `announce` prints it.
 6. Nothing: `RepoError` with `code` `no_snapshot_repo`. The script never prompts, guesses or
-   creates a repo; `snapshotrepo.fail(e)` prints `e.as_dict()` as one JSON line on stderr and
-   exits 3, and the skill's SKILL.md tells the agent to ask the user and run `--set-repo`.
+   creates a repo; `snapshotrepo.fail(e, skill)` prints one JSON line on stderr and exits 3, with
+   the message from `prereq` that sends the user to network-setup.
 
 Other codes: `unknown_network` (a name no network has), `bad_settings`, and from `set_repo`,
 `network_exists` (the name already points to another folder: needs `replace=True`, the old folder

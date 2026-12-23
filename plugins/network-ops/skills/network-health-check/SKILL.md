@@ -13,7 +13,7 @@ read what it saved, run every check in `checks.md` (in this folder) using the fi
 
 - Read-only. Never configure a device and never run device commands yourself (SSH, Netmiko, an
   MCP tool or anything else). All device access goes through the network-snapshot skill's
-  `scripts/snapshot.py`. Its setup (Python, inventory, passwords) is in that skill's SKILL.md.
+  `scripts/snapshot.py`. The network-setup skill sets up what it needs.
 - Never edit files in the snapshot repo. The script owns it.
 - Suggest fixes; never apply them. A fix that changes a device goes through the workspace's
   change process (in lab v2: `changes/`), and only when the user asks.
@@ -31,9 +31,9 @@ python <network-snapshot skill>/scripts/snapshot.py --health [--network NAME | -
 
 The snapshot repo is the one network-snapshot uses: with no `--network` or `--repo`, the one the
 user chose on first use. The run prints `Snapshot repo: <path> (network: <name>)` on stderr and
-`repo` in the report; name it in the report header. If it exits with
-`"error": "no_snapshot_repo"`, follow network-snapshot's first-time setup (ask where to keep
-it, `--set-repo PATH`), then run again. A scheduled health check never prompts: it passes
+`repo` in the report; name it in the report header. If it exits with code 3, something it needs is
+missing: give the user the `message` from the last line on stderr (JSON). When it names
+`/network-ops:network-setup`, start that skill, then run again. A scheduled health check never prompts: it passes
 `--network NAME` or `--repo PATH` explicitly, so a changed default can't move it. When the user
 asks how to schedule it, show them the exact line for their system, with the snapshot skill folder
 and their network filled in. Create the scheduled task only if they then ask you to; never on your

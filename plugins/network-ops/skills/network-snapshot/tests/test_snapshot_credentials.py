@@ -72,11 +72,72 @@ def test_password_from_the_inventory_command(lab, capsys):
     assert report["devices_ok"] == ["r1"] and FakeConn.logins == [("ro", SECRET)]
 
 
-def test_no_password_anywhere_is_a_failure_that_names_the_fixes(lab, capsys):
+def stopped(lab, capsys, monkeypatch, *argv):
+    """The error the real command stops with: exit 3, nothing on stdout, no prompt, no login."""
+    monkeypatch.setattr(sys, "argv", ["snapshot.py", "--repo", str(lab.path), *argv])
+    monkeypatch.setattr(sys, "stdin", None)
+    with pytest.raises(SystemExit) as e:
+        snapshot.main()
+    cap = capsys.readouterr()
+    assert e.value.code == 3 and cap.out == "" and FakeConn.logins == []
+    return json.loads(cap.err.splitlines()[-1])
+
+
+R2 = "  - {name: r2, host: 10.0.0.2, site: hq, device_type: cisco_ios, username: other}\n"
+
+
+def add(lab, text):
+    with open(lab.path / "inventory.yaml", "a", encoding="utf-8") as f:
+        f.write(text)
+
+
+def test_no_usable_password_stops_and_names_the_setup_skill(lab, capsys, monkeypatch):
+    add(lab, R2)
+    monkeypatch.delenv("NETOPS_SECRET_OTHER", raising=False)
+    err = stopped(lab, capsys, monkeypatch)
+    assert (err["error"], err["skill"], err["names"]) == ("no_password", "network-snapshot", ["ro", "other"])
+    assert "read-only login" in err["message"] and "/network-ops:network-setup" in err["message"]
+    why = err["failures"][0]["error"]         # the methods tried are still there
+    assert "NETOPS_SECRET_RO" in why and "--set-credential ro" in why
+    assert [p.name for p in lab.path.iterdir()] == ["inventory.yaml"]       # nothing was started
+    assert stopped(lab, capsys, monkeypatch, "--health")["skill"] == "network-health-check"
+
+
+def test_one_missing_password_of_two_is_that_device_s_failure(lab, capsys, monkeypatch):
+    add(lab, R2)
+    monkeypatch.delenv("NETOPS_SECRET_OTHER", raising=False)
+    lab.store[("netops-skills", "ro")] = SECRET
     report, _ = run(lab, capsys)
-    assert report["devices_ok"] == [] and FakeConn.logins == []
-    err = report["failures"][0]["error"]
-    assert "NETOPS_SECRET_RO" in err and "--set-credential ro" in err
+    assert report["devices_ok"] == ["r1"] and [f["device"] for f in report["failures"]] == ["r2"]
+    # aimed at the device with no password, nothing can be read
+    assert stopped_after_login(lab, capsys, monkeypatch, "--device", "r2")["names"] == ["other"]
+
+
+def stopped_after_login(lab, *args):
+    FakeConn.logins = []
+    return stopped(lab, *args)
+
+
+@pytest.mark.parametrize("text", [None, "", "devices: []\n"])
+def test_no_inventory_stops_and_names_the_setup_skill(lab, capsys, monkeypatch, text):
+    inv = lab.path / "inventory.yaml"
+    inv.unlink() if text is None else inv.write_text(text, encoding="utf-8")
+    err = stopped(lab, capsys, monkeypatch)
+    assert (err["error"], err["inventory"], err["found"]) == ("no_inventory", str(inv), text is not None)
+    assert "/network-ops:network-setup" in err["message"]
+
+
+def test_a_mistyped_inventory_path_is_not_a_setup_gap(lab, monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["snapshot.py", "--repo", str(lab.path), "--inventory", str(lab.path / "nope")])
+    with pytest.raises(SystemExit) as e:
+        snapshot.main()
+    assert "no inventory at" in e.value.code
+
+
+def test_asked_commands_stop_the_same_way(lab, capsys, monkeypatch):
+    asked = lab.path / "asked.json"
+    asked.write_text(json.dumps({"devices": [{"device": "r1", "commands": ["show clock"]}]}), encoding="utf-8")
+    assert stopped(lab, capsys, monkeypatch, "--run-commands", str(asked))["error"] == "no_password"
 
 
 def test_secret_never_reaches_the_report(lab, capsys):

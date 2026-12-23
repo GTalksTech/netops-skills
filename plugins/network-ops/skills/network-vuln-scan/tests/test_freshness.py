@@ -350,3 +350,52 @@ def test_offline_skips_the_refresh(net, monkeypatch, capsys):
     snapshot_taken(net, ago(hours=1))
     code, out = run(net, monkeypatch, capsys, "--offline")
     assert net.calls["fetch"] == 0 and any(n.startswith("advisories not refreshed (--offline)") for n in out["notes"])
+
+
+# ---------- something the scan needs is missing (issue #101) ----------
+def stopped(net, monkeypatch, capsys, *argv):
+    with pytest.raises(SystemExit) as e:
+        run(net, monkeypatch, capsys, *argv)
+    cap = capsys.readouterr()
+    assert e.value.code == 3 and cap.out == ""
+    return json.loads(cap.err.splitlines()[-1])
+
+
+@pytest.fixture
+def new(net, monkeypatch):
+    """Setup is done but nothing is collected: an inventory and no device output. The real
+    network-snapshot script is what a refresh runs, with no password to be found."""
+    for d in net.repo.iterdir():
+        if d.is_dir():
+            shutil.rmtree(d)
+    monkeypatch.setenv("PYTHON_KEYRING_BACKEND", "keyring.backends.null.Keyring")
+    return net
+
+
+def test_no_inventory_stops_before_any_question(net, monkeypatch, capsys):
+    (net.repo / "inventory.yaml").unlink()
+    err = stopped(net, monkeypatch, capsys)
+    assert (err["error"], err["skill"]) == ("no_inventory", "network-vuln-scan")
+    assert "/network-ops:network-setup" in err["message"]
+
+
+def test_nothing_collected_yet_offers_a_snapshot_not_setup(new, monkeypatch, capsys):
+    code, out = run(new, monkeypatch, capsys)       # asked: take one now?
+    assert code == 0 and out["status"] == "question" and "Take a fresh snapshot now" in out["question"]
+    err = stopped(new, monkeypatch, capsys, "--keep-snapshot")
+    assert err["error"] == "no_snapshot" and "network-snapshot" in err["message"]
+    assert "network-setup" not in err["message"]
+
+
+def test_a_scheduled_scan_passes_on_what_the_first_snapshot_lacked(new, monkeypatch, capsys):
+    err = stopped(new, monkeypatch, capsys, "--unattended")
+    assert err["error"] == "no_password" and "/network-ops:network-setup" in err["message"]
+
+
+def test_an_old_snapshot_is_still_scanned_when_the_refresh_lacks_something(net, monkeypatch, capsys):
+    monkeypatch.setenv("PYTHON_KEYRING_BACKEND", "keyring.backends.null.Keyring")
+    snapshot_taken(net, ago(days=3))
+    code, _ = run(net, monkeypatch, capsys, "--unattended")
+    [note] = [n for n in report(net)["notes"] if "could not refresh the snapshot" in n]
+    assert code == 0 and "needs a read-only login" in note and "/network-ops:network-setup" in note
+    assert '{"error"' not in note and "stopped" not in report(net)["snapshot_freshness"]["refresh"]

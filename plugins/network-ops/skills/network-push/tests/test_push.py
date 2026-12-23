@@ -1,6 +1,7 @@
 # Tests for push.py. A fake netmiko connection stands in for the device, so nothing here
 # touches a network. Commands arrive on stdin, the way a here-doc delivers them.
 import io
+import json
 import sys
 from pathlib import Path
 
@@ -220,10 +221,42 @@ def test_change_password_already_in_the_os_store(real_connect, monkeypatch):
     assert FakeConn.kwargs["password"] == "stored"
 
 
-def test_no_change_password_sends_nothing(real_connect, monkeypatch, capsys):
-    assert run(real_connect, monkeypatch, "vlan 40\n", "push", "sw1") == 1
-    assert FakeConn.sent == []
-    assert "NETOPS_SECRET_ADMIN" in capsys.readouterr().out
+def stopped(env, monkeypatch, capsys, *argv, **kw):
+    capsys.readouterr()
+    with pytest.raises(SystemExit) as e:
+        run(env, monkeypatch, *argv, **kw)
+    cap = capsys.readouterr()
+    assert e.value.code == 3 and cap.out == "" and FakeConn.sent == [] and FakeConn.saves == 0
+    err = json.loads(cap.err.splitlines()[-1])
+    assert err["skill"] == "network-push" and "/network-ops:network-setup" in err["message"]
+    return err
+
+
+@pytest.mark.parametrize("stdin, argv", [("vlan 40\n", ["push", "sw1"]), (BATCH, ["batch"]), ("", ["save", "sw1", "sw2"])])
+def test_no_change_password_sends_nothing(real_connect, monkeypatch, capsys, stdin, argv):
+    err = stopped(real_connect, monkeypatch, capsys, stdin, *argv)
+    assert (err["error"], err["names"]) == ("no_password", ["admin"]) and "'admin'" in err["message"]
+    assert "NETOPS_SECRET_ADMIN" in err["failures"][0]["error"]
+    assert not (real_connect / "change").exists()       # nothing is recorded as pushed
+
+
+def test_a_preview_needs_no_password(real_connect, monkeypatch):
+    assert run(real_connect, monkeypatch, "vlan 40\n", "preview", "sw1", log=False) == 0
+
+
+def test_no_inventory_stops_and_names_the_setup_skill(env, monkeypatch, capsys):
+    (env / "inventory.yaml").unlink()
+    assert stopped(env, monkeypatch, capsys, "vlan 40\n", "push", "sw1")["error"] == "no_inventory"
+
+
+def test_no_snapshot_repo_stops_and_names_the_setup_skill(env, monkeypatch, capsys):
+    monkeypatch.chdir(env)
+    monkeypatch.setattr(sys, "argv", ["push.py", "preview", "sw1"])
+    with pytest.raises(SystemExit) as e:
+        push.main()
+    err = json.loads(capsys.readouterr().err)
+    assert e.value.code == 3 and err["error"] == "no_snapshot_repo" and "settings" in err
+    assert err["message"].startswith("network-push needs") and "/network-ops:network-setup" in err["message"]
 
 
 def test_push_names_its_snapshot_repo(env, monkeypatch, capsys):

@@ -51,6 +51,12 @@ true, go to Finish. In PowerShell, put `& ` before a `fix` command that starts w
   too (plugin README, Credentials). Check again: the report says whether it was found and where,
   never what it is. To check one before there is an inventory, pass `--credential NAME`. Names in
   `not_found` belong to devices that will be skipped until their password is stored.
+- **login**: say that this logs in once to each inventory device and changes nothing, then run the
+  `fix` command (`scripts/access.py`). List the devices that failed, each with its `reason`. One
+  working device is enough to go on, so don't hold setup up for the rest. After the user fixes
+  something, offer to run it again with `--failed`, which tries only the devices without a
+  working login. If `stopped` is not empty, or every login was refused, have the user correct the
+  username or the stored password before any rerun: more refused logins could lock the account.
 
 ## Finish
 

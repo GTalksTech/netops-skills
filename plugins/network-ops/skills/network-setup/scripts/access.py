@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+# ============================================================
+# Script:       access.py
+# Purpose:      Try a quick login on every device in the inventory at once and say which ones the
+#               skills can reach, with a reason for each one they can't. Read-only: a login, and the
+#               platform's own command for the account's privilege level where it has one.
+# Usage:        python access.py [--repo PATH | --network NAME] [--device NAME ...] [--failed]
+#                                [--workers N]
+#                 --device NAME   only this device (repeat for more)
+#                 --failed        only devices with no working login on record
+# Dependencies: netmiko, keyring, pyyaml (network-snapshot's requirements.txt).
+# Author:       G Talks Tech
+# GitHub:       github.com/GTalksTech/netops-skills (plugins/network-ops)
+# Notes:        Prints one JSON report: {kind, ready, counts, devices, stopped, ...}. "ready" is true
+#               when at least one inventory device has a working login on record. One attempt per
+#               device; a password that the first devices all refuse is not tried on the rest
+#               (logins.py). Results are kept in <repo>/.snapshot/setup/access.json, outside git and
+#               without secrets; a changed address or account makes a device's result void. When it
+#               can't start, it prints one JSON line on stderr and exits 3, like the other skills.
+# ============================================================
+import argparse
+import datetime as dt
+import json
+import os
+import re
+from collections import Counter
+from pathlib import Path
+
+import pluginlib  # noqa: F401  (puts plugins/network-ops/lib on sys.path)
+import check
+import credentials
+import logins
+import snapshotrepo
+from devicelogin import is_unsupported
+from snapshotfiles import check_command, read_json
+
+RESULTS = Path(".snapshot") / "setup" / "access.json"
+
+
+def _account(device):
+    """What a saved result was for: when any of it changes, the result says nothing any more."""
+    return {"host": str(device.get("host")), "credential": logins.credential_name(device),
+            "username": str(device.get("username"))}
+
+
+def _saved(repo):
+    devices = (read_json(repo / RESULTS) or {}).get("devices")
+    return {n: r for n, r in devices.items() if isinstance(r, dict)} if isinstance(devices, dict) else {}
+
+
+def last_results(repo, devices):
+    """{device name: its last result}, only for these devices and only where the result still holds."""
+    saved, out = _saved(repo), {}
+    for d in devices:
+        name = str(d.get("name"))
+        r = saved.get(name)
+        if r and all(r.get(k) == v for k, v in _account(d).items()):
+            out[name] = r
+    return out
+
+
+def save(repo, devices, results):
+    """Add this run's results to the saved ones."""
+    path = repo / RESULTS
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # a repo made by hand may not ignore .snapshot/, and this must never be committed
+    (path.parent / ".gitignore").write_text("*\n", encoding="utf-8")
+    now = dt.datetime.now().isoformat(timespec="seconds")
+    saved = _saved(repo)
+    for d, r in zip(devices, results):
+        saved[r["device"]] = {**_account(d), "status": r["status"], "reason": r["reason"],
+                              "privilege": r["value"], "tested": now}
+    part = path.with_suffix(".tmp")
+    part.write_text(json.dumps({"devices": saved}, indent=1), encoding="utf-8")
+    os.replace(part, path)
+
+
+def quick_check(conn, job):
+    """The account's privilege level, or None where the platform doesn't say."""
+    ask = job.profile.get("privilege")
+    if not ask:
+        return None
+    try:
+        out = conn.send_command(check_command(ask["cmd"]), read_timeout=20)
+    except Exception:  # the login worked, which is what was asked
+        return None
+    m = None if is_unsupported(out, job.profile) else re.search(ask["regex"], out)
+    return int(m.group(1)) if m else None
+
+
+def fail(code, message):
+    snapshotrepo.fail(snapshotrepo.RepoError(code, message))
+
+
+def run(args):
+    loc = snapshotrepo.resolve(repo=args.repo, network=args.network)
+    snapshotrepo.announce(loc)
+    repo = loc["path"]
+    found, inv, devices = check.read_inventory(repo)
+    if not devices:
+        fail("no_inventory", f"{found['detail']}. Run /network-ops:network-setup to add your devices.")
+    unknown = sorted(set(args.device) - {str(d.get("name")) for d in devices})
+    if unknown:
+        fail("unknown_device", f"not in the inventory: {', '.join(unknown)}")
+    try:
+        creds = credentials.Credentials(inv.get("credentials"))
+    except credentials.CredentialError as e:
+        fail("bad_credentials_setting", f"the inventory's credentials block: {e}")
+    todo = [d for d in devices if not args.device or str(d.get("name")) in args.device]
+    if args.failed:
+        last = last_results(repo, devices)
+        todo = [d for d in todo if last.get(str(d.get("name")), {}).get("status") != "ok"]
+
+    results = logins.run(logins.prepare(todo, creds), quick_check, workers=args.workers)
+    report = {"kind": "access-test", **snapshotrepo.report_fields(loc), "ready": False,
+              "counts": dict(Counter(r["status"] for r in results)),
+              "devices": [{"name": r["device"], "host": r["host"], "credential": r["credential"],
+                           "status": r["status"], "reason": r["reason"], "privilege": r["value"]} for r in results],
+              "stopped": logins.stopped(results)}
+    try:
+        if results:
+            save(repo, todo, results)
+    except OSError as e:  # the logins were made: report them, so nobody has to repeat them
+        report["not_saved"] = f"{repo / RESULTS}: {e.strerror or type(e).__name__}"
+    report["ready"] = (any(r["status"] == "ok" for r in results)
+                       or any(r["status"] == "ok" for r in last_results(repo, devices).values()))
+    print(json.dumps(report, indent=1))
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Try a quick login on every inventory device.")
+    ap.add_argument("--repo", help="the snapshot repo to use; default: the one chosen on first use")
+    ap.add_argument("--network", help="use this network's snapshot repo")
+    ap.add_argument("--device", action="append", default=[], metavar="NAME", help="only this device; repeat for more")
+    ap.add_argument("--failed", action="store_true", help="only devices with no working login on record")
+    ap.add_argument("--workers", type=int, default=logins.WORKERS, help="logins at once (default %(default)s)")
+    args = ap.parse_args(argv)
+    try:
+        run(args)
+    except snapshotrepo.RepoError as e:
+        snapshotrepo.fail(e)
+
+
+if __name__ == "__main__":
+    main()

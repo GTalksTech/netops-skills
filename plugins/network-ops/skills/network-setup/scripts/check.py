@@ -3,8 +3,9 @@
 # Script:       check.py
 # Purpose:      What the network-ops skills need on this computer, and what is still missing.
 #               Checks Python, git, the Python packages, the snapshot repo, the inventory and
-#               the device passwords, then the optional extras that fit the inventory. Prints
-#               one JSON report. Installs nothing, asks nothing and never contacts a device.
+#               the device passwords, and whether a login has worked (as access.py last saw it),
+#               then the optional extras that fit the inventory. Prints one JSON report. Installs
+#               nothing, asks nothing and never contacts a device.
 # Usage:        python check.py [--repo PATH | --network NAME] [--credential NAME]
 #                 --credential NAME   also look for this password (before the inventory names it)
 # Dependencies: The Python standard library only, until the packages are found: this script is
@@ -33,6 +34,7 @@ MIN_PYTHON = (3, 9)
 SNAPSHOT_SKILL = Path(__file__).resolve().parents[2] / "network-snapshot"
 REQUIREMENTS = SNAPSHOT_SKILL / "requirements.txt"
 SNAPSHOT = SNAPSHOT_SKILL / "scripts" / "snapshot.py"
+ACCESS = Path(__file__).resolve().parent / "access.py"
 IMPORT_NAME = {"pyyaml": "yaml"}  # where the import name is not the package name
 PSIRT_NAMES = ("cisco-psirt-client-id", "cisco-psirt-client-secret")
 SNAPSHOTS = "every skill that reads your network"
@@ -157,6 +159,24 @@ def check_passwords(inv, devices, extra):
     return {**item("password", "ready", "; ".join(detail)), "not_found": lost}
 
 
+def check_login(folder, devices, repo, network):
+    """Whether a device has let the skills in, from access.py's last results. Contacts nothing."""
+    import access
+    last = access.last_results(folder, devices)
+    names = [str(d.get("name")) for d in devices]
+    worked = [n for n in names if last.get(n, {}).get("status") == "ok"]
+    failed = [{"device": n, "status": last[n].get("status"), "reason": last[n].get("reason")}
+              for n in names if n in last and n not in worked]
+    untested = [n for n in names if n not in last]
+    detail = [f"{len(worked)} of {len(names)} device(s) logged in"] if last else ["no login tried yet"]
+    detail += [f"{f['device']}: {str(f['status']).replace('_', ' ')}" for f in failed]
+    if last and untested:
+        detail.append("not tested: " + ", ".join(untested))
+    where = ["--repo", repo] if repo else ["--network", network] if network else []
+    fix = None if worked else quoted(sys.executable, ACCESS, *where)
+    return {**item("login", "ready" if worked else "missing", "; ".join(detail), fix), "failed": failed}
+
+
 def extras(inv, devices):
     """The optional items that fit this inventory."""
     import credentials
@@ -195,7 +215,8 @@ def report(repo=None, network=None, names=()):
         items.append(check_packages())
     later = [("snapshot_repo", "checked once the packages are installed"),
              ("inventory", "checked once the snapshot repo is chosen"),
-             ("password", "checked once the inventory names an account")]
+             ("password", "checked once the inventory names an account"),
+             ("login", "tested once the inventory and a password are ready")]
     folder, inv, devices = None, {}, []
     if len(items) == 3 and items[2]["status"] == "ready":
         found, folder = check_repo(repo, network)
@@ -207,8 +228,11 @@ def report(repo=None, network=None, names=()):
             later = later[1:]
         if devices or names:
             password = check_passwords(inv, devices, list(names))
-            items += [item(i, "waiting", why) for i, why in later if i != "password"] + [password]
-            later = []
+            items += [item(i, "waiting", why) for i, why in later if i not in ("password", "login")] + [password]
+            later = later[-1:]
+            if devices and password["status"] == "ready":
+                items.append(check_login(folder, devices, repo, network))
+                later = []
     items += [item(i, "waiting", why) for i, why in later]
     ready = all(i["status"] == "ready" for i in items)
     if devices:

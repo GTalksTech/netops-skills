@@ -10,7 +10,8 @@
 #                 plan = inventory.plan(repo, devices, site, username, credential)
 #                 inventory.write(plan)      # only once the user approved that plan
 #               devices: [{name, host, platform, site}]; platform is a profile name or what
-#               someone wrote, site falls back to the run's.
+#               someone wrote, site falls back to the run's. A device may carry its own username and
+#               credential; the others get the run's.
 # Input:        A CSV with headers, comma or tab lines (name, address, platform[, site]), or
 #               "core-01 10.0.0.1 cisco ios" lines. Blank lines and # lines are skipped.
 # Dependencies: pyyaml
@@ -337,7 +338,9 @@ def plan(repo, devices, site, username, credential=None):
         raise InventoryError("no_snapshot_repo", f"there is no folder at {repo}")
     if _bad_name(str(site)):
         raise InventoryError("bad_value", f"site {str(site)[:80]!r} {_bad_name(str(site))}")
-    for what, value in (("username", username or ""), ("credential", credential)):
+    own = [(d["username"], d.get("credential")) for d in devices if d.get("username")]
+    for what, value in [("username", username or ""), ("credential", credential)] + [
+            pair for u, c in own for pair in (("username", u), ("credential", c))]:
         if value is not None and not (value and value == value.strip() and value.isprintable()):
             raise InventoryError("bad_value", f"{what} is empty, or has a space at an end or a control character in it")
     path = repo / "inventory.yaml"
@@ -391,7 +394,8 @@ def plan(repo, devices, site, username, credential=None):
         elif not d["profile"]:
             out["ask_platform"].append(_show(d))
         else:
-            out["add"].append(_entry(d, data.get("defaults") or {}, username, credential))
+            account = (d["username"], d.get("credential")) if d.get("username") else (username, credential)
+            out["add"].append(_entry(d, data.get("defaults") or {}, *account))
     if out["add"]:
         out["preview"] = _build(path, text, data, out["add"])[1]
     return out
@@ -408,7 +412,7 @@ def _entry(d, defaults, username, credential):
         # the default credential belongs to the default account: don't inherit its password
         if defaults.get("credential") and not credential:
             credential = username
-    if credential and defaults.get("credential") != credential:
+    if credential and credential != (defaults.get("credential") or username):
         entry["credential"] = credential
     return entry
 

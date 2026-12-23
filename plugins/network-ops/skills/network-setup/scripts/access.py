@@ -8,9 +8,11 @@
 # Usage:        python access.py [--repo PATH | --network NAME] [--device NAME ...] [--failed]
 #                                [--commands] [--workers N]
 #                 --device NAME   only this device (repeat for more)
-#                 --failed        only devices with no working login on record
+#                 --failed        only devices with no working login on record (a login discovery
+#                                 made counts as one)
 #                 --commands      then log in once more to one working device per platform and list
-#                                 the snapshot commands it refuses; their output is thrown away
+#                                 the snapshot commands it refuses; their output is thrown away. With
+#                                 --failed that device may be one whose login is on record
 # Dependencies: netmiko, keyring, pyyaml (network-snapshot's requirements.txt).
 # Author:       G Talks Tech
 # GitHub:       github.com/GTalksTech/netops-skills (plugins/network-ops)
@@ -73,7 +75,7 @@ def last_results(repo, devices):
 
 
 def save(repo, devices, results):
-    """Add this run's results to the saved ones."""
+    """Add these results to the saved ones. `tested`: when, if the login was made earlier (discover.py)."""
     path = repo / RESULTS
     path.parent.mkdir(parents=True, exist_ok=True)
     # a repo made by hand may not ignore .snapshot/, and this must never be committed
@@ -82,7 +84,7 @@ def save(repo, devices, results):
     saved = _saved(repo)
     for d, r in zip(devices, results):
         saved[r["device"]] = {**_account(d), "status": r["status"], "reason": r["reason"],
-                              "privilege": r["value"], "tested": now}
+                              "privilege": r["value"], "tested": r.get("tested") or now}
     part = path.with_suffix(".tmp")
     part.write_text(json.dumps({"devices": saved}, indent=1), encoding="utf-8")
     os.replace(part, path)
@@ -99,6 +101,10 @@ def quick_check(conn, job):
         return None
     m = None if is_unsupported(out, job.profile) else re.search(ask["regex"], out)
     return int(m.group(1)) if m else None
+
+
+def _admin(level):
+    return isinstance(level, int) and level >= ADMIN_LEVEL
 
 
 def level_unknown(jobs, results):
@@ -191,9 +197,11 @@ def run(args):
     except credentials.CredentialError as e:
         fail("bad_credentials_setting", f"the inventory's credentials block: {e}")
     todo = [d for d in devices if not args.device or str(d.get("name")) in args.device]
+    on_record = []
     if args.failed:
         last = last_results(repo, devices)
-        todo = [d for d in todo if last.get(str(d.get("name")), {}).get("status") != "ok"]
+        on_record = [d for d in todo if last.get(str(d.get("name")), {}).get("status") == "ok"]
+        todo = [d for d in todo if d not in on_record]
 
     jobs = logins.prepare(todo, creds)
     results = logins.run(jobs, quick_check, workers=args.workers)
@@ -202,7 +210,7 @@ def run(args):
               "devices": [{"name": r["device"], "host": r["host"], "credential": r["credential"],
                            "status": r["status"], "reason": r["reason"], "privilege": r["value"]} for r in results],
               "stopped": logins.stopped(results),
-              "notice": NOTICE if any((r["value"] or 0) >= ADMIN_LEVEL for r in results) else None,
+              "notice": NOTICE if any(_admin(r["value"]) for r in results) else None,
               "level_unknown": level_unknown(jobs, results)}
     try:
         if results:
@@ -212,6 +220,12 @@ def run(args):
     report["ready"] = (any(r["status"] == "ok" for r in results)
                        or any(r["status"] == "ok" for r in last_results(repo, devices).values()))
     if snapshot:
+        # a device whose login is on record: its account level was read then, and is told now
+        before = [(j, {"device": str(j.device["name"]), "status": "ok", "value": last[str(j.device["name"])].get("privilege")})
+                  for j in logins.prepare(on_record, creds) if not j.problem]
+        jobs, results = jobs + [j for j, _ in before], results + [r for _, r in before]
+        report["notice"] = NOTICE if any(_admin(r["value"]) for r in results) else None
+        report["level_unknown"] = level_unknown(jobs, results)
         report["commands"] = command_check(jobs, results, snapshot, args.workers)
     print(json.dumps(report, indent=1))
 

@@ -26,6 +26,8 @@ skills (network-hardening-audit, network-lifecycle-check), not built yet. If the
 them, say so. It only warns, in one line per device, when a device's release no longer receives
 security fixes.
 
+First time here? `/network-ops:network-setup` gets everything ready.
+
 ## Rules
 
 - Read-only. Never configure a device and never connect to one yourself (no SSH, API or MCP calls

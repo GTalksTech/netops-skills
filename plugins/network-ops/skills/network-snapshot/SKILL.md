@@ -33,49 +33,28 @@ Files in this skill's folder:
   Read it when the user asks "does it get X" or a result looks incomplete.
 - [references/profiles.md](references/profiles.md): profile keys, for fixing or adding a platform.
 
+First time here? `/network-ops:network-setup` gets everything ready.
+
 ## Rules
 
 - Read-only. Never configure a device, and never run device commands yourself (SSH, Netmiko, an
   MCP tool or anything else). All device access goes through `scripts/snapshot.py`.
 - Never ask for, print or write a password. The script finds each one itself: an environment
   variable `NETOPS_SECRET_<NAME>`, the inventory's `credentials: command:` (a vault CLI), then the
-  OS credential store. The user sets them up in their own terminal (see setup).
+  OS credential store. The user sets them up in their own terminal (network-setup).
 - Do not edit files inside the snapshot repo or its `.snapshot/` folder, and do not commit there.
   The script owns it.
 - Never present a host table row as more certain than its `sources` and `note` say.
 
-## First-time setup (only if the run says the snapshot repo, inventory or a password is missing)
+## When something is missing
 
 When a run exits with code 3, give the user the `message` from the last line on stderr (JSON). When
-it names `/network-ops:network-setup`, start that skill: it does the steps below with the user, then
-run again. The steps are here for a user who wants to do them by hand.
-
-1. Python: find an interpreter that imports `netmiko`, `keyring` and `yaml`
-   (`python3`, `python` or `py`). If none does, install from `requirements.txt` after the user
-   agrees.
-2. Snapshot repo: when a run exits with `"error": "no_snapshot_repo"` on stderr, none is set up
-   yet. The script never picks one; you ask. Say in one or two sentences that snapshots live in
-   their own git repo, separate from any project, because the network outlives any project and
-   its configs are sensitive. Ask where to keep it, suggesting `~/network-snapshots` (a folder
-   next to their lab or network notes is fine too, but not inside a project repo). Then run
-   `python <skill folder>/scripts/snapshot.py --set-repo PATH`
-   and continue. Tell them they can change it later with `--set-repo PATH --replace`. For a
-   second network, add `--network NAME`; runs then pick it with `--network NAME`, or a
-   `.netops.yaml` holding `network: NAME` in a project folder. `unknown_network`,
-   `network_exists` and `path_in_use` errors say what to do; relay them, never edit the settings
-   file to get around them.
-3. Inventory: copy `inventory.example.yaml` to `<repo>/inventory.yaml` and fill it
-   from the user's device list: name, host, site, device_type (a profile file name), username,
-   and `credential` only when devices share a username but not a password.
-4. Passwords: ask the user to run this in their own terminal, once per username or credential
-   name (in Claude Code they can prefix it with `!`):
-   `python <skill folder>/scripts/snapshot.py --set-credential <name>`
-   If they keep passwords in a vault or password manager instead, point them to the plugin
-   README's Credentials section (a `credentials:` block in the inventory); never run the vault
-   CLI yourself.
-5. Tell the user each vendor needs a read-only account; the per-vendor steps are in
-   `../network-setup/references/accounts.md`.
-   A FortiGate also needs its console set to standard output (the run says so if not).
+it names `/network-ops:network-setup`, start that skill, then run again: it does the packages, the
+snapshot repo, the account, the password and the inventory. To change where snapshots go, or add a
+second network, run `python <skill folder>/scripts/snapshot.py --set-repo PATH [--network NAME]
+[--replace]` with the path the user chose. A project folder can pick its network with a `.netops.yaml`
+holding `network: NAME`. Relay `unknown_network`, `network_exists` and `path_in_use` errors; never edit
+the settings file to get around them.
 
 ## Run
 

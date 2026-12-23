@@ -132,7 +132,8 @@ def test_one_address_gives_its_neighbors_and_nothing_else_is_contacted(net, repo
     assert [(c["name"], c["address"], c["platform"], c["suggested"]) for c in rep["candidates"]] == [
         ("dist-01", "10.0.0.2", "cisco_ios", True), ("dist-02", "10.0.0.3", "cisco_ios", True)]
     assert net.logins == [(SEED, "terminal_server"), (SEED, "cisco_ios")]
-    assert net.sent == ["show version", "show version", "show cdp neighbors detail", "show lldp neighbors detail"]
+    assert net.sent == ["show version", "show version", "show privilege", "show cdp neighbors detail",
+                        "show lldp neighbors detail"]
 
 
 def test_the_lab_router_gives_its_provider(net, repo, capsys):
@@ -152,12 +153,13 @@ def test_what_was_found_is_kept_for_the_next_round(net, repo, capsys):
     path = repo / ".snapshot" / "setup" / "discovery.json"
     assert rep["progress"] == str(path)
     saved = json.loads(path.read_text(encoding="utf-8"))
-    assert saved["devices"] == rep["devices"] and saved["sightings"][0]["name"] == "dist-01"
-    assert [p.name for p in path.parent.iterdir()] == ["discovery.json"]
-    before = path.read_bytes()
+    assert saved["devices"] == [{k: v for k, v in d.items() if k != "in_inventory"} for d in rep["devices"]]
+    assert saved["sightings"][0]["name"] == "dist-01"
+    assert sorted(p.name for p in path.parent.iterdir()) == [".gitignore", "discovery.json"]
     net.devices.clear()
-    run(net, capsys, repo)
-    assert path.read_bytes() == before   # a failed start does not lose it
+    again = run(net, capsys, repo, "--fresh")
+    assert again["devices"] == rep["devices"] and again["candidates"] == rep["candidates"]   # a failed start loses nothing
+    assert again["failures"][0]["status"] == "timed_out"
 
 
 # ---------- working out the platform ----------
@@ -234,7 +236,7 @@ def test_a_failed_login_says_why_and_is_tried_once(net, repo, capsys, error, sta
     seed(net, error=error)
     rep = run(net, capsys, repo)
     assert [(f["address"], f["status"]) for f in rep["failures"]] == [(SEED, status)]
-    assert len(net.logins) == 1 and rep["progress"] is None
+    assert len(net.logins) == 1 and rep["devices"] == []
 
 
 def test_no_password_means_no_login(net, repo, capsys):
@@ -273,7 +275,9 @@ def test_phones_access_points_and_servers_are_left_out(net, repo, capsys):
          + cdp("ap-02", "10.0.9.3", "cisco C9120AXI-B", "Router Trans-Bridge", "Cisco AP Software, ap1g7")
          + cdp("ap-03", "10.0.9.4", "cisco CW9166I-B", "Router Trans-Bridge", "Cisco AP Software, ap1g8")
          + cdp("esx-01", "10.0.9.5", "VMware ESX", "Switch", "Releasebuild-20328353"),
-         lldp("srv-01", "10.0.9.6", "B,R", "Ubuntu 22.04 LTS Linux 5.15.0")
+         lldp("ap-05", "10.0.9.10", "B,R", "Huawei AP6050DN Huawei Versatile Routing Platform Software VRP (R) software")
+         + lldp("ap-06", "10.0.9.11", "B", "Huawei AirEngine 5760-51 Huawei Versatile Routing Platform Software")
+         + lldp("srv-01", "10.0.9.6", "B,R", "Ubuntu 22.04 LTS Linux 5.15.0")
          + lldp("printer-01", "10.0.9.7", "S", "Some printer")
          + lldp("phone-02", "10.0.9.8", "B,T", "Some desk phone")
          + lldp("ap-04", "10.0.9.9", "B,W,R", "Some radio")
@@ -281,7 +285,7 @@ def test_phones_access_points_and_servers_are_left_out(net, repo, capsys):
     rep = run(net, capsys, repo)
     assert [c["name"] for c in rep["candidates"]] == ["dist-01"]
     assert rep["unsure"] == [] and rep["no_address"] == []
-    assert rep["ignored"] == {"phones": 2, "access_points": 4, "hosts": 3}
+    assert rep["ignored"] == {"phones": 2, "access_points": 6, "hosts": 3}
 
 
 def test_a_storage_switch_is_not_taken_for_an_access_point(net, repo, capsys):
@@ -358,3 +362,306 @@ def test_a_refused_neighbor_command_is_reported(net, repo, capsys):
     seed(net, INVALID, INVALID)
     n = run(net, capsys, repo)["devices"][0]["neighbors"]
     assert n["read"] is False and "refused 'show cdp neighbors detail'" in n["why"]
+
+
+# ---------- hop by hop ----------
+def box(net, address, name, serial, cdp_text="", **more):
+    net.devices[address] = {"prompt": f"{name}#", "outputs": {
+        "show version": IOS.replace("FDO00000001", serial), "show cdp neighbors detail": cdp_text,
+        "show lldp neighbors detail": "% LLDP is not enabled\n"}, **more}
+
+
+def step(net, capsys, repo, *argv):
+    """Any discover run: (its report, the addresses it logged in to)."""
+    before = len(net.logins)
+    discover.main(list(argv))
+    out = capsys.readouterr()
+    assert SECRET not in out.out + out.err
+    return json.loads(out.out), [a for a, _ in net.logins[before:]]
+
+
+def refuses(net, capsys, *argv):
+    before = len(net.logins)
+    with pytest.raises(SystemExit) as stop:
+        discover.main(list(argv))
+    err = json.loads(capsys.readouterr().err.splitlines()[-1])
+    assert stop.value.code == 3 and len(net.logins) == before   # nothing was contacted
+    return err["error"]
+
+
+def start(net, capsys, repo, *more):
+    return step(net, capsys, repo, "--start", SEED, "--username", "svc-netops-ro", *more)
+
+
+REFUSED = NetmikoAuthenticationException("Authentication to device failed.")
+
+
+def fan(net, count, **more):
+    """A seed with `count` neighbors at 10.0.1.1 and up."""
+    hosts = [f"10.0.1.{n}" for n in range(1, count + 1)]
+    seed(net, "".join(cdp(f"sw-{n:02d}", a, port=f"Gi1/0/{n}") for n, a in enumerate(hosts, 1)))
+    for n, a in enumerate(hosts, 1):
+        box(net, a, f"sw-{n:02d}", f"FDO1000{n:04d}", **more)
+    return hosts
+
+
+def test_only_addresses_from_the_list_can_be_approved(net, repo, capsys):
+    assert refuses(net, capsys, "--approve", "10.0.1.1") == "no_discovery"
+    hosts = fan(net, 2)
+    start(net, capsys, repo)
+    assert refuses(net, capsys, "--approve", hosts[0], "10.0.1.9") == "not_approved"
+    rep, tried = step(net, capsys, repo, "--approve", hosts[0])
+    assert tried == [hosts[0]]       # the platform its neighbor named needs no extra login
+    assert [d["name"] for d in rep["devices"]] == ["core-01", "sw-01"]
+    assert [c["name"] for c in rep["candidates"]] == ["sw-02"]
+    assert rep["counts"] == {"logged_in": 2, "suggested": 1, "to_decide": 0, "failed": 0}
+    again, tried = step(net, capsys, repo, "--approve", hosts[0])
+    assert tried == [] and again["already_logged_in"] == [hosts[0]]
+
+
+def test_a_typed_address_is_for_a_device_that_reported_none(net, repo, capsys):
+    seed(net, cdp("quiet-01", None))
+    box(net, "10.0.2.1", "quiet-01", "FDO20000001", cdp("core-01", "10.0.2.9", port="Gi0/1").replace(
+        "(outgoing port): Gi0/1", "(outgoing port): Gi1/0/1"))
+    rep, _ = start(net, capsys, repo)
+    assert [n["name"] for n in rep["no_address"]] == ["quiet-01"]
+    assert refuses(net, capsys, "--approve", "10.0.2.1") == "not_approved"
+    rep, tried = step(net, capsys, repo, "--typed", "10.0.2.1")
+    assert set(tried) == {"10.0.2.1"} and rep["no_address"] == [] and rep["clashes"] == []
+
+
+def test_status_shows_the_saved_report_and_contacts_nothing(net, repo, capsys):
+    fan(net, 2)
+    first, _ = start(net, capsys, repo)
+    before = {p: p.read_bytes() for p in repo.rglob("*") if p.is_file()}
+    rep, tried = step(net, capsys, repo, "--status")
+    assert tried == [] and rep == first
+    assert {p: p.read_bytes() for p in repo.rglob("*") if p.is_file()} == before
+
+
+def test_an_unclear_platform_is_named_for_one_address(net, repo, capsys):
+    seed(net, cdp("odd-01", "10.0.0.4", "Acme SW-100", "Switch", "Acme 1.0"))
+    box(net, "10.0.0.4", "odd-01", "X", cdp("deep-01", "10.0.0.5"))
+    net.devices["10.0.0.4"]["outputs"]["show version"] = "Something else\n"
+    start(net, capsys, repo)
+    rep, _ = step(net, capsys, repo, "--approve", "10.0.0.4")
+    assert [(f["name"], f["status"]) for f in rep["failures"]] == [("odd-01", "unknown_platform")]
+    rep, _ = step(net, capsys, repo, "--approve", "10.0.0.4", "--platform", "10.0.0.4=cisco_ios")
+    assert rep["failures"] == [] and [c["name"] for c in rep["candidates"]] == ["deep-01"]
+    with pytest.raises(SystemExit) as stop:
+        discover.main(["--approve", "10.0.0.5", "--platform", "10.0.0.6=cisco_ios"])
+    assert stop.value.code == 2
+
+
+# ---------- the account must not be locked ----------
+def test_a_round_stops_after_three_refusals_and_the_next_one_waits_for_the_engineer(net, repo, capsys):
+    hosts = fan(net, 9, error=REFUSED)
+    start(net, capsys, repo)
+    rep, tried = step(net, capsys, repo, "--approve", *hosts)
+    assert len(tried) == 3
+    assert sorted(f["status"] for f in rep["failures"]) == ["login_refused"] * 3 + ["not_tried"] * 6
+    assert rep["stopped"][0]["username"] == "svc-netops-ro" and len(rep["stopped"][0]["refused_by"]) == 3
+    left = [c["address"] for c in rep["candidates"]]
+    assert len(left) == 6 and not set(left) & set(tried)
+    assert refuses(net, capsys, "--approve", left[0]) == "password_refused"
+    assert refuses(net, capsys, "--start", SEED, "--username", "svc-netops-ro") == "password_refused"
+    for a in hosts:
+        net.devices[a].pop("error")
+    rep, tried = step(net, capsys, repo, "--approve", *left, "--password-fixed")
+    assert sorted(tried) == sorted(left) and rep["stopped"] == []       # the three refused ones are left alone
+    assert len(rep["failures"]) == 3
+
+
+def test_small_rounds_cannot_add_up_to_a_lockout(net, repo, capsys):
+    hosts = fan(net, 6, error=REFUSED)
+    start(net, capsys, repo)
+    _, tried = step(net, capsys, repo, "--approve", hosts[0])
+    assert tried == [hosts[0]]
+    assert refuses(net, capsys, "--approve", hosts[1]) == "password_refused"
+    _, tried = step(net, capsys, repo, "--approve", *hosts[1:], "--password-fixed")
+    assert tried == [hosts[1]]       # after that, one device alone has to prove the password
+    assert refuses(net, capsys, "--approve", hosts[2]) == "password_refused"
+
+
+def test_a_refused_platform_login_counts_too(net, repo, capsys):
+    seed(net, "".join(cdp(f"odd-{n}", f"10.0.1.{n}", "Acme", "Switch", "Acme 1", port=f"Gi1/0/{n}") for n in range(1, 8)))
+    for n in range(1, 8):
+        box(net, f"10.0.1.{n}", f"odd-{n}", "X", error=REFUSED)
+    start(net, capsys, repo)
+    _, tried = step(net, capsys, repo, "--approve", *(f"10.0.1.{n}" for n in range(1, 8)))
+    assert len(tried) == 3
+
+
+def test_a_refused_first_device_is_the_only_login(net, repo, capsys):
+    seed(net, error=REFUSED)
+    _, tried = start(net, capsys, repo)
+    assert tried == [SEED]
+    assert refuses(net, capsys, "--start", SEED, "--username", "svc-netops-ro") == "password_refused"
+    net.devices[SEED].pop("error")
+    rep, _ = start(net, capsys, repo, "--password-fixed")
+    assert rep["failures"] == [] and rep["stopped"] == []
+
+
+def test_one_refusal_among_logins_that_work_stops_nothing(net, repo, capsys):
+    hosts = fan(net, 4)
+    net.devices[hosts[0]]["error"] = REFUSED
+    start(net, capsys, repo)
+    rep, tried = step(net, capsys, repo, "--approve", *hosts[:3])
+    assert sorted(tried) == hosts[:3] and rep["stopped"] == []
+    rep, tried = step(net, capsys, repo, "--approve", hosts[3])
+    assert tried == [hosts[3]] and [f["address"] for f in rep["failures"]] == [hosts[0]]
+
+
+def test_another_account_is_proven_by_one_device_first(net, repo, capsys, monkeypatch):
+    hosts = fan(net, 5)
+    start(net, capsys, repo)
+    net.saved[("netops-skills", "other")] = SECRET
+    tried = []
+
+    def refuse(**kw):
+        tried.append(kw["host"])
+        raise REFUSED
+    monkeypatch.setitem(sys.modules, "netmiko", types.SimpleNamespace(ConnectHandler=refuse))
+    step(net, capsys, repo, "--approve", *hosts, "--username", "other")
+    assert tried == hosts[:1]
+
+
+# ---------- stopping and going on ----------
+def test_what_a_stopped_round_did_is_kept(net, repo, capsys, monkeypatch):
+    hosts = fan(net, 3)
+    net.devices[hosts[1]]["error"] = KeyboardInterrupt()
+    monkeypatch.setattr(discover.logins, "WORKERS", 1)
+    monkeypatch.setattr(discover.logins.run, "__defaults__", (1, *discover.logins.run.__defaults__[1:]))
+    start(net, capsys, repo)
+    with pytest.raises(KeyboardInterrupt):
+        discover.main(["--approve", *hosts])
+    capsys.readouterr()
+    del net.devices[hosts[1]]["error"]
+    rep, _ = step(net, capsys, repo, "--status")
+    assert [d["name"] for d in rep["devices"]] == ["core-01", "sw-01"]
+    rep, tried = step(net, capsys, repo, "--approve", *hosts)
+    assert sorted(tried) == hosts[1:] and rep["counts"]["logged_in"] == 4
+
+
+@pytest.mark.parametrize("change", [
+    {"name": "$(reboot)"}, {"address": "-oProxyCommand=x", "addresses": ["-oProxyCommand=x"]}, {"platform": "../x"},
+    {"username": "a\nb"}, {"neighbors": None}, {"addresses": "10.0.0.1"}])
+def test_a_changed_progress_file_is_checked_again(net, repo, capsys, change):
+    fan(net, 2)
+    start(net, capsys, repo)
+    path = repo / ".snapshot" / "setup" / "discovery.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["devices"][0].update(change)
+    data["sightings"][0].update(address="$(reboot)", name="x;y")
+    path.write_text(json.dumps(data), encoding="utf-8")
+    rep, _ = step(net, capsys, repo, "--status")
+    assert rep["devices"] == [] and "1 saved entries" in rep["dropped"]
+    assert "reboot" not in json.dumps(rep) and "ProxyCommand" not in json.dumps(rep)
+    assert refuses(net, capsys, "--approve", "10.0.1.1") == "not_approved"   # its address did not pass
+    assert refuses(net, capsys, "--approve", "10.0.1.2") == "no_username"
+    path.write_text("{broken", encoding="utf-8")
+    assert refuses(net, capsys, "--status") == "no_discovery"
+
+
+# ---------- one device, two addresses, two devices, one name ----------
+def pair(net, second_serial, first_serial="FDO1"):
+    """The seed sees "twin" at two addresses, on two ports; neither says which link it is on."""
+    seed(net, cdp("twin", "10.0.3.1", port="Gi1/0/1") + cdp("twin", "10.0.3.2", port="Gi1/0/2"))
+    box(net, "10.0.3.1", "twin", first_serial)
+    box(net, "10.0.3.2", "twin", second_serial)
+
+
+def test_one_device_at_two_addresses_is_listed_once(net, repo, capsys):
+    pair(net, "FDO1")
+    rep, _ = start(net, capsys, repo)
+    assert len(rep["candidates"]) == 1
+    rep, _ = step(net, capsys, repo, "--approve", "10.0.3.1")
+    [clash] = rep["clashes"]     # it may be a second device: shown, and settled by approving it
+    assert clash["addresses"] == ["10.0.3.2"] and rep["candidates"] == []
+    rep, _ = step(net, capsys, repo, "--approve", "10.0.3.2")
+    assert rep["clashes"] == [] and [d["addresses"] for d in rep["devices"][1:]] == [["10.0.3.1", "10.0.3.2"]]
+
+
+@pytest.mark.parametrize("first, second", [("FDO1", "FDO2"), ("-", "-"), ("FDO1", "-")])
+def test_two_devices_with_one_name_are_shown_and_not_merged(net, repo, capsys, first, second):
+    pair(net, second, first)
+    start(net, capsys, repo)
+    rep, _ = step(net, capsys, repo, "--approve", "10.0.3.1", "10.0.3.2")
+    [clash] = rep["clashes"]
+    assert clash["name"] == "twin" and [d["address"] for d in clash["logged_in"]] == ["10.0.3.1", "10.0.3.2"]
+    assert len(rep["devices"]) == 3
+    plan, _ = step(net, capsys, repo, "--save", "--site", "hq", "--write")
+    assert [d["name"] for d in plan["add"]] == ["core-01"] and len(plan["clashes"]) == 2
+    plan, _ = step(net, capsys, repo, "--save", "--site", "hq", "--skip", "10.0.3.2", "--write")
+    assert [d["host"] for d in plan["add"]] == ["10.0.3.1"] and plan["skipped"] == ["twin"]
+
+
+def test_an_asa_serial_number_does_not_prove_one_device(net, repo, capsys):
+    seed(net, cdp("asa-01", "10.0.3.1") + cdp("asa-01", "10.0.3.2", port="Gi1/0/2"))
+    for a in ("10.0.3.1", "10.0.3.2"):
+        box(net, a, "asa-01", "X")
+        net.devices[a]["outputs"]["show version"] = (
+            "Cisco Adaptive Security Appliance Software Version 9.16(4)\nSerial Number: JMX00000001\n")
+    start(net, capsys, repo)
+    hosts = ["10.0.3.1", "10.0.3.2"]
+    rep, _ = step(net, capsys, repo, "--approve", *hosts, *(f"--platform={a}=cisco_asa" for a in hosts))
+    assert len(rep["devices"]) == 3 and len(rep["clashes"]) == 1
+
+
+# ---------- the inventory ----------
+def test_the_inventory_is_shown_then_saved_and_a_rerun_changes_nothing(net, repo, capsys):
+    hosts = fan(net, 2)
+    start(net, capsys, repo)
+    net.saved[("netops-skills", "sw-pass")] = SECRET
+    step(net, capsys, repo, "--approve", *hosts, "--credential", "sw-pass")
+    save = ["--save", "--site", "hq", "--site-for", "sw-02=branch1"]
+    plan, tried = step(net, capsys, repo, *save)
+    assert plan["written"] is False and not (repo / "inventory.yaml").exists()
+    plan, _ = step(net, capsys, repo, *save, "--write")
+    assert plan["written"] is True and plan["logins_kept"] == 3
+    assert plan["add"] == [
+        {"name": "core-01", "host": SEED, "site": "hq", "device_type": "cisco_ios"},
+        {"name": "sw-01", "host": hosts[0], "site": "hq", "device_type": "cisco_ios", "credential": "sw-pass"},
+        {"name": "sw-02", "host": hosts[1], "site": "branch1", "device_type": "cisco_ios", "credential": "sw-pass"}]
+    before = {p: p.read_bytes() for p in repo.rglob("*") if p.is_file()}
+    plan, _ = step(net, capsys, repo, *save, "--write")
+    assert plan["add"] == [] and plan["written"] is False and len(plan["already"]) == 3
+    assert {p: p.read_bytes() for p in repo.rglob("*") if p.is_file()} == before
+    discover.check.main([])
+    items = {i["id"]: i for i in json.loads(capsys.readouterr().out)["items"]}
+    assert items["login"]["status"] == "ready" and items["login"]["detail"].startswith("3 of 3")
+
+
+def test_what_the_inventory_has_is_marked_and_not_suggested(net, repo, capsys):
+    hosts = fan(net, 3)
+    (repo / "inventory.yaml").write_text(
+        "defaults: {username: svc-netops-ro, device_type: cisco_ios}\ndevices:\n"
+        f"  - {{name: renamed, host: {hosts[0]}, site: hq}}\n  - {{name: SW-02, host: sw-02.lab.example, site: hq}}\n",
+        encoding="utf-8")
+    rep, _ = start(net, capsys, repo)
+    assert [c["name"] for c in rep["candidates"]] == ["sw-03"]
+    assert [(r["name"], r["in_inventory"], r["suggested"]) for r in rep["in_inventory"]] == [
+        ("sw-01", "renamed", False), ("sw-02", "SW-02", False)]
+    rep, tried = step(net, capsys, repo, "--approve", hosts[0])     # to look behind it
+    assert tried == [hosts[0]] and rep["devices"][1]["in_inventory"] == "renamed"
+    plan, _ = step(net, capsys, repo, "--save", "--site", "hq")
+    assert [d["name"] for d in plan["add"]] == ["core-01"] and plan["already"][0]["name"] == "renamed"
+
+
+def test_a_failed_login_on_record_is_not_replaced_by_an_older_discovery_login(net, repo, capsys):
+    seed(net)
+    start(net, capsys, repo)
+    step(net, capsys, repo, "--save", "--site", "hq", "--write")
+    net.devices[SEED]["error"] = REFUSED
+    discover.access.main([])
+    capsys.readouterr()
+    plan, _ = step(net, capsys, repo, "--save", "--site", "hq", "--write")
+    assert plan["logins_kept"] == 0
+    discover.check.main([])
+    assert json.loads(capsys.readouterr().out)["next"] == "login"
+
+
+def test_a_name_that_was_not_found_cannot_be_skipped(net, repo, capsys):
+    seed(net)
+    start(net, capsys, repo)
+    assert refuses(net, capsys, "--save", "--site", "hq", "--skip", "nope") == "unknown_device"

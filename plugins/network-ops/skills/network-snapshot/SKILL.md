@@ -73,7 +73,8 @@ run again. The steps are here for a user who wants to do them by hand.
    If they keep passwords in a vault or password manager instead, point them to the plugin
    README's Credentials section (a `credentials:` block in the inventory); never run the vault
    CLI yourself.
-5. Tell the user each vendor needs a read-only account; the plugin README has the per-vendor steps.
+5. Tell the user each vendor needs a read-only account; the per-vendor steps are in
+   `../network-setup/references/accounts.md`.
    A FortiGate also needs its console set to standard output (the run says so if not).
 
 ## Run

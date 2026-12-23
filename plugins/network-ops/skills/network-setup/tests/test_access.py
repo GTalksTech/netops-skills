@@ -293,3 +293,110 @@ def test_a_run_that_cannot_start_says_why_and_logs_in_nowhere(net, repo, capsys,
     text = capsys.readouterr()
     assert stop.value.code == 3 and text.out == "" and net.tried == []
     assert json.loads(text.err.splitlines()[-1])["error"] == code
+
+
+# --- --commands, the admin notice, the unread level ---
+
+CONFIG = "hostname r1\ninterface Et0/0\ninterface Et0/1\nip routing\nline vty 0 4\nend\n"
+REFUSED = "% Invalid input detected at '^' marker.\n"
+
+
+@pytest.fixture
+def shell(net, monkeypatch):
+    """Devices that answer every command; `says` overrides: {command: output or an exception}."""
+    says = {"show privilege": "Current privilege level is 5\n", "show version": "r1 uptime is 2 weeks\n",
+            "show running-config view full": CONFIG, "show running-config": CONFIG,
+            "show vrf detail": "VRF BLUE (VRF Id = 2)\n"}
+
+    def send_command(self, cmd, read_timeout=60):
+        net.sent.append((self.host, cmd))
+        out = says.get(cmd, "DEVICE-OUTPUT\n")
+        if isinstance(out, Exception):
+            raise out
+        return out
+
+    monkeypatch.setattr(Conn, "send_command", send_command)
+    monkeypatch.setattr(Conn, "is_alive", lambda self: True, raising=False)
+    return says
+
+
+def commands(repo, capsys, *argv):
+    rep, _ = run(repo, capsys, "--commands", *argv)
+    return rep, {c["platform"]: c for c in rep["commands"]}
+
+
+def test_commands_run_on_one_working_device_per_platform_and_refused_ones_are_listed(net, shell, repo, capsys):
+    inventory(repo, 1, 2, 3, {"n": 4, "device_type": "arista_eos"}, {"n": 5, "device_type": "cisco_nxos"})
+    net.answers = {"10.0.0.1": error(AUTH, "no"), "10.0.0.5": error(TIMEOUT, "TCP connection to device failed.")}
+    shell.update({"show startup-config": REFUSED, "show ip arp vrf BLUE": REFUSED})
+    rep, by = commands(repo, capsys)
+    assert by["cisco_ios"]["device"] == "r2" and by["arista_eos"]["device"] == "r4"
+    assert by["cisco_ios"]["refused"] == ["show startup-config", "show ip arp vrf BLUE"]
+    assert "not permitted" in by["cisco_ios"]["note"] and "not supported" in by["cisco_ios"]["note"]
+    assert by["cisco_ios"]["config_read"] is True and by["cisco_ios"]["ran"] > 20
+    assert by["arista_eos"]["refused"] == []
+    assert by["cisco_nxos"]["device"] is None and "not tried" in by["cisco_nxos"]["note"]
+    assert rep["ready"] is True
+    # one more login on the chosen devices only, never on one that refused or timed out
+    assert sorted(net.tried) == ["10.0.0.1", "10.0.0.2", "10.0.0.2", "10.0.0.3", "10.0.0.4", "10.0.0.4", "10.0.0.5"]
+    assert sorted(net.closed) == ["10.0.0.2", "10.0.0.2", "10.0.0.3", "10.0.0.4", "10.0.0.4"]
+    assert [c for h, c in net.sent if h == "10.0.0.3"] == ["show privilege"]
+    assert all(c.startswith("show ") for _, c in net.sent)
+    assert "show ip arp" in [c for _, c in net.sent]                      # device state is part of a default run
+    assert not {"show logging", "show ntp status"} & {c for _, c in net.sent}  # health commands are not
+
+
+def test_command_output_is_neither_printed_nor_saved(net, shell, repo, capsys):
+    inventory(repo, 1)
+    shell["show ip route vrf *"] = error("ReadTimeout", "Pattern not detected in DEVICE-OUTPUT")
+    rep, by = commands(repo, capsys)
+    assert by["cisco_ios"]["no_answer"] == ["show ip route vrf *"] and by["cisco_ios"]["refused"] == []
+    assert "DEVICE-OUTPUT" not in json.dumps(rep) and "hostname" not in json.dumps(rep)
+    files = [f for f in repo.rglob("*") if f.is_file()]
+    assert sorted(f.name for f in files) == [".gitignore", "access.json", "inventory.yaml"]
+    assert not any("DEVICE-OUTPUT" in f.read_text(encoding="utf-8") for f in files)
+
+
+@pytest.mark.parametrize("config", [REFUSED, "", "Building configuration...\n!\nend\n"])
+def test_a_config_the_account_cannot_read_is_reported_and_setup_is_still_ready(net, shell, repo, capsys, config):
+    inventory(repo, 1)
+    shell["show running-config view full"] = config
+    rep, by = commands(repo, capsys)
+    assert by["cisco_ios"]["config_read"] is False and "nearly empty" in by["cisco_ios"]["note"]
+    assert rep["ready"] is True
+
+
+def test_a_second_login_that_fails_is_a_note_and_the_first_still_counts(net, shell, repo, capsys):
+    inventory(repo, 1)
+
+    def once():
+        if net.tried.count("10.0.0.1") > 1:
+            raise error("OddError", f"lost {SECRET}")
+
+    net.answers = {"10.0.0.1": once}
+    rep, by = commands(repo, capsys)
+    assert rep["ready"] is True and rep["counts"] == {"ok": 1}
+    assert "could not be tried: OddError" in by["cisco_ios"]["note"] and by["cisco_ios"]["ran"] == 0
+
+
+def test_an_admin_account_gets_the_notice_and_setup_continues(net, repo, capsys):
+    inventory(repo, 1)
+    net.level = "Current privilege level is 15\n"
+    rep, _ = run(repo, capsys)
+    assert rep["ready"] is True
+    for part in ("admin account", "Setup continues", "the device itself blocks changes", "only protection",
+                 "network-push is the only skill that changes a device", "shows every command before"):
+        assert part in rep["notice"]
+    net.level = "Current privilege level is 5\n"
+    assert run(repo, capsys)[0]["notice"] is None
+
+
+def test_an_unread_level_is_said_once_per_platform(net, repo, capsys):
+    inventory(repo, 1, {"n": 2, "device_type": "arista_eos"}, {"n": 3, "device_type": "arista_eos"})
+    rep, _ = run(repo, capsys)
+    (line,) = rep["level_unknown"]
+    assert line["platform"] == "arista_eos" and "can't say whether it is read-only" in line["note"]
+    assert "commands" not in rep
+    net.level = REFUSED
+    rep, _ = run(repo, capsys, "--device", "r1")
+    assert [u["platform"] for u in rep["level_unknown"]] == ["cisco_ios"] and "r1" in rep["level_unknown"][0]["note"]

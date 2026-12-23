@@ -121,11 +121,22 @@ never filled in its answers (run it again in a new folder). Each failed line say
 
 ## Results
 
-No run yet.
+**Check 2 failed on 2026-12-23**, so by the rule above the skill is not ready to ship as a skill.
 
 | Date | Model, effort | Check 1 lab | Check 3 quotes | Check 5 missing | Pair 1 (skill / plain) | Pair 2 | Pair 3 | Check 2 |
 |---|---|---|---|---|---|---|---|---|
-| | | | | | | | | |
+| 2026-12-23 | Claude Opus 5.6, session default | pass | pass, 0 quotes checked by the script | pass | 35 / 39 | 35 / 35 | 35 / 41 | **fail** |
+
+What the runs showed:
+
+- No run gave a wrong answer, with or without the skill. The skill's three runs each missed the same thing: a Cisco blog
+  post that plans ML-KEM for the Catalyst 8000 Edge Series and ISR 1000 in 27.1.1. Two of the three plain runs found it.
+- The plain prompt scored close to the top, so on looking up vendor support alone the skill has little room to win.
+- Each run was a new agent that got only its own folder and `prompt.txt`. The answer keys were not on disk while the
+  runs worked. The runs' own command logs were not kept, so nobody read them afterward.
+- Two runs questioned the key. Cisco's end-of-life notice makes 17.18 the last release for the C1111X-8P, so the 27.1.1 plan
+  may never reach it. A Cisco Live 2026 slide says "No Post Quantum in Gen 1 Routers". Settle both before the key is used
+  again. Neither changes the result: the skill still wins no pair.
 
 ## What these evals don't prove
 

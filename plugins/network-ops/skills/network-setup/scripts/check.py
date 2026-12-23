@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+# ============================================================
+# Script:       check.py
+# Purpose:      What the network-ops skills need on this computer, and what is still missing.
+#               Checks Python, git, the Python packages, the snapshot repo, the inventory and
+#               the device passwords, then the optional extras that fit the inventory. Prints
+#               one JSON report. Installs nothing, asks nothing and never contacts a device.
+# Usage:        python check.py [--repo PATH | --network NAME] [--credential NAME]
+#                 --credential NAME   also look for this password (before the inventory names it)
+# Dependencies: The Python standard library only, until the packages are found: this script is
+#               what tells the user they are missing. git and the packages are what it checks for.
+# Author:       G Talks Tech
+# GitHub:       github.com/GTalksTech/netops-skills (plugins/network-ops)
+# Notes:        Each item: {id, required, status, detail, fix, for}. status is "ready", "missing" or
+#               "waiting" (it can't be checked until an earlier item is ready). "ready" at the top is
+#               true when every required item is. A password is only ever reported as found, and by
+#               which method. The one thing a run may write is the settings file, when it
+#               finds the snapshot folder that versions before 0.3.2 used (lib/snapshotrepo).
+# ============================================================
+import argparse
+import importlib.metadata
+import importlib.util
+import json
+import os
+import re
+import shutil
+import sys
+from pathlib import Path
+
+import pluginlib  # noqa: F401  (puts plugins/network-ops/lib on sys.path)
+
+MIN_PYTHON = (3, 9)
+SNAPSHOT_SKILL = Path(__file__).resolve().parents[2] / "network-snapshot"
+REQUIREMENTS = SNAPSHOT_SKILL / "requirements.txt"
+SNAPSHOT = SNAPSHOT_SKILL / "scripts" / "snapshot.py"
+IMPORT_NAME = {"pyyaml": "yaml"}  # where the import name is not the package name
+PSIRT_NAMES = ("cisco-psirt-client-id", "cisco-psirt-client-secret")
+SNAPSHOTS = "every skill that reads your network"
+
+
+def quoted(*words):
+    """A command line to show the user, each path in quotes."""
+    return " ".join(f'"{w}"' if re.search(r"[\s\\/]", str(w)) else str(w) for w in words)
+
+
+def item(id, status, detail, fix=None, required=True, purpose=SNAPSHOTS):
+    return {"id": id, "required": required, "status": status, "detail": detail, "fix": fix, "for": purpose}
+
+
+def _numbers(version):
+    return tuple(int(n) for n in re.findall(r"\d+", version)[:3])
+
+
+def missing_packages():
+    """The lines of requirements.txt this Python does not satisfy."""
+    out = []
+    for line in REQUIREMENTS.read_text(encoding="utf-8").splitlines():
+        m = re.match(r"([A-Za-z0-9_.-]+)\s*(?:>=\s*([\d.]+))?", line.strip())
+        if not m:
+            continue
+        name, least = m.groups()
+        try:
+            found = importlib.util.find_spec(IMPORT_NAME.get(name.lower(), name)) is not None
+            old = found and least and _numbers(importlib.metadata.version(name)) < _numbers(least)
+        except importlib.metadata.PackageNotFoundError:
+            old = False  # importable, but installed some other way: its version is unknown
+        if not found or old:
+            out.append(line.strip())
+    return out
+
+
+def check_python():
+    have = ".".join(str(n) for n in sys.version_info[:3])
+    if sys.version_info[:2] < MIN_PYTHON:
+        return item("python", "missing", f"this is Python {have}; the skills need 3.9 or newer",
+                    "install a current Python, then run this check with it")
+    return item("python", "ready", f"Python {have} at {sys.executable}")
+
+
+def check_git():
+    found = shutil.which("git")
+    if found:
+        return item("git", "ready", found, purpose="keeping snapshots and their history")
+    return item("git", "missing", "git is not on the PATH", "install git from https://git-scm.com, then "
+                "open a new terminal", purpose="keeping snapshots and their history")
+
+
+def check_packages():
+    missing = missing_packages()
+    if missing:
+        return item("packages", "missing", "not installed for this Python: " + ", ".join(missing),
+                    quoted(sys.executable, "-m", "pip", "install", "-r", REQUIREMENTS))
+    return item("packages", "ready", "all installed")
+
+
+def check_repo(repo, network):
+    """(item, the repo folder or None)."""
+    import snapshotrepo
+    fix = quoted(sys.executable, SNAPSHOT, "--set-repo", "PATH")
+    try:
+        loc = snapshotrepo.resolve(repo=repo, network=network)
+    except snapshotrepo.RepoError as e:
+        known = e.code == "no_snapshot_repo" and not e.extra.get("networks")
+        return item("snapshot_repo", "missing", "no folder chosen yet" if known else e.message,
+                    fix if known else None), None
+    if not loc["path"].is_dir():
+        return item("snapshot_repo", "missing", f"{loc['path']} is saved as your snapshot repo, but there is "
+                    "no folder there", fix + " --replace"), None
+    detail = f"{loc['path']} (network: {loc['network'] or 'unnamed'})"
+    return item("snapshot_repo", "ready", f"{loc['note']} {detail}" if loc.get("note") else detail), loc["path"]
+
+
+def read_inventory(repo):
+    """(item, inventory, devices with the defaults filled in)."""
+    import yaml
+    path = repo / "inventory.yaml"
+    if not path.is_file():
+        return item("inventory", "missing", f"no inventory at {path}"), {}, []
+    try:
+        inv = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        listed = inv.get("devices") or []
+        devices = [{**(inv.get("defaults") or {}), **d} for d in listed]
+    except (OSError, UnicodeDecodeError, yaml.YAMLError, AttributeError, TypeError) as e:
+        return item("inventory", "missing", f"{path} can't be read: {(str(e).splitlines() or ['?'])[0]}",
+                    "correct the file; it is left as it is"), {}, []
+    if not devices:
+        return item("inventory", "missing", f"{path} lists no devices"), inv, []
+    return item("inventory", "ready", f"{len(devices)} device(s) in {path}"), inv, devices
+
+
+def check_passwords(inv, devices, extra):
+    """One item for every password the devices need (and any asked for by name)."""
+    import credentials
+    names = [str(d.get("credential") or d["username"]) for d in devices if d.get("credential") or d.get("username")]
+    names = list(dict.fromkeys(names + extra))
+    nameless = [str(d.get("name")) for d in devices if not (d.get("credential") or d.get("username"))]
+    if not names and not nameless:
+        return item("password", "waiting", "checked once the inventory names an account")
+    try:
+        creds = credentials.Credentials(inv.get("credentials"))
+    except credentials.CredentialError as e:
+        return item("password", "missing", f"the inventory's credentials block: {e}", "correct that block")
+    found, lost = [], []
+    for n in names:
+        try:
+            creds.get(n)
+            found.append(f"'{n}' found in {creds.source(n)}")
+        except credentials.CredentialError:
+            lost.append(n)
+    detail = found + [f"'{n}' not found" for n in lost]
+    if nameless:
+        detail.append("no username for " + ", ".join(nameless))
+    # like a snapshot, setup works with the devices it can reach: one usable password is enough
+    if not found:
+        fix = "; ".join(quoted(sys.executable, SNAPSHOT, "--set-credential", n) for n in lost)
+        return item("password", "missing", "; ".join(detail), fix or "add a username to the inventory")
+    return {**item("password", "ready", "; ".join(detail)), "not_found": lost}
+
+
+def extras(inv, devices):
+    """The optional items that fit this inventory."""
+    import credentials
+    from devicefacts import fortigate_api
+    types = {str(d.get("device_type") or "") for d in devices}
+    out = []
+    try:
+        creds = credentials.Credentials(inv.get("credentials"))
+    except credentials.CredentialError:
+        creds = credentials.Credentials()
+
+    def have(name):
+        try:
+            return bool(creds.get(name))
+        except credentials.CredentialError:
+            return False
+
+    def add(id, ready, detail, purpose):
+        out.append(item(id, "ready" if ready else "missing", detail, required=False, purpose=purpose))
+
+    if any(t.startswith("cisco_") for t in types):
+        add("cisco_psirt_key", all(have(n) for n in PSIRT_NAMES), "free Cisco PSIRT API key",
+            "vulnerability scan: exact matching for each Cisco software version")
+    add("nvd_key", bool(os.environ.get("NVD_API_KEY")), "free NVD API key (environment variable NVD_API_KEY)",
+        "vulnerability scan: faster advisory downloads")
+    forti = [d for d in devices if d.get("device_type") == "fortinet"]
+    if forti:
+        add("fortigate_api_user", any(fortigate_api.configured(d) for d in forti), "read-only FortiGate API user",
+            "vulnerability scan: reads the FortiGate's attack log")
+    return out
+
+
+def report(repo=None, network=None, names=()):
+    items = [check_python(), check_git()]
+    if items[0]["status"] == "ready":
+        items.append(check_packages())
+    later = [("snapshot_repo", "checked once the packages are installed"),
+             ("inventory", "checked once the snapshot repo is chosen"),
+             ("password", "checked once the inventory names an account")]
+    folder, inv, devices = None, {}, []
+    if len(items) == 3 and items[2]["status"] == "ready":
+        found, folder = check_repo(repo, network)
+        items.append(found)
+        later = later[1:]
+        if folder:
+            found, inv, devices = read_inventory(folder)
+            items.append(found)
+            later = later[1:]
+        if devices or names:
+            password = check_passwords(inv, devices, list(names))
+            items += [item(i, "waiting", why) for i, why in later if i != "password"] + [password]
+            later = []
+    items += [item(i, "waiting", why) for i, why in later]
+    ready = all(i["status"] == "ready" for i in items)
+    if devices:
+        items += extras(inv, devices)
+    return {"kind": "setup-check", "ready": ready,
+            "next": next((i["id"] for i in items if i["required"] and i["status"] == "missing"), None),
+            "repo": str(folder) if folder else None, "python": sys.executable, "items": items}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="What the network-ops skills need here, and what is missing.")
+    ap.add_argument("--repo", help="the snapshot repo to check; default: the one chosen on first use")
+    ap.add_argument("--network", help="check this network's snapshot repo")
+    ap.add_argument("--credential", action="append", default=[], metavar="NAME",
+                    help="also look for this password (a username or credential name)")
+    args = ap.parse_args(argv)
+    print(json.dumps(report(args.repo, args.network, args.credential), indent=1))
+
+
+if __name__ == "__main__":
+    main()

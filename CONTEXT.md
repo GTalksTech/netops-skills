@@ -88,6 +88,10 @@ A skill that only reads from devices and can never change their config.
 A skill that changes device config. Today only network-push.
 _Avoid_: Push skill (as a category)
 
+**Prerequisite**:
+Something a skill needs on the engineer's side before it can do its job, such as the snapshot repo, the inventory or a stored password. **Required** ones stop the skill; **optional** ones only make a result better or faster.
+_Avoid_: Dependency (a software package is only one kind), setting
+
 ### Snapshots
 
 **Snapshot repo**:

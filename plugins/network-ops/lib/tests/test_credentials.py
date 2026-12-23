@@ -152,3 +152,15 @@ def test_non_ascii_password_from_a_command_is_read_as_utf8(store):
 def test_bad_settings_are_refused_up_front(settings):
     with pytest.raises(credentials.CredentialError):
         credentials.Credentials(settings)
+
+
+def test_source_names_the_method_that_had_it_and_never_the_secret(monkeypatch, store):
+    store[("netops-skills", "in-store")] = SECRET
+    monkeypatch.setenv("NETOPS_SECRET_IN_ENV", SECRET)
+    creds = credentials.Credentials()
+    creds.get("in-store"), creds.get("in-env")
+    with pytest.raises(credentials.CredentialError):
+        creds.get("nowhere")
+    assert creds.source("in-store") == "the OS credential store"
+    assert creds.source("in-env") == "environment variable NETOPS_SECRET_IN_ENV"
+    assert creds.source("nowhere") is None

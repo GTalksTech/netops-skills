@@ -84,6 +84,7 @@ class Credentials:
     def __init__(self, settings=None):
         self._command, self._timeout = _settings(settings)
         self._found = {}  # name -> (secret, None) or (None, error message)
+        self._source = {}  # name -> the method that had it
 
     def __repr__(self):
         return f"<Credentials command={bool(self._command)} looked_up={sorted(self._found)}>"
@@ -97,15 +98,21 @@ class Credentials:
             raise CredentialError(error)
         return secret
 
+    def source(self, name):
+        """Which method `get` found `name` with, in words for a report; None if it did not."""
+        return self._source.get(name)
+
     def _lookup(self, name):
         tried = []
         var = env_name(name)
         if os.environ.get(var):
+            self._source[name] = f"environment variable {var}"
             return os.environ[var], None
         tried.append(f"environment variable {var} (not set)")
         if self._command:
             secret, why = self._run(name)
             if secret:
+                self._source[name] = f"command {self._command[0]}"
                 return secret, None
             tried.append(f"command {self._command[0]} ({why})")
         try:
@@ -115,6 +122,7 @@ class Credentials:
         else:
             why = "no entry"
         if secret:
+            self._source[name] = "the OS credential store"
             return secret, None
         tried.append(f"OS credential store, service '{SERVICE}' ({why})")
         return None, (f"no password found for '{name}': tried " + "; ".join(tried)

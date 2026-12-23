@@ -12,13 +12,13 @@ One Python package per job, each a folder directly under `lib/`:
 |---|---|---|
 | `devicefacts/` | Device facts from saved snapshot files (and, for FTD, saved FMC device records): version, model, internet-facing interfaces, general features (web UI, SNMP, IKE, SSL VPN, Smart Install; never one invented for a single advisory) on / off / unknown, each with the lines that prove it | network-vuln-scan, network-snapshot (host table; the inventory's `fmc:` scope), network-diagram (role and kind) |
 | `devicelogin/` | The read-only login: `load_profile` (a platform profile, refused unless every command is a plain read), `connect` and `conn_params` (Netmiko, with the FortiGate guard), `is_unsupported` (the device refused a command) | network-snapshot |
-| `credentials/` | A device password by credential name: environment variable, then the inventory's command, then the OS credential store | network-snapshot, network-push |
+| `credentials/` | A device password by credential name: environment variable, then the inventory's command, then the OS credential store | network-snapshot, network-push, network-setup |
 | `snapshotfiles/` | Where network-snapshot saves what it collects: `slug(cmd)`, the file a show command's output goes to (`show running-config` → `show-running-config.txt`); `fmc_records_path` and `api_state_path`, the files its REST API collectors write (FMC device records, committed; collector state and the FortiGate IPS log under `.snapshot/api/`); `read_json`; `check_command`, the read-only rule for every command network-snapshot sends (show, get, display; no pipe that writes), which a skill asking it to run a command checks first | network-snapshot, network-vuln-scan, network-diagram |
 | `devicefacts/fortigate_api.py` | Which FortiGates have their IPS log read over the REST API: `entries(devices)` from the inventory (`api_credential` and its settings), with the problems of any left out | network-snapshot, network-vuln-scan |
 | `devicetags/` | The device tags every skill reads from the inventory (role, criticality, exposure; ADR 0002): role guessing, `kind` derived from role, and the approved-only tag writer | network-diagram, devicefacts |
 | `topology/` | Devices and links from saved show output: CDP/LLDP neighbor links, subnet and tunnel links, port-channels, VLANs, trunks, spreadsheet links | network-diagram |
 | `devicefacts/tables.py` | Rows from host and link tables: ARP, MAC table, trunks, CDP/LLDP, DHCP snooping and server bindings, FortiGate ARP and interface addresses; `norm_mac`, `short_if` | hosttable |
-| `snapshotrepo/` | Which snapshot repo a run uses (flags, `NETOPS_REPO`, a `.netops.yaml` pointer, the saved default), and `--set-repo`'s writer of the user settings file (ADR 0003) | network-snapshot (and health check through it), network-diagram, network-push |
+| `snapshotrepo/` | Which snapshot repo a run uses (flags, `NETOPS_REPO`, a `.netops.yaml` pointer, the saved default), and `--set-repo`'s writer of the user settings file (ADR 0003) | network-snapshot (and health check through it), network-diagram, network-push, network-setup |
 | `hosttable/` | The host table: those rows joined into one row per address (ip, mac, vrf, vlan, device, port, kind, sources, note), CSV in and out, new and gone since the last run | network-snapshot |
 
 Rules for a new package:
@@ -159,6 +159,7 @@ Adding a platform: an entry in `devicefacts/platforms.yaml` (version file and re
 ```python
 creds = credentials.Credentials(inventory.get("credentials"))   # CredentialError on a bad setting
 pw = creds.get(name)          # the secret, or CredentialError naming each method tried
+creds.source(name)            # which method had it, in words for a report; None if none did
 credentials.store(name, pw)   # what --set-credential does: into the OS store
 ```
 

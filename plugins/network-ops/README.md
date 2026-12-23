@@ -438,13 +438,14 @@ Claude Code installs a plugin's whole folder, and the evals hold expected result
 ## network-pqc-readiness (preview)
 
 Someone can record encrypted traffic today and read it years from now, once a quantum computer can break
-the key exchange. This skill shows where your network is open to that. Ask "is my network ready for
+the key exchange. You don't need to know post-quantum encryption to use this skill. It answers four questions: what on your
+network uses it, what is affected, what to do first, and how to fix it. Ask "is my network ready for
 post-quantum?".
 
 It reads what network-snapshot saved and never logs in itself. Claude looks up each model and release on
 the vendor's own pages, and a script checks every quoted line and works out the result. You get one page
-(the verdict, the five things to do first, what could not be checked) and an Excel workbook with every
-finding, its proof and its links. For one finding you pick, it writes a change plan. It never makes the
+(a table of your VPNs, what to do first with the settings to change, what can wait and what could not be
+checked) and an Excel workbook with every finding, its proof and its links. For one finding you pick, it writes a change plan. It never makes the
 change.
 
 Limits:
@@ -452,8 +453,11 @@ Limits:
 - Cisco IOS XE and FortiGate only. Every other platform is listed as not covered yet.
 - It may not find every use of encryption. VPN far ends and neighbors outside your inventory are listed
   as seen but not audited.
-- A vendor page that refuses the script, or a missing one, leaves an answer unconfirmed. www.cisco.com
-  refuses scripts; the report says which pages to save by hand.
+- www.cisco.com refuses scripts, so the script can't check those quotes. The answer stays, marked as not
+  checked, with a link so you can compare it yourself. When Claude couldn't read a page either, the report
+  says which page to look it up on.
+- Text in your saved files never proves that a VPN used post-quantum encryption, unless it is the output of
+  a command that shows the live session. Until then the report says "set up, not proven".
 
 Two optional packages: `pip install cryptography` to read certificates, and `pip install openpyxl` for the
 workbook (CSV files instead until then). The files go in the skill's own folder next to the snapshot repo,

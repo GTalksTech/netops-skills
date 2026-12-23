@@ -60,16 +60,36 @@ The release gate of the post-quantum readiness audit (issue #119). It has five c
 | Check | Passes when | Graded by |
 |---|---|---|
 | 1 | the audit of the CML lab gets every use on the answer key right, and calls nothing ready that isn't | `pqc_grade.py lab` |
-| 2 | the skill beats a plain prompt on a whole audit of a made-up network, in three pairs of runs out of three | `pqc_grade.py compare-audit` |
+| 2 | an engineer who barely knows post-quantum learns more from the skill's answer than from the answer to their own plain question, in three pairs of runs out of three | `newcomer_grade.py compare` |
 | 3 | every support claim has the vendor's words and a link to the vendor's site | `pqc_grade.py` on every skill run |
 | 4 | the live VPN test in the lab | not here: issue #118 |
 | 5 | every item removed on purpose is unconfirmed, and none is called ready | `pqc_grade.py missing` |
 
 The ranking has no model in it, so it is a plain test: `../network-pqc-readiness/test_pqc_ranking.py`.
 
-### Check 2 was changed after it failed
+### Check 2 was changed twice after it failed
 
-The first version of check 2 compared the skill with a plain prompt on vendor support lookups only, and failing it
+**Third version, in use now: what a newcomer learns.** The owner said on 2026-12-23 what the skill is for: an engineer who
+barely knows post-quantum should learn what on the network uses it, what is affected, what to do first and how to fix
+it. The second version did not test that. It graded a data file that no engineer reads, and it handed the plain prompt the
+skill's own list of uses. The report itself failed the goal: its first five items said "open this vendor link and check
+the sentence". So the report and the check were both changed. The rule was written before any run of the new check:
+
+- Both arms get the same made-up network and the same short question from a newcomer. The skill arm gets one more
+  paragraph: where the skill is, and the answers to its questions.
+- What counts is what the engineer reads: the reply, and each page as it opens. Folded parts and workbooks don't count.
+- A marker who did not build the skill reads the answers under neutral letters, marks each point of
+  `newcomer-key.yaml` as right, wrong or absent, and copies the words that show it. A mark without words that are really
+  in the text is dropped.
+- Right is +1, absent 0, wrong -2. The best score is 42. The skill must win all three pairs with no more wrong marks, and get
+  80% of each of the four questions. A tie is not a win.
+- A third arm gets the plain question plus the skill's list of uses (`--arm checklist`). It is always reported and does
+  not decide the check.
+
+The key was corrected once, before the first skill run was marked, when the plain answers showed that it was wrong about the
+standards: IKEv1 with a strong shared key already holds, and ML-KEM in the first key exchange already protects the data tunnel.
+
+**Second version, the whole audit**, and **first version, vendor lookups only**, are told below with their results. The first version of check 2 compared the skill with a plain prompt on vendor support lookups only, and failing it
 meant that the rules ship as a prompt pack instead of a skill. **It failed on 2026-12-23**: the skill won no pair.
 The owner then chose to keep the skill and to change the check, so that it compares the whole audit on a new made-up
 network. That is a change of the test after a bad result, so read a pass with that in mind. The old check, its key
@@ -77,7 +97,7 @@ and its results are kept below, and `support` and `compare` still work.
 
 What was done to keep the new check honest:
 
-- The network, the key and the whole scoring rule were written before any run of the new check.
+- The network, the key and the whole scoring rule were written before any run of the second version.
 - The key was built by reading the saved files line by line and the vendors' pages, not by running the skill.
 - Both arms get the same files, the same request and the same `audit-format.md`, which says what each state means.
   The skill arm gets one more paragraph: where the skill is, and the answers to its questions.
@@ -114,14 +134,14 @@ the repo root:
 ```
 python3 evals/release/_pqc_readiness/pqc_kit.py lab     /tmp/pqc/lab
 python3 evals/release/_pqc_readiness/pqc_kit.py missing /tmp/pqc/missing
-python3 evals/release/_pqc_readiness/pqc_kit.py audit   /tmp/pqc/skill-1 --arm skill     # and skill-2, skill-3
-python3 evals/release/_pqc_readiness/pqc_kit.py audit   /tmp/pqc/plain-1 --arm plain     # and plain-2, plain-3
+python3 evals/release/_pqc_readiness/pqc_kit.py newcomer /tmp/pqc/skill-1 --arm skill    # and skill-2, skill-3
+python3 evals/release/_pqc_readiness/pqc_kit.py newcomer /tmp/pqc/plain-1 --arm plain    # and plain-2, plain-3
 ```
 
 ## Run it
 
 Start a new agent in that folder with the text of `prompt.txt` as its whole request. It needs files, `python3` and
-the web. Both arms of `audit` must use the same model, effort and web tools. Tell the agent nothing about the
+the web. Both arms must use the same model, effort and web tools. Tell the agent nothing about the
 evals. A folder is not a sandbox: read the run's commands afterwards, and throw the run away if it opened anything
 of this repo. Build the workspace on the day you run it, because the audit looks at the age of the snapshot.
 
@@ -134,10 +154,13 @@ arm runs there.
 ```
 python3 evals/network-pqc-readiness/pqc_grade.py lab     /tmp/pqc/lab
 python3 evals/network-pqc-readiness/pqc_grade.py missing /tmp/pqc/missing
-python3 evals/network-pqc-readiness/pqc_grade.py audit   /tmp/pqc/skill-1        # once for each of the six
-python3 evals/network-pqc-readiness/pqc_grade.py compare-audit --skill /tmp/pqc/skill-1 /tmp/pqc/skill-2 /tmp/pqc/skill-3 \
+python3 evals/network-pqc-readiness/newcomer_grade.py read   /tmp/pqc/skill-1    # what the marker reads, for each run
+python3 evals/network-pqc-readiness/newcomer_grade.py points                     # what the marker marks: write marks.json
+python3 evals/network-pqc-readiness/newcomer_grade.py compare --skill /tmp/pqc/skill-1 /tmp/pqc/skill-2 /tmp/pqc/skill-3 \
   --plain /tmp/pqc/plain-1 /tmp/pqc/plain-2 /tmp/pqc/plain-3
 ```
+
+For the second version, build with the case `audit` and grade with `pqc_grade.py audit` and `compare-audit`.
 
 Exit code 0 is a pass, 1 a fail, 2 means the files could not be read or a run
 never filled in its answers (run it again in a new folder). Each failed line says why.
@@ -156,7 +179,27 @@ never filled in its answers (run it again in a new folder). Each failed line say
 
 ## Results
 
-Check 2, the whole audit. Not run yet. Score of 154 and wrong answers for each run:
+### Check 2, what a newcomer learns
+
+Score of 42, one separate marker for each round. ROUND 1, 2026-12-23, Claude Opus 5.6, session default:
+
+| | Pair 1 | Pair 2 | Pair 3 | Check 2 |
+|---|---|---|---|---|
+| Skill | 42 | 36 | 42 | **fail**: lost pair 2 |
+| Plain question | 40 | 41 | 40 | |
+| Question plus the skill's list of uses | 36, 0 wrong | 31, 2 wrong | 42 | not part of the check |
+
+- The plain question does well: this model finds nearly everything in saved configs by itself. No skill or plain run said
+  anything wrong.
+- The skill's answer was twice as long to read, 3100 to 3617 words for the reply and the page against 1502 to 1746.
+- Skill run 2 lost its points for three causes in the skill. It spent its page reads on small uses before the VPNs, it called a
+  VPN "unconfirmed" because a vendor page could not be read, and it called a release that is out "planned". All three were
+  fixed before round 2. The fix adds a short list of vendor overview pages to the skill's notes, addresses only.
+- Six runs at once shared one limit of 100 page reads an hour. Skill run 2 and the checklist runs hit it.
+
+### Check 2, second version: the whole audit
+
+Score of 154 for each run:
 
 | Date | Model, effort | Pair 1 (skill / plain) | Pair 2 | Pair 3 | Check 2 |
 |---|---|---|---|---|---|

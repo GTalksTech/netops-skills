@@ -1,36 +1,34 @@
 # ============================================================
 # Script:       vendorpages.py
-# Purpose:      Open a vendor's page and say whether a quoted sentence is on it, word for word.
-# Usage:        pages = vendorpages.Pages()
+# Purpose:      Open a vendor's page so a quoted sentence can be checked on it. When it can't be
+#               opened, use a page the engineer saved from a browser or the copy an earlier run kept,
+#               whichever is newer (savedpages.py).
+# Usage:        pages = vendorpages.Pages(folder, domains, today)
 #               on_vendor_site(url, ["cisco.com"])          # before opening anything
-#               page = pages.open(url, ["cisco.com"])       # never raises
-#               page.why_not                                # None when it opened, else why not
+#               page = pages.open(url, ["cisco.com"])       # never raises; a pagetext.Page
 #               page.has(quote)
+#               pages.saved()                               # what the folder holds already
 # Author:       G Talks Tech
 # Notes:        A page that can't be opened is an answer, not an error: www.cisco.com refuses
-#               scripts (HTTP 403, tested 2026-12-23) and a firewall may block the rest. The caller
-#               keeps the model's answer as a lead. A page is read once per run. Nothing about the
-#               network is sent: the request holds the page's address only.
+#               scripts (HTTP 403, tested 2026-12-23) and a firewall may block the rest. With no saved
+#               page either, the caller keeps the model's answer as a lead. A page that opens now
+#               always wins over a saved one, and only such a page is ever kept. A page is read once
+#               per run. A host that gives no answer at all is not waited for again in that run; an
+#               HTTP error is about one page. Nothing about the network is sent: the request holds
+#               the page's address only.
 # ============================================================
 import http.client
 import re
-import unicodedata
 import urllib.request
-from html.parser import HTMLParser
 from urllib.parse import urlsplit
+
+import savedpages
+from pagetext import MAX_BYTES, MIN_QUOTE_WORDS, MIN_TEXT, Page, address, decode, on_vendor_site, read_html  # noqa: F401
 
 UA = "Mozilla/5.0 (compatible; netops-skills network-pqc-readiness)"
 TIMEOUT = 20
-MAX_BYTES = 20_000_000
-MIN_TEXT = 200              # characters: a page with less is an empty shell filled in by a browser
-MIN_QUOTE_WORDS = 4         # a shorter quote proves nothing ("is supported")
-_END = ".!?"
-_INLINE = {"a", "abbr", "b", "bdi", "bdo", "cite", "code", "data", "del", "dfn", "em", "font", "i", "img", "ins",
-           "kbd", "label", "mark", "q", "s", "samp", "small", "span", "strong", "sub", "sup", "time", "tt", "u",
-           "var", "wbr"}
-_SAME = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u00ad": None, "\u200b": None,
-                       "\u200c": None, "\u200d": None, "\u2060": None, "\ufeff": None,
-                       **{c: "-" for c in "\u2010\u2011\u2012\u2013\u2014\u2015\u2212"}})
+GONE = ("HTTP 404", "HTTP 410")
+NOT_A_WEB_PAGE = "it is not a web page the script can read"
 
 
 def http_get(url):
@@ -43,118 +41,97 @@ def http_get(url):
         return r.geturl(), r.headers.get("Content-Type") or "", body
 
 
-def on_vendor_site(url, domains):
-    """Whether the address is an https page on one of the vendor's domains or a site under one."""
-    if not isinstance(url, str) or re.search(r"[\s\\@<>\"]", url):
-        return False
-    try:
-        parts = urlsplit(url)
-        host = (parts.hostname or "").lower().rstrip(".")
-    except ValueError:
-        return False
-    return parts.scheme == "https" and any(host == d or host.endswith("." + d) for d in domains)
-
-
-def plain(text):
-    """Text as compared: one form of quote mark, dash and space, so only words can differ."""
-    return " ".join(unicodedata.normalize("NFKC", str(text or "")).translate(_SAME).split())
-
-
-class _Text(HTMLParser):
-    """The page's text as blocks (paragraphs, headings, list items, table cells)."""
-
-    def __init__(self):
-        super().__init__(convert_charrefs=True)
-        self.blocks, self._skip = [""], False
-
-    def handle_starttag(self, tag, attrs):
-        if tag in ("script", "style"):
-            self._skip = True
-        if tag not in _INLINE:
-            self.blocks.append("")
-
-    def handle_endtag(self, tag):
-        if tag in ("script", "style"):
-            self._skip = False
-        if tag not in _INLINE:
-            self.blocks.append("")
-
-    def handle_data(self, data):
-        if not self._skip:
-            self.blocks[-1] += data
-
-
-class Page:
-    """One page as this run saw it: url, why_not (None when it opened) and its text."""
-
-    def __init__(self, url, blocks=(), why_not=None):
-        self.url, self.why_not = url, why_not
-        self.text, self._starts, self._ends = "", set(), set()
-        for b in filter(None, map(plain, blocks)):
-            self.text += " " if self.text else ""
-            self._starts.add(len(self.text))
-            self.text += b
-            self._ends.add(len(self.text))
-
-    def has(self, quote):
-        """Whether the quote is on the page word for word, as whole sentences or whole blocks (a
-        heading, a list item, a table cell). A part of a sentence is not enough: it could drop the
-        'not' or the 'only on' the sentence turns on."""
-        q = plain(quote)
-        if len(q.split()) < MIN_QUOTE_WORDS:
-            return False
-        at = self.text.find(q)
-        while at >= 0:
-            if self._opens(at) and self._closes(at + len(q)):
-                return True
-            at = self.text.find(q, at + 1)
-        return False
-
-    def _opens(self, i):
-        return i in self._starts or (self.text[i - 1] == " " and self.text[i - 2] in _END)
-
-    def _closes(self, j):
-        if j in self._ends:
-            return True
-        if self.text[j - 1] in _END:
-            return self.text[j] == " "
-        return self.text[j] in _END and (j + 1 in self._ends or self.text[j + 1] == " ")
-
-
 class Pages:
-    """The vendor pages of one run, each opened once."""
+    """The vendor pages of one run, each opened once. domains: every vendor site the skill knows."""
 
-    def __init__(self):
-        self._seen = {}
+    def __init__(self, folder, domains, today):
+        self.today, self.notes = today, []
+        self._copies = savedpages.Copies(folder)
+        self._files = savedpages.FromBrowser(folder, domains, today)
+        self._seen, self._silent = {}, set()
 
     def open(self, url, domains):
         if url not in self._seen:
-            self._seen[url] = self._read(url, domains)
+            try:
+                blocks = self._fetch(url, domains)
+            except ValueError as e:
+                self._seen[url] = self._instead(url, str(e))
+            else:
+                self._seen[url] = Page(url, blocks)
+                try:
+                    self._copies.keep(url, blocks, self.today)
+                except OSError as e:
+                    self._note(f"no copy of the vendor pages could be kept in {self._copies.folder} ({type(e).__name__})")
         return self._seen[url]
 
-    def _read(self, url, domains):
+    def _note(self, text):
+        if text not in self.notes:
+            self.notes.append(text)
+
+    def _fetch(self, url, domains):
+        """The page's text blocks. Raises ValueError with why it can't be read."""
+        host = urlsplit(url).hostname
+        if host in self._silent:
+            raise ValueError(f"not tried: {host} gave no answer earlier in this run")
         try:
             final, kind, body = http_get(url)
-        except (OSError, http.client.HTTPException, ValueError) as e:
+        except (OSError, http.client.HTTPException) as e:
             code = getattr(e, "code", None)
-            return Page(url, why_not=f"HTTP {code}" if code else
-                        f"{type(e).__name__}: {getattr(e, 'reason', None) or e}"[:200])
+            if code:
+                raise ValueError(f"HTTP {code}") from None
+            if isinstance(e, OSError):
+                self._silent.add(host)
+            raise ValueError(f"{type(e).__name__}: {getattr(e, 'reason', None) or e}"[:200]) from None
         if not on_vendor_site(final, domains):
-            return Page(url, why_not="it sends the reader to a page outside the vendor's site")
+            raise ValueError("it sends the reader to a page outside the vendor's site")
         if not re.match(r"\s*(text/html|application/xhtml\+xml|text/plain)", kind, re.I):
-            return Page(url, why_not=f"it is not a web page the script can read ({kind or 'no type given'})")
+            raise ValueError(f"{NOT_A_WEB_PAGE} ({kind or 'no type given'})")
         charset = re.search(r"charset=[\"']?([\w-]+)", kind, re.I)
+        text = decode(body, charset and charset.group(1))
+        blocks = text.split("\n\n") if re.match(r"\s*text/plain", kind, re.I) else read_html(text).blocks
+        if len(Page(url, blocks).text) < MIN_TEXT:
+            raise ValueError("it holds almost no text without a browser")
+        return blocks
+
+    def _instead(self, url, why):
+        """The newest saved page for an address that did not open, or a page with no text."""
         try:
-            text = body.decode(charset.group(1) if charset else "utf-8", errors="replace")
-        except LookupError:
-            text = body.decode("utf-8", errors="replace")
-        if re.match(r"\s*text/plain", kind, re.I):
-            page = Page(url, text.split("\n\n"))
-        else:
-            parser = _Text()
-            parser.feed(text)
-            parser.close()
-            page = Page(url, parser.blocks)
-        if len(page.text) < MIN_TEXT:
-            return Page(url, why_not="it holds almost no text without a browser")
-        return page
+            self._files.folder.mkdir(parents=True, exist_ok=True)       # so a browser can save into it
+        except OSError as e:
+            self._note(f"the folder {self._files.folder} could not be made ({type(e).__name__})")
+        had = [p for p in (self._copies.get(url), self._files.get(url)) if p]
+        if not had:
+            return Page(url, why_not=why)
+        best = max(reversed(had), key=lambda p: p["saved"])             # the same day: the engineer's
+        return Page(url, best["blocks"], blocked=why, copy={
+            "from": best["from"], "saved": best["saved"].isoformat(),
+            "age_days": max((self.today - best["saved"]).days, 0), "file": best["file"]})
+
+    def what_to_do(self, page, missing=False):
+        """What the engineer can do about a page that did not open. missing: the saved page used
+        instead does not hold a quoted sentence."""
+        if page.why_not and page.blocked in GONE:
+            return "The site says there is no page at this address. Look for the page's new address."
+        if page.why_not and page.blocked.startswith(NOT_A_WEB_PAGE):
+            return "The script reads web pages only. Open it and check the quoted sentence, or look for a web page that says it."
+        save = f"open it in a browser, save it into {self._files.folder} ({savedpages.SAVE_AS}), and run the audit again"
+        if missing:
+            return f"The page saved {page.copy['saved']} does not hold a quoted sentence. For a newer one, {save}."
+        if page.copy:
+            return f"The page saved {page.copy['saved']} by {page.copy['from']} was used. For today's page, {save}."
+        return f"{save[0].upper()}{save[1:]}."
+
+    def not_used(self):
+        """[{file, why}] of the engineer's files this run could not use. One that is a usable page
+        nobody linked to is named only when a page of the same site is still missing."""
+        asked = {address(u) for u in self._seen}
+        lacking = {urlsplit(address(u)).hostname for u, p in self._seen.items() if p.why_not}
+        return self._files.rejected + [
+            {"file": savedpages.shown(p["file"]), "why": f"it is a copy of {p['url']}, and no answer links to that address"}
+            for p in self._files.all() if p["url"] not in asked and urlsplit(p["url"]).hostname in lacking]
+
+    def saved(self):
+        """What the folder holds before anything is opened, for whoever writes the answers."""
+        return {"save_pages_in": str(self._files.folder), "how": savedpages.SAVE_AS, "not_used": self._files.rejected,
+                "pages": [{"url": p["url"], "saved": p["saved"].isoformat(), "from": p["from"], "file": p["file"]}
+                          for p in self._files.all() + self._copies.all()]}

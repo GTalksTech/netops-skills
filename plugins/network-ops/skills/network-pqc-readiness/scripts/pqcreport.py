@@ -11,6 +11,7 @@ from html import escape
 from pathlib import Path
 
 import findings
+from pagetext import ENGINEER
 
 CSS = """body{font:15px/1.5 system-ui,sans-serif;max-width:60rem;margin:2rem auto;padding:0 1rem;color:#1d2433;background:#fff}
 h1{font-size:1.5rem;margin:0}h2{font-size:1.1rem;margin:1.6rem 0 .4rem}.meta{color:#5a6374}.verdict{font-size:1.15rem;font-weight:600}
@@ -28,14 +29,43 @@ def _link(url):
     return f'<a href="{escape(url)}">{escape(url)}</a>'
 
 
+def _copy_text(copy):
+    """Which saved page a quote was checked on, because the page itself did not open."""
+    who = "a page supplied by the engineer, saved" if copy["from"] == ENGINEER else "the copy saved"
+    days = copy["age_days"]
+    return f"{who} {copy['saved']} ({days} day{'s' if days != 1 else ''} old)"
+
+
+def _origin(s):
+    """How far a quote was checked: empty when it was found on the page itself."""
+    copy = s["copy"]
+    if s["checked"]:
+        return " <strong>" + escape(f"Checked on {_copy_text(copy)}. {' '.join(copy['warnings'])}".strip()) + "</strong>" \
+            if copy else ""
+    return (" <strong>Not checked: the page could not be opened" + (
+        f", and {escape(_copy_text(copy))} does not hold this sentence" if copy else "") + ".</strong>")
+
+
+def _saved_support(sup):
+    """Which support answers rest on a saved page, shown without unfolding the proof."""
+    used = {}
+    for key, label in LABELS.items():
+        part = sup.get(key) or {"sources": [], "pages_checked": []}
+        for s in part["sources"] + part["pages_checked"]:
+            if s["copy"] and s.get("checked", True):
+                text = f"checked on {_copy_text(s['copy'])}. {' '.join(s['copy']['warnings'])}".strip()
+                used.setdefault(text, {})[label] = True
+    return "".join(f"<div>{escape(', '.join(labels))}: {escape(text)}</div>" for text, labels in used.items())
+
+
 def _sources(part):
     out = "".join(f"<blockquote>\"{escape(s['quote'])}\"<br>{_link(s['url'])}"
                   + (f" (page dated {escape(s['page_date'])})" if s["page_date"] else "")
-                  + ("" if s["checked"] else " <strong>Not checked: the page could not be opened.</strong>")
-                  + "</blockquote>" for s in part["sources"])
+                  + _origin(s) + "</blockquote>" for s in part["sources"])
     if part.get("pages_checked"):
         out += "<br>Pages checked: " + ", ".join(
-            _link(p["url"]) + ("" if p["opened"] else " (could not be opened by the script)")
+            _link(p["url"]) + (f" ({escape(_copy_text(p['copy']))})" if p["copy"] else
+                                "" if p["opened"] else " (could not be opened by the script)")
             for p in part["pages_checked"])
     return out
 
@@ -97,6 +127,16 @@ def _items(rows):
     return "<ul>" + "".join(f"<li>{r}</li>" for r in rows) + "</ul>"
 
 
+def _pages(rep):
+    """The vendor pages the script could not open, each with what to do, and the engineer's saved files
+    it could not use."""
+    closed = [f"{_link(p['url'])} could not be opened ({escape(p['why'])}). Needed for "
+              f"{escape(', '.join(p['needed_for']))}. {escape(p['what_to_do'])}" for p in rep["pages_not_opened"]]
+    unused = [f"{escape(f['file'])}: {escape(f['why'])}." for f in rep["saved_pages_not_used"]]
+    return (("<h2>Vendor pages the script could not open</h2>" + _items(closed) if closed else "")
+            + ("<h2>Saved pages that were not used</h2>" + _items(unused) if unused else ""))
+
+
 def html(rep):
     titles = rep["use_titles"]
     body = ["<h1>Post-quantum readiness</h1>",
@@ -109,7 +149,7 @@ def html(rep):
     off = [f for f in rep["findings"] if f["answer"] == findings.NOT_IN_USE]
     rows = "".join(
         f"<tr><td>{escape(f['device'])}</td><td>{escape(titles[f['use']])}{': ' + escape(f['name']) if f['name'] else ''}"
-        f"</td><td>{escape(f['status'])}</td><td>{escape(_next(f))}{_proof(f)}</td></tr>"
+        f"</td><td>{escape(f['status'])}</td><td>{escape(_next(f))}{_saved_support(f['support'] or {})}{_proof(f)}</td></tr>"
         for f in rep["findings"] if f["status"] not in (None, findings.NO_CHANGE))
     body.append("<h2>Findings</h2>")
     if rows:
@@ -125,13 +165,12 @@ def html(rep):
     gaps = [f"{escape(d['name'])}: {escape(d['why'])}." for d in rep["not_covered"]]
     gaps += [f"{escape(p)}: {escape(', '.join(titles[u] for u in us))}. Not covered yet."
              for p, us in rep["uses_not_covered"].items() if us]
-    gaps += [f"{_link(p['url'])} could not be opened ({escape(p['why'])}). Needed for {escape(', '.join(p['needed_for']))}."
-             for p in rep["pages_not_opened"]]
     if any(f["use"] == "vpn" and f["status"] for f in rep["findings"]):
         gaps.append("The far end of each VPN: a VPN finding here is about this device's end only.")
     gaps += [escape(n) for n in rep["notes"]]
     body.append("<h2>What this audit did not check</h2>" + _items(gaps)
                 + "<p>This audit reads saved output only. It may not have found every use of encryption.</p>")
+    body.append(_pages(rep))
     return ("<!DOCTYPE html><html lang=en><head><meta charset=utf-8><meta name=viewport "
             "content=\"width=device-width,initial-scale=1\"><title>Post-quantum readiness</title>"
             f"<style>{CSS}</style></head><body>{''.join(body)}</body></html>")

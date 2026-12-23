@@ -26,6 +26,7 @@
 name: FortiGate (FortiOS)
 notes: references/fortigate.md
 vendor_domains: [fortinet.com]
+release_built: {file: get-system-status.txt, regex: '^Version: .*,build\d+,(\d{6})\b', format: '%y%m%d'}
 hides_defaults: [show]
 older_methods:
   Kyber: '^set addke[1-7] .*(?<!\S)(kyber(512|768|1024)|108[0-2])(?!\S)|kyber'

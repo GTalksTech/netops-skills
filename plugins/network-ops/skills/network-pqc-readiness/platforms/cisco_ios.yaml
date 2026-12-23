@@ -5,6 +5,8 @@
 #   os:              the OS this file covers, where one device_type covers two (devicefacts 'os')
 #   notes:           the reference file the model reads for this platform
 #   vendor_domains:  the vendor's own sites; a page anywhere else is rejected as a source
+#   release_built:   {file, regex, format}: where the device prints the day its release was built, and
+#                    how the date is written. A vendor page saved before that day gets a warning
 #   virtual_images:  [{name, file, regex}]: a saved line that marks a virtual image. It is not a
 #                    hardware model, so its model and release are not checked as a pair
 #   saved_keys:      [{file, reader}]: saved files that hold certificates or host keys, and the reader
@@ -17,6 +19,7 @@ name: Cisco IOS XE
 os: IOS XE
 notes: references/cisco-ios-xe.md
 vendor_domains: [cisco.com]
+release_built: {file: show-version.txt, regex: '^Compiled \w{3} (\d{1,2}-\w{3}-\d{2})\b', format: '%d-%b-%y'}
 virtual_images:
   # seen in the lab (CML)
   - {name: IOL (Cisco Modeling Labs), file: show-version.txt, regex: 'X86_64BI_LINUX'}

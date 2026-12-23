@@ -252,9 +252,10 @@ def test_a_page_that_refuses_the_script_leaves_the_answer_unconfirmed_with_its_l
     f = ssh_of(got)
     assert f["status"] == "Unconfirmed" and f["lead"] == "Not supported here" and SSH_PAGE in f["settled_by"]
     assert f["support"]["running"] == {"answer": "no", "checked": False, "pages_checked": [], "sources": [
-        {"url": SSH_PAGE, "quote": ONLY_26_1, "page_date": None, "checked": False}]}
+        {"url": SSH_PAGE, "quote": ONLY_26_1, "page_date": None, "checked": False, "copy": None}]}
     assert f["support"]["planned"]["checked"] is True               # Cisco's blog did open
-    assert got["pages_not_opened"] == [{"url": SSH_PAGE, "why": "HTTP 403", "needed_for": [f"{LAB}: ssh"]}]
+    closed, = got["pages_not_opened"]
+    assert (closed["url"], closed["why"], closed["needed_for"]) == (SSH_PAGE, "HTTP 403", [f"{LAB}: ssh"])
     page = Path(got["report"]["html"]).read_text(encoding="utf-8")
     assert "could not be opened (HTTP 403)" in page and "Lead, not a result: Not supported here" in page
 

@@ -1288,7 +1288,7 @@ def _md_missing(rep):
         return []
     L = ["## Missing output", "", m["intro"], ""]
     for head, key in (("Commands that would settle unconfirmed calls", "commands"),
-                      ("Refused (not a plain read)", "refused"), ("Not reachable by network-snapshot", "not_runnable"),
+                      ("Refused (not a plain read)", "refused"), ("Not run by network-snapshot", "not_runnable"),
                       ("What ran", "ran")):
         if m[key]:
             L += [f"{head}:", ""] + [f"- {x}" for x in m[key]] + [""]
@@ -1304,7 +1304,7 @@ def _html_missing(rep):
         return []
     H = ["<h2>Missing output</h2>", f"<p class=\"muted\">{_e(m['intro'])}</p>"]
     for head, key in (("Commands that would settle unconfirmed calls", "commands"),
-                      ("Refused (not a plain read)", "refused"), ("Not reachable by network-snapshot", "not_runnable"),
+                      ("Refused (not a plain read)", "refused"), ("Not run by network-snapshot", "not_runnable"),
                       ("What ran", "ran")):
         if m[key]:
             H.append(f"<h3>{_e(head)}</h3><ul class=\"tight\">" + "".join(f"<li>{_e(x)}</li>" for x in m[key])

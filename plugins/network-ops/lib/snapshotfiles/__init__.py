@@ -23,6 +23,7 @@ from pathlib import Path
 # Committed output of the FMC collector: one FMC's FTD device records, without the read time, so a
 # quiet FMC gives an empty diff (<repo>/<site>/<fmc name>/fmc-device-records.json).
 FMC_RECORDS = "fmc-device-records.json"
+STATE = Path(".snapshot") / "state"             # device state, outside git
 # Collector state, outside git (<repo>/.snapshot/api/<site>/<name>/<file>)
 API_STATE = Path(".snapshot") / "api"
 FMC_STATUS = "fmc-status.json"                  # the last FMC read: when, and its error
@@ -57,6 +58,20 @@ def fmc_records_path(repo, site, name):
 def api_state_path(repo, site, name, file):
     """One API collector's state file for one FMC or FortiGate (not committed)."""
     return Path(repo).expanduser() / API_STATE / (site or "unassigned") / name / file
+
+
+def state_dir(repo, site, name):
+    """This run's device state of one device (not committed). '_taken.txt' holds when the snapshot saved
+    it, '_taken-<file>' when an asked command saved that one file later."""
+    return Path(repo).expanduser() / STATE / (site or "unassigned") / name
+
+
+def saved_path(folder, file):
+    """One saved file of a device folder (<repo>/<site>/<name>): the committed one, else the one kept as
+    device state. The path may not exist."""
+    own = Path(folder) / file
+    state = state_dir(own.parents[2], own.parents[1].name, own.parent.name) / file
+    return state if not own.is_file() and state.is_file() else own
 
 
 def read_json(path):

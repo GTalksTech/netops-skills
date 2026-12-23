@@ -4,7 +4,8 @@
 #               the exact lines it would print, each with its file and line number (ADR 0004).
 #               IOS: 'show running-config' is answered from the saved config, with the IOS output
 #               filters include, exclude, section and begin; any other show command from its own
-#               saved output, with the same filters.
+#               saved output, committed or kept as device state, with the same filters. ASA
+#               (syntax=ASA): also 'show running-config <section>', from the saved config.
 #               FortiOS (syntax=FORTIOS): 'show' and 'show <config path>' are answered from the
 #               saved full 'show', with the grep filter (-i, -v, -f, -A, -B, -C); any other show
 #               or get command from its own saved output, with the same filter.
@@ -23,7 +24,7 @@ from pathlib import Path
 
 import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
 from devicefacts.mask import mask
-from snapshotfiles import slug
+from snapshotfiles import saved_path, slug
 
 RAN, MISSING, UNSUPPORTED = "ran", "no saved output", "not supported"
 MAX_LINES = 200         # lines recorded per command; 'matched' still counts them all
@@ -31,6 +32,11 @@ MAX_PATTERN = 300
 SPARSE = 5              # a saved file with fewer lines than this is not trusted to show "nothing"
 FILTERS = ("include", "exclude", "begin", "section")
 IOS, FORTIOS = "ios", "fortios"     # whose CLI a check command is written for: the platform's config parser
+ASA = "asa"
+# 'show running-config <section>' that Cisco's advisories give for ASA and FTD. An advisory that
+# covers IOS XE as well gives both CLIs' checks, and these say nothing about an IOS device. On an ASA
+# each prints the config lines that start with those words.
+ASA_SECTIONS = {"aaa-server", "crypto", "group-policy", "http", "snmp-server", "ssh", "telnet", "tunnel-group", "webvpn"}
 # IOS: '_' stands for a delimiter (a space, comma, brace, parenthesis, or the start or end of the line)
 _DELIM = r"(?:^|$|[\s,{}()])"
 _REPEAT = "*+{"
@@ -63,13 +69,31 @@ def split(command):
 
 def _is_running_config(base):
     w = base.lower().split()
-    return len(w) == 2 and w[0] == "show" and len(w[1]) >= 3 and "running-config".startswith(w[1])
+    return len(w) == 2 and w[0] == "show" and len(w[1]) >= 3 and "running-configuration".startswith(w[1])
+
+
+def _asa_section(base):
+    """The words after 'show running-config' when they name an ASA section, else None."""
+    w = base.lower().split()
+    return " ".join(w[2:]) if len(w) > 2 and _is_running_config(" ".join(w[:2])) and w[2] in ASA_SECTIONS else None
+
+
+def asa_section(lines, words):
+    """The 0-based indexes 'show running-config <words>' prints on an ASA: each top-level line that
+    starts with those words, and the lines indented under it."""
+    out, inside = [], False
+    for i, ln in enumerate(lines):
+        if not ln.startswith(" "):
+            inside = ln.lower().split()[:len(words.split())] == words.split()
+        if inside:
+            out.append(i)
+    return out
 
 
 def source_file(base, folder, config_file):
     """(the saved file that holds this command's output or None, the file name it would have).
     The command's own file first; plain 'show running-config' is the platform's config file."""
-    own = Path(folder) / slug(base)
+    own = saved_path(folder, slug(base))        # VPN status is kept as device state, out of git
     if own.is_file():
         return own, own.name
     if _is_running_config(base) and config_file:
@@ -345,7 +369,8 @@ def run(command, folder, config_file=None, cache=None, syntax=IOS):
     would print, [] when nothing), 'no saved output' (the snapshot has no file for the command) or
     'not supported' (not a show command, or a filter this script does not copy). line is the
     1-based line number in file; text has its secrets hidden. syntax: whose CLI the command is
-    written for, IOS (and the CLIs that copy it) or FORTIOS (show and get, with grep). A FortiOS
+    written for: IOS, ASA (IOS filters, and a config section read from the saved config), FORTIOS
+    (show and get, with grep), or None for another CLI, read with the IOS filters. A FortiOS
     result read from a saved 'show' also has defaults_hidden, and a grep on a config section has
     unset: the entries (or the block) of that section where no line matched (fortios_unset)."""
     out = {"command": str(command).strip(), "status": RAN, "file": None, "matched": 0, "lines": [], "truncated": False,
@@ -355,7 +380,15 @@ def run(command, folder, config_file=None, cache=None, syntax=IOS):
     base, kind, pattern = split(command)
     if not base.lower().startswith("show "):
         return {**out, "status": UNSUPPORTED, "note": "not a show command"}
+    section = _asa_section(base)
+    if section and syntax == IOS:
+        return {**out, "status": UNSUPPORTED, "note": f"'{base}' is the advisory's check for ASA and FTD, not for IOS"}
     path, name = source_file(base, folder, config_file)
+    if section and syntax == ASA and path is None:
+        base = "show running-config"
+        path, name = source_file(base, folder, config_file)
+    else:
+        section = None
     out["file"] = name
     if path is None:
         return {**out, "status": MISSING, "note": f"the snapshot has no saved output of '{base}' ({name})"}
@@ -364,7 +397,8 @@ def run(command, folder, config_file=None, cache=None, syntax=IOS):
         # an empty or cut-short file would make every filter print nothing
         return {**out, "status": MISSING, "note": f"the saved file {name} is empty or nearly empty"}
     try:
-        picked = select(lines, kind, pattern)
+        shown = asa_section(lines, section) if section else range(len(lines))
+        picked = [shown[i] for i in select([lines[i] for i in shown], kind, pattern)]
     except ValueError as e:
         return {**out, "status": UNSUPPORTED, "note": str(e)}
     return _record(out, lines, picked)
@@ -376,7 +410,7 @@ def line_at(folder, name, number, cache=None):
     name = str(name or "")
     if not name or Path(name).name != name or name in (".", ".."):
         return None
-    path = Path(folder) / name
+    path = saved_path(folder, name)
     if not path.is_file():
         return None
     lines = read_lines(path, cache)

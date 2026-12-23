@@ -1231,7 +1231,7 @@ def scan(args):
     waiting = bool(mc["to_judge"] or mc["end_of_support_to_read"] or fix) and not args.unattended and \
         (not judged_now or (bool(mc["rejected"] or fix) and attempt < 2))
     # Calls the snapshot lacks output for (#66): asked once, on the pass that would end the run.
-    plan = missingoutput.plan(rep["unconfirmed"], load_devices(repo))
+    plan = missingoutput.plan(rep["unconfirmed"], load_devices(repo), coverage.load_snapshot_report(repo))
     answered = args.run_missing or args.skip_missing or asked is not None
     ask_missing = bool(missingoutput.count(plan)) and not (args.unattended or answered or waiting)
     missing_section(rep, plan, asked, args, ask_missing)

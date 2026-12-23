@@ -1099,21 +1099,48 @@ CISCO_PROSE_CMD = re.compile(r"\bthe (show[ \t]+[^\r\n]*?)[ \t]+(?:(?:privileged
                              r"commands?\b")
 
 
-def cisco_check_commands(text):
-    """The show commands a Cisco advisory gives to check a device, in the order it gives them,
-    each once, written as Cisco writes them (the output filter and its pattern kept whole)."""
-    found = [(m.start(1), m.group(1)) for m in CISCO_PROMPT_CMD.finditer(text or "")]
+# IOS keywords are lower case, so a last word with a capital is a value of Cisco's own example
+# device ('show snmp user SNMP256', 'show interfaces GigabitEthernet1').
+_EXAMPLE_VALUE = re.compile(r"[ \t]+[\w./:-]*[A-Z][\w./:-]*$")
+_NEEDS_VALUE = re.compile(r"[ \t]+(?:vrf|name)$")
+
+
+def without_example(cmd):
+    """A check command without the example value at its end: the command that prints every user or
+    interface, not the one named in Cisco's example. The output filter is kept."""
+    base, bar, tail = cmd.partition("|")
+    plain = base.rstrip()
+    while _EXAMPLE_VALUE.search(plain):
+        plain = _NEEDS_VALUE.sub("", _EXAMPLE_VALUE.sub("", plain))
+    if plain == base.rstrip() or len(plain.split()) < 2:
+        return cmd
+    return plain + (" |" + tail if bar else "")
+
+
+def _cisco_checks(text):
+    """{command: the commands Cisco gives as a choice instead of it ("the show A or show B command")},
+    in the order the text gives them."""
+    found = [(m.start(1), m.group(1), []) for m in CISCO_PROMPT_CMD.finditer(text or "")]
     for m in CISCO_PROSE_CMD.finditer(text or ""):
         pos = m.start(1)
-        for part in re.split(r"[ \t]+and[ \t]+(?=show[ \t])", m.group(1)):     # "the show A and show B commands"
-            found.append((pos, part))
-            pos += len(part) + 1
-    out = []
-    for _, cmd in sorted(found, key=lambda x: x[0]):
-        cmd = cmd.strip()       # spaces inside a filter's pattern are part of it
-        if cmd not in out:
-            out.append(cmd)
+        for group in re.split(r"[ \t]+and[ \t]+(?=show[ \t])", m.group(1)):     # "the show A and show B commands"
+            choice = re.split(r"[ \t]+or[ \t]+(?=show[ \t])", group)
+            for part in choice:
+                found.append((pos, part, choice))
+                pos += len(part) + 1
+    out = {}
+    for _, cmd, choice in sorted(found, key=lambda x: x[0]):
+        cmd = without_example(cmd.strip())       # spaces inside a filter's pattern are part of it
+        others = [c for c in (without_example(x.strip()) for x in choice) if c != cmd]
+        out[cmd] = list(dict.fromkeys(out.get(cmd, []) + others))
     return out
+
+
+def cisco_check_commands(text):
+    """The show commands a Cisco advisory gives to check a device, in the order it gives them,
+    each once, written as Cisco writes them (the output filter and its pattern kept whole), without
+    the example value at the end of one (without_example)."""
+    return list(_cisco_checks(text))
 
 
 _LIST_ITEM = re.compile(r"\s*(?:[-*\u2022]|\d+[.)]|[a-z][.)])\s")
@@ -1136,12 +1163,14 @@ def _reflow(text):
 
 def text_commands(*fields):
     """The show commands a vendor's text gives to check a device (at a device prompt, or named in a
-    sentence: cisco_check_commands), condition first, each once, with the field it came from."""
+    sentence: cisco_check_commands), condition first, each once, with the field it came from.
+    instead: the commands the text gives as a choice for the same check, when it does."""
     out = []
     for f in fields:
-        for c in cisco_check_commands((f or {}).get("text")):
+        for c, others in _cisco_checks((f or {}).get("text")).items():
             if c not in [x["command"] for x in out]:
-                out.append({"command": c, "source": f["source"], "url": f.get("url")})
+                out.append({"command": c, "source": f["source"], "url": f.get("url"),
+                            **({"instead": others} if others else {})})
     return out
 
 
@@ -1192,8 +1221,7 @@ def cisco_advisory(doc, aid, url):
     track = doc.get("tracking") or {}
     return {"id": aid, "url": url, "revision": track.get("version"),
             "updated": str(track.get("current_release_date") or "")[:10], "condition": cond,
-            "check_commands": [{"command": c, "source": cond["source"], "url": url}
-                               for c in cisco_check_commands(cond["text"])],
+            "check_commands": text_commands(cond),
             "workaround": field("workarounds")}
 
 

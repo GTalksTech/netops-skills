@@ -538,6 +538,8 @@ def run(args):
     stamp = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
     target = f"site {args.site}" if args.site else f"device {args.device}" if args.device else "all"
     git(repo, "add", "-A")
+    # device state is never committed, also where the user's own repo has no .gitignore for it
+    git(repo, "rm", "-rq", "--cached", "--ignore-unmatch", ".snapshot")
     changed = [l.split("\t", 1) for l in git(repo, "diff", "--cached", "--name-status").splitlines() if l]
     commit = None
     if changed:

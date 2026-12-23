@@ -136,7 +136,8 @@ def test_a_page_an_earlier_run_opened_is_used_with_its_date(monkeypatch, repo, a
     assert s["checked"] and (s["copy"]["from"], s["copy"]["saved"], s["copy"]["age_days"]) == ("an earlier run", "2026-11-02", 51)
     assert s["copy"]["warnings"] == [] and closed(got)["copy"]["saved"] == "2026-11-02"
     page = report(got)
-    assert "Running release, First release that adds it, Planned: checked on the copy saved 2026-11-02 (51 days old)." in page
+    assert "for 2 a saved copy was used, the oldest from 2026-11-02" in page
+    assert page.count("Checked on the copy saved 2026-11-02 (51 days old)") == 3          # one for each part of the answer
     assert "HTTP 403" in page and "supplied by the engineer" not in page
 
 
@@ -305,7 +306,7 @@ def test_a_file_that_cannot_be_matched_is_listed_and_not_used(monkeypatch, repo,
     assert code == 0 and ssh_of(got)["status"] == "Unconfirmed"
     row, = got["saved_pages_not_used"]
     assert row["file"] == name and why in row["why"]
-    assert "Saved pages that were not used" in report(got)
+    assert "1 saved page could not be used" in report(got)
 
 
 def test_the_folder_of_a_complete_page_is_skipped_and_any_other_is_named(monkeypatch, repo, audit):

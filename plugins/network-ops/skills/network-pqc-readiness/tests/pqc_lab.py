@@ -5,12 +5,15 @@
 #   branch-rtr-01   a hardware router of a made-up model, release given by the test
 #   srx-01          a platform no ticket covers
 import copy
+import csv
 import datetime as dt
 import json
 import shutil
 import sys
 import urllib.error
 from pathlib import Path
+
+import pytest
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "scripts"))
@@ -28,6 +31,7 @@ KEX = ("KEX Algorithms:curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-
        "ecdh-sha2-nistp521,diffie-hellman-group14-sha256,diffie-hellman-group16-sha512")
 ONLY_26_1 = ("Starting in IOS XE 26.1, PQC can be configured only on these platforms in autonomous mode: C8100, C8200, "
              "C8300, C8400, and C8500 Series Secure Routers.")
+SHEETS = ("Findings", "Sources", "Certificates", "Seen, not audited", "Not checked")
 PLANNED = "27.1.1 (planned): Adds ML-KEM (FIPS 203) for IKEv2/IPsec VPNs, MACsec, SSH, SD-WAN IPsec, and TLS."
 
 
@@ -129,3 +133,22 @@ def audit(monkeypatch, capsys, repo, *findings, releases=(), leave_out=(), argv=
 def reasons(got, device, use):
     """The reasons one device and use was rejected for, as one text."""
     return " | ".join(r["reason"] for r in got["rejected"] if (r["device"], r["use"]) == (device, use))
+
+
+def sheet(got, name="Findings"):
+    """The rows of one sheet of the workbook, or of its CSV file, as mappings by column name. A number in the
+    workbook is text in a CSV."""
+    if "xlsx" in got["report"]:
+        openpyxl = pytest.importorskip("openpyxl")
+        head, *rows = openpyxl.load_workbook(got["report"]["xlsx"])[name].iter_rows(values_only=True)
+        return [dict(zip(head, ["" if v is None else v for v in r])) for r in rows]
+    stem = name.lower().replace(",", "").replace(" ", "-")
+    path, = [p for p in got["report"]["csv"] if f"-{stem}" in Path(p).name]
+    with open(path, encoding="utf-8-sig", newline="") as fh:
+        return list(csv.DictReader(fh))
+
+
+def report_text(got):
+    """Every word of every report file of a run, to look for what must not be there."""
+    files = [Path(got["report"][k]).read_text(encoding="utf-8") for k in ("html", "json")]
+    return "".join(files) + "".join(str(sheet(got, n)) for n in SHEETS)

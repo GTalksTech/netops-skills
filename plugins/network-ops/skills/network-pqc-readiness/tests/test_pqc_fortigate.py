@@ -281,5 +281,5 @@ def test_a_secret_in_an_older_fortigate_snapshot_never_reaches_the_report(networ
         f'config vpn ipsec phase1-interface\n    edit "a"\n        {line}\n    next\nend\n')}))
     code, got = audit(repo, vpn("not configured", [line], ["set addke1 none"]))
     assert code == 0
-    text = json.dumps(got) + "".join(Path(p).read_text(encoding="utf-8") for p in got["report"].values())
+    text = json.dumps(got) + lab.report_text(got)
     assert "Planted99" not in text and "with words" not in text

@@ -135,8 +135,7 @@ In the report's JSON each VPN finding has a `vpn` block: `id` (its two ends, `de
 device/tunnel`, with an address or `any peer` for an unknown end), `ends`, `paired`, `far_end`, `live`,
 `crosses`, `protected` (`yes`, `no` or `unknown`), `may_fall_back`, `prove_with`, `stopgap` and
 `privacy`: `{"answer", "from"}`, whether its data must stay private for more than 5 years (`yes`, `no`,
-`not sure`, or null when nobody answered), and whether that came from the `inventory` or `this audit`. The
-top-level `seen_not_audited` lists far ends that are not in the inventory.
+`not sure`, or null when nobody answered), and whether that came from the `inventory` or `this audit`.
 
 ## The ranking: worked out for you
 
@@ -151,6 +150,22 @@ You never rank. In the report's JSON `findings` is in order, and each has `rank`
 
 `rank` is null when there is nothing to do: confirmed in use, no change needed or not in use. The top-level
 `privacy` has `not_answered` (VPNs nobody answered for) and `saved_lines` (what was added to the inventory).
+
+Each finding also has its `next_step`, one line on what to do next, and `key`, the name `readiness.py plan
+--item` takes. You write neither.
+
+At the top level the script adds:
+
+| Field | What it holds |
+|---|---|
+| `scope` | `{"site", "device"}`: what the run was limited to, null for no limit. |
+| `seen_not_audited` | What the saved output shows and the inventory lacks. `what` is `VPN far end` (`address`, `why`, `seen_from`: `{"device", "vpn"}`) or `neighbor`, from CDP and LLDP (`kind`: `network device`, `phone`, `access point` or `host`; `name`, `address`, `platform`, `why`, `seen_from`: `{"device", "port"}`). |
+| `neighbors` | The devices a neighbor list was `read` from and `not_read` from, and how many neighbors gave `no_name`. |
+
+What the second pass prints also has `top_five` and `more_to_do`. An item of `top_five` has `what`,
+`status`, `next_step`, `why` and the `keys` of its findings: the same step for the same use on several
+devices is one item. `more_to_do` counts the items after those five. Certificates and host keys are in
+neither.
 
 ## support: three parts
 
@@ -199,7 +214,7 @@ device. A virtual image has `check_release` false and needs no entry.
 The script decodes them. Each device in the first pass has `certificates`: a list of `{name, what,
 type, size, expires, subject, problem, file, line}`. `size` is in bits. `expires` is a UTC date, empty
 for a host key. Never read a certificate block yourself, and never copy its type or size by hand: the
-report shows the same list. A `problem` says why one could not be read. Mention it, and carry on.
+workbook shows the same list. A `problem` says why one could not be read. Mention it, and carry on.
 
 Answer the `certificates` use from that list. `evidence` is the saved line at `line`. `post_quantum` is
 `configured` only when every `type` is post-quantum (a name that starts with `ML-DSA`).

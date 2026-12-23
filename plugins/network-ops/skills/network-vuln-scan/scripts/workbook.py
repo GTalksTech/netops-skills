@@ -9,13 +9,13 @@
 # Notes:        Built from the same report the JSON and HTML come from; nothing here calls the
 #               model. Device output is masked again (common.mask). A cell is never a formula:
 #               text from advisories or device output that starts like one (= + - @) stays text
-#               (OWASP CSV injection). Links are https only.
+#               (OWASP CSV injection). Links are https only. Cells, sheets and CSVs: lib/tablefile.
 # ============================================================
-import csv
-import re
-
+import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
 import report
+import tablefile
 from common import mask
+from tablefile import csv_safe  # noqa: F401  (used from here by callers)
 
 HOW = ("The Excel workbook needs the Python package openpyxl, which is not installed: this run wrote "
        "the same rows as a CSV instead. To get the workbook from the next run, install it with "
@@ -27,22 +27,11 @@ LINKS = {"Advisory", "CVE record"}        # https only; the rest is text
 UPGRADE_COLUMNS = ("Device", "Version", "Model", "Worst", "Affected CVEs", "In CISA KEV", "Upgrade to",
                    "Clears", "Other trains that fix them all", "Upgrade path", "No fixed release",
                    "End of security support", "Look up fixed releases")
-CELL_MAX = 32000                          # Excel holds at most 32,767 characters in a cell
-FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 WIDTHS = {"Priority": 9, "Score": 7, "CVE or finding": 17, "Title": 40, "Advisory": 14, "CVE record": 14,
           "Device": 18,
           "Version": 12, "Call": 12, "Why (cited lines)": 70, "Priority rule and drivers": 45,
           "Fix options": 60, "Upgrade target": 14, "Sources": 40, "CISA KEV": 9, "Internet-facing": 10,
           "What closes it": 50, "Check commands": 40}
-
-
-def _openpyxl():
-    """The openpyxl module, or None when it is not installed (the run then writes the CSV)."""
-    try:
-        import openpyxl
-    except ImportError:
-        return None
-    return openpyxl
 
 
 # ---------- the rows (shared by the workbook and the CSV) ----------
@@ -230,75 +219,21 @@ def summary_rows(rep):
 
 
 # ---------- writing ----------
-_ILLEGAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")   # control characters a workbook cell refuses
-
-
-def _text(v):
-    """A cell's value: numbers stay numbers, text is cut to what a cell holds."""
-    if v is None:
-        return ""
-    if isinstance(v, (int, float)) and not isinstance(v, bool):
-        return v
-    s = _ILLEGAL.sub(" ", str(v))
-    return s if len(s) <= CELL_MAX else s[:CELL_MAX - 20] + " ... (cut; see JSON)"
-
-
-def csv_safe(v):
-    """A CSV cell that a spreadsheet opens as text, never as a formula (OWASP CSV injection),
-    leading spaces included: a spreadsheet may trim them before it reads the cell."""
-    v = _text(v)
-    return "'" + v if isinstance(v, str) and v.lstrip(" ").startswith(FORMULA_START) else v
-
-
 def write_csv(rep, path):
-    rows = finding_rows(rep) + cve_rows(rep, "unconfirmed", "unconfirmed")
-    with open(path, "w", encoding="utf-8-sig", newline="") as fh:     # the BOM lets Excel read UTF-8
-        w = csv.writer(fh)
-        w.writerow(COLUMNS)
-        for r in rows:
-            w.writerow([csv_safe(r.get(k)) for k in COLUMNS])
-    return path
-
-
-def _sheet(wb, title, columns, rows, widths=None, links=()):
-    from openpyxl.styles import Alignment, Font
-    from openpyxl.utils import get_column_letter
-    ws = wb.create_sheet(title)
-    ws.append(list(columns))
-    for cell in ws[1]:
-        cell.font = Font(bold=True)
-    for r in rows:
-        ws.append([""] * len(columns))
-        row = ws.max_row
-        for i, k in enumerate(columns, 1):
-            cell = ws.cell(row=row, column=i)
-            v = _text(r.get(k))
-            if k in links and isinstance(v, str) and v.startswith("https://"):
-                cell.value = v
-                cell.hyperlink = v
-                cell.style = "Hyperlink"
-                continue
-            cell.value = v
-            if isinstance(v, str):
-                cell.data_type = "s"            # text that starts with '=' is not a formula
-            cell.alignment = Alignment(wrap_text=True, vertical="top")
-    for i, k in enumerate(columns, 1):
-        ws.column_dimensions[get_column_letter(i)].width = (widths or {}).get(k, 18)
-    ws.freeze_panes = "A2"
-    ws.auto_filter.ref = f"A1:{get_column_letter(len(columns))}{max(ws.max_row, 1)}"
-    return ws
+    return tablefile.write_csv(path, COLUMNS, finding_rows(rep) + cve_rows(rep, "unconfirmed", "unconfirmed"))
 
 
 def write_xlsx(rep, path, openpyxl):
     wb = openpyxl.Workbook()
     wb.remove(wb.active)
-    _sheet(wb, "Summary", ("Item", "Value"), [{"Item": k, "Value": v} for k, v in summary_rows(rep)],
-           {"Item": 34, "Value": 120})
-    _sheet(wb, "Findings", COLUMNS, finding_rows(rep), WIDTHS, LINKS)
-    _sheet(wb, "Upgrade plan", UPGRADE_COLUMNS, upgrade_rows(rep),
-           {"Upgrade path": 60, "No fixed release": 50, "End of security support": 60, "Look up fixed releases": 30},
-           {"Look up fixed releases"})
-    _sheet(wb, "Unconfirmed", COLUMNS, cve_rows(rep, "unconfirmed", "unconfirmed"), WIDTHS, LINKS)
+    tablefile.sheet(wb, "Summary", ("Item", "Value"), [{"Item": k, "Value": v} for k, v in summary_rows(rep)],
+                    {"Item": 34, "Value": 120})
+    tablefile.sheet(wb, "Findings", COLUMNS, finding_rows(rep), WIDTHS, LINKS)
+    tablefile.sheet(wb, "Upgrade plan", UPGRADE_COLUMNS, upgrade_rows(rep),
+                    {"Upgrade path": 60, "No fixed release": 50, "End of security support": 60,
+                     "Look up fixed releases": 30},
+                    {"Look up fixed releases"})
+    tablefile.sheet(wb, "Unconfirmed", COLUMNS, cve_rows(rep, "unconfirmed", "unconfirmed"), WIDTHS, LINKS)
     wb.properties.title = report._title(rep)
     wb.save(path)
     return path
@@ -307,7 +242,7 @@ def write_xlsx(rep, path, openpyxl):
 def write(rep, out, stamp):
     """Write <stamp>.xlsx, or <stamp>.csv without openpyxl. Returns {kind, path[, how]}: how says
     why there is no workbook (the package missing, or the file could not be written)."""
-    xl = _openpyxl()
+    xl = tablefile.openpyxl()
     kind = "xlsx" if xl else "csv"
     path = out / f"{stamp}.{kind}"
     try:

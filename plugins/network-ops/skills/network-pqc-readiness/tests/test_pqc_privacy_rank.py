@@ -271,7 +271,10 @@ def test_the_ranking_follows_the_five_steps_and_two_runs_agree(make, skill):  # 
     why = {(f["device"], f["name"]): f["rank_reason"] for f in got["findings"]}
     assert "What it crosses is not known" in why[THIRD, "Tunnel5 to 10.1.1.2"] and "stays inside" in why[THIRD, "Tunnel30 to 10.1.1.3"]
     page = vpn.page_of(got)
-    assert page.index(f"Tunnel10 to {C}") < page.index("Tunnel5 to 10.1.1.2") < page.index("Certificates and host keys</h2>")
+    assert page.index(f"Tunnel10 to {C}") < page.index("Tunnel5 to 10.1.1.2") < page.index("What is left, by use of encryption</h2>")
+    # certificates never fill the top five, and the workbook has every finding in the same order
+    assert not any("ertificates" in i["what"] for i in got["top_five"])
+    assert [r["Order"] or None for r in lab.sheet(got)] == ranks
 
     path = Path(skill.first["findings_file"])
     for seed in range(4):

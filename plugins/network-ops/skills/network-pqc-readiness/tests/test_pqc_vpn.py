@@ -361,7 +361,7 @@ def test_live_output_proves_a_vpn_to_a_far_end_outside_the_inventory(make, audit
     f, = vpns(got)
     assert f["status"] == "Confirmed in use" and f["vpn"]["protected"] == "yes"
     assert [s["address"] for s in got["seen_not_audited"]] == [B]
-    assert "live output of 2026-12-22 09:00" in page_of(got)
+    assert "live output of 2026-12-22 09:00" in " ".join(r["Proof"] for r in lab.sheet(got) if r["Use of encryption"] == "VPN")
 
 
 # ---------- live output ----------
@@ -430,7 +430,7 @@ def test_supplied_output_proves_the_vpn_and_is_marked_as_supplied(supply, audit)
     assert f["status"] == "Confirmed in use"
     rows = f["vpn"]["ends"][0]["phases"]["first_exchange"]["evidence"]
     assert rows[0]["supplied_by_engineer"] is True and rows[0]["taken"] == "2026-12-23T08:00"
-    assert "run and supplied by the engineer" in page_of(got)
+    assert "supplied by the engineer" in " ".join(r["Proof"] for r in lab.sheet(got) if r["Use of encryption"] == "VPN")
 
 
 @pytest.mark.parametrize("secret", [f"SK_ei: {KEYS[1]}-{KEYS[2]}", f"  key: {KEYS[1][:16]}-{KEYS[2][:16]}", KEYS[0],

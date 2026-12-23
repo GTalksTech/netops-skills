@@ -48,7 +48,69 @@ def test_lldp_arista_style():
           - Port ID     : "Ethernet2"
           - System Name: "leaf-02.lab"
         """)
-    assert p.lldp(text) == [{"remote": "leaf-02", "local_intf": "Ethernet1", "remote_intf": "Ethernet2", "platform": ""}]
+    assert p.lldp(text) == [{"remote": "leaf-02", "local_intf": "Ethernet1", "remote_intf": "Ethernet2", "platform": "",
+                             "address": "", "capabilities": [], "description": ""}]
+
+
+LAB = Path(__file__).resolve().parents[2] / "skills" / "network-vuln-scan" / "tests" / "fixtures" / "lab-v2"
+
+
+def test_cdp_from_the_lab_gives_address_capabilities_and_version_text():
+    [n] = p.cdp((LAB / "hq-edge-rtr-01" / "show-cdp-neighbors-detail.txt").read_text(encoding="utf-8"))
+    assert (n["remote"], n["platform"], n["address"], n["capabilities"]) == (
+        "isp-rtr-01", "Linux Unix", "198.51.100.1", ["Router"])
+    assert n["description"].startswith("Cisco IOS Software [IOSXE]")
+
+
+# Format from Cisco documentation (no NX-OS in the lab).
+NXOS_CDP = """----------------------------------------
+Device ID:dc-sw-02(FDO00000001)
+System Name: dc-sw-02
+
+Interface address(es):
+    IPv4 Address: 10.0.5.2
+Platform: N9K-C93180YC-EX, Capabilities: Router Switch IGMP Filtering Supports-STP-Dispute
+Interface: Ethernet1/1, Port ID (outgoing port): Ethernet1/2
+Holdtime: 130 sec
+
+Version:
+Cisco Nexus Operating System (NX-OS) Software, Version 9.3(5)
+
+Advertisement Version: 2
+Mgmt address(es):
+    IPv4 Address: 192.0.2.12
+"""
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_cdp_prefers_the_management_address(newline):
+    text = NXOS_CDP.replace("\n", newline)
+    [n] = p.cdp(text)
+    assert (n["remote"], n["address"], n["platform"]) == ("dc-sw-02", "192.0.2.12", "N9K-C93180YC-EX")
+    assert n["capabilities"][:2] == ["Router", "Switch"] and "NX-OS" in n["description"]
+    [n] = p.cdp(text.split("Mgmt address")[0])
+    assert n["address"] == "10.0.5.2"
+    [n] = p.cdp(text.replace("192.0.2.12", "0.0.0.0"))
+    assert n["address"] == "10.0.5.2"
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_lldp_gives_address_enabled_capabilities_and_description(newline):
+    ios = ("Local Intf: Gi1/0/1\nChassis id: aabb.cc00.0100\nPort id: Gi0/1\nSystem Name: acc-sw-02.lab.example\n\n"
+           "System Description: \nCisco IOS Software, C2960X Software, Version 15.2(7)E\nCompiled by someone\n\n"
+           "Time remaining: 96 seconds\nSystem Capabilities: B,R\nEnabled Capabilities: B\n"
+           "Management Addresses:\n    IP: 10.0.0.22\nVlan ID: 1\n")
+    [n] = p.lldp(ios.replace("\n", newline))
+    assert (n["address"], n["capabilities"], n["platform"]) == ("10.0.0.22", ["B"], "")
+    assert n["description"] == "Cisco IOS Software, C2960X Software, Version 15.2(7)E Compiled by someone"
+    eos = ('Interface Ethernet1 detected 1 LLDP neighbors:\n\n  Neighbor 001c.7300.0001/"Ethernet2", age 12 seconds\n'
+           '  - Port ID     : "Ethernet2"\n  - System Name: "leaf-02.lab"\n'
+           '  - System Description: "Arista Networks EOS version 4.30.1F"\n'
+           "  - System Capabilities : Bridge, Router\n    Enabled Capabilities: Bridge, Router\n"
+           "  - Management Address Subtype: IPv4 (1)\n    Management Address        : 10.0.0.32\n")
+    [n] = p.lldp(eos.replace("\n", newline))
+    assert (n["address"], n["capabilities"]) == ("10.0.0.32", ["B", "R"])
+    assert n["description"].startswith("Arista Networks EOS version 4.30.1F")
 
 
 def test_vlan_brief_wrapped_ports_and_reserved_vlans():

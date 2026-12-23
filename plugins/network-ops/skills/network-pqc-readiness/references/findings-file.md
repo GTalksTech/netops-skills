@@ -71,6 +71,7 @@ A VPN has no `post_quantum` of its own: see [VPNs](#vpns-one-entry-per-end).
 - `absent`: `[{"file", "text"}]`, the words you searched for that the saved file does not hold. The
   script searches again. Only the files in the use's `look_in` count, and never one that leaves out
   settings at their default (FortiGate's `show.txt`): a missing line there means nothing.
+  A config that may be cut short (no closing `end`) can't show that a use is off: answer `unconfirmed`.
 
 **`unconfirmed`** is the right answer whenever the saved output does not settle it. A file that was
 never saved proves nothing. It needs `settled_by`: what would settle it, such as the exact show

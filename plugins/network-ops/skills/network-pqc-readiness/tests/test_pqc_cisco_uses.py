@@ -188,7 +188,23 @@ def test_each_vpn_is_listed_with_its_far_end_that_no_inventory_device_has(tmp_pa
     assert f"VPN on {HW}: Tunnel10 to 203.0.113.5" in page and "203.0.113.9, is no address of an inventory device" in page
 
 
+def test_a_config_that_was_cut_short_never_shows_that_a_use_is_off(tmp_path, audit):
+    repo, answer = lab.network(tmp_path, only=(LAB,)), off("ntp_auth", "ntp authentication-key")
+    code, got = audit(repo, answer)
+    assert code == 0 and [f["answer"] for f in got["findings"] if f["use"] == "ntp_auth"] == ["not in use"]
+    (repo / "hq" / LAB / CFG).write_text("hostname x\ninterface Gig", encoding="utf-8")
+    code, got = audit(repo, answer)
+    assert code == 1
+    assert [r["use"] for r in got["rejected"] if "cut short" in r["reason"]] == ["ntp_auth"]
+
+
 # ---------- certificates ----------
+def test_a_host_key_the_device_does_not_have_is_not_listed(tmp_path, first_pass):
+    none = "SSH Enabled - version 2.0\nIOS Keys in SECSH format(ssh-ec, base64 encoded): NONE\n"
+    got = first_pass(made_up(tmp_path, "hostname x\nend\n", **{SSH: none}))
+    assert got["devices"][0]["certificates"] == []
+
+
 def keys(got):
     return [(c["what"], c["name"], c["type"], c["size"], c["expires"]) for c in got["devices"][0]["certificates"]]
 

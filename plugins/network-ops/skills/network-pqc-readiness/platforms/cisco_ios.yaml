@@ -7,6 +7,8 @@
 #   vendor_domains:  the vendor's own sites; a page anywhere else is rejected as a source
 #   release_built:   {file, regex, format}: where the device prints the day its release was built, and
 #                    how the date is written. A vendor page saved before that day gets a warning
+#   ends_with:       {start of a command: regex}: how that output's last line reads. Without it the file
+#                    may be cut short, and a missing line there never means off
 #   virtual_images:  [{name, file, regex}]: a saved line that marks a virtual image. It is not a
 #                    hardware model, so its model and release are not checked as a pair
 #   saved_keys:      [{file, reader}]: saved files that hold certificates or host keys, and the reader
@@ -28,6 +30,7 @@ os: IOS XE
 notes: references/cisco-ios-xe.md
 vendor_domains: [cisco.com]
 release_built: {file: show-version.txt, regex: '^Compiled \w{3} (\d{1,2}-\w{3}-\d{2})\b', format: '%d-%b-%y'}
+ends_with: {show running-config: '^end$'}
 virtual_images:
   # seen in the lab (CML)
   - {name: IOL (Cisco Modeling Labs), file: show-version.txt, regex: 'X86_64BI_LINUX'}

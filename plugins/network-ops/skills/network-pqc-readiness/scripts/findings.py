@@ -102,9 +102,22 @@ def _evidence(device, items, problems):
     return out
 
 
-def _absent(device, items, files, hiding, problems):
+def _cut_short(device, look_in, platform):
+    """The saved files that don't end the way the platform ends that output (ends_with): the rest may
+    be missing, so a missing line there never means off."""
+    out = []
+    for x in look_in:
+        rx = next((v for k, v in (platform.get("ends_with") or {}).items() if x["command"].startswith(k)), None)
+        lines = [ln for ln in _saved_lines(device, x["file"]) or [] if ln.strip()] if rx else []
+        if lines and _text(lines[0]) != NO_OUTPUT and not re.search(rx, lines[-1]):
+            out.append(x["file"])
+    return out
+
+
+def _absent(device, items, files, hiding, cut, problems):
     """The searched-for words that are not in the saved files this use rests on. hiding: the files
-    that leave out settings at their default, where a missing line proves nothing."""
+    that leave out settings at their default, where a missing line proves nothing. cut: the files that
+    may be cut short, where it proves nothing either."""
     out = []
     for e in _dicts(items):
         want, name = _text(e.get("text")), e.get("file")
@@ -116,6 +129,9 @@ def _absent(device, items, files, hiding, problems):
             problems.append(f"{_short(name)} can't show that this use is off (use one of: {', '.join(files)})")
         elif not lines or not any(ln.strip() for ln in lines) or (hiding and _text(lines[0]) == NO_OUTPUT):
             problems.append(f"{name} is not saved for this device, so it can't show that this use is off")
+        elif name in cut:
+            problems.append(f"the saved {name} does not end the way it should, so it may be cut short and a missing line "
+                            "there never means off: answer unconfirmed, or take a new snapshot")
         elif len(want) < 3:
             problems.append("absent needs the words you searched for in text")
         elif any(want.lower() in _text(ln).lower() for ln in lines):
@@ -405,7 +421,8 @@ def _finding(f, device, use, platform, must_change, vendor, wrong_pair, problems
             problems.append("an unconfirmed answer must say what settles it (settled_by)")
         out.update(status=UNCONFIRMED, settled_by=_clean(f.get("settled_by")), lead=_clean(f.get("lead")) or None)
     elif said == NOT_IN_USE:
-        out["absent"] = _absent(device, f.get("absent"), files, hiding, problems)
+        out["absent"] = _absent(device, f.get("absent"), files, hiding, _cut_short(device, look_in, platform),
+                                problems)
         for e in out["evidence"]:
             if e["file"] in hiding and not e["text"].startswith(("set ", "unset ")):
                 problems.append(f"\"{_short(e['text'], prose=False)}\" is not a setting, so it can't turn this use off")

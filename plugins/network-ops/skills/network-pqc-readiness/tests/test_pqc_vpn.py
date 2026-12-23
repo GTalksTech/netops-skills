@@ -87,7 +87,7 @@ def make(tmp_path):
             rows.append(f"  - {{name: {name}, site: hq, device_type: {kind}}}")
             (repo / "hq" / name).mkdir(parents=True)
             for fn, text in files.items():
-                (repo / "hq" / name / fn).write_text(text, encoding="utf-8")
+                (repo / "hq" / name / fn).write_text(lab.whole(fn, text), encoding="utf-8")
         (repo / "inventory.yaml").write_text("devices:\n" + "\n".join(rows) + "\n", encoding="utf-8")
         for name, files in (state or {}).items():
             folder = repo / ".snapshot" / "state" / "hq" / name

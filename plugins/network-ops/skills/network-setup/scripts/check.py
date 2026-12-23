@@ -104,6 +104,16 @@ def read_inventory(repo):
     return item("inventory", "ready", f"{len(devices)} device(s) in {path}"), inv, devices
 
 
+def found_by_discovery(repo):
+    """What discover.py found and has not saved yet, for the inventory item's detail."""
+    try:
+        with open(repo / ".snapshot" / "setup" / "discovery.json", encoding="utf-8") as f:
+            count = len(json.load(f)["devices"])
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        return ""
+    return f"; discovery has already logged in to {count} device(s) (discover.py --status)" if count else ""
+
+
 def check_passwords(inv, devices, extra):
     """One item for every password the devices need (and any asked for by name)."""
     import credentials
@@ -111,7 +121,7 @@ def check_passwords(inv, devices, extra):
     names = list(dict.fromkeys(names + extra))
     nameless = [str(d.get("name")) for d in devices if not (d.get("credential") or d.get("username"))]
     if not names and not nameless:
-        return item("password", "waiting", "checked once the inventory names an account")
+        return item("password", "waiting", "to check it before there is an inventory, add --credential USERNAME")
     try:
         creds = credentials.Credentials(inv.get("credentials"))
     except credentials.CredentialError as e:
@@ -189,7 +199,7 @@ def report(repo=None, network=None, names=()):
         items.append(check_packages())
     later = [("snapshot_repo", "checked once the packages are installed"),
              ("inventory", "checked once the snapshot repo is chosen"),
-             ("password", "checked once the inventory names an account"),
+             ("password", "to check it before there is an inventory, add --credential USERNAME"),
              ("login", "tested once the inventory and a password are ready")]
     folder, inv, devices = None, {}, []
     if len(items) == 3 and items[2]["status"] == "ready":
@@ -198,12 +208,16 @@ def report(repo=None, network=None, names=()):
         later = later[1:]
         if folder:
             found, inv, devices = read_inventory(folder)
+            if not devices:
+                found["detail"] += found_by_discovery(folder)
             items.append(found)
             later = later[1:]
         if devices or names:
             password = check_passwords(inv, devices, list(names))
             items += [item(i, "waiting", why) for i, why in later if i not in ("password", "login")] + [password]
             later = later[-1:]
+            if not devices:     # discovery logs in, so the password comes before the inventory it builds
+                items[-2:] = [items[-1], items[-2]]
             if devices and password["status"] == "ready":
                 items.append(check_login(folder, devices, repo, network))
                 later = []

@@ -13,9 +13,11 @@
 # GitHub:       github.com/GTalksTech/netops-skills (plugins/network-ops)
 # Notes:        One attempt per device, never a retry, and every connection is closed. `work` runs
 #               snapshotfiles.check_command on each command right before sending it. Each result is
-#               {device, host, credential, username, status, reason, value, stopped}, in the order
-#               of the jobs; stopped: the round gave up on that password. status is ok, login_refused, timed_out, unknown_platform, no_password, failed
-#               or not_tried. No reason ever holds a password.
+#               {device, host, credential, username, status, reason, value, error, stopped}, in the
+#               order of the jobs; stopped: the round gave up on that password; error: the exception,
+#               for the calling script only, never to be printed as it is. status is ok, login_refused,
+#               timed_out, unknown_platform, no_password, failed or not_tried. No reason ever holds a
+#               password. limit=1 tries one device at a time until the password has worked once.
 # ============================================================
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -72,6 +74,10 @@ def prepare(devices, creds):
         except credentials.CredentialError as e:
             job.problem = ("no_password", str(e))
     return jobs
+
+
+def _devices(n):
+    return f"{n} device{'' if n == 1 else 's'}"
 
 
 def _is(error, *names):
@@ -154,7 +160,7 @@ class _Round:
 
 
 def _one(job, work, state, timeout):
-    """(status, reason, value) of one login."""
+    """(status, reason, value, error) of one login."""
     worked = refused = False
     try:
         params = {**devicelogin.conn_params(job.device, job.profile, job.password),
@@ -165,13 +171,13 @@ def _one(job, work, state, timeout):
         status, reason = _why_no_login(e, job)
         refused = status == "login_refused"
         worked = isinstance(e, ReadOnlyRefused)  # the guard looks only after the password was accepted
-        return status, reason, None
+        return status, reason, None, e
     finally:
         state.answered(job.credential, worked=worked, refused=refused)
     try:
-        return "ok", None, work(conn, job)
+        return "ok", None, work(conn, job), None
     except Exception as e:  # one bad device never stops the round
-        return "failed", f"logged in, but then: {_line(e, job.password)}", None
+        return "failed", f"logged in, but then: {_line(e, job.password)}", None, e
     finally:
         try:
             conn.disconnect()
@@ -179,11 +185,13 @@ def _one(job, work, state, timeout):
             pass
 
 
-def run(jobs, work, workers=WORKERS, limit=REFUSED_LIMIT, connect_timeout=CONNECT_TIMEOUT):
-    """Log in to every job's device once and call work(conn, job) on it. One result per job."""
+def run(jobs, work, workers=WORKERS, limit=REFUSED_LIMIT, connect_timeout=CONNECT_TIMEOUT, on_result=None):
+    """Log in to every job's device once and call work(conn, job) on it. One result per job.
+    on_result(job, status, value, error) is called as each login ends, from the thread that made it, so
+    a caller can keep what is done if the run is stopped halfway."""
     jobs, limit = list(jobs), max(1, limit)
     state = _Round(jobs, limit)
-    done = [j.problem and (*j.problem, None) for j in jobs]
+    done = [j.problem and (*j.problem, None, None) for j in jobs]
 
     def worker():
         while True:
@@ -192,8 +200,10 @@ def run(jobs, work, workers=WORKERS, limit=REFUSED_LIMIT, connect_timeout=CONNEC
                 return
             i, log_in = found
             done[i] = _one(jobs[i], work, state, connect_timeout) if log_in else (
-                "not_tried", f"{limit} devices refused the login for credential '{jobs[i].credential}' and none "
-                "accepted it, so no more were tried: this keeps the account from being locked", None)
+                "not_tried", f"{_devices(limit)} refused the login for credential '{jobs[i].credential}' and none "
+                "accepted it, so no more were tried: this keeps the account from being locked", None, None)
+            if on_result:
+                on_result(jobs[i], done[i][0], *done[i][2:])
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
         running = [pool.submit(worker) for _ in range(min(max(1, workers), len(jobs)))]
@@ -205,8 +215,8 @@ def run(jobs, work, workers=WORKERS, limit=REFUSED_LIMIT, connect_timeout=CONNEC
             raise
     return [{"device": str(j.device.get("name")), "host": str(j.device.get("host")), "credential": j.credential,
              "username": j.device.get("username"), "status": status, "reason": reason, "value": value,
-             "stopped": state.is_stopped(j.credential)}
-            for j, (status, reason, value) in zip(jobs, done)]
+             "error": error, "stopped": state.is_stopped(j.credential)}
+            for j, (status, reason, value, error) in zip(jobs, done)]
 
 
 def stopped(results):
@@ -217,7 +227,7 @@ def stopped(results):
             s = out.setdefault(r["credential"], {"credential": r["credential"], "refused_by": [], "not_tried": []})
             s["refused_by" if r["status"] == "login_refused" else "not_tried"].append(r["device"])
     for s in out.values():
-        s["why"] = (f"{len(s['refused_by'])} devices refused the login for '{s['credential']}' and none accepted it. "
+        s["why"] = (f"{_devices(len(s['refused_by']))} refused the login for '{s['credential']}' and none accepted it. "
                     "No more logins were started with it, to keep the account from being locked. Correct the username or "
                     "the stored password before trying again.")
     return list(out.values())

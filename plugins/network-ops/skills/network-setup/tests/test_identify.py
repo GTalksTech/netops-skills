@@ -169,3 +169,10 @@ def test_neighbors_are_yes_exactly_where_discover_can_read_them():
     for name, status in identify.DISCOVERY.items():
         usable, _ = discover.neighbor_commands(devicelogin.load_profile(name))
         assert (status["neighbors"] == "yes") == bool(usable), name
+
+
+def test_the_readme_table_says_what_the_code_says():
+    readme = (Path(__file__).resolve().parents[3] / "README.md").read_text(encoding="utf-8")
+    for name, s in identify.DISCOVERY.items():
+        cells = " | ".join(s[k].capitalize() for k in ("version", "neighbor", "neighbors"))
+        assert f"(`{name}`) | {cells} |" in readme, name

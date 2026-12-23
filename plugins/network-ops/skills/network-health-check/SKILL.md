@@ -9,6 +9,8 @@ One question: is the network healthy right now? You collect with the network-sna
 read what it saved, run every check in `checks.md` (in this folder) using the files that
 `vendors.md` names for each device's vendor, and write a report.
 
+First time here? `/network-ops:network-setup` gets everything ready.
+
 ## Rules
 
 - Read-only. Never configure a device and never run device commands yourself (SSH, Netmiko, an

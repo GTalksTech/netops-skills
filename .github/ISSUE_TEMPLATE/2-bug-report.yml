@@ -12,6 +12,7 @@ body:
     attributes:
       label: Skill
       options:
+        - network-setup
         - network-snapshot
         - network-health-check
         - network-push

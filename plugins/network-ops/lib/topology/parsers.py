@@ -122,11 +122,11 @@ def lldp_enabled(text):
 
 
 def lldp(text):
-    """show lldp neighbors detail: IOS/IOS-XE/NX-OS style ("Local Intf:") and Arista style
+    """show lldp neighbors detail: IOS/IOS-XE style ("Local Intf:") and Arista style
     ("Interface X detected"): [{remote, local_intf, remote_intf, platform, address, capabilities,
     description}]. platform is always "" (LLDP has no such field); capabilities are the enabled ones
     as letters (B bridge, R router, W access point, T phone, S station); description is the
-    system description. Other vendors: not read yet."""
+    system description. Other platforms, NX-OS among them: not read yet."""
     out = []
     if not lldp_enabled(text):
         return out

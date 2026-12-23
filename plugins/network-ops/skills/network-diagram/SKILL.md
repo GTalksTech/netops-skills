@@ -16,6 +16,9 @@ Files in this skill's folder:
 - `scripts/drawio.py`: draws the pages. Parsers and link finding live in the plugin's shared
   library (`lib/topology`, `lib/devicetags`), shared with the other network-ops skills.
 
+First time here, with no snapshots yet? `/network-ops:network-setup` gets everything ready. A
+spreadsheet of links needs no setup.
+
 ## Rules
 
 - Read-only. Never configure a device and never connect to one (no SSH, API or MCP calls to

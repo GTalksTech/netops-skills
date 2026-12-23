@@ -5,11 +5,14 @@ you get every skill, including the ones that ship with future videos.
 
 | Skill | What it does |
 |---|---|
+| network-setup | Start here. Gets everything ready: checks what is missing, finds your devices from one address over CDP and LLDP (it logs in only to the ones you approve), tests the logins and offers the first snapshot. Never changes a device. New: not run in a lab yet |
 | network-snapshot | Read-only snapshot of every device, saved to git, with what changed since last time, plus ARP, MAC and DHCP tables and a host table of where each address sits |
 | network-push | Puts an approved change on the network: shows every switch command in the approval prompt, pushes one device at a time (descriptions can batch) with a separate change account, stops on errors, logs what it sent |
 | network-health-check | Is the network healthy right now: whole network, one site or one device. Read-only; findings worst first with evidence and fix, then what checked out healthy |
 | network-vuln-scan | Read-only vulnerability scan from your snapshots: CVEs on the versions you run, whether the affected feature faces the internet, and what to patch first (preview) |
 | network-diagram | Editable draw.io diagram from your snapshots and/or a spreadsheet of links: physical, subnet and VLAN pages, including the firewalls and tunnels CDP/LLDP can't see, spanning-tree roots and blocked ports, and OSPF/EIGRP/BGP adjacencies. Read-only; kept in git next to the snapshots |
+
+First time? Run `/network-ops:network-setup`.
 
 ## network-snapshot
 
@@ -205,6 +208,13 @@ unattended too, see [network-vuln-scan, Fully automatic](#fully-automatic-option
 
 ## Set up (once)
 
+Run `/network-ops:network-setup`. It checks what is already in place and helps with the rest: the
+Python packages, the snapshot repo, a read-only account, the password, the inventory and a login test.
+Give it the address of one core device and it finds the others through CDP and LLDP, one hop at a time,
+logging in only to addresses you approve. Rerun it any time to add devices or find out what is wrong.
+
+To do it by hand instead:
+
 1. **A read-only account on every device.** The recipes are in
    [accounts.md](skills/network-setup/references/accounts.md). The skill never configures
    anything, but a read-only account means it can't, even by mistake.
@@ -311,6 +321,29 @@ it.
 | Dell EMC OS10 | `dell_os10` | Untested: written from Dell docs |
 | HPE ArubaOS-Switch | `hp_procurve` | Untested: written from HPE Aruba docs |
 | Nokia SR OS | `nokia_sros` | Untested: written from Nokia docs |
+
+**Finding devices (network-setup).** network-setup itself has not been run in a lab yet, so discovery
+is untested on every platform. This is what each one's recognition was checked against, and whether
+its neighbor list can be read. Where it can't, the device is still added and you name its neighbors.
+
+| Platform | Recognized after login | Recognized as a neighbor | Its neighbors are read |
+|---|---|---|---|
+| Cisco IOS / IOS-XE (`cisco_ios`) | Lab output | Lab output | Yes |
+| Cisco NX-OS (`cisco_nxos`) | Public sample output | Public sample output | Yes |
+| Cisco ASA (`cisco_asa`) | Documented output | Unconfirmed | None |
+| Arista EOS (`arista_eos`) | Public sample output | Documented output | Yes |
+| Juniper Junos (`juniper_junos`) | Public sample output | Public sample output | Not yet |
+| Fortinet FortiGate (`fortinet`) | Documented output | Unconfirmed | Not yet |
+| Palo Alto PAN-OS (`paloalto_panos`) | Documented output | Public sample output | Not yet |
+| HPE Aruba AOS-CX (`aruba_aoscx`) | Documented output | Public sample output | Not yet |
+| HPE ArubaOS-Switch (`hp_procurve`) | Public sample output | Public sample output | Not yet |
+| Dell EMC OS10 (`dell_os10`) | Documented output | Unconfirmed | Not yet |
+| Extreme EXOS (`extreme_exos`) | Documented output | Unconfirmed | Not yet |
+| Huawei VRP (`huawei_vrp`) | Public sample output | Public sample output | Not yet |
+| Nokia SR OS (`nokia_sros`) | Documented output | Unconfirmed | Not yet |
+
+Lab output was saved from our lab, documented output is printed in a vendor document, public samples
+are ntc-templates test files that users sent in, and unconfirmed means no source was found.
 
 Untested means the commands come from the vendor's documentation but haven't run on a device yet.
 Lab-tested means they ran on a virtual image (CML, containerlab, a vendor VM). Tested means real

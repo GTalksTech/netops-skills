@@ -35,6 +35,8 @@ when the user has more than one; the run prints `Snapshot repo: <path> (network:
 stderr). Pushes work only on `cisco_ios` (lab-tested for pushes
 today); anything else is refused.
 
+First time here? `/network-ops:network-setup` gets everything ready.
+
 ## Rules
 
 - Only push from an approved change plan. If there is no plan, or the user hasn't approved it,
@@ -57,7 +59,8 @@ If a run exits with code 3, something it needs is missing and nothing was sent: 
 `message` from the last line on stderr (JSON). When it names `/network-ops:network-setup`, start
 that skill, then run again.
 
-The change account's password goes into the OS credential store once:
+The change account's password goes into the OS credential store once. The user runs this in their own
+terminal, not in the chat and not with the `!` prefix:
 `python <this skill>/scripts/push.py --set-credential admin`
 It can come from `NETOPS_SECRET_ADMIN` or the inventory's vault command instead (plugin README,
 Credentials). Never ask for, print or write it.

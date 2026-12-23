@@ -8,6 +8,8 @@
 # Usage:        python readiness.py run [--repo DIR | --network NAME] [--site S | --device D]
 #                                       [--folder DIR]   (the answer to the first-run question)
 #                                       [--judged]       (second pass, after the findings are written)
+#                                       [--run-missing | --skip-missing]   (the answer to the
+#                                       missing-output question)
 # Output:       One JSON document on stdout. status: question, judge, rejected or done.
 #               Exit code: 0; 1 findings rejected; 2 bad arguments, inventory or folder; 3 no
 #               snapshot repo.
@@ -15,10 +17,12 @@
 #               the run finishes and what rested on a page is unconfirmed.
 # Author:       G Talks Tech
 # GitHub:       github.com/GTalksTech/netops-skills (plugins/network-ops)
-# Notes:        Never contacts a network device. Files: catalog.py the skill's settings,
+# Notes:        Never contacts a network device itself. When an answer needs output the snapshot lacks,
+#               the second pass asks; on a yes network-snapshot runs the commands the question showed
+#               and the first pass comes again. Files: catalog.py the skill's settings,
 #               pqcdevices.py devices and snapshot age, findings.py the checks and statuses,
-#               vendorpages.py the only internet access, pqcfolder.py the data folder,
-#               pqcreport.py the report files.
+#               vendorpages.py the only internet access, missingcommands.py the missing-output
+#               question, pqcfolder.py the data folder, pqcreport.py the report files.
 # ============================================================
 import argparse
 import datetime as dt
@@ -32,6 +36,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import catalog  # noqa: E402
 import findings  # noqa: E402
+import missingcommands  # noqa: E402
 import pluginlib  # noqa: E402,F401  (puts the network-ops lib on the path)
 import pqcdevices  # noqa: E402
 import pqcfolder  # noqa: E402
@@ -45,6 +50,9 @@ HOW = ("Read findings_format and each platform's notes. For every device answer 
        "findings_file, replacing any older one, then run the same command with --judged added.")
 HOW_AGAIN = ("Nothing was reported. Correct each rejected answer in the findings file from the saved output or the "
              "vendor's page, or answer unconfirmed when nothing settles it. Then run the same command again.")
+HOW_NEW = ("The commands the user said yes to were run. Read each device's asked_output as well as its other saved files, "
+           "judge every answer that output bears on again, and take those commands out of the findings file. Then run the "
+           "same command with --judged and without --run-missing. missing_output lists what was refused or did not run.")
 
 
 def _now():
@@ -97,20 +105,36 @@ def run(args, loc):
     if ask:
         return ask, 0
     now = _now()
+    audit, notes = missingcommands.Audit(folder["path"], repo), []
+    judged, new_output = args.judged or args.skip_missing, False
+    if args.run_missing:
+        ran = audit.run(covered)
+        new_output = any(r["result"] == missingcommands.SAVED for r in ran)
+        judged = judged or bool(ran)        # nothing new to read: straight on to the report
+        if new_output:
+            judged = False
+            covered, others = pqcdevices.read(repo, inventory, platforms, args.site, args.device)
+        elif not ran:
+            notes.append(f"{missingcommands.YES}: no question about these devices was open, so nothing ran")
+    elif args.skip_missing and not audit.decline():
+        notes.append(f"{missingcommands.NO}: no question about missing output was open")
+    if covered and not judged and not new_output:
+        audit.begin()
     here = {d["platform"]: platforms[d["platform"]] for d in covered}
     findings_file = folder["path"] / pqcfolder.FINDINGS
     common = {**snapshotrepo.report_fields(loc), "folder": str(folder["path"]), "folder_chosen_by": folder["chosen_by"],
               "snapshot": pqcdevices.snapshot_age(repo, covered + others, now), "not_covered": others,
               "uses_not_covered": {p["name"]: [u for u in uses if u not in p["uses"]] for p in here.values()},
-              "notes": folder["notes"] + [f"{d['name']}: {n}" for d in covered for n in d["notes"]]}
-    if covered and not args.judged:
-        folder["path"].mkdir(parents=True, exist_ok=True)
-        return {"status": "judge", "how": HOW, "findings_file": str(findings_file), "findings_format": str(FORMAT),
+              "missing_output": audit.report(covered),
+              "notes": folder["notes"] + notes + [f"{d['name']}: {n}" for d in covered for n in d["notes"]]}
+    if covered and not judged:
+        return {"status": "judge", "how": HOW_NEW if new_output else HOW,
+                "findings_file": str(findings_file), "findings_format": str(FORMAT),
                 "platforms": {k: {"name": p["name"], "notes": catalog.notes_path(p), "vendor_domains": p["vendor_domains"]}
                               for k, p in here.items()},
                 "uses": {u: {"title": uses[u]["title"], "what": uses[u]["what"]}
                          for u in uses if any(u in p["uses"] for p in here.values())},
-                "devices": covered, **common}, 0
+                "devices": [{**d, "asked_output": audit.output_of(d)} for d in covered], **common}, 0
     result = {"rejected": [], "findings": [], "wrong_pairs": [], "pages_not_opened": []}
     if covered:
         doc, problem = load_findings(findings_file)
@@ -122,14 +146,20 @@ def run(args, loc):
         no_answer = {d["name"]: "" for d in inventory.get("devices") or [] if isinstance(d, dict) and d.get("name")}
         no_answer.update({d["name"]: d["why"] for d in others})
         result = findings.check(doc, covered, uses, platforms, no_answer, vendorpages.Pages())
+        ask, problems = audit.plan(doc, covered)
+        result["rejected"] += problems
         if result["rejected"]:
             return {"status": "rejected", "how": HOW_AGAIN, "rejected": result["rejected"],
                     "findings_file": str(findings_file), "findings_format": str(FORMAT)}, 1
+        if ask:
+            return audit.question(ask), 0
     rep = {"date": now.date().isoformat(), "verdict": verdict(result["findings"], covered), **common,
            "use_titles": {u: v["title"] for u, v in uses.items()},
            "virtual_images": [{"device": d["name"], "image": d["virtual_image"]} for d in covered if d["virtual_image"]],
            **{k: result[k] for k in ("wrong_pairs", "findings", "pages_not_opened")}}
     files = pqcreport.write(rep, folder["path"] / pqcfolder.REPORTS)
+    if covered:
+        audit.finish()
     return {"status": "done", "report": files, **{k: v for k, v in rep.items() if k != "use_titles"}}, 0
 
 
@@ -144,6 +174,12 @@ def main():
     ap.add_argument("--folder", help="the user's answer to the first-run question: keep this network's findings and "
                                      "reports in this folder from now on (saved in the inventory)")
     ap.add_argument("--judged", action="store_true", help="second pass: check the findings file and write the report")
+    missing = ap.add_mutually_exclusive_group()
+    missing.add_argument(missingcommands.YES, action="store_true",
+                         help="the user said yes to the missing-output question: network-snapshot runs the commands it "
+                              "showed, and the first pass comes again with their output")
+    missing.add_argument(missingcommands.NO, action="store_true",
+                         help="the user said no to the missing-output question: nothing runs and the audit finishes")
     args = ap.parse_args()
     try:
         loc = snapshotrepo.resolve(repo=args.repo, network=args.network)

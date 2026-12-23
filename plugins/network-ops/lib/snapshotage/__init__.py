@@ -9,6 +9,8 @@
 #               (<repo>/.snapshot/last-report.json, 'taken', for the devices in 'devices_ok') and the
 #               last commit that changed its folder in the snapshot repo. network-snapshot commits
 #               only what changed, so an unchanged device can look older than it is, never newer.
+#               A commit of a few asked commands (--run-commands) does not count: the rest of the
+#               device's output is as old as it was.
 #               File times are not used: a git clone or copy resets them.
 # ============================================================
 import datetime as dt
@@ -16,6 +18,8 @@ import subprocess
 from pathlib import Path
 
 import snapshotfiles
+
+ASKED = "^snapshot .* asked commands: "      # network-snapshot's commit message for --run-commands
 
 
 def last_report(repo):
@@ -37,7 +41,8 @@ def _git_time(repo, folder):
     if not (Path(repo) / ".git").exists():
         return None
     try:
-        out = subprocess.run(["git", "-C", str(repo), "log", "-1", "--format=%cI", "--", folder],
+        out = subprocess.run(["git", "-C", str(repo), "log", "-1", "--format=%cI", "--invert-grep",
+                              f"--grep={ASKED}", "--", folder],
                              capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
         return None

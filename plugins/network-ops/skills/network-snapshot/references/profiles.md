@@ -19,11 +19,12 @@ and refuses any that breaks the rules below.
 | `commands` | yes | Committed output. The **first** command must be the config: `when:` rules match it |
 | `state_commands` | no | Device state: run by default, never committed. `--no-state` skips them |
 | `health_commands` | no | Run only with `--health` |
+| `prompt` | no | Regex for the prompt that ends a command's output. Set it when Netmiko stops early because the switch name (EXOS) or the prompt (an EOS banner) is also in the output |
 | `invalid_markers` | yes | Text that means the device rejected a command |
 | `no_data_markers` | no | Text that means accepted but nothing to show (`does not exist`, `% BGP not active`) |
 | `privilege` | no | `{cmd, regex}`: the account's privilege level, reported, not saved |
 | `vrfs` | no | `{cmd, regex}`: VRF names from this run's output, for `{vrf}` commands |
-| `host_table` | no | Which host-table readers apply (default: the device type). Today `cisco_ios` and `fortinet` |
+| `host_table` | no | Which host-table readers apply (default: the device type). Today `cisco_ios`, `arista_eos` and `fortinet` |
 | `strip` | no | Regexes: whole lines removed from committed output |
 | `mask` | no | `{pattern, replace}`: parts of lines replaced in committed output (multiline) |
 | `redact_patterns` | no | `{pattern, replace}`: extra secret forms the shared redaction engine misses, applied before it to redacted commands only |
@@ -49,5 +50,5 @@ on a first command that is not a config). A command listed in several classes ru
 Take two runs of the command on an unchanged device and diff them. Strip a line when the whole
 line is a counter or timer; mask the part when the rest of the line matters. Make the
 replacement absorb padding (`( ?) *` then `--\1`) when the masked value changes width, or the
-columns after it shift. Add a test to `tests/test_masks.py` that shows the quiet pair is equal
+columns after it shift. Add a test, to `tests/test_masks.py` or the platform's own test file, that shows the quiet pair is equal
 and a real change still differs.

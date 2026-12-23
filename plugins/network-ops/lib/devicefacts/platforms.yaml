@@ -58,6 +58,19 @@ paloalto_panos:
     model: '^model:\s*(\S+)'
   config: {file: show-config-running.txt, parser: panos}
 
+checkpoint_gaia:
+  # A Security Gateway's Gaia OS. Example line: 'Product version Check Point Gaia R82.20'. The Jumbo
+  # Hotfix take is in show-installer-cpinfo.txt and is not read yet. Both lines below match R82 take 779;
+  # its model is the virtual platform's name.
+  vendor: Check Point
+  kind: firewall
+  version:
+    file: show-version-all.txt
+    regex: '^Product version\s+Check Point Gaia\s+(\S+)'
+    model_file: show-asset-all.txt
+    model: '^Platform:\s*(.+?)\s*$'
+  config: {file: show-configuration.txt, parser: none}
+
 juniper_junos:
   vendor: Juniper
   kind: router_switch          # an SRX is a firewall: set role: firewall on it in the inventory

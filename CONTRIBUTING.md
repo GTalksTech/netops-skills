@@ -25,17 +25,39 @@ Each platform has a status for each skill:
 | Status | Means |
 |---|---|
 | untested | Written from vendor docs, never run on a device |
-| lab-tested | Ran on a virtual image (CML, containerlab, a vendor VM) |
+| lab-tested | Passed the lab check on a virtual image (CML, containerlab, a vendor VM) |
 | tested | Ran on real hardware |
 
 A test report with evidence is how a platform moves up. If you tested it, your GitHub handle
 goes in the profile as `tested_by`.
 
+### What lab-tested takes
+
+The platform passes the [lab check](evals/lab-check/README.md) on a virtual image, and the pull
+request includes the recording it saved. One command takes three snapshots of one device and says
+pass or fail:
+
+1. The device is read with no errors. Every command it rejects is fixed in the profile, or listed
+   with a reason as a limit of the virtual image.
+2. A second snapshot with nothing changed commits nothing.
+3. A third snapshot after one deliberate change, such as an interface description, commits only
+   that change.
+
+No secret value may appear in committed output. The recording has secret values hidden, and the test
+suite replays it on every run, so a later change can't quietly break the platform. Read the
+recording before you commit it: hostnames and addresses stay in.
+
+The snapshot includes health output, so one recording backs the status of both network-snapshot and
+network-health-check. Other skills still use the plain meaning: it ran on a virtual image.
+FortiGate was marked lab-tested before this bar existed and has no recording
+yet. No lab? A test report from your own gear still counts as evidence.
+
 ## The one rule: real evidence
 
 Use AI to write your issue or PR, that's fine and encouraged. The output you paste has to come
 from a real run, in a lab or on a real network. Redact hostnames, IPs, usernames and secrets
-before you paste.
+before you paste. A lab check recording is the one exception: it comes from a lab, so names and
+addresses stay, and its secrets are already hidden.
 
 ## network-push
 

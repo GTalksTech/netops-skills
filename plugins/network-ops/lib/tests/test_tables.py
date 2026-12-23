@@ -172,3 +172,82 @@ def test_neighbor_capabilities_say_whether_it_is_a_network_device():
     assert tables.ios_cdp(phone)[0]["network"] is False
     assert tables.ios_lldp("Local Intf: Gi1/0/8\nSystem Name: ap1\nEnabled Capabilities: W\n")[0]["network"] is False
     assert tables.ios_lldp("Local Intf: Gi1/0/9\n")[0]["network"] is True   # unknown: treated as an uplink
+
+
+EOS_ARP = """Legend:
+ not learned: Associated MAC address is not present in the MAC address table
+Address         Age (sec)  Hardware Addr   Interface
+10.20.0.7         1:12:09  0050.56b3.a2c7  Vlan20, Ethernet7
+10.20.0.8         0:00:03  0050.56b3.a2c8  Vlan20, not learned
+10.20.0.9               -  0050.56b3.a2c9  Vlan20, Port-Channel4
+198.51.100.1      0:00:36  0200.0000.0001  Ethernet49/1
+"""
+EOS_MAC = """          Mac Address Table
+Vlan    Mac Address       Type        Ports      Moves   Last Move
+----    -----------       ----        -----      -----   ---------
+  20    0050.56b3.a2c7    DYNAMIC     Et7        1       2 days, 1:12:09 ago
+  20    0200.0000.00aa    STATIC      Cpu
+  20    0050.56b3.a2c9    DYNAMIC     Po4        3       0:01:40 ago
+Total Mac Addresses for this criterion: 3
+
+          Multicast Mac Address Table
+Vlan    Mac Address       Type        Ports
+----    -----------       ----        -----
+  20    0100.5e01.0203    STATIC      Et7
+"""
+EOS_LLDP = """Interface Ethernet49/1 detected 1 LLDP neighbors:
+
+  Neighbor 0200.0000.0001/"Ethernet1", age 8 seconds
+  - Chassis ID type: MAC address (4)
+    Chassis ID     : 0200.0000.0001
+  - Port ID type: Interface name (5)
+    Port ID     : "Ethernet1"
+  - System Name: "spine-1.example"
+    Enabled Capabilities: Bridge, Router
+  - IEEE802.3 Link Aggregation
+    Port ID                : 0
+
+Interface Ethernet7 detected 2 LLDP neighbors:
+
+  Neighbor 192.0.2.7/"p1", age 1 second
+    Chassis ID     : 192.0.2.7
+    Port ID     : "0050.56b3.a2c7"
+  - System Name: "phone 7"
+    Enabled Capabilities: Bridge, Telephone
+
+  Neighbor 0050.56b3.a2c8/"eth0", age 2 seconds
+    Chassis ID     : 0050.56b3.a2c8
+    Port ID     : "eth0"
+"""
+
+
+def test_eos_arp_names_the_interface_not_the_port_behind_it():
+    rows = tables.eos_arp(EOS_ARP)
+    assert [(r["ip"], r["mac"], r["interface"]) for r in rows] == [
+        ("10.20.0.7", "0050.56b3.a2c7", "Vl20"), ("10.20.0.8", "0050.56b3.a2c8", "Vl20"),
+        ("10.20.0.9", "0050.56b3.a2c9", "Vl20"), ("198.51.100.1", "0200.0000.0001", "Et49/1")]
+    assert not any(r["own"] for r in rows)          # '-' is a static entry here, not the switch's own address
+
+
+def test_eos_mac_table_leaves_out_the_cpu_and_multicast():
+    assert [(r["vlan"], r["mac"], r["port"]) for r in tables.eos_mac_table(EOS_MAC)] == [
+        ("20", "0050.56b3.a2c7", "Et7"), ("20", "0050.56b3.a2c9", "Po4")]
+
+
+def test_eos_lldp_reads_every_neighbor_on_a_port():
+    assert tables.eos_lldp(EOS_LLDP) == [
+        {"local_port": "Et49/1", "name": "spine-1.example", "remote_port": "Et1", "macs": ["0200.0000.0001"], "network": True},
+        {"local_port": "Et7", "name": "phone 7", "remote_port": "0050.56b3.a2c7", "macs": [], "network": False},
+        {"local_port": "Et7", "name": None, "remote_port": "eth0", "macs": ["0050.56b3.a2c8"], "network": True}]
+
+
+def test_eos_interface_addresses_come_with_their_vrf():
+    config = ("interface Port-Channel4\n   description no ip here\n!\n"
+              "interface Vlan20\n   vrf BLUE\n   ip address 10.20.0.1/24\n   ip address 10.21.0.1/24 secondary\n!\n"
+              "interface Vlan30\n   ip address virtual 10.30.0.1/24\n   ip virtual-router address 10.30.0.254\n!\n"
+              "interface Management1\n   vrf forwarding MGMT\n   ip address 192.0.2.5/24\n!\n"
+              "ip route 0.0.0.0/0 192.0.2.1\n")
+    assert tables.eos_interfaces(config) == [
+        {"name": "Vl20", "ip": "10.20.0.1", "vrf": "BLUE"}, {"name": "Vl20", "ip": "10.21.0.1", "vrf": "BLUE"},
+        {"name": "Vl30", "ip": "10.30.0.1", "vrf": "default"},
+        {"name": "Vl30", "ip": "10.30.0.254", "vrf": "default"}, {"name": "Ma1", "ip": "192.0.2.5", "vrf": "MGMT"}]

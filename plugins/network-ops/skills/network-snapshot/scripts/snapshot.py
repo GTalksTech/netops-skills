@@ -61,7 +61,7 @@ from snapshotfiles import slug  # noqa: E402  (the file each command's output is
 # the read-only rule, shared with the skills that ask this script to run a command
 from snapshotfiles import check_command  # noqa: E402
 # the read-only login every skill that reads a device uses
-from devicelogin import conn_params, connect, is_unsupported  # noqa: E402
+from devicelogin import conn_params, connect, is_unsupported, send_read  # noqa: E402
 from devicefacts.mask import redact  # noqa: E402
 
 # a VRF name comes from device output, so it is untrusted text until it matches this
@@ -186,7 +186,7 @@ def collect_asked(dev, prof, password, commands):
         for cmd in commands:
             check_command(cmd)
             try:
-                out = conn.send_command(cmd, read_timeout=90)
+                out = send_read(conn, prof, cmd, 90)
             except Exception as e:
                 result["command_errors"].append(
                     {"cmd": cmd, "error": (str(e).strip().splitlines() or [type(e).__name__])[0]})
@@ -224,7 +224,7 @@ def collect(dev, prof, password, health=False, state=False, full=False):
         if cmd in cache:
             return cache[cmd]
         try:
-            out = conn.send_command(cmd, read_timeout=timeout)
+            out = send_read(conn, prof, cmd, timeout)
         except Exception as e:
             result["command_errors"].append(
                 {"cmd": cmd, "error": (str(e).strip().splitlines() or [type(e).__name__])[0]})
@@ -274,7 +274,7 @@ def collect(dev, prof, password, health=False, state=False, full=False):
         return cache.get(prof["commands"][0]["cmd"]) or ""
 
     try:
-        up_raw = conn.send_command(prof["uptime"]["cmd"], read_timeout=60)
+        up_raw = send_read(conn, prof, prof["uptime"]["cmd"], 60)
         cache[prof["uptime"]["cmd"]] = up_raw
         result["uptime"] = uptime_seconds(up_raw, prof["uptime"]["regex"])
         if prof["uptime"].get("reload_reason"):

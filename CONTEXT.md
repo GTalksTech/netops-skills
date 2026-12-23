@@ -24,10 +24,18 @@ How much real-world proof a platform profile has, held separately for each skill
 Written from vendor docs; never run on a device.
 
 **Lab-tested**:
-Run successfully on a virtual image of the platform (CML, containerlab, vendor VM), by the maintainer or a contributor.
+Passed the lab check on a virtual image of the platform (CML, containerlab, vendor VM), run by the maintainer or a contributor. For a skill the lab check doesn't cover (all but network-snapshot and network-health-check): run successfully on a virtual image.
 
 **Tested**:
 Run successfully on real hardware of the platform.
+
+**Lab check**:
+The one check every platform must pass to be lab-tested: three snapshots of one device (baseline, repeat with no change, repeat after one deliberate change).
+_Avoid_: Smoke test, validation run
+
+**Recording**:
+What a device answered during a passing lab check, clocks and counters included, with every secret value hidden. The test suite replays it with no device.
+_Avoid_: Fixture, capture
 
 ### Topology
 

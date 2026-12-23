@@ -165,6 +165,18 @@ def test_cisco_models_are_read(tmp_path):
         assert rec["model"] == model, case
 
 
+def test_check_point_version_and_model_are_read(tmp_path):
+    # both outputs are examples from Check Point's guides (docs/health-check-research/checkpoint.md)
+    _write(tmp_path, "hq", "cp1", {
+        "show-version-all.txt": "Product version Check Point Gaia R82.20\nOS build 123\nOS kernel version 456\n"
+                                "OS edition 64-bit\n",
+        "show-asset-all.txt": "Platform: Check Point 5800\nSerial Number: XXX\nNumber of Cores: 8\n"})
+    rec = devicefacts.read_device({"name": "cp1", "site": "hq", "device_type": "checkpoint_gaia"}, tmp_path,
+                                  devicefacts.load_platforms())
+    assert (rec["vendor"], rec["kind"]) == ("Check Point", "firewall")
+    assert rec["version"] == "R82.20" and rec["model"] == "Check Point 5800"
+
+
 def test_read_device_proves_version_model_and_exposure(tmp_path):
     _write(tmp_path, "hq", "r1", {
         "show-version.txt": "Cisco IOS XE Software, Version 17.09.04\ncisco ISR4331/K9 (1RU) processor with 1K\n",

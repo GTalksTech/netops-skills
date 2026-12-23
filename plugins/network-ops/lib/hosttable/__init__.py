@@ -39,6 +39,13 @@ SOURCES = {
         "snoop": (tables.ios_snooping, lambda c: c == "show ip dhcp snooping binding"),
         "dhcp": (tables.ios_dhcp_binding, lambda c: c == "show ip dhcp binding"),
     },
+    "arista_eos": {
+        "arp": (tables.eos_arp, lambda c: c == "show ip arp" or c.startswith("show ip arp vrf ")),
+        "mac": (tables.eos_mac_table, lambda c: c == "show mac address-table"),
+        "trunk": (tables.ios_trunks, lambda c: c == "show interfaces trunk"),
+        "lldp": (tables.eos_lldp, lambda c: c == "show lldp neighbors detail"),
+        "ifaddr": (tables.eos_interfaces, lambda c: c == "show running-config"),
+    },
     "fortinet": {
         "arp": (tables.fortios_arp, lambda c: c == "get system arp"),
         "ifaddr": (tables.fortios_interfaces, lambda c: c == "get system interface"),
@@ -97,7 +104,8 @@ def build(devices):
     for name, p in parsed.items():
         for _, rows in p.get("mac", []):
             for m in rows:
-                sightings.setdefault(m["mac"], []).append((name, m["port"], m["vlan"], m["port"] not in uplinks[name]))
+                sightings.setdefault(m["mac"], []).append((name, m["port"], m["vlan"],
+                                                       m["port"] not in uplinks[name] and not m["port"].startswith("Vx")))
 
     hosts = {}       # (vrf, ip, mac) -> row under construction
     def row(vrf, ip, mac):
@@ -117,8 +125,9 @@ def build(devices):
     for name, p in parsed.items():
         for vrf, rows in p.get("ifaddr", []):  # addresses a device lists but does not ARP for itself
             for i in rows:
-                match = [k for k in hosts if k[1] == i["ip"] and k[0] == vrf]
-                for r in [hosts[k] for k in match] or [row(vrf, i["ip"], "")]:
+                in_vrf = i.get("vrf", vrf)      # one output can hold every VRF's addresses (EOS)
+                match = [k for k in hosts if k[1] == i["ip"] and k[0] == in_vrf]
+                for r in [hosts[k] for k in match] or [row(in_vrf, i["ip"], "")]:
                     r["self"] = (name, i["name"])
                     r["sources"].append(f"if-self:{name}")
         for _, rows in p.get("snoop", []):

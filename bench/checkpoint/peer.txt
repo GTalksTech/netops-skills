@@ -1,0 +1,40 @@
+# Type these on the neighbor's console as admin (Extreme EXOS). The OSPF key and the BGP password are the
+# ones used on the Check Point side.
+configure snmp sysName CP-PEER
+disable auto-provision
+disable telnet
+disable web http
+configure vlan Default delete ports all
+create vlan LINK
+configure vlan LINK add ports 1 untagged
+configure vlan LINK ipaddress 10.92.0.2/29
+configure vlan LINK ipaddress 2001:db8:92::2/64
+create vlan USERS tag 10
+configure vlan USERS add ports 1 tagged
+configure vlan USERS ipaddress 10.92.10.2/24
+create vlan STUB
+enable loopback-mode vlan STUB
+configure vlan STUB ipaddress 10.92.99.1/24
+create vlan STUB2
+enable loopback-mode vlan STUB2
+configure vlan STUB2 ipaddress 10.92.98.1/24
+enable ipforwarding
+enable lldp ports 1
+configure lldp ports 1 advertise system-name
+configure lldp ports 1 advertise port-description
+configure lldp ports 1 advertise management-address
+configure ports 1 display-string TO-CHECKPOINT
+configure ospf routerid 10.92.255.2
+configure ospf add vlan LINK area 0.0.0.0
+configure ospf add vlan STUB area 0.0.0.0 passive
+configure ospf vlan LINK authentication md5 1 <ospf-key>
+enable ospf
+configure bgp AS-number 65093
+configure bgp routerid 10.92.255.2
+create bgp neighbor 10.92.0.1 remote-AS-number 65092
+configure bgp neighbor 10.92.0.1 password <bgp-password>
+enable bgp neighbor 10.92.0.1
+configure bgp add network 10.92.98.0/24
+enable bgp
+configure account admin password
+save configuration

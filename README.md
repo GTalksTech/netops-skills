@@ -26,7 +26,7 @@ Then run `/network-ops:network-setup`. Give it one device's address and it finds
 | Skill | What it does |
 |---|---|
 | network-setup | Start here. Gets everything ready: checks what is missing, finds your devices from one address over CDP and LLDP (it logs in only to the ones you approve), tests the logins and offers the first snapshot. Never changes a device. New: lab-tested on Cisco IOS and FortiGate. |
-| network-snapshot | Read-only snapshot of every device (configs and key state), saved to git, with Claude explaining what changed since last time. Cisco IOS/IOS-XE and FortiGate lab-tested; eleven more platforms included and marked untested. [Help test them](CONTRIBUTING.md). |
+| network-snapshot | Read-only snapshot of every device (configs and key state), saved to git, with Claude explaining what changed since last time. Cisco IOS/IOS-XE, FortiGate, Arista EOS, Check Point Gaia and Extreme EXOS lab-tested; nine more platforms included and marked untested. [Help test them](CONTRIBUTING.md). |
 | network-health-check | Is the network healthy right now: whole network, one site or one device. Checks hardware, redundancy, routing, links, errors, spanning tree, CPU, logs and time, and reports findings worst first with the evidence. Read-only. |
 | network-vuln-scan | Read-only vulnerability scan from your snapshots: CVEs on the versions you run, checked against the features you have on, ranked with CISA's BOD 26-04 method. Preview. |
 | network-diagram | Editable draw.io diagram from your snapshots and/or a spreadsheet of links: physical, subnet and VLAN pages, including the firewalls and tunnels CDP/LLDP can't see. Read-only, kept in git next to the snapshots. |

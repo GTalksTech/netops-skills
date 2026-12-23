@@ -16,6 +16,7 @@ import snapshot  # noqa: E402
 from devicefacts.mask import redact  # noqa: E402
 
 H = "<hidden>"
+EOS_8A = "$aB3+xQ==$cD4/yR==$eF5zS="
 
 # (platform, config line as the device prints it, the line as committed)
 SECRETS = [
@@ -58,6 +59,54 @@ SECRETS = [
     ("eos", "username admin privilege 15 role network-admin secret sha512 $6$abc$def",
      f"username admin privilege 15 role network-admin secret sha512 {H}"),
     ("eos", "snmp-server community GTTlab123 ro", f"snmp-server community {H} ro"),
+    # EOS prints a key as type 7, or as type 8a (AES) after 'password encryption reversible aes-256-gcm'
+    ("eos", f"radius-server host 192.0.2.9 vrf MGMT key 8a {EOS_8A}", f"radius-server host 192.0.2.9 vrf MGMT key 8a {H}"),
+    ("eos", "tacacs-server host 192.0.2.11 single-connection timeout 5 key 7 0822455D0A16",
+     f"tacacs-server host 192.0.2.11 single-connection timeout 5 key 7 {H}"),
+    ("eos", f"ntp authentication-key 2 sha1 8a {EOS_8A}", f"ntp authentication-key 2 sha1 8a {H}"),
+    ("eos", f"   neighbor 192.0.2.60 password 8a {EOS_8A}", f"   neighbor 192.0.2.60 password 8a {H}"),
+    ("eos", f"   ip ospf message-digest-key 2 sha512 8a {EOS_8A}", f"   ip ospf message-digest-key 2 sha512 8a {H}"),
+    ("eos", f"   ospfv3 encryption ipsec spi 301 esp aes-128-cbc sha1 passphrase 8a {EOS_8A}",
+     f"   ospfv3 encryption ipsec spi 301 esp aes-128-cbc sha1 passphrase 8a {H}"),
+    ("eos", "   area 0.0.0.0 encryption ipsec spi 302 esp null md5 passphrase 7 0822455D0A16",
+     f"   area 0.0.0.0 encryption ipsec spi 302 esp null md5 passphrase 7 {H}"),
+    ("eos", "   authentication key-id 5 algorithm sha-256 key 7 abCD12==",
+     f"   authentication key-id 5 algorithm sha-256 key 7 {H}"),
+    ("eos", f"   isis authentication key 8a {EOS_8A} level-1", f"   isis authentication key 8a {H} level-1"),
+    ("eos", "   ospfv3 authentication ipsec spi 300 sha1 7 abCD12==", f"   ospfv3 authentication ipsec spi 300 sha1 7 {H}"),
+    ("eos", f"   area 0.0.0.0 encryption ipsec spi 301 esp aes-128-cbc 8a {EOS_8A} sha1 8a {EOS_8A}",
+     f"   area 0.0.0.0 encryption ipsec spi 301 esp aes-128-cbc 8a {H} sha1 8a {H}"),
+    ("ios", " ipv6 ospf authentication ipsec spi 500 sha1 0123456789abcdef0123456789abcdef01234567",
+     f" ipv6 ospf authentication ipsec spi 500 sha1 {H}"),
+    ("ios", "username bob password 0 passphrase", f"username bob password 0 {H}"),
+    ("ios", "ntp authentication-key 1 md5 aes256", f"ntp authentication-key 1 md5 {H}"),
+    ("nxos", "snmp-server user mon v3grp auth sha 0x1a2b priv aes-128 0x4d5e localizedkey",
+     f"snmp-server user mon v3grp auth sha {H} priv aes-128 {H} localizedkey"),
+    ("eos", "username kim secret yescrypt $y$j9T$abc$def", f"username kim secret yescrypt {H}"),
+    ("eos", "enable password scrypt $7$CU..../....abc$def", f"enable password scrypt {H}"),
+    ("eos", "snmp-server user mon v3grp v3 localized f5717f0011 auth sha256 11aa22bb priv aes256 33cc44dd",
+     f"snmp-server user mon v3grp v3 localized f5717f0011 auth sha256 {H} priv aes256 {H}"),
+    ("eos", "snmp-server user mon v3grp v3 localized f5717f0011 auth sha512 11aa22bb priv aes192 33cc44dd",
+     f"snmp-server user mon v3grp v3 localized f5717f0011 auth sha512 {H} priv aes192 {H}"),
+    ("eos", "   vrrp 5 peer authentication text 7 abCD12==", f"   vrrp 5 peer authentication text 7 {H}"),
+    ("eos", f"   vrrp 5 peer authentication text 8a {EOS_8A}", f"   vrrp 5 peer authentication text 8a {H}"),
+    ("eos", "   vrrp 6 peer authentication ietf-md5 key-string 7 abCD12==",
+     f"   vrrp 6 peer authentication ietf-md5 key-string 7 {H}"),
+    ("eos", "      secret two 7 $1c$abCD12 receive-lifetime infinite transmit-lifetime infinite",
+     f"      secret two 7 {H} receive-lifetime infinite transmit-lifetime infinite"),
+    ("eos", f"      secret 1 8a {EOS_8A} receive-lifetime 2026-01-01 00:00:00 2027-01-01 00:00:00 transmit-lifetime infinite",
+     f"      secret 1 8a {H} receive-lifetime 2026-01-01 00:00:00 2027-01-01 00:00:00 transmit-lifetime infinite"),
+    ("eos", "      key 0abc 7 15425A5E577E7E727F fallback", f"      key 0abc 7 {H} fallback"),
+    ("eos", f"      key 0123456789abcdef 8a {EOS_8A}", f"      key 0123456789abcdef 8a {H}"),
+    ("eos", "      shared-key 7 0822455D0A16", f"      shared-key 7 {H}"),
+    ("eos", "   probe method access-request username pr password 7 0822455D0A16",
+     f"   probe method access-request username pr password 7 {H}"),
+    ("eos", f"      search username cn=ro password 8a {EOS_8A}", f"      search username cn=ro password 8a {H}"),
+    ("eos", f"   authentication index 1 password 8a {EOS_8A}", f"   authentication index 1 password 8a {H}"),
+    ("eos", "   exec /usr/bin/TerminAttr -ingestgrpcurl=192.0.2.20:9910 -ingestauth=key,GTTlab123 -taillogs",
+     f"   exec /usr/bin/TerminAttr -ingestgrpcurl=192.0.2.20:9910 -ingestauth=key,{H} -taillogs"),
+    ("eos", "schedule bk interval 60 timeout 30 max-log-files 0 command copy running-config ftp://bob:GTT@lab1@192.0.2.8/c",
+     f"schedule bk interval 60 timeout 30 max-log-files 0 command copy running-config ftp://bob:{H}@192.0.2.8/c"),
     # Juniper Junos (display set)
     ("junos", 'set system root-authentication encrypted-password "$6$abc$def"',
      f"set system root-authentication encrypted-password {H}"),
@@ -98,6 +147,22 @@ SECRETS = [
     ("exos", 'configure radius primary shared-secret encrypted "abc123"', f"configure radius primary shared-secret encrypted {H}"),
     ("exos", 'configure snmpv3 add community encrypted "abc" name encrypted "abc" user "v1v2c_ro"',
      f'configure snmpv3 add community encrypted {H} name encrypted {H} user "v1v2c_ro"'),
+    ("exos", 'configure snmpv3 add user "mon" engine-id 80:00:07 authentication sha auth-encrypted hex 23:24:4b '
+             "privacy aes 128 privacy-encrypted hex 23:24:44 ",
+     f'configure snmpv3 add user "mon" engine-id 80:00:07 authentication sha auth-encrypted hex {H} '
+     f"privacy aes 128 privacy-encrypted hex {H} "),
+    ("exos", 'create ntp key 1 md5 encrypted "#$yCmW=="', f"create ntp key 1 md5 encrypted {H}"),
+    ("exos", 'configure ospf vlan LINK authentication encrypted md5 1 "#$NdBw=="',
+     f"configure ospf vlan LINK authentication encrypted md5 1 {H}"),
+    ("exos", 'configure bgp neighbor 10.94.0.2 password encrypted "#$zCYl=="',
+     f"configure bgp neighbor 10.94.0.2 password encrypted {H}"),
+    ("exos", 'create netlogin local-user "bob" encrypted "$5$Epk$xXd0l/v"', f'create netlogin local-user "bob" encrypted {H}'),
+    ("exos", 'configure bfd vlan "LINK" authentication simple-password encrypted "#$ph7v=="',
+     f'configure bfd vlan "LINK" authentication simple-password encrypted {H}'),
+    ("exos", 'configure isis area a1 area-password encrypted simple "#$fb/z=="',
+     f"configure isis area a1 area-password encrypted simple {H}"),
+    ("exos", 'configure ospf vlan USERS authentication encrypted simple-password "#$Do1X=="',
+     f"configure ospf vlan USERS authentication encrypted simple-password {H}"),
     # Nokia SR OS
     ("sros", '            community "GTTlab123" hash2 rwa version both', f"            community {H} hash2 rwa version both"),
     ("sros", '                password "$2y$10$abc" hash2', f"                password {H} hash2"),
@@ -114,6 +179,22 @@ def test_every_secret_value_is_hidden_and_the_type_stays(platform, line, want):
 
 
 KEPT = [
+    # EXOS: a key number, and the name of the SSH host key's algorithm
+    "configure ntp key 1 not-trusted",
+    "configure ntp server add 192.0.2.12 key 1 vr VR-Mgmt",
+    "configure ssh2 key algorithm rsa-sha2-256",
+    # EOS: names of a shared-secret profile and a key file, a hash type, and BGP communities in a policy
+    "   session shared-secret profile ROTATE",
+    "   neighbor 192.0.2.61 password shared-secret profile ROTATE algorithm aes-128-cmac-96",
+    "   bfd authentication mode sha1 shared-secret profile ROTATE",
+    "      certificate web.crt key web.key",
+    "   secret hash sha512",
+    "   password encryption reversible aes-256-gcm",
+    "   set community 65084:100 additive",
+    "   match community CL",
+    "username kim ssh-key ssh-ed25519 AAAAC3Nzpublic kim@example",
+    "   client-alive interval 60",
+    "   copy running-config https://192.0.2.8:8443/upload@v2",
     "hostname hq-core-sw-01",
     "service password-encryption",
     "password encryption aes",
@@ -158,6 +239,15 @@ def test_a_secret_that_runs_over_several_lines_is_hidden_whole():
     assert "        set private-key <hidden>\n" in out
     assert "MIIDpublicPart" in out                       # a certificate is public
     assert out.endswith("    next\nend\n")
+
+
+@pytest.mark.parametrize("line,want", [
+    ('snmp-server community ab"c ro', f"snmp-server community {H} ro"),
+    ('   description "see https://bob:GTTlab123@192.0.2.8/x', f'   description "see https://bob:{H}@192.0.2.8/x'),
+    ('snmp-server community "abc ro', f"snmp-server community {H} ro"),
+])
+def test_a_lone_quote_does_not_cost_the_rest_of_the_config(line, want):
+    assert redact(f"{line}\ninterface Ethernet1\n   no shutdown\n") == f"{want}\ninterface Ethernet1\n   no shutdown\n"
 
 
 def test_two_runs_with_rotated_secrets_commit_the_same_text():

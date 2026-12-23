@@ -1,0 +1,25 @@
+config vpn ipsec phase1-interface
+    edit "to-harlan"
+        set type static
+        set interface "wan1"
+        set ip-version 4
+        set ike-version 2
+        set local-gw 0.0.0.0
+        set keylife 28800
+        set authmethod psk
+        set peertype any
+        set net-device disable
+        set exchange-interface-ip disable
+        set proposal aes256gcm-prfsha512
+        set localid ''
+        set dpd on-idle
+        set dhgrp 20 21
+        set childless-ike disable
+        set nattraversal enable
+        set remote-gw 198.51.100.18
+        set psksecret <hidden>
+        set keepalive 10
+        set dpd-retrycount 3
+        set dpd-retryinterval 20
+    next
+end

@@ -1,0 +1,978 @@
+!
+version 17.12
+service timestamps debug datetime msec localtime show-timezone
+service timestamps log datetime msec localtime show-timezone
+service password-encryption
+!
+hostname harlan-acc-01
+!
+vrf definition Mgmt-vrf
+ !
+ address-family ipv4
+ exit-address-family
+ !
+ address-family ipv6
+ exit-address-family
+!
+logging buffered 64000
+aaa new-model
+!
+aaa group server tacacs+ LOGIN-SERVERS
+ server name NAC-1
+ server name NAC-2
+!
+aaa group server radius PORT-SERVERS
+ server name NAC-1-RADIUS
+ server name NAC-2-RADIUS
+!
+aaa authentication login default group LOGIN-SERVERS local
+aaa authentication enable default group LOGIN-SERVERS enable
+aaa authentication dot1x default group PORT-SERVERS
+aaa authorization network default group PORT-SERVERS
+aaa authorization exec default group LOGIN-SERVERS local
+aaa accounting exec default start-stop group LOGIN-SERVERS
+!
+aaa session-id common
+!
+clock timezone PST -8 0
+clock summer-time PDT recurring
+!
+switch 1 provision c9300-48p
+!
+no ip domain lookup
+ip domain name example.net
+!
+login on-failure log
+!
+crypto pki trustpoint TP-self-signed-1865520417
+ enrollment selfsigned
+ subject-name cn=IOS-Self-Signed-Certificate-1865520417
+ revocation-check none
+ rsakeypair TP-self-signed-1865520417
+!
+crypto pki certificate chain TP-self-signed-1865520417
+ certificate self-signed 01
+  308202DB 308201C3 A0030201 02020101 300D0609 2A864886 F70D0101 0B050030
+  31312F30 2D060355 04030C26 494F532D 53656C66 2D536967 6E65642D 43657274
+  69666963 6174652D 31383635 35323034 3137301E 170D3235 30333131 31343032
+  35315A17 0D333530 33313131 34303235 315A3031 312F302D 06035504 030C2649
+  4F532D53 656C662D 5369676E 65642D43 65727469 66696361 74652D31 38363535
+  32303431 37308201 22300D06 092A8648 86F70D01 01010500 0382010F 00308201
+  0A028201 01009EC2 947BADD2 99D78E0D 4FD6120F 333704AE EC4534F4 40C24ADA
+  FCF15B69 505FC98C 2EBD67D2 2995333F 6FCD1AF6 2E3EB3F1 A3ACB8ED 586D8525
+  5F67C8C7 6F090C5D DA30A06B 274F8DC4 91AD9C8F 801A06AC F8FBE733 4E84A73F
+  709A1B9E AF9D9038 39F6A332 FE791D5B 9F278A74 AB283917 3465B9BD 7AF9D6F0
+  77C7125F 5E740110 E2BD54AF 75414AD3 5DEF4D3B 2887DE8B 2ED2394C 5EDB58E3
+  859C14D6 407F4006 B5BE0F40 A236293B 613B2643 4491FAF4 4AA64F0C E2DA5D66
+  B550EB13 023F265F C5B88216 B6942DC9 2A6A7B41 78674AB8 A4C3C7F1 60EF11AB
+  967D03A9 DFF3DFB8 A8B866B1 EE8A6FA1 8BB329DB 44455B51 326AF601 B5FEBE79
+  6BF07671 18BB0203 01000130 0D06092A 864886F7 0D01010B 05000382 0101004D
+  41007EDB 04BEAF90 A10D6020 DBD9CC5B 04069FCC BA664C52 150C6AB0 0BF1AE41
+  5009FD76 D08284A9 D1BFF9D9 8154A509 FF999F0B A8BDD1E0 FFF50660 1D935256
+  8646E3B0 73FBFEFD B3369A2C BC7DB5AE 65D583F9 829469EA AA4EF4D6 94933AF1
+  8C17D6B0 3C9FD03C 790065EF 4DF8ED44 2087D580 666249B7 DAADFE7C 6D29524E
+  0C141752 2792C4B0 BF026568 D720C9C1 E1CA7543 66C3D354 E48FD77D 13861D26
+  A9E30A7D 16F8E811 9593DA98 AF7AA62E D3987EEB EDD35F3A F59A7AD3 8CF45932
+  AFF1320E 491BD235 CC496D8A C990CEF7 1C87858B 10A23943 0AF9243A 8586D4A6
+  3DFA8135 CFB479A5 13910C18 1362723C 6A6E8D5B EF0DD524 F6F000AC F58CB4
+  	quit
+!
+device-tracking policy PORT-TRACK
+ no protocol udp
+ tracking enable
+!
+key chain UPLINK-CAK macsec
+ key 01
+  cryptographic-algorithm aes-256-cmac
+  key-string 7 <hidden>
+!
+mka policy UPLINK-MKA
+ key-server priority 20
+ macsec-cipher-suite gcm-aes-256
+ confidentiality-offset 0
+!
+license boot level network-advantage addon dna-advantage
+memory free low-watermark processor 134384
+!
+dot1x system-auth-control
+!
+spanning-tree mode rapid-pvst
+spanning-tree extend system-id
+!
+enable secret 9 <hidden>
+!
+username netops privilege 15 secret 9 <hidden>
+username netops-ro privilege 5 secret 9 <hidden>
+!
+redundancy
+ mode sso
+!
+vtp mode transparent
+!
+class-map type control subscriber match-all DOT1X-FAILED
+ match method dot1x
+ match result-type method dot1x authoritative
+!
+class-map type control subscriber match-all DOT1X-NO-CLIENT
+ match method dot1x
+ match result-type method dot1x agent-not-found
+!
+policy-map type control subscriber DESK-LOGIN
+ event session-started match-all
+  10 class always do-until-failure
+   10 authenticate using dot1x priority 10
+ event authentication-failure match-first
+  10 class DOT1X-NO-CLIENT do-until-failure
+   10 terminate dot1x
+   20 authenticate using mab priority 20
+  20 class DOT1X-FAILED do-until-failure
+   10 terminate dot1x
+   20 authentication-restart 60
+!
+vlan 20
+ name STAFF
+!
+vlan 30
+ name SERVERS
+!
+vlan 40
+ name MANAGEMENT
+!
+vlan 50
+ name PHONES
+!
+vlan 60
+ name PRINTERS
+!
+vlan 999
+ name UNUSED
+!
+lldp run
+!
+interface GigabitEthernet0/0
+ vrf forwarding Mgmt-vrf
+ no ip address
+ shutdown
+!
+interface GigabitEthernet1/0/1
+ description desk 01
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/2
+ description desk 02
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/3
+ description desk 03
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/4
+ description desk 04
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/5
+ description desk 05
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/6
+ description desk 06
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/7
+ description desk 07
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/8
+ description desk 08
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/9
+ description desk 09
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/10
+ description desk 10
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/11
+ description desk 11
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/12
+ description desk 12
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/13
+ description desk 13
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/14
+ description desk 14
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/15
+ description desk 15
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/16
+ description desk 16
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/17
+ description desk 17
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/18
+ description desk 18
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/19
+ description desk 19
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/20
+ description desk 20
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/21
+ description desk 21
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/22
+ description desk 22
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/23
+ description desk 23
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/24
+ description desk 24
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/25
+ description desk 25
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/26
+ description desk 26
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/27
+ description desk 27
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/28
+ description desk 28
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/29
+ description desk 29
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/30
+ description desk 30
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/31
+ description desk 31
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/32
+ description desk 32
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/33
+ description desk 33
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/34
+ description desk 34
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/35
+ description desk 35
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/36
+ description desk 36
+ switchport access vlan 20
+ switchport mode access
+ switchport voice vlan 50
+ device-tracking attach-policy PORT-TRACK
+ authentication periodic
+ authentication timer reauthenticate server
+ access-session closed
+ access-session port-control auto
+ mab
+ dot1x pae authenticator
+ dot1x timeout tx-period 7
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ service-policy type control subscriber DESK-LOGIN
+!
+interface GigabitEthernet1/0/37
+ description printer 1
+ switchport access vlan 60
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+interface GigabitEthernet1/0/38
+ description printer 2
+ switchport access vlan 60
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+interface GigabitEthernet1/0/39
+ description printer 3
+ switchport access vlan 60
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+interface GigabitEthernet1/0/40
+ description printer 4
+ switchport access vlan 60
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+interface GigabitEthernet1/0/41
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface GigabitEthernet1/0/42
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface GigabitEthernet1/0/43
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface GigabitEthernet1/0/44
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface GigabitEthernet1/0/45
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface GigabitEthernet1/0/46
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface GigabitEthernet1/0/47
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface GigabitEthernet1/0/48
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface TenGigabitEthernet1/1/1
+ description harlan-core-01 Twe1/0/3
+ switchport trunk allowed vlan 20,40,50,60
+ switchport mode trunk
+ macsec network-link
+ mka policy UPLINK-MKA
+ mka pre-shared-key key-chain UPLINK-CAK
+!
+interface TenGigabitEthernet1/1/2
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface TenGigabitEthernet1/1/3
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface TenGigabitEthernet1/1/4
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface TenGigabitEthernet1/1/5
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface TenGigabitEthernet1/1/6
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface TenGigabitEthernet1/1/7
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface TenGigabitEthernet1/1/8
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface Vlan1
+ no ip address
+ shutdown
+!
+interface Vlan40
+ description management
+ ip address 10.60.40.12 255.255.255.0
+!
+ip default-gateway 10.60.40.1
+ip forward-protocol nd
+no ip http server
+ip http access-class ipv4 ADMIN-HOSTS
+ip http authentication aaa
+ip http secure-server
+ip tacacs source-interface Vlan40
+ip radius source-interface Vlan40
+ip ssh rsa keypair-name ACCESS-MGMT
+ip ssh version 2
+!
+ip access-list standard ADMIN-HOSTS
+ 10 permit 10.60.30.0 0.0.0.255
+ 20 permit 10.60.31.16 0.0.0.15
+ 30 deny   any log
+!
+ip access-list standard NMS-HOSTS
+ 10 permit 10.60.30.40
+ 20 permit 10.60.30.41
+!
+logging source-interface Vlan40
+logging host 10.60.30.50
+snmp-server group MONITOR v3 priv read MONITOR-VIEW access NMS-HOSTS
+snmp-server view MONITOR-VIEW iso included
+snmp-server location Harlan second floor closet
+snmp-server contact network team
+snmp-server enable traps snmp authentication linkdown linkup coldstart warmstart
+snmp-server enable traps config
+snmp-server host 10.60.30.40 version 3 priv nms-poller
+!
+radius-server attribute 6 on-for-login-auth
+radius-server attribute 8 include-in-access-req
+radius-server attribute 25 access-request include
+!
+radius server NAC-1-RADIUS
+ address ipv4 10.60.30.21 auth-port 1812 acct-port 1813
+ key 7 <hidden>
+!
+radius server NAC-2-RADIUS
+ address ipv4 10.60.30.22 auth-port 1812 acct-port 1813
+ key 7 <hidden>
+!
+tacacs server NAC-1
+ address ipv4 10.60.30.21
+ key 7 <hidden>
+ timeout 3
+tacacs server NAC-2
+ address ipv4 10.60.30.22
+ key 7 <hidden>
+ timeout 3
+!
+control-plane
+ service-policy input system-cpp-policy
+!
+banner login ^C
+Authorized staff only. Activity on this device is logged.
+^C
+!
+privilege exec level 5 show running-config view full
+privilege exec level 5 show running-config view
+privilege exec level 5 show running-config
+privilege exec level 5 show startup-config
+privilege exec level 5 show logging
+privilege exec level 5 show
+!
+line con 0
+ exec-timeout 10 0
+ logging synchronous
+ stopbits 1
+line aux 0
+ no exec
+ transport output none
+line vty 0 4
+ access-class ADMIN-HOSTS in vrf-also
+ exec-timeout 15 0
+ logging synchronous
+ transport input ssh
+line vty 5 15
+ access-class ADMIN-HOSTS in vrf-also
+ exec-timeout 15 0
+ logging synchronous
+ transport input ssh
+!
+ntp authentication-key 11 hmac-sha2-256 <hidden> 7
+ntp authenticate
+ntp trusted-key 11
+ntp source Vlan40
+ntp server 10.60.30.60 key 11 prefer
+ntp server 10.60.30.61 key 11
+!
+end

@@ -1,0 +1,8 @@
+config vpn ssl settings
+    set status disable
+    set ssl-max-proto-ver tls1-3
+    set ssl-min-proto-ver tls1-2
+    set servercert ''
+    set idle-timeout 300
+    set port 10443
+end

@@ -1,0 +1,348 @@
+!
+version 26.1
+service timestamps debug datetime msec localtime show-timezone
+service timestamps log datetime msec localtime show-timezone
+service password-encryption
+platform console serial
+platform qfp utilization monitor load 80
+!
+hostname harlan-rtr-01
+!
+boot-start-marker
+boot-end-marker
+!
+vrf definition Mgmt-intf
+ !
+ address-family ipv4
+ exit-address-family
+ !
+ address-family ipv6
+ exit-address-family
+!
+logging buffered 128000
+aaa new-model
+!
+aaa group server tacacs+ LOGIN-SERVERS
+ server name NAC-1
+ server name NAC-2
+!
+aaa authentication login default group LOGIN-SERVERS local
+aaa authentication enable default group LOGIN-SERVERS enable
+aaa authorization exec default group LOGIN-SERVERS local
+aaa accounting exec default start-stop group LOGIN-SERVERS
+!
+aaa session-id common
+!
+clock timezone PST -8 0
+clock summer-time PDT recurring
+!
+no ip domain lookup
+ip domain name example.net
+!
+login block-for 120 attempts 5 within 60
+login on-failure log
+login on-success log
+!
+subscriber templating
+!
+multilink bundle-name authenticated
+!
+crypto pki trustpoint LOG-CA
+ enrollment terminal
+ revocation-check none
+!
+license udi pid C8375-E-G2 sn <removed>
+memory free low-watermark processor 63613
+diagnostic bootup level minimal
+!
+spanning-tree extend system-id
+!
+enable secret 9 <hidden>
+!
+username netops privilege 15 secret 9 <hidden>
+username netops-ro privilege 5 secret 9 <hidden>
+!
+redundancy
+ mode none
+!
+crypto ikev2 proposal BRANCH-IKE
+ encryption aes-gcm-256
+ prf sha512
+ group 20 21
+ pqc mlkem768 optional
+!
+crypto ikev2 policy BRANCH-IKE
+ match fvrf any
+ proposal BRANCH-IKE
+!
+crypto ikev2 keyring BRANCH-KEYS
+ peer QUINCY
+  address 203.0.113.10
+  pre-shared-key <hidden>
+ !
+ peer OVANDO
+  address 203.0.113.26
+  pre-shared-key <hidden>
+ !
+ peer WELDON
+  address 203.0.113.58
+  pre-shared-key <hidden>
+ !
+!
+crypto ikev2 profile BRANCH-SITES
+ match identity remote address 203.0.113.0 255.255.255.0
+ identity local address 198.51.100.10
+ authentication remote pre-share
+ authentication local pre-share
+ keyring local BRANCH-KEYS
+ lifetime 28800
+ dpd 20 3 on-demand
+!
+crypto ikev2 fragmentation mtu 1400
+!
+class-map match-any VOICE
+ match dscp ef
+class-map match-any VIDEO
+ match dscp af41
+ match dscp cs4
+class-map match-any SIGNALING
+ match dscp cs3
+ match dscp af31
+class-map match-any BUSINESS
+ match dscp af21
+!
+policy-map WAN-QUEUES
+ class VOICE
+  priority percent 10
+ class VIDEO
+  bandwidth remaining percent 30
+ class SIGNALING
+  bandwidth remaining percent 5
+ class BUSINESS
+  bandwidth remaining percent 35
+ class class-default
+  bandwidth remaining percent 30
+  random-detect dscp-based
+policy-map WAN-SHAPE-500
+ class class-default
+  shape average 500000000
+  service-policy WAN-QUEUES
+!
+crypto ipsec security-association replay window-size 1024
+!
+crypto ipsec transform-set ESP-GCM esp-gcm 256
+ mode tunnel
+!
+crypto ipsec profile BRANCH-ESP
+ set transform-set ESP-GCM
+ set pfs
+ set ikev2-profile BRANCH-SITES
+!
+interface Loopback0
+ description router ID
+ ip address 10.60.255.1 255.255.255.255
+!
+interface Tunnel10
+ description branch link to quincy-rtr-01
+ ip address 10.69.10.1 255.255.255.252
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ ip ospf network point-to-point
+ ip ospf cost 100
+ tunnel source TenGigabitEthernet0/0/4
+ tunnel mode ipsec ipv4
+ tunnel destination 203.0.113.10
+ tunnel protection ipsec profile BRANCH-ESP
+!
+interface Tunnel20
+ description branch link to ovando-rtr-01
+ ip address 10.69.20.1 255.255.255.252
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ ip ospf network point-to-point
+ ip ospf cost 100
+ tunnel source TenGigabitEthernet0/0/4
+ tunnel mode ipsec ipv4
+ tunnel destination 203.0.113.26
+ tunnel protection ipsec profile BRANCH-ESP
+!
+interface Tunnel30
+ description branch link to weldon-fw-01
+ ip address 10.69.30.1 255.255.255.252
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ tunnel source TenGigabitEthernet0/0/4
+ tunnel mode ipsec ipv4
+ tunnel destination 203.0.113.58
+ tunnel protection ipsec profile BRANCH-ESP
+!
+interface GigabitEthernet0/0/0
+ description spare
+ no ip address
+ shutdown
+ negotiation auto
+!
+interface GigabitEthernet0/0/1
+ description spare
+ no ip address
+ shutdown
+ negotiation auto
+!
+interface GigabitEthernet0/0/2
+ description spare
+ no ip address
+ shutdown
+ negotiation auto
+!
+interface GigabitEthernet0/0/3
+ description spare
+ no ip address
+ shutdown
+ negotiation auto
+!
+interface TenGigabitEthernet0/0/4
+ description internet circuit 1, provider A
+ ip address 198.51.100.10 255.255.255.248
+ no ip redirects
+ no ip unreachables
+ no ip proxy-arp
+ ip access-group OUTSIDE-IN in
+ no cdp enable
+ service-policy output WAN-SHAPE-500
+!
+interface TenGigabitEthernet0/0/5
+ description harlan-core-01 Twe1/0/1
+ ip address 10.60.0.1 255.255.255.252
+ no ip redirects
+ ip ospf message-digest-key 5 md5 7 <hidden>
+ ip ospf network point-to-point
+!
+interface GigabitEthernet0
+ description out-of-band management
+ vrf forwarding Mgmt-intf
+ ip address 10.60.40.11 255.255.255.0
+ negotiation auto
+!
+router ospf 60
+ router-id 10.60.255.1
+ area 0 authentication message-digest
+ area 10 stub
+ passive-interface default
+ no passive-interface TenGigabitEthernet0/0/5
+ no passive-interface Tunnel10
+ no passive-interface Tunnel20
+ network 10.60.0.0 0.0.0.3 area 0
+ network 10.60.255.1 0.0.0.0 area 0
+ network 10.69.10.0 0.0.0.3 area 10
+ network 10.69.20.0 0.0.0.3 area 10
+ default-information originate
+!
+router bgp 65060
+ bgp router-id 10.60.255.1
+ bgp log-neighbor-changes
+ neighbor 198.51.100.9 remote-as 64496
+ neighbor 198.51.100.9 description provider A
+ neighbor 198.51.100.9 password 7 <hidden>
+ !
+ address-family ipv4
+  network 192.0.2.0 mask 255.255.255.224
+  neighbor 198.51.100.9 activate
+  neighbor 198.51.100.9 prefix-list DEFAULT-ONLY in
+  neighbor 198.51.100.9 prefix-list OUR-SPACE out
+ exit-address-family
+!
+ip forward-protocol nd
+no ip http server
+no ip http secure-server
+ip tacacs source-interface Loopback0
+ip ssh rsa keypair-name HARLAN-MGMT
+ip ssh version 2
+ip route vrf Mgmt-intf 0.0.0.0 0.0.0.0 10.60.40.1
+ip route 10.64.0.0 255.255.0.0 Tunnel30
+ip route 192.0.2.0 255.255.255.224 Null0
+!
+ip access-list standard ADMIN-HOSTS
+ 10 permit 10.60.30.0 0.0.0.255
+ 20 permit 10.60.31.16 0.0.0.15
+ 30 deny   any log
+!
+ip access-list standard NMS-HOSTS
+ 10 permit 10.60.30.40
+ 20 permit 10.60.30.41
+!
+ip access-list extended OUTSIDE-IN
+ 10 permit tcp host 198.51.100.9 host 198.51.100.10 eq bgp
+ 20 permit tcp host 198.51.100.9 eq bgp host 198.51.100.10
+ 30 permit udp host 203.0.113.10 host 198.51.100.10 eq isakmp
+ 40 permit udp host 203.0.113.26 host 198.51.100.10 eq isakmp
+ 50 permit udp host 203.0.113.58 host 198.51.100.10 eq isakmp
+ 60 permit udp 203.0.113.0 0.0.0.255 host 198.51.100.10 eq non500-isakmp
+ 70 permit esp 203.0.113.0 0.0.0.255 host 198.51.100.10
+ 80 permit icmp any host 198.51.100.10 echo
+ 90 permit icmp any host 198.51.100.10 packet-too-big
+ 100 deny ip any any log
+!
+ip prefix-list DEFAULT-ONLY seq 5 permit 0.0.0.0/0
+ip prefix-list OUR-SPACE seq 5 permit 192.0.2.0/27
+!
+logging tls-profile LOG-TLS
+ tls-version TLSv1.2
+ ciphersuite ecdhe-rsa-aes-gcm-sha2
+logging source-interface Loopback0
+logging host 10.60.30.50 transport tls port 6514 profile LOG-TLS
+snmp-server group MONITOR v3 priv read MONITOR-VIEW access NMS-HOSTS
+snmp-server view MONITOR-VIEW iso included
+snmp-server location Harlan equipment room A
+snmp-server contact network team
+snmp-server enable traps snmp authentication linkdown linkup coldstart warmstart
+snmp-server enable traps config
+snmp-server host 10.60.30.40 version 3 priv nms-poller
+!
+tacacs server NAC-1
+ address ipv4 10.60.30.21
+ key 7 <hidden>
+ timeout 3
+tacacs server NAC-2
+ address ipv4 10.60.30.22
+ key 7 <hidden>
+ timeout 3
+!
+control-plane
+!
+banner login ^C
+Authorized staff only. Activity on this device is logged.
+^C
+!
+privilege exec level 5 show running-config view full
+privilege exec level 5 show running-config view
+privilege exec level 5 show running-config
+privilege exec level 5 show startup-config
+privilege exec level 5 show logging
+privilege exec level 5 show
+!
+line con 0
+ exec-timeout 10 0
+ logging synchronous
+ stopbits 1
+line aux 0
+ no exec
+ transport output none
+line vty 0 4
+ access-class ADMIN-HOSTS in vrf-also
+ exec-timeout 15 0
+ logging synchronous
+ transport input ssh
+line vty 5 15
+ access-class ADMIN-HOSTS in vrf-also
+ exec-timeout 15 0
+ logging synchronous
+ transport input ssh
+!
+ntp authentication-key 11 hmac-sha2-256 <hidden> 7
+ntp authenticate
+ntp trusted-key 11
+ntp source Loopback0
+ntp server 10.60.30.60 key 11 prefer
+ntp server 10.60.30.61 key 11
+!
+end

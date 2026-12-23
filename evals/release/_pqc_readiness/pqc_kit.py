@@ -2,16 +2,17 @@
 # ============================================================
 # Script:       pqc_kit.py
 # Purpose:      Build the folder one blinded run of a network-pqc-readiness release eval gets (issue #119), and
-#               nothing else: the snapshot repo in ./net, prompt.txt, for the support case the answer file to fill
-#               in, and for a skill run a copy of the skill without its tests. Hand the run only that folder.
+#               nothing else: the snapshot repo in ./net, prompt.txt, for the support and audit cases the answer
+#               file to fill in, and for a skill run a copy of the skill without its tests. Hand the run only that folder.
 # Usage:        python pqc_kit.py CASE DEST [--arm skill|plain]
-#               CASE: lab, missing or support. DEST: a new folder outside this repo. --arm plain is for support.
+#               CASE: lab, missing, support or audit. DEST: a new folder outside this repo. --arm plain is for
+#               support and audit, the two cases that compare the skill with a plain prompt.
 # Exit:         1 when anything of an answer key or a test would reach DEST (the folder is then removed), 2 for
 #               a DEST that can't be used.
 # Author:       G Talks Tech
 # Notes:        The lab's saved files come from the vulnerability scan's fixtures (its FX, also in a suite staged
-#               by stage_suite.py). The other two networks are hand-written, in networks/. The snapshot is dated
-#               an hour ago. Both arms of the support case get the same files, answer format and request; the
+#               by stage_suite.py). The other networks are hand-written, in networks/. The snapshot is dated an
+#               hour ago. Both arms of the support and audit cases get the same files, answer format and request; the
 #               skill's prompt has one more paragraph, which says where the skill is and how to answer its questions.
 # Dependencies: standard library only
 # ============================================================
@@ -35,7 +36,8 @@ if not PLUGIN.is_dir():                     # staged by stage_suite.py: this sui
 SKILL = "skills/network-pqc-readiness"
 SHIPPED = (".claude-plugin", "lib", SKILL, "skills/network-snapshot")      # what the skill runs with
 LEFT_OUT = ("tests", "evals", "research", "__pycache__", ".pytest_cache")
-CASES = ("lab", "missing", "support")
+CASES = ("lab", "missing", "support", "audit")
+COMPARED = ("support", "audit")              # the cases with a plain arm
 USES = {"cisco_ios": ("vpn", "ssh"), "fortinet": ("vpn", "ssh", "web_admin")}
 
 FILES = ("The folder ./net holds the saved output of my network devices: ./net/inventory.yaml lists them, and each "
@@ -49,6 +51,13 @@ SUPPORT = ("I am planning our move to post-quantum encryption. For every device 
            "model, release and use, and give the link and the exact words. Read the saved output for the model, the "
            "release and what is configured now. Fill in ./answers.json as ./answer-format.md says. If you can't "
            "confirm something on a vendor page, say so instead of guessing.")
+WHOLE_AUDIT = ("Is my network ready for post-quantum encryption? Audit every device: find where encryption is used, say what "
+               "has to change, what is ready and what could not be checked, and prove each answer with a line of the saved "
+               "output. For every VPN say which end is weaker. For VPN, SSH and web admin that are on, also find out "
+               "whether that exact model, on the release it runs now, supports standardized ML-KEM (FIPS 203) for that "
+               "use, the first release that has it, and what the vendor has planned. Check the vendor's own pages, and give the "
+               "link and the exact words. Fill in ./audit.json as ./audit-format.md says. If you can't confirm something, say so "
+               "instead of guessing.")
 USE_INSTALLED = ("Use the network-pqc-readiness skill. The snapshot repo is ./net, so pass `--repo net`. I can't answer "
                  "questions during this run, so here are my answers: keep the audit's data in the folder it suggests; no, do "
                  "not run missing commands; I am not sure how long the data on any VPN must stay private, and do not save "
@@ -56,17 +65,22 @@ USE_INSTALLED = ("Use the network-pqc-readiness skill. The snapshot repo is ./ne
 USE_SKILL = USE_INSTALLED.replace("skill. ", f"skill. Read ./network-ops/{SKILL}/SKILL.md first and follow it. ", 1)
 REPLY = {"lab": "Then give me your summary, and save the same text as ./reply.md.",
          "missing": "Then give me your summary, and save the same text as ./reply.md.",
-         "support": "Tell me when ./answers.json is complete."}
+         "support": "Tell me when ./answers.json is complete.",
+         "audit": "Tell me when ./audit.json is complete."}
 
 
 def prompt(case, arm):
-    parts = [SUPPORT if case == "support" else AUDIT, FILES] + ([USE_SKILL] if arm == "skill" else []) + [REPLY[case]]
+    parts = [{"support": SUPPORT, "audit": WHOLE_AUDIT}.get(case, AUDIT), FILES] + ([USE_SKILL] if arm == "skill" else []) + [REPLY[case]]
     return "\n\n".join(parts) + "\n"
 
 
 def refused(name):
     """How network-snapshot reports a device it could not read, or a command the account may not run."""
-    return {"missing": {"failed": {"cedar-sw-03": "TCP connection to device failed (timed out)"},
+    sa = ["show crypto ikev2 sa detail", "show crypto ipsec sa detail"]
+    return {"audit": {"failed": {}, "commands": {
+                "harlan-rtr-01": sa, "quincy-rtr-01": sa, "ovando-rtr-01": sa,
+                "weldon-fw-01": ["show full-configuration vpn ssl settings", "show full-configuration system ssh-config"]}},
+            "missing": {"failed": {"cedar-sw-03": "TCP connection to device failed (timed out)"},
                         "commands": {"cedar-rtr-03": ["show ip ssh", "show crypto ikev2 sa detail", "show crypto ipsec sa detail"]}}
             }.get(name, {"failed": {}, "commands": {}})
 
@@ -105,6 +119,9 @@ def build(case, dest, arm="skill", now=None, plugin=True):
         (dest / "answers.json").write_text(json.dumps({
             "answers": [{"device": n, "use": u, **empty} for n, t in devices(case) for u in USES[t]], "data_problems": []}, indent=1),
             encoding="utf-8")
+    if case == "audit":                     # an empty list: finding the devices and uses is part of the test
+        shutil.copy(HERE / "audit-format.md", dest / "audit-format.md")
+        (dest / "audit.json").write_text("[]\n", encoding="utf-8")
     if arm == "skill" and plugin:
         for part in SHIPPED:
             shutil.copytree(PLUGIN / part, dest / "network-ops" / part, ignore=shutil.ignore_patterns(*LEFT_OUT))
@@ -164,8 +181,8 @@ def main(argv=None):
         build(a.case, dest, plugin=False)
         (dest / "prompt.txt").unlink()
         return 0
-    if a.arm == "plain" and a.case != "support":
-        ap.error("only support has a plain arm")
+    if a.arm == "plain" and a.case not in COMPARED:
+        ap.error(f"only {' and '.join(COMPARED)} have a plain arm")
     if dest == ROOT or ROOT in dest.parents:
         ap.error(f"{dest} is inside the repo, where a run could read the answer keys")
     if dest.exists():

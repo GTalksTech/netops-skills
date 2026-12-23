@@ -41,10 +41,15 @@ true, go to Finish. In PowerShell, put `& ` before a `fix` command that starts w
   `~/network-snapshots`. Then run the `fix` command with their path. If `detail` describes a
   different problem (a network name that isn't known, a folder that is gone), relay it and ask.
   Never edit the settings file to get around it.
-- **inventory**: ask for the devices (name, address, platform, site) and the username of the
-  read-only account. Follow step 3 of network-snapshot's first-time setup to write it, and show
-  the user the result before saving. Never change an entry that is already there. If the file
-  can't be read, show what `detail` says and let the user decide.
+- **inventory**: ask the user to paste their devices (name, address, platform) or name a CSV file,
+  and ask once for the site and the username of the read-only account. Then run
+  `python <skill folder>/scripts/inventory.py add --from FILE --site SITE --username USER`
+  (`--from -` reads a pasted list from stdin; add the same `--network` or `--repo` as the check).
+  It saves nothing. Show the user `preview`, and `already`, `clashes` and `problems` in plain
+  words. Ask about each device in `ask_platform` (`platforms` lists the choices) and each clash;
+  never guess. Put the answers in the list and run it again. After a yes to the final preview,
+  run the same command with `--write`. It only adds devices, so rerun it to add more. Never edit
+  the file by hand. If it can't be read or added to, relay the error and let the user decide.
 - **password**: give the user the `fix` command to run in their own terminal. It asks for the
   password without showing it and saves it in Windows Credential Manager, macOS Keychain or Linux
   Secret Service. If they keep passwords in a vault, or set `NETOPS_SECRET_<NAME>`, that works

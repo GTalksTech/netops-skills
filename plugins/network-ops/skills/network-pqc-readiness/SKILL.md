@@ -106,6 +106,20 @@ In this order, in plain words:
 
 Never say that every use of encryption was found.
 
+## A change plan for one item
+
+Only when the user picks one finding from the report. Never write one for the whole list.
+
+1. `readiness.py plan` lists the findings to pick from with their `key`. Then run it with `--item KEY`.
+2. `"status": "write"`: read `plan_format`, write `plan_file`, and run it again with `--item KEY --written`.
+   `rejected` names each problem and what to cut: correct the file, never the facts.
+   `"status": "stale"`: the saved output changed since the report. Run the audit again first.
+3. `"status": "done"`: give the user the `plan` path. Say how many commands are `unverified` and that those
+   are tested first. With `"planned": false` the page says what to settle first, or what would change that:
+   pass its `rows` on, and never plan around it.
+
+Stop there. Never offer to make the change or suggest a skill that could. Never ask for a key.
+
 Python 3.9+ with `pyyaml`. `cryptography` decodes certificates; without it they are listed as not
 decoded. The second pass needs HTTPS to the vendors' sites. Without it
 the audit still finishes: support answers rest on saved pages, or stay unconfirmed. Running missing commands needs what

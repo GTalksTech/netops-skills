@@ -17,6 +17,8 @@
 #                    "in use". Empty = nothing saved can prove it
 #   for vpn also:
 #     pq_lines:      a line that names a standardized ML-KEM group, for a VPN the script can't read
+#     data_tunnel_on: in a change plan, the lines that give the data tunnel ML-KEM where it does not follow
+#                    the first key exchange
 #     proves_on:     {command: [regex]}: a saved line for each regex means a VPN is set up there, and
 #                    each file has to be saved before "not in use" can hold
 #   for vpn, live_commands are device state: network-snapshot keeps them out of git and
@@ -41,6 +43,7 @@ uses:
     commands: [show running-config view full]
     live_commands: [show crypto ikev2 sa detail, show crypto ipsec sa detail]
     pq_lines: '^pqc .*\bmlkem(512|768|1024)\b'
+    data_tunnel_on: '(?m)^set pfs$'
     proves_on:
       show running-config view full: ['^\s+(tunnel protection ipsec|crypto map) |^crypto (gdoi group|ssl policy) ']
   ssh:

@@ -44,8 +44,8 @@ where 35 to 37 are ML-KEM and numbers from 1024 up are for private use.
 - `set ike-version 1` can't carry these. `set childless-ike` is worth quoting: whether the first data
   tunnel is protected without it is not settled.
 - Stopgap: Fortinet's name for a post-quantum pre-shared key is also PPK: `set ppk`, `set ppk-identity` and
-  `set ppk-secret` in phase 1. `allow` lets a peer without it in. The value that demands it was not read on
-  a page *(unverified)*.
+  `set ppk-secret` in phase 1. `allow` lets a peer without it in, `require`
+  does not (see Change plan).
 - Agentless (SSL) VPN: `vpn ssl settings`. It is in use when `set status enable` and a
   `set source-interface` are there. `set status` is on by default, so read the full file. `set tls-groups`
   holds its key exchange groups. Some models lack this section. The script does not list it in `vpns`:
@@ -110,6 +110,13 @@ diagnose vpn ike gateway list | grep 'name:\|addr:\|status:\|PQC-KEM'
   names no group, so it counts only when the saved config names no older method for that tunnel.
 - The report marks these lines as supplied by the engineer. Without the file the best answer is
   `configured`.
+
+## Change plan
+
+- ML-KEM goes in both phases: `set addke1` in phase 1 for the first key exchange, and in phase 2 for the data tunnel.
+- Stopgap: `set ppk require` demands the key. The proof is `PPK: yes` in the gateway list
+  ([Fortinet, PPK configuration](https://community.fortinet.com/t5/FortiGate/Technical-Tip-VPN-IPsec-tunnel-with-PPK-configuration/ta-p/225370),
+  read as a stored copy). Filter it: add `\|PPK:` inside the quotes of the live proof command.
 
 ## Finding Fortinet's support pages
 

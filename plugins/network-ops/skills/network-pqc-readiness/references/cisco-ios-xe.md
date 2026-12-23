@@ -195,6 +195,17 @@ One finding per kind of server that is in the config.
   [Catalyst 8300 and 8200 Series Edge Platforms](https://www.cisco.com/c/en/us/products/collateral/routers/catalyst-8300-series-edge-platforms/cat-8300-8200-series-edge-plat-og.html).
   Match the whole product ID, and check which family the page means.
 
+## Change plan
+
+- `pqc ... optional` lets a peer without ML-KEM in; without `optional` the VPN fails until both ends have it
+  ([Cisco, post-quantum IKEv2](https://www.cisco.com/c/en/us/td/docs/routers/ios-xe/security-vpn/security-vpn/m-pqc-ikev2.html)).
+  The page does not say how to remove a `pqc` line.
+- Stopgap: "`required` means the tunnel won't come up without PPK." The proof is a line `Quantum-safe Encryption using
+  Manual PPK` in `show crypto ikev2 sa detailed`
+  ([Cisco blog](https://blogs.cisco.com/developer/post-quantum-key-exchange-on-cisco-routers-ipsec-series-part-9)).
+- Look up the hex key's rules before you name its format
+  ([Cisco, PPK troubleshooting](https://www.cisco.com/c/en/us/support/docs/security-vpn/internet-security-association-key-management-protocol-isakmp/226283-troubleshoot-pqc-ppk-manual-key.html)).
+
 ## Virtual images
 
 A virtual image (CML's IOL, Catalyst 8000V) has `virtual_image` set. Cisco's hardware lists do not

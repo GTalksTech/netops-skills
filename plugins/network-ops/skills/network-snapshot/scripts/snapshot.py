@@ -66,7 +66,6 @@ from devicefacts.mask import redact  # noqa: E402
 
 # a VRF name comes from device output, so it is untrusted text until it matches this
 VRF_NAME = re.compile(r"^[A-Za-z0-9_.:-]{1,32}$")
-HERE = Path(__file__).resolve().parent
 PLATFORMS = devicelogin.PLATFORMS
 # Committed at the repo root once redaction is on; its absence on a repo with history means older
 # commits may still hold secret values (ADR 0005).
@@ -452,7 +451,7 @@ def run(args):
         folder = repo / d.get("site", "unassigned") / name
         folder.mkdir(parents=True, exist_ok=True)
         for fname, text in res["files"].items():
-            (folder / fname).write_text(text, encoding="utf-8", newline="\n")
+            (folder / fname).write_bytes(text.encode("utf-8"))
         old = retired(folder, profiles[d["device_type"]], res["vrfs"], res["vrfs_read"])
         for f in old:  # its command is gone from the profile: a file left behind would go stale
             f.unlink()
@@ -471,7 +470,7 @@ def run(args):
         if do_state:
             sdir, spdir, prev_taken = rotate(state_dir, "state", d, name)
             for fname, text in res["state"].items():
-                (sdir / fname).write_text(text, encoding="utf-8", newline="\n")
+                (sdir / fname).write_bytes(text.encode("utf-8"))
             (sdir / "_taken.txt").write_text(taken_iso + "\n", encoding="utf-8")
             state[name] = {"dir": str(sdir), "files": sorted(res["state"]), "rejected": res["unsupported_state"],
                            "no_data": res["no_data_state"], "vrfs": res["vrfs"],
@@ -487,7 +486,7 @@ def run(args):
         if args.health:
             hdir, pdir, prev_taken = rotate(state_dir, "health", d, name)
             for fname, text in res["health"].items():
-                (hdir / fname).write_text(text, encoding="utf-8", newline="\n")
+                (hdir / fname).write_bytes(text.encode("utf-8"))
             (hdir / "_taken.txt").write_text(taken_iso + "\n", encoding="utf-8")
             health[name] = {"dir": str(hdir), "files": sorted(res["health"]), "uptime_s": now,
                             "rejected": res["unsupported_health"],
@@ -634,7 +633,7 @@ def run_asked(args):
             folder = repo / d.get("site", "unassigned") / d["name"]
             folder.mkdir(parents=True, exist_ok=True)
             for fname, text in res["files"].items():
-                (folder / fname).write_text(text, encoding="utf-8", newline="\n")
+                (folder / fname).write_bytes(text.encode("utf-8"))
                 written.append((folder / fname).relative_to(repo).as_posix())
             if res["saved"]:
                 saved[d["name"]] = [{"command": c, "file": slug(c)} for c in res["saved"]]

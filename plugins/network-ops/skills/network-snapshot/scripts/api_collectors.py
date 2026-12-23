@@ -41,7 +41,7 @@ def targets(inventory, devices, site=None, device=None):
 def _write(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".writing")
-    tmp.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8", newline="\n")
+    tmp.write_bytes((json.dumps(data, indent=1) + "\n").encode("utf-8"))
     os.replace(tmp, path)
 
 

@@ -122,7 +122,12 @@ device. A virtual image has `check_release` false and needs no entry.
   of a sentence is rejected: it could drop the "not" that matters.
 - The quote for a `first_release` must name that release.
 - **A page the script can't open** is not your mistake. www.cisco.com refuses scripts. Give the
-  answer, the quote and the link anyway: it is kept as a lead, and the report links the page.
+  answer, the quote and the link anyway. The script then looks for the quote on a saved page: one an
+  earlier run kept, or one the user saved from a browser (`vendor_pages` in the first pass). Found
+  there, it counts, and the report shows whose copy it is and its age. Not found, or no saved page: it
+  is kept as a lead, and the report says how to save the page.
+- `url` is the address of the page you read, after any redirect. A saved page is matched by it. You
+  can quote a file listed in `vendor_pages`: copy its `url`.
 - A page the script did open and that does not hold the quote is a rejection. Read the page
   again. Never reword a quote until it passes.
 

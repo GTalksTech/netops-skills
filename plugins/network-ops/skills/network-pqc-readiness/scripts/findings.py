@@ -10,9 +10,11 @@
 # Notes:        A finding is checked in two halves that later work can reuse for each end of a VPN:
 #               the saved output that proves the use (_evidence) and the support answer (_support).
 #               Both take a device and a part of the file, and return their result and add problems.
-#               A page that can't be opened never rejects anything: the model's answer, quote and
-#               link are kept, and what rested on that page is unconfirmed with a lead.
+#               A page that can't be opened never rejects anything. A quote found on a saved copy of it
+#               counts, with who saved it and when. Otherwise the model's answer, quote and link are
+#               kept, and what rested on that page is unconfirmed with a lead.
 # ============================================================
+import datetime as dt
 import re
 from pathlib import Path
 
@@ -153,12 +155,27 @@ def _post_quantum(device, pq, evidence, cfg, platform, look_in, hiding, problems
 
 
 # ---------- vendor pages ----------
+OLD_DAYS = 90       # a judgment call: vendors add releases and plans several times a year
+
+
+def _built(device, platform):
+    """The day the running release was built, as the device itself prints it, or None. It came out on
+    that day or later, so a page saved before it can't be about it."""
+    cfg = platform.get("release_built")
+    m = re.search(cfg["regex"], "\n".join(_saved_lines(device, cfg["file"]) or []), re.M) if cfg else None
+    try:
+        return dt.datetime.strptime(m.group(1), cfg["format"]).date() if m else None
+    except ValueError:
+        return None
+
+
 class _Vendor:
     """One device's vendor sources: its vendor's domains, the run's pages, and the pages that could
     not be opened."""
 
-    def __init__(self, pages, domains, unopened, about):
-        self.pages, self.domains, self.unopened, self.about = pages, domains, unopened, about
+    def __init__(self, pages, platform, unopened, device, use):
+        self.pages, self.domains, self.unopened = pages, platform["vendor_domains"], unopened
+        self.about, self.release, self.built = f"{device['name']}: {use}", device["release"], _built(device, platform)
 
     def open(self, url, problems):
         """The page, or None with the problem when it is not on the vendor's site."""
@@ -166,16 +183,29 @@ class _Vendor:
             problems.append(f"{_short(url)} is not an https page on a known vendor site ({', '.join(self.domains)})")
             return None
         page = self.pages.open(url, self.domains)
-        if page.why_not:
-            row = self.unopened.setdefault(url, {"url": url, "why": page.why_not, "needed_for": []})
+        if page.blocked:
+            row = self.unopened.setdefault(url, {"url": url, "why": page.blocked, "needed_for": [], "copy": page.copy,
+                                                 "what_to_do": self.pages.what_to_do(page)})
             if self.about not in row["needed_for"]:
                 row["needed_for"].append(self.about)
         return page
 
+    def _copy(self, page):
+        """The saved page a quote was checked on, with what its age means for this device, or None."""
+        if not page.copy:
+            return None
+        warnings = []
+        if self.built and page.copy["saved"] < self.built.isoformat():
+            warnings.append(f"It was saved before release {self.release} was built ({self.built}).")
+        if page.copy["age_days"] > OLD_DAYS:
+            warnings.append(f"It is over {OLD_DAYS} days old, so the vendor may have changed the page since.")
+        return {**page.copy, "warnings": warnings}
+
     def answer(self, part, label, problems, release=False):
         """One answer that must rest on the vendor's pages: {answer, checked, sources,
-        pages_checked}. checked is True when a page that opened holds the quote. release: the answer
-        is a release number, and the quote that proves it must name it."""
+        pages_checked}. checked is True when a page holds the quote: the page itself, or the saved one
+        used because it did not open (copy says which). release: the answer is a release number, and
+        the quote that proves it must name it."""
         said = part.get("answer")
         out = {"answer": said, "checked": False, "sources": [], "pages_checked": []}
         mine = []
@@ -186,7 +216,7 @@ class _Vendor:
             for url in urls if isinstance(urls, list) else []:
                 page = self.open(url, mine)
                 if page:
-                    out["pages_checked"].append({"url": url, "opened": not page.why_not})
+                    out["pages_checked"].append({"url": url, "opened": not page.why_not, "copy": self._copy(page)})
             out["checked"] = any(p["opened"] for p in out["pages_checked"])
         else:
             sources = _dicts(part.get("sources"))
@@ -200,13 +230,17 @@ class _Vendor:
                     continue
                 if len(quote.split()) < MIN_QUOTE_WORDS:
                     mine.append(f"the vendor quote \"{_short(quote)}\" is under {MIN_QUOTE_WORDS} words")
-                elif not page.why_not and not page.has(quote):
+                elif not page.blocked and not page.has(quote):
                     mine.append(f"this vendor quote is not on {page.url} as a whole sentence, heading or table cell: "
                                 f"\"{_short(quote)}\"")
                 else:
+                    # a saved page can be older than the one the model read, so a miss there is no rejection
+                    there = page.has(quote)
+                    if page.copy and not there:
+                        self.unopened[page.url]["what_to_do"] = self.pages.what_to_do(page, missing=True)
                     out["sources"].append({"url": page.url, "quote": quote, "page_date": _text(s.get("page_date")) or None,
-                                           "checked": not page.why_not})
-                    if not page.why_not and (not release or releases.named_in(said, quote)):
+                                           "checked": there, "copy": self._copy(page)})
+                    if there and (not release or releases.named_in(said, quote)):
                         out["checked"] = True
         problems += [f"{label}: {p}" for p in mine]
         return out
@@ -365,7 +399,7 @@ def check(doc, devices, uses, platforms, others, pages):
         rejected.append({"device": device, "use": use, "reason": reason})
 
     def vendors(d, use):
-        return _Vendor(pages, platforms[d["platform"]]["vendor_domains"], unopened, f"{d['name']}: {use}")
+        return _Vendor(pages, platforms[d["platform"]], unopened, d, use)
 
     if not isinstance(doc, dict) or not isinstance(doc.get("findings"), list):
         doc = {"findings": []} if not isinstance(doc, dict) else {**doc, "findings": []}

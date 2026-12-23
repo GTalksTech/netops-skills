@@ -14,14 +14,15 @@
 #               Exit code: 0; 1 findings rejected; 2 bad arguments, inventory or folder; 3 no
 #               snapshot repo.
 # Dependencies: Python 3.9+, pyyaml. The second pass needs HTTPS to the vendors' sites; without it
-#               the run finishes and what rested on a page is unconfirmed.
+#               the run uses saved pages, and what rested on any other page is unconfirmed.
 # Author:       G Talks Tech
 # GitHub:       github.com/GTalksTech/netops-skills (plugins/network-ops)
 # Notes:        Never contacts a network device itself. When an answer needs output the snapshot lacks,
 #               the second pass asks; on a yes network-snapshot runs the commands the question showed
 #               and the first pass comes again. Files: catalog.py the skill's settings,
 #               pqcdevices.py devices and snapshot age, findings.py the checks and statuses,
-#               vendorpages.py the only internet access, missingcommands.py the missing-output
+#               vendorpages.py the only internet access, savedpages.py pages saved for when it is
+#               blocked, pagetext.py a page's words, missingcommands.py the missing-output
 #               question, pqcfolder.py the data folder, pqcreport.py the report files.
 # ============================================================
 import argparse
@@ -121,6 +122,7 @@ def run(args, loc):
     if covered and not judged and not new_output:
         audit.begin()
     here = {d["platform"]: platforms[d["platform"]] for d in covered}
+    pages = vendorpages.Pages(folder["path"], [x for p in platforms.values() for x in p["vendor_domains"]], now.date())
     findings_file = folder["path"] / pqcfolder.FINDINGS
     common = {**snapshotrepo.report_fields(loc), "folder": str(folder["path"]), "folder_chosen_by": folder["chosen_by"],
               "snapshot": pqcdevices.snapshot_age(repo, covered + others, now), "not_covered": others,
@@ -134,7 +136,8 @@ def run(args, loc):
                               for k, p in here.items()},
                 "uses": {u: {"title": uses[u]["title"], "what": uses[u]["what"]}
                          for u in uses if any(u in p["uses"] for p in here.values())},
-                "devices": [{**d, "asked_output": audit.output_of(d)} for d in covered], **common}, 0
+                "devices": [{**d, "asked_output": audit.output_of(d)} for d in covered],
+                "vendor_pages": pages.saved(), **common}, 0
     result = {"rejected": [], "findings": [], "wrong_pairs": [], "pages_not_opened": []}
     if covered:
         doc, problem = load_findings(findings_file)
@@ -145,7 +148,7 @@ def run(args, loc):
         # every other inventory device: why it can't be answered for, or "" when it is only out of this run's scope
         no_answer = {d["name"]: "" for d in inventory.get("devices") or [] if isinstance(d, dict) and d.get("name")}
         no_answer.update({d["name"]: d["why"] for d in others})
-        result = findings.check(doc, covered, uses, platforms, no_answer, vendorpages.Pages())
+        result = findings.check(doc, covered, uses, platforms, no_answer, pages)
         ask, problems = audit.plan(doc, covered)
         result["rejected"] += problems
         if result["rejected"]:
@@ -153,11 +156,13 @@ def run(args, loc):
                     "findings_file": str(findings_file), "findings_format": str(FORMAT)}, 1
         if ask:
             return audit.question(ask), 0
+        common["notes"] += pages.notes
     rep = {"date": now.date().isoformat(), "verdict": verdict(result["findings"], covered), **common,
            "use_titles": {u: v["title"] for u, v in uses.items()},
            "virtual_images": [{"device": d["name"], "image": d["virtual_image"]} for d in covered if d["virtual_image"]],
            "certificates": [{"device": d["name"], **c} for d in covered for c in d["certificates"]],
-           **{k: result[k] for k in ("wrong_pairs", "findings", "pages_not_opened")}}
+           **{k: result[k] for k in ("wrong_pairs", "findings", "pages_not_opened")},
+           "saved_pages_not_used": pages.not_used()}
     files = pqcreport.write(rep, folder["path"] / pqcfolder.REPORTS)
     if covered:
         audit.finish()

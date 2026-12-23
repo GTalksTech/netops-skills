@@ -5,7 +5,7 @@ you get every skill, including the ones that ship with future videos.
 
 | Skill | What it does |
 |---|---|
-| network-setup | Start here. Gets everything ready: checks what is missing, finds your devices from one address over CDP and LLDP (it logs in only to the ones you approve), tests the logins and offers the first snapshot. Never changes a device. New: not run in a lab yet |
+| network-setup | Start here. Gets everything ready: checks what is missing, finds your devices from one address over CDP and LLDP (it logs in only to the ones you approve), tests the logins and offers the first snapshot. Never changes a device. New: lab-tested on Cisco IOS and FortiGate |
 | network-snapshot | Read-only snapshot of every device, saved to git, with what changed since last time, plus ARP, MAC and DHCP tables and a host table of where each address sits |
 | network-push | Puts an approved change on the network: shows every switch command in the approval prompt, pushes one device at a time (descriptions can batch) with a separate change account, stops on errors, logs what it sent |
 | network-health-check | Is the network healthy right now: whole network, one site or one device. Read-only; findings worst first with evidence and fix, then what checked out healthy |
@@ -322,9 +322,10 @@ it.
 | HPE ArubaOS-Switch | `hp_procurve` | Untested: written from HPE Aruba docs |
 | Nokia SR OS | `nokia_sros` | Untested: written from Nokia docs |
 
-**Finding devices (network-setup).** network-setup itself has not been run in a lab yet, so discovery
-is untested on every platform. This is what each one's recognition was checked against, and whether
-its neighbor list can be read. Where it can't, the device is still added and you name its neighbors.
+**Finding devices (network-setup).** Run in our lab on 2026-12-23 with a read-only account: discovery on
+Cisco IOS, and a FortiGate added from a list. Discovery is untested on every other platform. This is what
+each one's recognition was checked against, and whether its neighbor list can be read. Where it can't, the
+device is still added and you name its neighbors.
 
 | Platform | Recognized after login | Recognized as a neighbor | Its neighbors are read |
 |---|---|---|---|

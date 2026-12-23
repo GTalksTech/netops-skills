@@ -27,7 +27,7 @@ python <skill folder>/scripts/check.py [--network NAME | --repo PATH] [--credent
 
 Use `python3`, `python` or `py`, whichever runs. It prints JSON: `ready`, `next` (the first
 required item to fix) and `items`, each with `status`, `detail`, `fix` and `for`. `waiting` means
-an earlier item comes first. It changes nothing and contacts no device.
+an earlier item comes first. It installs nothing and contacts no device.
 
 Show the user a short list: what is ready, what is missing, and what is optional. If `ready` is
 true, go to Finish, or to Discovery when they came to add devices. In PowerShell, put `& ` before a `fix` command that starts with a quote.

@@ -208,3 +208,20 @@ def test_a_login_to_an_old_address_or_a_removed_device_does_not_count(store, rep
     assert run(capsys)[0]["next"] == "login"
     logged_in(repo, "gone-01")
     assert run(capsys)[0]["next"] == "login"
+
+
+def test_an_inventory_with_only_an_fmc_becomes_ready(store, repo, capsys):
+    (repo / "inventory.yaml").write_text("fmc:\n  - {name: fmc-01, host: 10.0.0.9, username: api-ro, site: hq}\n",
+                                         encoding="utf-8")
+    rep, items = run(capsys)
+    assert rep["next"] == "password" and "'api-ro' not found" in items["password"]["detail"]
+    store[("netops-skills", "api-ro")] = SECRET
+    rep, items = run(capsys)
+    assert rep["ready"] is True and "FMC" in items["inventory"]["detail"] and "API" in items["login"]["detail"]
+
+
+def test_an_optional_key_says_where_to_get_it(store, repo, capsys):
+    (repo / "inventory.yaml").write_text(INVENTORY, encoding="utf-8")
+    _, items = run(capsys)
+    assert "https://apiconsole.cisco.com" in items["cisco_psirt_key"]["detail"]
+    assert "https://nvd.nist.gov/developers/request-an-api-key" in items["nvd_key"]["detail"]

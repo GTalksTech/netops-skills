@@ -204,9 +204,9 @@ def test_before_that_at_most_three_logins_are_under_way(net, repo, capsys):
     assert len(net.tried) == 10 and max(most) <= 3
 
 
-def test_a_refused_password_does_not_stop_another_one(net, store, repo, capsys):
+def test_a_refused_account_does_not_stop_another_one(net, store, repo, capsys):
     store[("netops-skills", "fw")] = SECRET
-    inventory(repo, *range(1, 11), *({"n": n, "credential": "fw"} for n in range(11, 21)))
+    inventory(repo, *range(1, 11), *({"n": n, "username": "fw"} for n in range(11, 21)))
     net.answers = {f"10.0.0.{n}": error(AUTH, "no") for n in range(1, 11)}
     rep, _ = run(repo, capsys)
     assert rep["counts"] == {"login_refused": 3, "not_tried": 7, "ok": 10}
@@ -418,3 +418,76 @@ def test_an_unread_level_is_said_once_per_platform(net, repo, capsys):
     net.level = REFUSED
     rep, _ = run(repo, capsys, "--device", "r1")
     assert [u["platform"] for u in rep["level_unknown"]] == ["cisco_ios"] and "r1" in rep["level_unknown"][0]["note"]
+
+
+# --- the lockout gate counts per username, in every login a run makes ---
+
+@pytest.mark.parametrize("names", [["ro"], ["a", "b", "c", "d"]], ids=["one works elsewhere", "four names"])
+def test_a_username_is_stopped_whatever_its_password_is_stored_under(net, store, repo, capsys, names):
+    store.update({("netops-skills", n): SECRET for n in names})
+    inventory(repo, 1, *({"n": n, "username": "admin", "credential": names[n % len(names)]} for n in range(2, 14)))
+    net.answers = {f"10.0.0.{n}": error(AUTH, "no") for n in range(2, 14)}
+    rep, _ = run(repo, capsys)
+    assert len(net.tried) == 1 + 3 and rep["counts"] == {"ok": 1, "login_refused": 3, "not_tried": 9}
+    (stop,) = rep["stopped"]
+    assert stop["username"] == "admin" and set(stop["credential"].split(", ")) <= set(names)
+    assert rep["ready"] is True
+
+
+def platforms(repo, *more):
+    """One device on each of seven platforms, plus `more`."""
+    inventory(repo, *({"n": n, "device_type": t} for n, t in enumerate(
+        ["cisco_ios", "cisco_nxos", "arista_eos", "juniper_junos", "aruba_aoscx", "dell_os10", "huawei_vrp"], 1)), *more)
+
+
+def test_a_password_changed_since_the_last_run_cannot_lock_the_account_in_the_command_check(net, shell, repo, capsys):
+    platforms(repo)
+    assert run(repo, capsys)[0]["counts"] == {"ok": 7}
+    net.tried.clear()
+    net.answers = {f"10.0.0.{n}": error(AUTH, "no") for n in range(1, 8)}
+    rep, by = commands(repo, capsys, "--failed")
+    assert len(net.tried) == 3 and rep["ready"] is False
+    (stop,) = rep["stopped"]
+    assert (len(stop["refused_by"]), len(stop["not_tried"])) == (3, 4)
+    assert all("could not be tried" in c["note"] and c["tried_on"] == [] for c in by.values())
+    assert check.report(repo=str(repo))["next"] == "login"      # and the check agrees
+
+
+def test_one_refusal_of_a_password_that_works_nowhere_now_is_enough_to_not_be_ready(net, shell, repo, capsys):
+    inventory(repo, 1, 2, 3)
+    run(repo, capsys)
+    net.answers = {f"10.0.0.{n}": error(AUTH, "no") for n in range(1, 4)}
+    assert commands(repo, capsys, "--failed")[0]["ready"] is False
+    net.answers = {}
+    net.tried.clear()
+    assert commands(repo, capsys, "--failed")[0]["ready"] is True   # put right: all three are tried again
+    assert set(net.tried) == {"10.0.0.1", "10.0.0.2", "10.0.0.3"}
+
+
+def test_the_command_check_starts_no_login_with_an_account_that_was_just_stopped(net, shell, repo, capsys):
+    platforms(repo)
+    run(repo, capsys)
+    platforms(repo, *range(10, 16))
+    net.tried.clear()
+    net.answers = {f"10.0.0.{n}": error(AUTH, "no") for n in range(1, 20)}
+    rep, _ = commands(repo, capsys, "--failed")
+    assert len(net.tried) == 3 and len(rep["stopped"]) == 1
+
+
+def test_refusals_before_the_command_check_count_in_it(net, shell, repo, capsys):
+    platforms(repo)
+    run(repo, capsys)
+    platforms(repo, 10, 11)
+    net.tried.clear()
+    net.answers = {f"10.0.0.{n}": error(AUTH, "no") for n in range(1, 20)}
+    commands(repo, capsys, "--failed")
+    assert len(net.tried) == 3
+
+
+def test_a_command_only_some_devices_refuse_is_listed_apart(net, shell, repo, capsys, monkeypatch):
+    inventory(repo, 1, 2)
+    send = Conn.send_command
+    monkeypatch.setattr(Conn, "send_command", lambda self, cmd, read_timeout=60: REFUSED if (
+        self.host, cmd) == ("10.0.0.1", "show startup-config") else send(self, cmd, read_timeout))
+    _, by = commands(repo, capsys)
+    assert by["cisco_ios"]["refused"] == [] and by["cisco_ios"]["refused_by_some"] == ["show startup-config"]

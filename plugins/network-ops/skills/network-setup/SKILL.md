@@ -54,7 +54,8 @@ says, because discovery logs in.
   found, give the user the `fix` command to run in their own terminal: not in this chat, and not with
   the `!` prefix. It asks for the password without showing it and saves it in Windows Credential
   Manager, macOS Keychain or Linux Secret Service. An environment variable (`NETOPS_SECRET_<NAME>`)
-  or a vault command works too (plugin README, Credentials); never run the vault CLI yourself.
+  or a vault command works too (plugin README, Credentials; before there is an inventory, the user puts the
+  `credentials:` block alone in a new `inventory.yaml`). Never run the vault CLI yourself.
   Check again: the report says whether it was found and where, never what it is.
 - **inventory**: use discovery (next section). If the user already has a device list, take that
   instead (From a list, below).
@@ -117,8 +118,10 @@ the commands a snapshot sends, and the refused ones again on up to five more. It
 not empty, or every login was refused, have the user correct the username or the stored password
 before any rerun: more refused logins could lock the account.
 
-- `commands`: per platform, the commands every device in `tried_on` `refused`, with a `note`. Say what a snapshot
-  will miss and point to the recipe. After they change the account, rerun with
+- `commands`: per platform, the commands every device in `tried_on` `refused`, with a `note`. Say what a
+  snapshot will miss and point to the recipe. `refused_by_some` ran on another device: normal between
+  routers and switches, but on two of a kind the account's setup may differ, so say it in one line.
+  After they change the account, rerun with
   `--device NAME --commands`. Refused commands never hold setup up.
 - `notice`, when not null: relay it once, as written, and go on. `level_unknown`: say each line; never
   call such an account read-only.

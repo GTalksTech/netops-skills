@@ -43,6 +43,10 @@ class Job:
     credential: Optional[str] = None
     problem: Optional[tuple] = None
 
+    @property
+    def account(self):
+        return str(self.device.get("username")), self.credential
+
 
 def credential_name(device):
     """The name a device's password is stored under: its 'credential', else its username."""
@@ -107,21 +111,23 @@ def _why_no_login(error, job):
 
 
 class _Round:
-    """The jobs still to do, and per credential how many logins were refused or are under way.
-    Every method holds the one lock."""
+    """The jobs still to do, and how many logins were refused or are under way. Every method holds the
+    one lock. A password is proven per account (username and credential), but refusals are counted per
+    username: that is what a device or its AAA server locks, whatever name its password is stored under."""
 
-    def __init__(self, jobs, limit):
+    def __init__(self, jobs, limit, proven, refused):
         self._changed = threading.Condition()
         self._waiting = [i for i, j in enumerate(jobs) if not j.problem]
         self._jobs, self._limit = jobs, limit
-        self._worked, self._refused, self._under_way = set(), {}, {}
+        self._worked, self._refused, self._under_way = set(proven), dict(refused), {}
 
-    def _may_start(self, cred):
-        return cred in self._worked or (
-            self._refused.get(cred, 0) + self._under_way.get(cred, 0) < self._limit)
+    def _may_start(self, account):
+        user = account[0]
+        return account in self._worked or (
+            self._refused.get(user, 0) + self._under_way.get(user, 0) < self._limit)
 
-    def _is_stopped(self, cred):
-        return cred not in self._worked and self._refused.get(cred, 0) >= self._limit
+    def _is_stopped(self, account):
+        return account not in self._worked and self._refused.get(account[0], 0) >= self._limit
 
     def next(self):
         """The next job that may start, waiting for one if need be: its number, and whether to
@@ -129,24 +135,24 @@ class _Round:
         with self._changed:
             while self._waiting:
                 for i in self._waiting:
-                    cred = self._jobs[i].credential
-                    stopped = self._is_stopped(cred)
-                    if stopped or self._may_start(cred):
+                    account = self._jobs[i].account
+                    stopped = self._is_stopped(account)
+                    if stopped or self._may_start(account):
                         self._waiting.remove(i)
                         if not stopped:
-                            self._under_way[cred] = self._under_way.get(cred, 0) + 1
+                            self._under_way[account[0]] = self._under_way.get(account[0], 0) + 1
                         return i, not stopped
-                self._changed.wait()  # every credential left has logins under way
+                self._changed.wait()  # every account left has logins under way
             return None
 
-    def answered(self, cred, worked=False, refused=False):
+    def answered(self, account, worked=False, refused=False):
         """One login is over: the password worked, was refused, or neither (a timeout)."""
         with self._changed:
-            self._under_way[cred] -= 1
+            self._under_way[account[0]] -= 1
             if worked:
-                self._worked.add(cred)
-            if refused:
-                self._refused[cred] = self._refused.get(cred, 0) + 1
+                self._worked.add(account)
+            if refused and account not in self._worked:
+                self._refused[account[0]] = self._refused.get(account[0], 0) + 1
             self._changed.notify_all()
 
     def give_up(self):
@@ -154,15 +160,19 @@ class _Round:
             self._waiting.clear()
             self._changed.notify_all()
 
-    def is_stopped(self, cred):
+    def is_stopped(self, account):
         with self._changed:
-            return self._is_stopped(cred)
+            return self._is_stopped(account)
 
 
-def _one(job, work, state, timeout):
+def _one(job, work, state, timeout, attempt):
     """(status, reason, value, error) of one login."""
     worked = refused = False
     try:
+        if attempt:
+            value = attempt(job)
+            worked = True
+            return "ok", None, value, None
         params = {**devicelogin.conn_params(job.device, job.profile, job.password),
                   "timeout": timeout, "conn_timeout": timeout}
         conn = devicelogin.connect(job.profile, params)
@@ -173,7 +183,7 @@ def _one(job, work, state, timeout):
         worked = isinstance(e, ReadOnlyRefused)  # the guard looks only after the password was accepted
         return status, reason, None, e
     finally:
-        state.answered(job.credential, worked=worked, refused=refused)
+        state.answered(job.account, worked=worked, refused=refused)
     try:
         return "ok", None, work(conn, job), None
     except Exception as e:  # one bad device never stops the round
@@ -185,12 +195,16 @@ def _one(job, work, state, timeout):
             pass
 
 
-def run(jobs, work, workers=WORKERS, limit=REFUSED_LIMIT, connect_timeout=CONNECT_TIMEOUT, on_result=None):
+def run(jobs, work, workers=WORKERS, limit=REFUSED_LIMIT, connect_timeout=CONNECT_TIMEOUT, on_result=None,
+        attempt=None, proven=(), refused=None):
     """Log in to every job's device once and call work(conn, job) on it. One result per job.
     on_result(job, status, value, error) is called as each login ends, from the thread that made it, so
-    a caller can keep what is done if the run is stopped halfway."""
+    a caller can keep what is done if the run is stopped halfway. attempt(job): makes the login itself and
+    returns the value, instead of work, for code that opens its own connection. proven: the accounts
+    (Job.account) whose password has just worked. refused: {username: logins already refused just before
+    this round}, which count toward the limit."""
     jobs, limit = list(jobs), max(1, limit)
-    state = _Round(jobs, limit)
+    state = _Round(jobs, limit, proven, refused or {})
     done = [j.problem and (*j.problem, None, None) for j in jobs]
 
     def worker():
@@ -199,8 +213,8 @@ def run(jobs, work, workers=WORKERS, limit=REFUSED_LIMIT, connect_timeout=CONNEC
             if found is None:
                 return
             i, log_in = found
-            done[i] = _one(jobs[i], work, state, connect_timeout) if log_in else (
-                "not_tried", f"{_devices(limit)} refused the login for credential '{jobs[i].credential}' and none "
+            done[i] = _one(jobs[i], work, state, connect_timeout, attempt) if log_in else (
+                "not_tried", f"{_devices(limit)} refused the login for '{jobs[i].account[0]}' and none "
                 "accepted it, so no more were tried: this keeps the account from being locked", None, None)
             if on_result:
                 on_result(jobs[i], done[i][0], *done[i][2:])
@@ -215,19 +229,23 @@ def run(jobs, work, workers=WORKERS, limit=REFUSED_LIMIT, connect_timeout=CONNEC
             raise
     return [{"device": str(j.device.get("name")), "host": str(j.device.get("host")), "credential": j.credential,
              "username": j.device.get("username"), "status": status, "reason": reason, "value": value,
-             "error": error, "stopped": state.is_stopped(j.credential)}
+             "error": error, "stopped": state.is_stopped(j.account)}
             for j, (status, reason, value, error) in zip(jobs, done)]
 
 
 def stopped(results):
-    """[{credential, refused_by, not_tried, why}] for each password the round stopped using."""
+    """[{username, credential, refused_by, not_tried, why}] for each account the round stopped using;
+    credential: the names its password is stored under."""
     out = {}
     for r in results:
         if r["stopped"] and r["status"] in ("login_refused", "not_tried"):
-            s = out.setdefault(r["credential"], {"credential": r["credential"], "refused_by": [], "not_tried": []})
+            s = out.setdefault(r["username"], {"username": r["username"], "credential": r["credential"],
+                                               "refused_by": [], "not_tried": []})
+            if r["credential"] not in s["credential"].split(", "):
+                s["credential"] += f", {r['credential']}"
             s["refused_by" if r["status"] == "login_refused" else "not_tried"].append(r["device"])
     for s in out.values():
-        s["why"] = (f"{_devices(len(s['refused_by']))} refused the login for '{s['credential']}' and none accepted it. "
+        s["why"] = (f"{_devices(len(s['refused_by'])) if s['refused_by'] else 'Other devices'} refused the login for '{s['username']}' and none accepted it. "
                     "No more logins were started with it, to keep the account from being locked. Correct the username or "
                     "the stored password before trying again.")
     return list(out.values())

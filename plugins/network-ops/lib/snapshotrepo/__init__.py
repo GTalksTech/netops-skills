@@ -114,7 +114,9 @@ def save_settings(settings, path=None):
     path = Path(path) if path else settings_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     body = {"networks": settings["networks"], "default": settings.get("default")}
-    path.write_text(HEADER + yaml.safe_dump(body, sort_keys=False), encoding="utf-8")
+    part = path.with_name(path.name + ".part")
+    part.write_text(HEADER + yaml.safe_dump(body, sort_keys=False), encoding="utf-8")
+    os.replace(part, path)      # whole or not at all: every skill reads this file
     return path
 
 

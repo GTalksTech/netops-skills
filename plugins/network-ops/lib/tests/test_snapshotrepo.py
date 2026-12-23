@@ -163,3 +163,16 @@ def test_snapshot_cli_set_repo_saves_and_refuses_a_silent_move(tmp_path):
     assert r.returncode == 0 and "Replaced" in r.stdout
     r = cli("--set-repo", str(tmp_path / "lab"), "--network", "lab", cwd=tmp_path)
     assert r.returncode == 0 and settings()["default"] == "main"
+
+
+def test_a_settings_write_that_fails_leaves_the_old_file_whole(two, monkeypatch):
+    path = snapshotrepo.settings_path()
+    before = path.read_bytes()
+
+    def full_disk(*a):
+        raise OSError("no space")
+
+    monkeypatch.setattr(snapshotrepo.os, "replace", full_disk)
+    with pytest.raises(OSError):
+        snapshotrepo.set_repo(two / "third", "third")
+    assert path.read_bytes() == before

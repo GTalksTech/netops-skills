@@ -20,10 +20,12 @@ COMMANDS = [
     ("network-push", "network-push/scripts/push.py", ["preview", "sw1"], ["netmiko", "keyring", "pyyaml"]),
     ("network-diagram", "network-diagram/scripts/diagram.py", ["run"], ["pyyaml"]),
     ("network-vuln-scan", "network-vuln-scan/scripts/vulnscan.py", ["run", "--unattended"], ["pyyaml"]),
+    *(("network-setup", f"network-setup/scripts/{name}.py", [], ["netmiko", "keyring", "pyyaml"])
+      for name in ("access", "discover", "inventory")),
 ]
 
 
-@pytest.mark.parametrize("skill, script, args, packages", COMMANDS, ids=[c[0] for c in COMMANDS])
+@pytest.mark.parametrize("skill, script, args, packages", COMMANDS, ids=[Path(c[1]).stem + c[0] for c in COMMANDS])
 def test_missing_packages_stop_every_skill_with_the_setup_command(skill, script, args, packages, tmp_path):
     # -S leaves out site-packages: only the standard library is there. No stdin: nothing may ask.
     r = subprocess.run([sys.executable, "-S", str(SKILLS / script), *args], capture_output=True, text=True,

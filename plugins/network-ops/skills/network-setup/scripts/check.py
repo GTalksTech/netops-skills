@@ -15,8 +15,8 @@
 # Notes:        Each item: {id, required, status, detail, fix, for}. status is "ready", "missing" or
 #               "waiting" (it can't be checked until an earlier item is ready). "ready" at the top is
 #               true when every required item is. A password is only ever reported as found, and by
-#               which method. The one thing a run may write is the settings file, when it
-#               finds the snapshot folder that versions before 0.3.2 used (lib/snapshotrepo).
+#               which method. The one thing a run may write is the settings file, when it brings
+#               over what an older version saved elsewhere (lib/snapshotrepo).
 # ============================================================
 import argparse
 import json
@@ -100,6 +100,8 @@ def read_inventory(repo):
         return item("inventory", "missing", f"{path} can't be read: {(str(e).splitlines() or ['?'])[0]}",
                     "correct the file; it is left as it is"), {}, []
     if not devices:
+        if inv.get("fmc"):      # enough for a snapshot (prereq.read_inventory)
+            return item("inventory", "ready", f"no devices, {len(inv['fmc'])} FMC in {path}"), inv, []
         return item("inventory", "missing", f"{path} lists no devices"), inv, []
     return item("inventory", "ready", f"{len(devices)} device(s) in {path}"), inv, devices
 
@@ -182,9 +184,10 @@ def extras(inv, devices):
         out.append(item(id, "ready" if ready else "missing", detail, required=False, purpose=purpose))
 
     if any(t.startswith("cisco_") for t in types):
-        add("cisco_psirt_key", all(have(n) for n in PSIRT_NAMES), "free Cisco PSIRT API key",
+        add("cisco_psirt_key", all(have(n) for n in PSIRT_NAMES), "free Cisco PSIRT API key, from https://apiconsole.cisco.com",
             "vulnerability scan: exact matching for each Cisco software version")
-    add("nvd_key", bool(os.environ.get("NVD_API_KEY")), "free NVD API key (environment variable NVD_API_KEY)",
+    add("nvd_key", bool(os.environ.get("NVD_API_KEY")), "free NVD API key, from "
+        "https://nvd.nist.gov/developers/request-an-api-key (environment variable NVD_API_KEY)",
         "vulnerability scan: faster advisory downloads")
     forti = [d for d in devices if d.get("device_type") == "fortinet"]
     if forti:
@@ -201,29 +204,35 @@ def report(repo=None, network=None, names=()):
              ("inventory", "checked once the snapshot repo is chosen"),
              ("password", "to check it before there is an inventory, add --credential USERNAME"),
              ("login", "tested once the inventory and a password are ready")]
-    folder, inv, devices = None, {}, []
+    folder, inv, devices, fmcs = None, {}, [], []
     if len(items) == 3 and items[2]["status"] == "ready":
         found, folder = check_repo(repo, network)
         items.append(found)
         later = later[1:]
         if folder:
             found, inv, devices = read_inventory(folder)
-            if not devices:
+            if not devices and found["status"] == "ready":
+                fmcs = [{**(inv.get("defaults") or {}), **f} for f in inv["fmc"]]
+            elif not devices:
                 found["detail"] += found_by_discovery(folder)
             items.append(found)
             later = later[1:]
-        if devices or names:
-            password = check_passwords(inv, devices, list(names))
+        if devices or fmcs or names:
+            password = check_passwords(inv, devices + fmcs, list(names))
             items += [item(i, "waiting", why) for i, why in later if i not in ("password", "login")] + [password]
             later = later[-1:]
-            if not devices:     # discovery logs in, so the password comes before the inventory it builds
+            if not devices and not fmcs:     # discovery logs in, so the password comes before the inventory it builds
                 items[-2:] = [items[-1], items[-2]]
             if devices and password["status"] == "ready":
                 items.append(check_login(folder, devices, repo, network))
                 later = []
+            elif fmcs and password["status"] == "ready":
+                items.append(item("login", "ready", "nothing to log in to over SSH: an FMC is read through its API, "
+                                  "at the first snapshot"))
+                later = []
     items += [item(i, "waiting", why) for i, why in later]
     ready = all(i["status"] == "ready" for i in items)
-    if devices:
+    if devices or fmcs:
         items += extras(inv, devices)
     return {"kind": "setup-check", "ready": ready,
             "next": next((i["id"] for i in items if i["required"] and i["status"] == "missing"), None),

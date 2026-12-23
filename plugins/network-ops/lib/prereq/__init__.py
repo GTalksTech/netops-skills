@@ -34,6 +34,8 @@ SSH = ("netmiko", "keyring", "pyyaml")
 # packages: what the skill's script imports. needs: what it can stop for ("password" is error
 # code no_password, and so on). An optional package or prerequisite is not listed.
 SKILLS = {
+    # its check.py runs without them, to say which are missing
+    "network-setup": {"packages": SSH, "needs": ("snapshot_repo", "inventory", "password")},
     "network-snapshot": {"packages": SSH, "needs": ("snapshot_repo", "inventory", "password")},
     "network-health-check": {"packages": SSH, "needs": ("snapshot_repo", "inventory", "password")},
     "network-push": {"packages": SSH, "needs": ("snapshot_repo", "inventory", "password")},

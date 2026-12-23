@@ -35,9 +35,11 @@ import shutil
 import sys
 from pathlib import Path
 
-import yaml
-
 import pluginlib  # noqa: F401  (puts plugins/network-ops/lib on sys.path)
+import prereq
+
+prereq.require_packages("network-setup")
+import yaml
 import platforms
 import snapshotrepo
 
@@ -335,7 +337,7 @@ def plan(repo, devices, site, username, credential=None):
     written       false; write() makes it true"""
     repo = Path(repo)
     if not repo.is_dir():
-        raise InventoryError("no_snapshot_repo", f"there is no folder at {repo}")
+        raise InventoryError("no_snapshot_repo", f"there is no folder at {repo}", path=str(repo))
     if _bad_name(str(site)):
         raise InventoryError("bad_value", f"site {str(site)[:80]!r} {_bad_name(str(site))}")
     own = [(d["username"], d.get("credential")) for d in devices if d.get("username")]

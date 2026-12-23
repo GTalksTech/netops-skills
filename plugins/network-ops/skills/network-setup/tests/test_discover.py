@@ -690,3 +690,16 @@ def test_a_name_that_was_not_found_cannot_be_skipped(net, repo, capsys):
     seed(net)
     start(net, capsys, repo)
     assert refuses(net, capsys, "--save", "--site", "hq", "--skip", "nope") == "unknown_device"
+
+
+@pytest.mark.parametrize("address, public", [("100.64.0.1", True), ("100.127.255.254", True), ("100.128.0.1", True),
+                                             ("10.1.1.1", False), ("192.168.1.1", False), ("fd00::1", False)])
+def test_carrier_shared_addresses_count_as_public(address, public):
+    assert discover.is_public(address) is public
+
+
+def test_a_repo_folder_that_is_not_there_is_named(tmp_path, capsys):
+    with pytest.raises(SystemExit):
+        discover.main(["--status", "--repo", str(tmp_path / "typo")])
+    err = json.loads(capsys.readouterr().err.splitlines()[-1])
+    assert err["error"] == "no_snapshot_repo" and "no folder at" in err["message"] and err["path"].endswith("typo")

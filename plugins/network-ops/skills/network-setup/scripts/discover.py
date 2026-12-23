@@ -50,6 +50,9 @@ from datetime import datetime
 from pathlib import Path
 
 import pluginlib  # noqa: F401  (puts plugins/network-ops/lib on sys.path)
+import prereq
+
+prereq.require_packages("network-setup")
 import access
 import check
 import credentials
@@ -109,6 +112,12 @@ def clean_host(text):
 
 def clean(pattern, text):
     return text if isinstance(text, str) and pattern.fullmatch(text) else None
+
+
+def is_public(address):
+    """Not the engineer's own network: a public address, or one from the carriers' shared range (RFC 6598)."""
+    addr = ipaddress.ip_address(address)
+    return addr.is_global or (addr.version == 4 and addr in ipaddress.ip_network("100.64.0.0/10"))
 
 
 def on_a_link(address, port, own, login):
@@ -533,7 +542,7 @@ def summarize(progress, listed=()):
                     ", and it reported no address"))),
                 "seen_from": [dict(t) for t in dict.fromkeys(tuple(s["seen_from"].items()) for s in group)]})
             continue
-        public = {a: ipaddress.ip_address(a).is_global for a in left}
+        public = {a: is_public(a) for a in left}
         links = {s["address"] for s in group if s["link"]}
         left.sort(key=lambda a: (public[a], a in links))    # the best one first
         address = left[0] if left else None
@@ -692,7 +701,8 @@ def go(args, repo, progress, approved, chosen):
 def run(args, start, chosen):
     loc = snapshotrepo.resolve(repo=args.repo, network=args.network)
     if not loc["path"].is_dir():
-        raise snapshotrepo.RepoError("no_snapshot_repo", f"there is no folder at {loc['path']}")
+        raise snapshotrepo.RepoError("no_snapshot_repo", f"there is no folder at {loc['path']}",
+                                     path=str(loc["path"]))
     repo = loc["path"]
     progress, dropped = load_progress(repo)
     if not start and not any(progress.values()):

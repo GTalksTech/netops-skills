@@ -32,10 +32,12 @@ import os
 import re
 import sys
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pluginlib  # noqa: F401  (puts plugins/network-ops/lib on sys.path)
+import prereq
+
+prereq.require_packages("network-setup")
 import check
 import credentials
 import logins
@@ -50,6 +52,7 @@ MORE_DEVICES = 5    # how many others try the commands the first device of a pla
 SPARSE = 5          # a config with fewer lines than this is not a whole config
 REFUSED_NOTE = ("A refused command may be not permitted for this account or not supported on these devices: "
                 "the answer doesn't say which.")
+NOT_RUN = {"ran": 0, "refused": [], "no_answer": [], "config_read": None}
 NOTICE = ("This is an admin account. Setup continues. With a read-only account the device itself blocks changes. "
           "With an admin account the only protection is that these skills send read-only commands. network-push is "
           "the only skill that changes a device, and it shows every command before anything is sent. Consider a "
@@ -138,13 +141,8 @@ def config_seen(res, prof):
 
 def try_commands(job, snapshot):
     """Run a default snapshot's commands on one device and report only which ones it refused."""
-    prof, out = job.profile, {"platform": str(job.device["device_type"]), "device": str(job.device["name"]),
-                              "credential": job.credential, "ran": 0, "refused": [], "no_answer": [],
-                              "config_read": None, "note": None}
-    try:
-        res = snapshot.collect(job.device, prof, job.password, state=True)
-    except Exception as e:  # the login test already counted; this only leaves the commands unproven
-        return {**out, "note": f"the commands could not be tried: {logins._why_no_login(e, job)[1]}"}
+    prof = job.profile
+    res = snapshot.collect(job.device, prof, job.password, state=True)
     refused = list(dict.fromkeys(res["unsupported"] + res["unsupported_state"]))
     no_answer = [e["cmd"] for e in res["command_errors"]]  # the error text can hold device output
     note = []
@@ -158,7 +156,7 @@ def try_commands(job, snapshot):
         note.append("The VRF list could not be read, so the per-VRF commands were not tried.")
     if res["uptime"] is None:
         note.append(f"No uptime was found in the answer to '{prof['uptime']['cmd']}'.")
-    return {**out, "ran": res["run"]["commands_sent"] - len(refused) - len(no_answer), "refused": refused,
+    return {"ran": res["run"]["commands_sent"] - len(refused) - len(no_answer), "refused": refused,
             "no_answer": no_answer, "config_read": seen, "note": " ".join(note) or None}
 
 
@@ -179,34 +177,63 @@ def allowed_elsewhere(refused, jobs, workers):
     return [r["device"] for r in done], {c for r in done for c in r["value"]}
 
 
-def command_check(jobs, results, snapshot, workers):
-    """try_commands on the first device of each platform that this run logged in to. What it refused is
-    tried on a few more: one that takes a command shows the account may run it."""
+def command_check(jobs, results, snapshot, workers, proven, refused):
+    """(the report per platform, the login results): try_commands on the first device of each platform with a
+    working login. What it refused is tried on a few more: one that takes a command shows the account may
+    run it there. `proven`: the accounts that logged in during this run; any other password may have
+    changed since its login was recorded, so these logins go through the lockout gate too. `refused`: {username: how many
+    logins this run saw refused}."""
     chosen, more = {}, {}
     for job, r in zip(jobs, results):
         if job.profile:
             platform = str(job.device["device_type"])
             if r["status"] == "ok" and not chosen.get(platform):
                 chosen[platform] = job
-            elif r["status"] == "ok" and job.credential == chosen[platform].credential:
+            elif r["status"] == "ok" and job.account == chosen[platform].account:
                 more.setdefault(platform, []).append(job)
             chosen.setdefault(platform, None)
-    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        tried = pool.map(lambda j: try_commands(j, snapshot), [j for j in chosen.values() if j])
-        done = {t["platform"]: t for t in tried}
-    for t in done.values():
-        t["tried_on"] = [t["device"]]
-        others = more.get(t["platform"], [])[-MORE_DEVICES:]
+    first = [j for j in chosen.values() if j]
+    tried = logins.run(first, None, workers=workers, attempt=lambda j: try_commands(j, snapshot),
+                       proven=proven, refused=refused)
+    done = {}
+    for job, r in zip(first, tried):
+        platform = str(job.device["device_type"])
+        t = done[platform] = {"platform": platform, "device": r["device"], "credential": job.credential,
+                              **(r["value"] or {**NOT_RUN, "note": f"the commands could not be tried: {r['reason']}"})}
+        t["tried_on"], t["refused_by_some"] = [t["device"]] if r["value"] else [], []
+        others = more.get(platform, [])[-MORE_DEVICES:]
         if t["refused"] and others:
             names, taken = allowed_elsewhere(t["refused"], others, workers)
             t["tried_on"] += names
+            t["refused_by_some"] = [c for c in t["refused"] if c in taken]
             t["refused"] = [c for c in t["refused"] if c not in taken]
             if not t["refused"]:
                 t["note"] = (t["note"] or "").replace(REFUSED_NOTE, "").strip() or None
-    return [done.get(p) or {"platform": p, "device": None, "credential": None, "ran": 0, "refused": [],
-                            "no_answer": [], "config_read": None, "tried_on": [],
+    return [done.get(p) or {"platform": p, "device": None, "credential": None, **NOT_RUN, "tried_on": [],
+                            "refused_by_some": [], 
                             "note": "No device of this platform let the login in, so its commands were not tried."}
-            for p in chosen]
+            for p in chosen], tried
+
+
+def forget_changed(repo, on_record, tried, proven):
+    """Correct the saved logins after the command check. A device that refused a login it took before has
+    the password changed; when that password worked nowhere in this run, what it did earlier on the other
+    devices no longer counts either."""
+    outcome = {r["device"]: r for r in tried}
+    account = {str(d.get("name")): (str(d.get("username")), logins.credential_name(d)) for d in on_record}
+    good = set(proven) | {account[n] for n, r in outcome.items() if n in account and r["status"] == "ok"}
+    lost = {account[n] for n, r in outcome.items() if n in account and r["status"] == "login_refused"} - good
+    stale = []
+    for d in on_record:
+        name = str(d.get("name"))
+        r = outcome.get(name, {})
+        if r.get("status") == "login_refused":
+            stale.append((d, {**r, "value": None}))
+        elif account[name] in lost and r.get("status") != "ok":
+            stale.append((d, {"device": name, "status": "not_tried", "value": None, "reason":
+                              "its password was refused by another device since this one last took it"}))
+    if stale:
+        save(repo, *zip(*stale))
 
 
 def fail(code, message):
@@ -220,7 +247,8 @@ def run(args):
     repo = loc["path"]
     found, inv, devices = check.read_inventory(repo)
     if not devices:
-        fail("no_inventory", f"{found['detail']}. Run /network-ops:network-setup to add your devices.")
+        prereq.stop("network-setup", "no_inventory", inventory=str(repo / "inventory.yaml"), detail=found["detail"],
+                    found=(repo / "inventory.yaml").is_file())
     unknown = sorted(set(args.device) - {str(d.get("name")) for d in devices})
     if unknown:
         fail("unknown_device", f"not in the inventory: {', '.join(unknown)}")
@@ -249,16 +277,21 @@ def run(args):
             save(repo, todo, results)
     except OSError as e:  # the logins were made: report them, so nobody has to repeat them
         report["not_saved"] = f"{repo / RESULTS}: {e.strerror or type(e).__name__}"
-    report["ready"] = (any(r["status"] == "ok" for r in results)
-                       or any(r["status"] == "ok" for r in last_results(repo, devices).values()))
     if snapshot:
+        proven = {j.account for j, r in zip(jobs, results) if r["status"] == "ok"}
+        refused = Counter(str(r["username"]) for r in results if r["status"] == "login_refused")
+        gone = {str(r["username"]) for r in results if r["stopped"]}
         # a device whose login is on record: its account level was read then, and is told now
         before = [(j, {"device": str(j.device["name"]), "status": "ok", "value": last[str(j.device["name"])].get("privilege")})
-                  for j in logins.prepare(on_record, creds) if not j.problem]
+                  for j in logins.prepare(on_record, creds) if not j.problem and (j.account in proven or j.account[0] not in gone)]
         jobs, results = jobs + [j for j, _ in before], results + [r for _, r in before]
         report["notice"] = NOTICE if any(_admin(r["value"]) for r in results) else None
         report["level_unknown"] = level_unknown(jobs, results)
-        report["commands"] = command_check(jobs, results, snapshot, args.workers)
+        report["commands"], tried = command_check(jobs, results, snapshot, args.workers, proven, refused)
+        report["stopped"] += logins.stopped(tried)
+        forget_changed(repo, on_record, tried, proven)
+    report["ready"] = (any(r["status"] == "ok" for r in last_results(repo, devices).values())
+                       or "not_saved" in report and any(r["status"] == "ok" for r in results))
     print(json.dumps(report, indent=1))
 
 

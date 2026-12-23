@@ -1,0 +1,64 @@
+config vpn ipsec phase1-interface
+    edit "to-tilden"
+        set type static
+        set interface "port1"
+        set ip-version 4
+        set ike-version 2
+        set local-gw 0.0.0.0
+        set keylife 28800
+        set authmethod psk
+        set peertype any
+        set net-device disable
+        set exchange-interface-ip disable
+        set proposal aes256gcm-prfsha512
+        set localid ''
+        set dpd on-idle
+        set dhgrp 20 21
+        set addke1 0
+        set addke2 0
+        set addke3 0
+        set addke4 0
+        set addke5 0
+        set addke6 0
+        set addke7 0
+        set childless-ike disable
+        set ppk disable
+        set nattraversal enable
+        set remote-gw 203.0.113.42
+        set psksecret <hidden>
+        set keepalive 10
+        set dpd-retrycount 3
+        set dpd-retryinterval 20
+    next
+    edit "to-weldon"
+        set type static
+        set interface "port1"
+        set ip-version 4
+        set ike-version 2
+        set local-gw 0.0.0.0
+        set keylife 28800
+        set authmethod psk
+        set peertype any
+        set net-device disable
+        set exchange-interface-ip disable
+        set proposal aes256gcm-prfsha512
+        set localid ''
+        set dpd on-idle
+        set dhgrp 20 21
+        set addke1 36
+        set addke2 0
+        set addke3 0
+        set addke4 0
+        set addke5 0
+        set addke6 0
+        set addke7 0
+        set childless-ike disable
+        set ppk disable
+        set nattraversal enable
+        set remote-gw 203.0.113.58
+        set psksecret <hidden>
+        set keepalive 10
+        set dpd-retrycount 3
+        set dpd-retryinterval 20
+    next
+end

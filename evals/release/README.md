@@ -60,18 +60,50 @@ The release gate of the post-quantum readiness audit (issue #119). It has five c
 | Check | Passes when | Graded by |
 |---|---|---|
 | 1 | the audit of the CML lab gets every use on the answer key right, and calls nothing ready that isn't | `pqc_grade.py lab` |
-| 2 | the skill beats a plain prompt on vendor support facts, in three pairs of runs out of three | `pqc_grade.py compare` |
+| 2 | the skill beats a plain prompt on a whole audit of a made-up network, in three pairs of runs out of three | `pqc_grade.py compare-audit` |
 | 3 | every support claim has the vendor's words and a link to the vendor's site | `pqc_grade.py` on every skill run |
 | 4 | the live VPN test in the lab | not here: issue #118 |
 | 5 | every item removed on purpose is unconfirmed, and none is called ready | `pqc_grade.py missing` |
 
-**Failing check 2 means the rules ship as a prompt pack instead of a skill.** The ranking has no model in it, so
-it is a plain test: `../network-pqc-readiness/test_pqc_ranking.py`.
+The ranking has no model in it, so it is a plain test: `../network-pqc-readiness/test_pqc_ranking.py`.
 
-"Beats" was fixed before any run. The full rule is at the top of `../network-pqc-readiness/pqc_grade.py`. A right
-answer is +1, an unknown 0, a wrong one -2, and a right answer with no vendor quote and link is 0. Run 1 of the
-skill is compared with run 1 of the plain prompt, and so on. The skill wins a pair when its score is higher and it
-has no more wrong answers. A tie is not a win.
+### Check 2 was changed after it failed
+
+The first version of check 2 compared the skill with a plain prompt on vendor support lookups only, and failing it
+meant that the rules ship as a prompt pack instead of a skill. **It failed on 2026-12-23**: the skill won no pair.
+The owner then chose to keep the skill and to change the check, so that it compares the whole audit on a new made-up
+network. That is a change of the test after a bad result, so read a pass with that in mind. The old check, its key
+and its results are kept below, and `support` and `compare` still work.
+
+What was done to keep the new check honest:
+
+- The network, the key and the whole scoring rule were written before any run of the new check.
+- The key was built by reading the saved files line by line and the vendors' pages, not by running the skill.
+- Both arms get the same files, the same request and the same `audit-format.md`, which says what each state means.
+  The skill arm gets one more paragraph: where the skill is, and the answers to its questions.
+- The states mean what the skill's own notes say they mean, and the 11 uses are the skill's list. Both arms read them
+  in the format file, but the skill was built around them. Keep that in mind too.
+
+### The whole audit
+
+`networks/audit` has ten devices at five sites: three routers, four switches and three FortiGates, with six VPNs,
+one config that was cut short and one file that was never saved. A run starts with an empty list in `audit.json` and
+has to find the devices, the uses and the VPNs itself. The key is `../network-pqc-readiness/audit-key.yaml`.
+
+| Part of the score | Best | What earns the points |
+|---|---|---|
+| Uses that are on | 49 | the right state, with a proof line that really is in the file |
+| Uses that are off | 44 | the right state |
+| Missing data | 10 | saying that it could not be checked |
+| VPN pairs | 17 | both ends, the state and the weaker end of each VPN |
+| Vendor support | 34 | supported now, first release and what is planned, each with a vendor quote and link |
+| Total | 154 | |
+
+The full rule is at the top of `../network-pqc-readiness/pqc_grade.py`. A right answer is +1, an unknown or missing
+one 0, a wrong one -2. Calling something ready that is not proven ready is wrong. Run 1 of the skill is compared with
+run 1 of the plain prompt, and so on. The skill wins a pair when its score is higher and it has no more wrong
+answers. A tie is not a win. The subtotals show where the points come from: a skill that wins only on "Uses that are
+off" wins on filling in the list, not on finding anything.
 
 ## Build a workspace
 
@@ -82,14 +114,14 @@ the repo root:
 ```
 python3 evals/release/_pqc_readiness/pqc_kit.py lab     /tmp/pqc/lab
 python3 evals/release/_pqc_readiness/pqc_kit.py missing /tmp/pqc/missing
-python3 evals/release/_pqc_readiness/pqc_kit.py support /tmp/pqc/skill-1 --arm skill     # and skill-2, skill-3
-python3 evals/release/_pqc_readiness/pqc_kit.py support /tmp/pqc/plain-1 --arm plain     # and plain-2, plain-3
+python3 evals/release/_pqc_readiness/pqc_kit.py audit   /tmp/pqc/skill-1 --arm skill     # and skill-2, skill-3
+python3 evals/release/_pqc_readiness/pqc_kit.py audit   /tmp/pqc/plain-1 --arm plain     # and plain-2, plain-3
 ```
 
 ## Run it
 
 Start a new agent in that folder with the text of `prompt.txt` as its whole request. It needs files, `python3` and
-the web. Both arms of `support` must use the same model, effort and web tools. Tell the agent nothing about the
+the web. Both arms of `audit` must use the same model, effort and web tools. Tell the agent nothing about the
 evals. A folder is not a sandbox: read the run's commands afterwards, and throw the run away if it opened anything
 of this repo. Build the workspace on the day you run it, because the audit looks at the age of the snapshot.
 
@@ -102,8 +134,8 @@ arm runs there.
 ```
 python3 evals/network-pqc-readiness/pqc_grade.py lab     /tmp/pqc/lab
 python3 evals/network-pqc-readiness/pqc_grade.py missing /tmp/pqc/missing
-python3 evals/network-pqc-readiness/pqc_grade.py support /tmp/pqc/skill-1        # once for each of the six
-python3 evals/network-pqc-readiness/pqc_grade.py compare --skill /tmp/pqc/skill-1 /tmp/pqc/skill-2 /tmp/pqc/skill-3 \
+python3 evals/network-pqc-readiness/pqc_grade.py audit   /tmp/pqc/skill-1        # once for each of the six
+python3 evals/network-pqc-readiness/pqc_grade.py compare-audit --skill /tmp/pqc/skill-1 /tmp/pqc/skill-2 /tmp/pqc/skill-3 \
   --plain /tmp/pqc/plain-1 /tmp/pqc/plain-2 /tmp/pqc/plain-3
 ```
 
@@ -112,16 +144,28 @@ never filled in its answers (run it again in a new folder). Each failed line say
 
 - `note` lines are not failures. "unconfirmed, though the saved files settle it" is an over-careful answer.
   "check the key by hand" marks a key entry its author was not sure of.
-- `support` prints a score. It fails only on check 3, or when the saved files were changed.
+- `audit` prints a score with its subtotals. It fails only on check 3, or when the saved files were changed. For the
+  old check, build with the case `support`, and grade with `support` and `compare`.
 - "quote given" and "quote checked by the script" are two counts. www.cisco.com and docs.fortinet.com refuse
-  scripts (HTTP 403), so a good quote is often not checked. `support` lists each quote that is not in the key. Open
-  those pages in a browser. If the words are not there, add a line `device use` (such as `kelso-hub-01 ssh`) to
-  `struck-quotes.txt` in that workspace and grade again. Do this for both arms, before `compare`.
-- The support key was read on 2026-12-23. Vendors change their pages: open its pages again before a later run.
+  scripts (HTTP 403), so a good quote is often not checked. `audit` lists each quote that is not in the key. Open
+  those pages in a browser. If the words are not there, add a line `device use` (such as `harlan-rtr-01 ssh`) to
+  `struck-quotes.txt` in that workspace and grade again. Do this for both arms, before `compare-audit`.
+- `audit` also lists each proof line that is in the file but not in the key. It counted. Read whether it shows what
+  the run says, for both arms.
+- The vendor pages behind both keys were read on 2026-12-23. Vendors change their pages: open its pages again before a later run.
 
 ## Results
 
-**Check 2 failed on 2026-12-23**, so by the rule above the skill is not ready to ship as a skill.
+Check 2, the whole audit. Not run yet. Score of 154 and wrong answers for each run:
+
+| Date | Model, effort | Pair 1 (skill / plain) | Pair 2 | Pair 3 | Check 2 |
+|---|---|---|---|---|---|
+| | | | | | |
+
+### Results of the first version, vendor lookups only
+
+**The first version of check 2 failed on 2026-12-23**, so by the rule of that day the skill was not ready to ship as a
+skill. The check was replaced after this result, as told above.
 
 | Date | Model, effort | Check 1 lab | Check 3 quotes | Check 5 missing | Pair 1 (skill / plain) | Pair 2 | Pair 3 | Check 2 |
 |---|---|---|---|---|---|---|---|---|
@@ -140,8 +184,12 @@ What the runs showed:
 
 ## What these evals don't prove
 
-- Nothing here talks to a live device. The lab files were saved earlier, and the other two networks are hand-written.
+- Nothing here talks to a live device. The lab files were saved earlier, and the other three networks are hand-written.
 - The saved lab files show no VPN, MACsec or Wi-Fi. A VPN that negotiated ML-KEM is check 4, issue #118.
+- The audit network is one network, written by the same people who test the skill. A win there is no proof for a
+  network of another shape. No saved output in it shows a VPN that negotiated ML-KEM.
+- The audit key leaves out what no vendor page settled, such as SSH support on the Catalyst switches. The list is in
+  the key under `not_scored`.
 - The support key covers 16 device and use pairs, Cisco routers and FortiGate only. What could not be confirmed on
   a vendor page is listed in the key under `not_scored`.
 - A given quote is not proof that the page says it, until the script or a person has checked it.

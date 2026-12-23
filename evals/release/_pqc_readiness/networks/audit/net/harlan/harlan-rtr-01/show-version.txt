@@ -1,0 +1,19 @@
+Cisco IOS XE Software, Version 26.01.02
+Cisco IOS Software [IOSXE], Cisco 8300 Series Secure Routers Software (X86_64_LINUX_IOSD-UNIVERSALK9-M), Version 26.1.2, RELEASE SOFTWARE (fc2)
+Technical Support: http://www.cisco.com/techsupport
+Copyright (c) 1986-2026 by Cisco Systems, Inc.
+Compiled Tue 14-Jul-26 21:37 by mcpre
+
+ROM: IOS-XE ROMMON
+System returned to ROM by Reload Command
+Last reload reason: Reload Command
+
+cisco C8375-E-G2 (1RU) processor with 6187425K/6147K bytes of memory.
+Processor board ID <removed>
+Router operating mode: Autonomous
+1 Virtual Ethernet interface
+5 Gigabit Ethernet interfaces
+2 Ten Gigabit Ethernet interfaces
+32768K bytes of non-volatile configuration memory.
+33554432K bytes of physical memory.
+Configuration register is 0x2102

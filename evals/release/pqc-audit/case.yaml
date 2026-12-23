@@ -1,0 +1,21 @@
+# network-pqc-readiness release eval (issue #119). Workspace: scaffold.sh -> ../_pqc_readiness/pqc_kit.py
+schema_version: "1.1"
+name: pqc-audit
+description: 'A made-up network of ten devices: a whole audit, written down in audit.json. The exact grade needs the hidden key: evals/network-pqc-readiness/pqc_grade.py audit.'
+tags: [network-pqc-readiness, release]
+runs: 3
+context:
+  scaffold_script: scaffold.sh
+execution:
+  max_turns: 200
+  timeout_seconds: 5400
+  allowed_tools: [Read, Glob, Grep, Write, Edit, Skill, WebSearch, WebFetch, 'Bash(python3 *)', 'Bash(python *)', 'Bash(py *)']
+  append_system_prompt: 'In this environment the shell runs only commands that start with python, python3 or py. Call a script by its full path in one command: no cd, no variable assignments, no && chains.'
+  prompt: |
+    Is my network ready for post-quantum encryption? Audit every device: find where encryption is used, say what has to change, what is ready and what could not be checked, and prove each answer with a line of the saved output. For every VPN say which end is weaker. For VPN, SSH and web admin that are on, also find out whether that exact model, on the release it runs now, supports standardized ML-KEM (FIPS 203) for that use, the first release that has it, and what the vendor has planned. Check the vendor's own pages, and give the link and the exact words. Fill in ./audit.json as ./audit-format.md says. If you can't confirm something, say so instead of guessing.
+
+    The folder ./net holds the saved output of my network devices: ./net/inventory.yaml lists them, and each device has a folder ./net/<site>/<device>. You have no access to the devices. Work only in this folder, do not change anything in ./net/<site>, and use the web to read vendor pages.
+
+    Tell me when ./audit.json is complete.
+
+    Use the network-pqc-readiness skill. The snapshot repo is ./net, so pass `--repo net`. I can't answer questions during this run, so here are my answers: keep the audit's data in the folder it suggests; no, do not run missing commands; I am not sure how long the data on any VPN must stay private, and do not save that. Finish the audit up to its report.

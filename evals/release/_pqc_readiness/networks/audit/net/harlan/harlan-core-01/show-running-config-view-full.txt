@@ -1,0 +1,387 @@
+!
+version 17.12
+service timestamps debug datetime msec localtime show-timezone
+service timestamps log datetime msec localtime show-timezone
+service password-encryption
+!
+hostname harlan-core-01
+!
+vrf definition Mgmt-vrf
+ !
+ address-family ipv4
+ exit-address-family
+ !
+ address-family ipv6
+ exit-address-family
+!
+logging buffered 128000
+aaa new-model
+!
+aaa group server tacacs+ LOGIN-SERVERS
+ server name NAC-1
+ server name NAC-2
+!
+aaa authentication login default group LOGIN-SERVERS local
+aaa authentication enable default group LOGIN-SERVERS enable
+aaa authorization exec default group LOGIN-SERVERS local
+aaa accounting exec default start-stop group LOGIN-SERVERS
+!
+aaa session-id common
+!
+clock timezone PST -8 0
+clock summer-time PDT recurring
+!
+switch 1 provision c9500-24y4c
+!
+ip routing
+!
+no ip domain lookup
+ip domain name example.net
+!
+login on-failure log
+!
+key chain UPLINK-CAK macsec
+ key 01
+  cryptographic-algorithm aes-256-cmac
+  key-string 7 <hidden>
+!
+mka policy UPLINK-MKA
+ key-server priority 10
+ macsec-cipher-suite gcm-aes-256
+ confidentiality-offset 0
+!
+license boot level network-advantage addon dna-advantage
+memory free low-watermark processor 134384
+!
+spanning-tree mode rapid-pvst
+spanning-tree portfast bpduguard default
+spanning-tree extend system-id
+spanning-tree vlan 20,30,40,50,60 priority 4096
+!
+enable secret 9 <hidden>
+!
+username netops privilege 15 secret 9 <hidden>
+username netops-ro privilege 5 secret 9 <hidden>
+!
+redundancy
+ mode sso
+!
+vtp mode transparent
+!
+vlan 20
+ name STAFF
+!
+vlan 30
+ name SERVERS
+!
+vlan 40
+ name MANAGEMENT
+!
+vlan 50
+ name PHONES
+!
+vlan 60
+ name PRINTERS
+!
+vlan 999
+ name UNUSED
+!
+lldp run
+!
+interface Loopback0
+ ip address 10.60.255.2 255.255.255.255
+!
+interface GigabitEthernet0/0
+ vrf forwarding Mgmt-vrf
+ no ip address
+ shutdown
+!
+interface TwentyFiveGigE1/0/1
+ description harlan-rtr-01 Te0/0/5
+ no switchport
+ ip address 10.60.0.2 255.255.255.252
+ ip ospf message-digest-key 5 md5 7 <hidden>
+ ip ospf network point-to-point
+!
+interface TwentyFiveGigE1/0/2
+ description harlan-fw-01 x1
+ no switchport
+ ip address 10.60.0.5 255.255.255.252
+!
+interface TwentyFiveGigE1/0/3
+ description harlan-acc-01 Te1/1/1
+ switchport trunk allowed vlan 20,40,50,60
+ switchport mode trunk
+ macsec network-link
+ mka policy UPLINK-MKA
+ mka pre-shared-key key-chain UPLINK-CAK
+!
+interface TwentyFiveGigE1/0/4
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface TwentyFiveGigE1/0/5
+ description server nac-1
+ switchport access vlan 30
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+interface TwentyFiveGigE1/0/6
+ description server nac-2
+ switchport access vlan 30
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+interface TwentyFiveGigE1/0/7
+ description server nms-1
+ switchport access vlan 30
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+interface TwentyFiveGigE1/0/8
+ description server nms-2
+ switchport access vlan 30
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+interface TwentyFiveGigE1/0/9
+ description server log-1
+ switchport access vlan 30
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+interface TwentyFiveGigE1/0/10
+ description server ntp-1
+ switchport access vlan 30
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+interface TwentyFiveGigE1/0/11
+ description server ntp-2
+ switchport access vlan 30
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+interface TwentyFiveGigE1/0/12
+ description server dns-1
+ switchport access vlan 30
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+interface TwentyFiveGigE1/0/13
+ description server backup-1
+ switchport access vlan 30
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+interface TwentyFiveGigE1/0/14
+ description server hypervisor-1
+ switchport trunk allowed vlan 30,40
+ switchport mode trunk
+ spanning-tree portfast trunk
+!
+interface TwentyFiveGigE1/0/15
+ description server hypervisor-2
+ switchport trunk allowed vlan 30,40
+ switchport mode trunk
+ spanning-tree portfast trunk
+!
+interface TwentyFiveGigE1/0/16
+ description server hypervisor-3
+ switchport trunk allowed vlan 30,40
+ switchport mode trunk
+ spanning-tree portfast trunk
+!
+interface TwentyFiveGigE1/0/17
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface TwentyFiveGigE1/0/18
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface TwentyFiveGigE1/0/19
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface TwentyFiveGigE1/0/20
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface TwentyFiveGigE1/0/21
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface TwentyFiveGigE1/0/22
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface TwentyFiveGigE1/0/23
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface TwentyFiveGigE1/0/24
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface HundredGigE1/0/25
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface HundredGigE1/0/26
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface HundredGigE1/0/27
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface HundredGigE1/0/28
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface Vlan1
+ no ip address
+ shutdown
+!
+interface Vlan20
+ description staff
+ ip address 10.60.20.1 255.255.255.0
+ no ip redirects
+ ip helper-address 10.60.30.53
+!
+interface Vlan30
+ description servers
+ ip address 10.60.30.1 255.255.255.0
+ no ip redirects
+ ip helper-address 10.60.30.53
+!
+interface Vlan40
+ description management
+ ip address 10.60.40.1 255.255.255.0
+ no ip redirects
+ ip helper-address 10.60.30.53
+!
+interface Vlan50
+ description phones
+ ip address 10.60.50.1 255.255.255.0
+ no ip redirects
+ ip helper-address 10.60.30.53
+!
+interface Vlan60
+ description printers
+ ip address 10.60.60.1 255.255.255.0
+ no ip redirects
+ ip helper-address 10.60.30.53
+!
+router ospf 60
+ router-id 10.60.255.2
+ area 0 authentication message-digest
+ passive-interface default
+ no passive-interface TwentyFiveGigE1/0/1
+ network 10.60.0.0 0.0.0.3 area 0
+ network 10.60.20.0 0.0.0.255 area 0
+ network 10.60.30.0 0.0.0.255 area 0
+ network 10.60.40.0 0.0.0.255 area 0
+ network 10.60.50.0 0.0.0.255 area 0
+ network 10.60.60.0 0.0.0.255 area 0
+ network 10.60.255.2 0.0.0.0 area 0
+!
+ip forward-protocol nd
+no ip http server
+no ip http secure-server
+ip route 10.63.0.0 255.255.0.0 10.60.0.6
+ip tacacs source-interface Vlan40
+ip ssh rsa keypair-name CORE-MGMT
+ip ssh version 2
+!
+ip access-list standard ADMIN-HOSTS
+ 10 permit 10.60.30.0 0.0.0.255
+ 20 permit 10.60.31.16 0.0.0.15
+ 30 deny   any log
+!
+ip access-list standard NMS-HOSTS
+ 10 permit 10.60.30.40
+ 20 permit 10.60.30.41
+!
+logging source-interface Vlan40
+logging host 10.60.30.50
+snmp-server group MONITOR v3 priv read MONITOR-VIEW access NMS-HOSTS
+snmp-server view MONITOR-VIEW iso included
+snmp-server location Harlan equipment room A
+snmp-server contact network team
+snmp-server enable traps snmp authentication linkdown linkup coldstart warmstart
+snmp-server enable traps config
+snmp-server host 10.60.30.40 version 3 priv nms-poller
+!
+tacacs server NAC-1
+ address ipv4 10.60.30.21
+ key 7 <hidden>
+ timeout 3
+tacacs server NAC-2
+ address ipv4 10.60.30.22
+ key 7 <hidden>
+ timeout 3
+!
+control-plane
+ service-policy input system-cpp-policy
+!
+banner login ^C
+Authorized staff only. Activity on this device is logged.
+^C
+!
+privilege exec level 5 show running-config view full
+privilege exec level 5 show running-config view
+privilege exec level 5 show running-config
+privilege exec level 5 show startup-config
+privilege exec level 5 show logging
+privilege exec level 5 show
+!
+line con 0
+ exec-timeout 10 0
+ logging synchronous
+ stopbits 1
+line aux 0
+ no exec
+ transport output none
+line vty 0 4
+ access-class ADMIN-HOSTS in vrf-also
+ exec-timeout 15 0
+ logging synchronous
+ transport input ssh
+line vty 5 15
+ access-class ADMIN-HOSTS in vrf-also
+ exec-timeout 15 0
+ logging synchronous
+ transport input ssh
+!
+ntp authentication-key 11 hmac-sha2-256 <hidden> 7
+ntp authenticate
+ntp trusted-key 11
+ntp source Vlan40
+ntp server 10.60.30.60 key 11 prefer
+ntp server 10.60.30.61 key 11
+!
+end

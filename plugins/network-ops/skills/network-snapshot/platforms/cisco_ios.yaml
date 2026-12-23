@@ -10,6 +10,8 @@
 #                    skipped, and listed as skipped, when it does not match.
 #   {vrf}:           the command runs once per VRF named in the 'vrfs' command's output.
 #                    Names must match [A-Za-z0-9_.:-]{1,32}; others are reported, never sent.
+#   never_committed: commands whose output is device state even when a skill asks for them with
+#                    --run-commands; saved under .snapshot/state. A longer form counts too.
 #   timeout:         read timeout in seconds (default 90).
 status: lab-tested        # lab v2 (IOL 17.16 in CML), 2026-10-23; state set 2026-11-28
 netmiko_device_type: cisco_ios
@@ -114,6 +116,11 @@ state_commands:                        # run by default (--no-state skips); neve
     when: '^router ospf '
   - cmd: show crypto session
     when: '^crypto '
+  - cmd: show crypto ikev2 sa detail   # what each live VPN negotiated; Cisco's samples print no key
+    when: '^crypto ikev2'
+  - cmd: show crypto ipsec sa detail
+    when: '^crypto (map|ipsec)'
+    timeout: 300
   - cmd: show ip nhrp
     when: 'ip nhrp'
   - cmd: show ip nat translations
@@ -143,6 +150,8 @@ state_commands:                        # run by default (--no-state skips); neve
   - cmd: show dmvpn
     tier: full
     when: 'ip nhrp'
+never_committed: [show crypto ikev2 sa, show crypto ikev2 session, show crypto isakmp sa, show crypto ipsec sa,
+                  show crypto session, show crypto engine]
 health_commands:                       # run only with --health; never committed or diffed
   - cmd: show processes cpu sorted 5min
   - cmd: show processes cpu history

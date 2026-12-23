@@ -42,6 +42,9 @@ BLOCKED = [("show key chain", KEYS), ("show crypto isakmp key", KEYS), ("get vpn
            ("show running-config", CONFIG), ("show startup-config", CONFIG), ("show configuration", CONFIG),
            ("show derived-config", CONFIG), ("show archive", CONFIG), ("show tech-support", CONFIG)]
 SPELLED_OUT = ("show running-config", "show startup-config")    # network-snapshot hides their secrets
+# Which VPNs are up and what they negotiated changes on its own: network-snapshot keeps it as device
+# state, out of git. Any shorter or longer form becomes the one it collects and vpnproof reads.
+VPN_STATUS = {"show crypto ikev2 sa": "show crypto ikev2 sa detail", "show crypto ipsec sa": "show crypto ipsec sa detail"}
 TUNNEL_SUMMARY = "get vpn ipsec tunnel summary"                 # names and counters only
 
 
@@ -57,6 +60,9 @@ def usable(command):
     words = cmd.lower().split()
     if " ".join(words[:2]) in SPELLED_OUT or _means(words, TUNNEL_SUMMARY):
         return cmd
+    for status, collected in VPN_STATUS.items():
+        if _means(words, status):
+            return collected
     for blocked, why in BLOCKED:
         if _means(words, blocked):
             raise ValueError(f"refused, {why}: {cmd!r}")
@@ -167,7 +173,8 @@ class Audit:
                 except ValueError as e:
                     problems.append({"device": d["name"], "use": use, "reason": f"commands: {e}"})
                     continue
-                if (Path(d["folder"]) / slug(row["command"])).is_file():
+                live = d["live_files"].get(slug(row["command"]))
+                if live["why_not"] is None if live else (Path(d["folder"]) / slug(row["command"])).is_file():
                     problems.append({"device": d["name"], "use": use, "reason": (
                         f"commands: the output of '{row['command']}' is already saved in {slug(row['command'])}. Read it, "
                         "answer from it, and leave the command out")})
@@ -247,4 +254,4 @@ class Audit:
         """[{command, file, uses}] of the asked output saved for one device, for the model to read."""
         return [{k: r[k] for k in ("command", "file", "uses")} for r in self.answered
                 if r["result"] == SAVED and r["device"] == device["name"]
-                and (Path(device["folder"]) / r["file"]).is_file()]
+                and (r["file"] in device["live_files"] or (Path(device["folder"]) / r["file"]).is_file())]

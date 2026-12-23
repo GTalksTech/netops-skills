@@ -11,6 +11,7 @@ import pqc_lab as lab
 FW = "fw-01"
 NOTES = "https://docs.fortinet.com/example/made-up-fortios-notes.html"
 P1, P2 = "show-full-configuration-vpn-ipsec-phase1-interface.txt", "show-full-configuration-vpn-ipsec-phase2-interface.txt"
+POLICY = "show-full-configuration-vpn-ipsec-phase1.txt"
 SSH, GLOBAL = "show-full-configuration-system-ssh-config.txt", "show-full-configuration-system-global.txt"
 SSL = "show-full-configuration-vpn-ssl-settings.txt"
 OLD_KEX = "set ssh-kex-algo diffie-hellman-group14-sha256 curve25519-sha256@libssh.org"
@@ -24,6 +25,13 @@ def phase1(**tunnels):
     return f"config vpn ipsec phase1-interface\n{body}end\n"
 
 
+def tunnels(**kems):
+    """Both full tables for tunnels that use the same key exchange in phase 1 and phase 2."""
+    two = "".join(f'    edit "{n}-p2"\n        set phase1name "{n}"\n        set pfs enable\n        set addke1 {kem}\n    next\n'
+                  for n, kem in kems.items())
+    return {P1: phase1(**kems), P2: f"config vpn ipsec phase2-interface\n{two}end\n"}
+
+
 def saved(kex=NEW_KEX, **change):
     files = {
         "get-system-status.txt": "Version: FortiGate-VM64 v8.0.1,build0245,251117 (GA.F)\nHostname: fw-01\n",
@@ -32,6 +40,7 @@ def saved(kex=NEW_KEX, **change):
         SSH: f"config system ssh-config\n    {kex}\n    set ssh-mac-algo hmac-sha2-256\nend\n",
         GLOBAL: "config system global\n    set admin-https-ssl-versions tlsv1-2 tlsv1-3\nend\n",
         P1: phase1(), P2: phase1().replace("phase1", "phase2"),
+        POLICY: "config vpn ipsec phase1\nend\n",
         SSL: "config vpn ssl settings\n    set status disable\nend\n"}
     files.update(change)
     return files
@@ -76,6 +85,22 @@ def found(use, post_quantum, *evidence, name=None, running="yes"):
             "support": {"release": "8.0.1", "running": {"answer": running, "sources": s},
                         "first_release": {"answer": release, "sources": s},
                         "planned": {"answer": "nothing found", "pages_checked": [NOTES]}}}
+
+
+def vpn(post_quantum, one, two, name=None, **kw):
+    """The answer for one VPN end: one and two are the lines for phase 1 and phase 2."""
+    f = {**found("vpn", None, name=name, **kw), "first_exchange": {"post_quantum": post_quantum, "evidence": [
+        {"file": P1, "text": t} for t in one]}, "data_tunnel": {"post_quantum": post_quantum, "evidence": [
+            {"file": P2, "text": t} for t in two]}}
+    del f["post_quantum"]
+    return f
+
+
+def end_of(got, tunnel="branch"):
+    """This end's own answer: the far end is unknown here, so the VPN itself stays unconfirmed."""
+    row, = [f for f in got["findings"] if f["use"] == "vpn" and f["vpn"]["ends"][0]["tunnel"] == tunnel]
+    assert row["status"] == "Unconfirmed"
+    return row["vpn"]["ends"][0]
 
 
 def off(use, **proof):
@@ -164,9 +189,9 @@ def test_an_ml_kem_line_beside_the_quoted_one_cannot_be_left_out(network, audit)
 # ---------- which groups count ----------
 @pytest.mark.parametrize("kem", ["ml-kem-768", "36", "1081 37", "kyber768 ml-kem-1024"])
 def test_a_standardized_ml_kem_group_counts(network, audit, kem):
-    repo = network(saved(**{P1: phase1(branch=kem)}))
-    code, got = audit(repo, found("vpn", "configured", (P1, 'edit "branch"'), (P1, f"set addke1 {kem}"), name="branch"))
-    assert code == 0 and status(got, "vpn", "branch") == "Configured, not confirmed"
+    repo, line = network(saved(**tunnels(branch=kem))), f"set addke1 {kem}"
+    code, got = audit(repo, vpn("configured", ['edit "branch"', line], [line], name="branch"))
+    assert code == 0 and end_of(got)["status"] == "Configured, not confirmed"
 
 
 @pytest.mark.parametrize("kem, method", [("kyber768", "Kyber"), ("1080", "Kyber"), ("1082 1081", "Kyber"),
@@ -174,34 +199,35 @@ def test_a_standardized_ml_kem_group_counts(network, audit, kem):
                                          ("1090", "BIKE"), ("hqc256", "HQC"), ("1094", "HQC")])
 @pytest.mark.parametrize("answer", ["configured", "in use"])
 def test_kyber_and_other_older_methods_do_not_count(network, audit, kem, method, answer):
-    repo = network(saved(**{P1: phase1(branch=kem)}))
-    line = (P1, f"set addke1 {kem}")
-    code, got = audit(repo, found("vpn", answer, line))
+    repo = network(saved(**tunnels(branch=kem)))
+    line = f"set addke1 {kem}"
+    code, got = audit(repo, vpn(answer, [line], [line]))
     why = lab.reasons(got, FW, "vpn")
     assert code == 1 and "only standardized ML-KEM groups count" in why and f"name only {method}" in why
 
 
 def test_a_kyber_tunnel_is_reported_as_not_configured(network, audit):
-    repo = network(saved(**{P1: phase1(branch="kyber768")}))
-    code, got = audit(repo, found("vpn", "not configured", (P1, "set addke1 kyber768")))
-    assert code == 0 and status(got, "vpn") == "Supported, not configured"
+    repo = network(saved(**tunnels(branch="kyber768")))
+    code, got = audit(repo, vpn("not configured", ["set addke1 kyber768"], ["set addke1 kyber768"]))
+    assert code == 0 and end_of(got)["status"] == "Supported, not configured"
 
 
 def test_a_tunnel_with_no_key_exchange_line_quoted_is_not_configured_post_quantum(network, audit):
-    repo = network(saved(**{P1: phase1(branch="none")}))
-    code, got = audit(repo, found("vpn", "configured", (P1, "set dhgrp 20")))
-    assert code == 1 and "names a standardized ML-KEM group" in lab.reasons(got, FW, "vpn")
+    repo = network(saved(**tunnels(branch="none")))
+    code, got = audit(repo, vpn("configured", ["set dhgrp 20"], ["set addke1 none"]))
+    assert code == 1 and "names no ML-KEM group" in lab.reasons(got, FW, "vpn")
 
 
 def test_each_tunnel_is_judged_on_its_own_lines(network, audit):
-    repo = network(saved(**{P1: phase1(hq="ml-kem-768", branch="none")}))
-    hq = found("vpn", "configured", (P1, 'edit "hq"'), (P1, "set addke1 ml-kem-768"), name="hq")
-    branch = found("vpn", "not configured", (P1, 'edit "branch"'), (P1, "set dhgrp 20"), name="branch")
+    repo = network(saved(**tunnels(hq="ml-kem-768", branch="none")))
+    kem = "set addke1 ml-kem-768"
+    hq = vpn("configured", ['edit "hq"', kem], [kem], name="hq")
+    branch = vpn("not configured", ['edit "branch"', "set dhgrp 20"], ['edit "branch-p2"', "set addke1 none"], name="branch")
     code, got = audit(repo, hq, branch)
-    assert code == 0 and status(got, "vpn", "branch") == "Supported, not configured"
-    lines = {f["name"]: [e["line"] for e in f["evidence"]] for f in got["findings"] if f["use"] == "vpn"}
+    assert code == 0 and end_of(got)["status"] == "Supported, not configured"
+    lines = {t: [e["line"] for e in end_of(got, t)["phases"]["first_exchange"]["evidence"]] for t in ("hq", "branch")}
     assert lines == {"hq": [2, 5], "branch": [8, 10]}           # the same line in two tunnels: the one asked about
-    code, got = audit(repo, hq, {**branch, "evidence": [{"file": P1, "text": 'edit "hq"'}]})
+    code, got = audit(repo, {**hq, "first_exchange": branch["first_exchange"]}, branch)
     assert code == 1 and "ml-kem-768" in lab.reasons(got, FW, "vpn")
 
 
@@ -251,8 +277,9 @@ def test_a_fortigate_older_than_its_models_first_release_is_reported(network, au
 
 def test_a_secret_in_an_older_fortigate_snapshot_never_reaches_the_report(network, audit):
     line = 'set psksecret-remote "Planted99 with words"'
-    repo = network(saved(**{P1: f'config vpn ipsec phase1-interface\n    edit "a"\n        {line}\n    next\nend\n'}))
-    code, got = audit(repo, found("vpn", "not configured", (P1, line)))
+    repo = network(saved(**{**tunnels(a="none"), P1: (
+        f'config vpn ipsec phase1-interface\n    edit "a"\n        {line}\n    next\nend\n')}))
+    code, got = audit(repo, vpn("not configured", [line], ["set addke1 none"]))
     assert code == 0
     text = json.dumps(got) + "".join(Path(p).read_text(encoding="utf-8") for p in got["report"].values())
     assert "Planted99" not in text and "with words" not in text

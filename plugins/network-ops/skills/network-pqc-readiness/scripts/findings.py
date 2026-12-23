@@ -4,12 +4,12 @@
 #               give each finding its status. Nothing is taken on trust: every device and use needs
 #               an answer, every quoted line must be in the saved output, every vendor quote must be
 #               on the page it names, and the status is worked out here, never read from the file.
-# Usage:        result = findings.check(doc, devices, uses, platforms, other_devices, pages)
+# Usage:        result = findings.check(doc, devices, uses, platforms, other_devices, pages, vpns)
 #               result["rejected"]    # [{device, use, reason}]: any entry means no report
 # Author:       G Talks Tech
-# Notes:        A finding is checked in two halves that later work can reuse for each end of a VPN:
-#               the saved output that proves the use (_evidence) and the support answer (_support).
-#               Both take a device and a part of the file, and return their result and add problems.
+# Notes:        A finding is checked in two halves, which vpnjudge.py reuses for each end of a VPN: the
+#               saved output that proves the use (_evidence) and the support answer (_support). Both
+#               take a device and a part of the file, and return their result and add problems.
 #               A page that can't be opened never rejects anything. A quote found on a saved copy of it
 #               counts, with who saved it and when. Otherwise the model's answer, quote and link are
 #               kept, and what rested on that page is unconfirmed with a lead.
@@ -21,7 +21,9 @@ from pathlib import Path
 import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
 import releases
 from devicefacts.mask import mask
+from snapshotfiles import slug  # noqa: F401  (vpnjudge uses it from here)
 from vendorpages import MIN_QUOTE_WORDS, on_vendor_site
+from vpnproof import hide_keys
 
 CONFIRMED, CONFIGURED, SUPPORTED, NOT_SUPPORTED, UNCONFIRMED, NO_CHANGE = STATUSES = (
     "Confirmed in use", "Configured, not confirmed", "Supported, not configured", "Not supported here",
@@ -41,8 +43,13 @@ def _text(v):
 
 
 def _short(v, prose=True):
-    s = mask(_text(v) or repr(v), prose=prose)
+    s = hide_keys(mask(_text(v) or repr(v), prose=prose))
     return s if len(s) <= 160 else s[:157] + "..."
+
+
+def _clean(v):
+    """The model's own words for the report, with anything that looks like a secret hidden."""
+    return hide_keys(mask(_text(v), prose=True))
 
 
 def _dicts(v):
@@ -57,11 +64,15 @@ def _entries(v):
 
 # ---------- saved output ----------
 def _saved_lines(device, name):
-    """The lines of one saved file of a device, or None. Only a plain file name in its folder."""
+    """The lines of one saved file of a device, or None. Only a plain file name in its folder, or the
+    name of its live output (vpnproof.live_files) while that is usable."""
     if not isinstance(name, str) or not name or Path(name).name != name or "\\" in name or name in (".", ".."):
         return None
-    path = Path(device["folder"]) / name
-    return path.read_text(encoding="utf-8", errors="replace").splitlines() if path.is_file() else None
+    live = device["live_files"].get(name)
+    if live and live["why_not"]:
+        return None
+    path = Path(live["path"]) if live else Path(device["folder"]) / name
+    return path.read_text(encoding="utf-8-sig" if live else "utf-8", errors="replace").splitlines() if path.is_file() else None
 
 
 def _evidence(device, items, problems):
@@ -72,7 +83,9 @@ def _evidence(device, items, problems):
     for e in _dicts(items):
         want, lines = _text(e.get("text")), _saved_lines(device, e.get("file"))
         if lines is None:
-            problems.append(f"no saved file named {_short(e.get('file'))} for this device")
+            live = device["live_files"].get(e.get("file")) if isinstance(e.get("file"), str) else None
+            problems.append(f"{e['file']} can't be used: {live['why_not']}" if live else
+                            f"no saved file named {_short(e.get('file'))} for this device")
             continue
         found = [n for n, ln in enumerate(lines, 1) if want and want in (_text(ln), _text(mask(ln)))]
         at = next((n for n in found if n > last.get(e["file"], 0)), found[0] if found else None)
@@ -81,8 +94,10 @@ def _evidence(device, items, problems):
                             f"\"{_short(want, prose=False)}\"")
         else:
             last[e["file"]] = at
-            out.append({"file": e["file"], "line": at,
-                        "text": mask(lines[at - 1].strip(), prose="config" not in e["file"])})
+            row, live = lines[at - 1].strip(), device["live_files"].get(e["file"])
+            out.append({"file": e["file"], "line": at, "text": mask(row, prose="config" not in e["file"])})
+            if live:
+                out[-1].update(text=hide_keys(out[-1]["text"]), taken=live["taken"], supplied_by_engineer=live["supplied"])
     return out
 
 
@@ -315,11 +330,13 @@ def _unopened(part):
 
 def _status(post_quantum, support, release, wrong_pair):
     """{status, settled_by, lead} of a use that was found."""
+    if post_quantum == NOT_NEEDED:              # rests on no model or release
+        return {"status": NO_CHANGE, "settled_by": None, "lead": None}
     if wrong_pair:
         return {"status": UNCONFIRMED, "lead": None,
                 "settled_by": "Correct this device's model or release first (see Check the inventory), then run again."}
-    if post_quantum in (IN_USE, SET, NOT_NEEDED):
-        return {"status": {IN_USE: CONFIRMED, SET: CONFIGURED, NOT_NEEDED: NO_CHANGE}[post_quantum],
+    if post_quantum in (IN_USE, SET):
+        return {"status": {IN_USE: CONFIRMED, SET: CONFIGURED}[post_quantum],
                 "settled_by": None, "lead": None}
     running = support["running"]
     if running["answer"] == NOTHING:
@@ -345,7 +362,7 @@ def _finding(f, device, use, platform, must_change, vendor, wrong_pair, problems
     out = {"device": device["name"], "use": use, "name": _text(f.get("name")) or None, "answer": said,
            "status": None, "post_quantum": None, "settled_by": None, "lead": None,
            "evidence": _evidence(device, f.get("evidence"), problems), "absent": [],
-           "support": None, "reasoning": mask(why, prose=True) or None}
+           "support": None, "reasoning": _clean(why) or None}
     if said not in ANSWERS:
         problems.append(f"answer {_short(said)} is not one of: {', '.join(ANSWERS)}")
     elif not why:
@@ -353,7 +370,7 @@ def _finding(f, device, use, platform, must_change, vendor, wrong_pair, problems
     elif said == NOT_SETTLED:
         if not _text(f.get("settled_by")):
             problems.append("an unconfirmed answer must say what settles it (settled_by)")
-        out.update(status=UNCONFIRMED, settled_by=_text(f.get("settled_by")), lead=_text(f.get("lead")) or None)
+        out.update(status=UNCONFIRMED, settled_by=_clean(f.get("settled_by")), lead=_clean(f.get("lead")) or None)
     elif said == NOT_IN_USE:
         out["absent"] = _absent(device, f.get("absent"), files, hiding, problems)
         for e in out["evidence"]:
@@ -388,10 +405,11 @@ def _finding(f, device, use, platform, must_change, vendor, wrong_pair, problems
     return out
 
 
-def check(doc, devices, uses, platforms, others, pages):
+def check(doc, devices, uses, platforms, others, pages, vpns):
     """Check a findings file against this run. devices: the covered devices (pqcdevices.read); others:
-    {name: why it needs no answer} for every other inventory device. Returns {rejected, findings,
-    wrong_pairs, pages_not_opened}."""
+    {name: why it needs no answer} for every other inventory device. vpns: vpnjudge.Vpns, which joins
+    the two ends of each VPN. Returns {rejected, findings, wrong_pairs, pages_not_opened}."""
+    ends = []                               # the VPN answers, one per end: judged together below
     rejected, findings, unopened, answered = [], [], {}, {}
     by_name = {d["name"]: d for d in devices}
 
@@ -415,6 +433,10 @@ def check(doc, devices, uses, platforms, others, pages):
         if use not in [a["use"] for a in d["answer_for"]]:
             reject(name, use, f"{_short(use)} is not a use this device answers for")
             continue
+        if use == "vpn":
+            answered[name, use] = []
+            ends.append((d, f))
+            continue
         problems = []
         got = _finding(f, d, use, platforms[d["platform"]], uses[use].get("must_change"),
                        vendors(d, use), wrong.get(name), problems)
@@ -427,6 +449,7 @@ def check(doc, devices, uses, platforms, others, pages):
         for p in problems:
             reject(name, use, p)
         findings.append(got)
+    findings += vpns.judge(ends, uses, platforms, vendors, wrong, reject)
     for d in devices:
         for a in d["answer_for"]:
             if (d["name"], a["use"]) not in answered:

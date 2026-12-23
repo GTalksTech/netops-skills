@@ -23,7 +23,7 @@ from pathlib import Path
 
 import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
 from devicefacts.mask import mask
-from snapshotfiles import slug
+from snapshotfiles import saved_path, slug
 
 RAN, MISSING, UNSUPPORTED = "ran", "no saved output", "not supported"
 MAX_LINES = 200         # lines recorded per command; 'matched' still counts them all
@@ -69,7 +69,7 @@ def _is_running_config(base):
 def source_file(base, folder, config_file):
     """(the saved file that holds this command's output or None, the file name it would have).
     The command's own file first; plain 'show running-config' is the platform's config file."""
-    own = Path(folder) / slug(base)
+    own = saved_path(folder, slug(base))        # VPN status is kept as device state, out of git
     if own.is_file():
         return own, own.name
     if _is_running_config(base) and config_file:
@@ -376,7 +376,7 @@ def line_at(folder, name, number, cache=None):
     name = str(name or "")
     if not name or Path(name).name != name or name in (".", ".."):
         return None
-    path = Path(folder) / name
+    path = saved_path(folder, name)
     if not path.is_file():
         return None
     lines = read_lines(path, cache)

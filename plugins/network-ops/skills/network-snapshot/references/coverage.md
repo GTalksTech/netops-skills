@@ -21,10 +21,11 @@ every address family, DHCP snooping, VXLAN VNIs, ACLs, SSH.
 **Device state (not diffed):** ARP globally and per VRF, IPv6 neighbors, MAC address table, DHCP
 server and snooping bindings, device-tracking (Catalyst 9000), 802.1X / MAB sessions, full
 `show interfaces` (MAC, MTU, speed), PoE, BGP neighbor detail, OSPF neighbor detail and LSDB,
-crypto sessions, NHRP, NAT translations, multicast routes and PIM neighbors, VXLAN peers.
+crypto sessions, the detailed IKEv2 and IPsec status where crypto is configured, NHRP, NAT translations, multicast routes and PIM neighbors, VXLAN peers.
 
 **Only with `--full`:** OSPF router LSAs, MPLS LDP neighbors, IKEv1 / IKEv2 / IPsec SAs and DMVPN.
-At privilege 5 the crypto SA commands were refused in the lab; they may need privilege 15.
+At privilege 5 the crypto SA commands were refused in the lab; they may need privilege 15. The
+detailed forms were not tried there.
 
 Commands for a feature the config does not use are skipped (`when:` in the profile), so a router
 does not run DHCP snooping and a switch without BGP does not run BGP detail.

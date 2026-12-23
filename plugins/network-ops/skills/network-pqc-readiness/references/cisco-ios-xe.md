@@ -17,25 +17,32 @@ Cisco's pages, every time.
 
 ## VPN
 
-Here a VPN is only found and listed, one finding per far end. Do not judge the far end.
+One entry per VPN end, with the names in `vpns` (see the findings file's VPN section). The script
+finds `tunnel protection ipsec profile` under a tunnel interface and `crypto map` on an interface.
 
-- Look for `tunnel protection ipsec profile` under a tunnel interface, `crypto map` on an interface,
-  `crypto ikev2`, `crypto isakmp`, `crypto gdoi` and `crypto ssl`. Search words for `not in use`:
-  `crypto map`, `crypto ikev2`, `crypto isakmp`, `crypto ipsec`, `crypto gdoi`, `crypto ssl`,
-  `tunnel protection`. A GRE tunnel with no `tunnel protection` is not encrypted and is not a VPN.
-- `name` is the interface and the far end: `Tunnel10 to 203.0.113.5`. Take the far end from `tunnel
-  destination`, or from `set peer` in the crypto map. When there is no fixed far end (DMVPN hub, remote
-  access), use the interface or profile name and what it is: `Tunnel20 DMVPN hub`.
-- `evidence`: the `tunnel protection` or `crypto map` line, the far end line, and the proposal line that
-  decides `post_quantum`.
-- In the proposal the tunnel uses, a `pqc` line such as `pqc mlkem768 mlkem1024 optional` means
-  `configured` ([Cisco, post-quantum IKEv2](https://www.cisco.com/c/en/us/td/docs/routers/ios-xe/security-vpn/security-vpn/m-pqc-ikev2.html)).
-  `optional` allows a fallback: say so in `reasoning`. No `pqc` line in it means `not configured`.
-- A tunnel with no proposal of its own uses the defaults, which the config does not show: `unconfirmed`,
-  settled by `show crypto ikev2 proposal` *(unverified)*. IKEv1 (`crypto isakmp`) is `not configured`.
-- What was negotiated shows in `show crypto ikev2 sa detail` and `show crypto ipsec sa detail` as
-  `PQC Key Exchange: ML-KEM-768` (same page). Neither is saved with the config, so the best answer here
-  is `configured`.
+- It does not list `crypto gdoi` (GETVPN), `crypto ssl` or remote access profiles. Look for them yourself,
+  and add an entry with a name of your own. Search words for `not in use`: `crypto map`, `crypto
+  gdoi`, `crypto ssl`, `tunnel protection`. A GRE tunnel with no `tunnel protection` is not encrypted
+  and is not a VPN.
+- **First key exchange:** a `pqc` line in the IKEv2 proposal, such as `pqc mlkem768 mlkem1024 optional`,
+  means `configured` ([Cisco, post-quantum IKEv2](https://www.cisco.com/c/en/us/td/docs/routers/ios-xe/security-vpn/security-vpn/m-pqc-ikev2.html)).
+  `optional` allows a fallback: say so in `reasoning`. No `pqc` line means `not configured`. With no
+  proposal in an IKEv2 policy the defaults apply, which the config does not show: `unconfirmed`, settled
+  by `show crypto ikev2 proposal` *(unverified)*. IKEv1 (`crypto isakmp`) is `not configured`.
+- **Data tunnel:** in the IPsec profile or crypto map, `set pfs` with no group takes ML-KEM over from
+  the first key exchange (same page), so quote that line. `set pfs group21` names a classic group: the
+  page's table points that way, though one cell of it is mixed. No `set pfs` line is `not configured`
+  too: a rekey then makes no key exchange of its own.
+- **Live proof:** `show-crypto-ikev2-sa-detail.txt` and `show-crypto-ipsec-sa-detail.txt`, lines with
+  `PQC Key Exchange: ML-KEM-768` (same page). network-snapshot keeps both as device state, out of git,
+  with their own time. The IPsec line shows ML-KEM only after a rekey, so a new tunnel can't prove the
+  data tunnel yet: `PFS (Y/N): N` proves nothing. Cisco's samples print SPIs, which are names, and
+  no keys. In the lab, a privilege 5 account was refused the shorter crypto SA commands. If the files are
+  missing, name the two commands in `commands`.
+- **Stopgap:** Cisco's name for a post-quantum pre-shared key is PPK: `ppk manual id ... key ...` in a
+  `crypto ikev2 keyring`, used by `keyring ppk` in the IKEv2 profile
+  ([Cisco blog](https://blogs.cisco.com/developer/post-quantum-key-exchange-on-cisco-routers-ipsec-series-part-9)).
+  `required` at the end of the line refuses a peer without it.
 
 ## SSH
 

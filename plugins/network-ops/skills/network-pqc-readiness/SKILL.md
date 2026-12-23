@@ -9,8 +9,8 @@ You read the saved output and the vendor's pages and answer. A bundled script ch
 and writes the report. It works from saved files. When an answer needs output the snapshot lacks, it
 asks the user, and only after a yes does network-snapshot run those read-only commands.
 
-It answers for every use of encryption in its list on Cisco IOS XE and FortiGate today. VPNs are
-found and listed one end at a time. The report lists every other platform as not covered yet: say so,
+It answers for every use of encryption in its list on Cisco IOS XE and FortiGate today. A VPN is one
+finding with two ends, and the weaker end decides. The report lists every other platform as not covered yet: say so,
 and never let the user read silence as a pass.
 
 ## Rules
@@ -25,6 +25,8 @@ and never let the user read silence as a pass.
   the same command with the flag of their answer. Never answer for them, and never add
   `--run-missing` or `--skip-missing` on your own.
 - The report names real weak spots. Keep it local.
+- Never ask the user to paste VPN status into the chat, and never open a file in the `supplied` folder
+  yourself when its `supply` has a `problem`: it may hold session keys.
 
 ## Run
 
@@ -42,6 +44,10 @@ first-time setup, then run again.
 2. **Your answers.** Read `findings_format`, then the `notes` of each platform listed. Read the
    saved files, look up support on the vendor's pages, and write `findings_file`. Where missing
    output would settle an answer, name the exact command in its `commands`.
+   Each device's `vpns` lists the VPN ends the script found, which ends it paired and why not.
+   Where a device has a `supply` that is not `saved`, and it has a VPN with ML-KEM configured, offer the
+   user its `command` word for word: only they can run it. They save its output, and nothing else, as
+   `save_as`. When they did, run the first pass again. If they do not want to, carry on.
 3. **Second pass.** Run the same command with `--judged`.
    - `"status": "rejected"` (exit code 1): nothing was reported. Each entry of `rejected` names the
      device, the use and the reason. Go back to the saved output or the page and correct it. When
@@ -83,6 +89,8 @@ In this order, in plain words:
    corrected before anything else about that device counts.
 3. Each finding: its status and what comes next. For "Not supported here", give the release that
    adds it or what is planned. Never suggest new hardware when `planned` was not checked.
+   For a VPN, name both ends, say which key exchange lacks ML-KEM, and give the `stopgap` with what it
+   does not protect. When a proof came from output the user supplied, say so.
 4. Uses that need no change: one short line, never a list of reasons. Then `certificates`: any that
    expired or could not be decoded.
 5. What stays open: `Unconfirmed` items with what settles each. A `lead` is what the evidence
@@ -91,7 +99,10 @@ In this order, in plain words:
    device or a guard turned down: give its `why` and the `permission` that fixes it, for the user to
    change. `not_run` never got an answer, such as a device that could not be reached: give its `why`.
    After either is fixed, a new audit asks again.
-7. What was not covered: `not_covered` and `uses_not_covered`.
+7. What was not covered: `not_covered` and `uses_not_covered`, and `seen_not_audited`: far ends of VPNs
+   that are not in the inventory.
+8. A note that says to delete a supplied file: pass it on first, before the list above. Never repeat
+   what the file holds.
 
 Never say that every use of encryption was found.
 

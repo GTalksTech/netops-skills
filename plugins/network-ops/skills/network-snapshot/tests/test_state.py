@@ -298,3 +298,10 @@ def test_run_with_no_repo_uses_the_saved_default(lab, capsys):
     out = capsys.readouterr()
     assert f"Snapshot repo: {lab.repo} (network: lab)" in out.err
     assert json.loads(out.out)["network"] == "lab"
+
+
+def test_ios_snmpv3_users_are_committed_and_listening_udp_ports_are_state():
+    prof = snapshot.load_profile("cisco_ios")
+    where = {k: [e["cmd"] for e in prof[k]] for k in ("commands", "state_commands")}
+    assert "show snmp user" in where["commands"] and "show udp" in where["state_commands"]
+    assert "show udp" not in where["commands"]

@@ -72,14 +72,16 @@ def load_snapshot_report(repo):
 
 
 def profile_commands(platform, profiles=None):
-    """The commands a network-snapshot profile saves, or None when there is no such profile."""
+    """The commands a network-snapshot profile saves on a default run, committed or as device state, or
+    None when there is no such profile."""
     if not re.match(r"^[a-z0-9_]+$", str(platform or "")):
         return None
     try:
         prof = yaml.safe_load((Path(profiles or PROFILES) / f"{platform}.yaml").read_text(encoding="utf-8")) or {}
     except (OSError, yaml.YAMLError):
         return None
-    return [str(c.get("cmd")) for c in prof.get("commands") or [] if isinstance(c, dict) and c.get("cmd")]
+    return [str(c.get("cmd")) for c in (prof.get("commands") or []) + (prof.get("state_commands") or [])
+            if isinstance(c, dict) and c.get("cmd") and c.get("tier") != "full"]
 
 
 def covered(cmd, saved, config_cmd=None):

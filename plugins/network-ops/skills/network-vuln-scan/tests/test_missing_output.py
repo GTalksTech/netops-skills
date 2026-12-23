@@ -142,6 +142,7 @@ def asked_question(repo, out, monkeypatch, capsys):
 # ---------- yes ----------
 def test_yes_runs_exactly_the_listed_command_saves_it_with_the_snapshot_and_judges_the_call(
         tmp_path, monkeypatch, capsys, runner):
+    lab.profile_without(monkeypatch, tmp_path, "show snmp user")
     repo, out = network(tmp_path)
     _, argv = asked_question(repo, out, monkeypatch, capsys)
     assert FakeConn.sent == [] and runner == []                 # nothing runs before the answer
@@ -268,6 +269,7 @@ def test_a_device_that_rejects_the_command_leaves_the_call_unconfirmed(tmp_path,
 
 
 def test_the_judge_pass_after_a_yes_keeps_the_offers_and_never_asks_again(tmp_path, monkeypatch, capsys, runner):
+    lab.profile_without(monkeypatch, tmp_path, "show snmp user")
     repo, out = network(tmp_path)
     _, argv = asked_question(repo, out, monkeypatch, capsys)
     monkeypatch.setattr(FakeConn, "send_command",       # rtr-01 refuses it, rtr-02 answers

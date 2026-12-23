@@ -15,6 +15,7 @@ from modelcalls_lab import NO_COND, SDWAN, SNMP, WEBUI, WEBUI_2, CONFIG
 
 import advisories  # noqa: E402  (on the path through modelcalls_lab)
 import evidence  # noqa: E402
+import modelcalls  # noqa: E402
 import vulnscan  # noqa: E402
 import fake_model  # noqa: E402
 
@@ -67,7 +68,74 @@ def test_every_check_command_cisco_gives_is_found_once_in_its_order():
     assert advisories.cisco_check_commands("This vulnerability affects all releases.") == []
 
 
+def test_a_value_from_ciscos_example_device_is_not_part_of_the_check_command():
+    text = """To see the SNMPv3 users, use the show snmp user CLI command, as in this example:
+
+Router# show snmp user SNMP256
+User name: SNMP256
+Router# show ip interface vrf RED | include ACL
+Router# show policy-map interface GigabitEthernet0/0/1
+Router# show processes | include IKEv2"""
+    assert advisories.cisco_check_commands(text) == [
+        "show snmp user", "show ip interface | include ACL", "show policy-map interface", "show processes | include IKEv2"]
+
+
+def test_commands_cisco_gives_as_a_choice_are_two_commands_and_one_is_enough():
+    # cisco-sa-asa-ftd-ios-dos-kPEpQGGK (CVE-2026-20012): was read as one command with a broken filter
+    got = advisories.text_commands({"source": "s", "text": "use the show ip socket | include 500 or show udp | include 500 "
+                                    "EXEC command in the CLI. Then use the show crypto map EXEC command."})
+    assert [(c["command"], c.get("instead")) for c in got] == [
+        ("show ip socket | include 500", ["show udp | include 500"]),
+        ("show udp | include 500", ["show ip socket | include 500"]), ("show crypto map", None)]
+    ev = [{"command": c["command"], "status": s, **({"instead": c["instead"]} if "instead" in c else {})}
+          for c, s in zip(got, (evidence.MISSING, evidence.RAN, evidence.MISSING))]
+    req = {"device": "r1", "evidence": ev}
+    assert modelcalls.reason(modelcalls.OUTPUT_MISSING, req)["commands"] == ["show crypto map"]
+    ev[1]["status"] = evidence.MISSING
+    assert len(modelcalls.reason(modelcalls.OUTPUT_MISSING, req)["commands"]) == 3
+
+
 # ---------- the vendor's check commands, run on the saved files ----------
+ASA_CFG = """hostname fw1
+crypto ikev2 policy 1
+ encryption aes-256
+crypto ikev2 enable outside client-services port 443
+crypto ikev1 enable outside
+webvpn
+ enable outside
+"""
+ASA_CONFIG = "show-running-config.txt"
+
+
+def test_an_asa_config_section_is_read_from_the_saved_config(tmp_path):
+    f = folder(tmp_path, **{ASA_CONFIG: ASA_CFG})
+    ask = lambda c: evidence.run(c, f, ASA_CONFIG, syntax=evidence.ASA)
+    assert shown(ask("show running-config crypto ikev2 | include enable")) == [
+        (4, "crypto ikev2 enable outside client-services port 443")]
+    assert shown(ask("show run webvpn")) == [(6, "webvpn"), (7, " enable outside")]
+    none = ask("show running-config snmp-server")
+    assert (none["status"], none["lines"]) == ("ran", [])
+    # with the defaults, or a section this script does not know: not in the saved config
+    assert ask("show running-config all")["status"] == ask("show running-config object")["status"] == "no saved output"
+    # a cut-short config never shows that a section is absent
+    (tmp_path / ASA_CONFIG).write_text(": Saved\n", encoding="utf-8")
+    assert ask("show running-config webvpn")["status"] == "no saved output"
+
+
+def test_an_asa_check_is_never_asked_of_an_ios_device_nor_read_as_nothing_configured(tmp_path):
+    got = evidence.run("show running-config crypto ikev2 | include enable", folder(tmp_path), CONFIG)
+    assert got["status"] == "not supported" and "ASA" in got["note"]
+
+
+def test_output_kept_as_device_state_is_evidence_too(tmp_path):
+    f, state = tmp_path / "hq" / "r1", tmp_path / ".snapshot" / "state" / "hq" / "r1"
+    f.mkdir(parents=True), state.mkdir(parents=True)
+    (state / "show-udp.txt").write_text(" 17       --listen--          192.0.2.10      500   0   0 2001011   0\n", encoding="utf-8")
+    got = evidence.run("show udp | include 500", f, CONFIG)
+    assert (got["status"], got["matched"], got["file"]) == ("ran", 1, "show-udp.txt")
+    assert "500" in evidence.line_at(f, "show-udp.txt", 1)
+
+
 CFG = """hostname r1
 interface GigabitEthernet1
  description uplink
@@ -506,7 +574,8 @@ def test_not_judged_yet_says_so_and_that_a_model_run_closes_it(tmp_path):
     assert not [g for g in rep["coverage"]["gaps"] if WEBUI in g["cves"]]
 
 
-def test_output_the_condition_needs_but_the_snapshot_lacks_names_the_commands_to_add(tmp_path):
+def test_output_the_condition_needs_but_the_snapshot_lacks_names_the_commands_to_add(tmp_path, monkeypatch):
+    lab.profile_without(monkeypatch, tmp_path, "show snmp user")
     # Cisco's third SNMP check command is 'show snmp user': the snapshot has no saved output of it
     call = {**recorded(SNMP, "rtr-02"), "status": "unconfirmed", "commands": [], "lead": "not affected",
             "reasoning": "No community or group is configured, but SNMPv3 users are shown only by show snmp user."}

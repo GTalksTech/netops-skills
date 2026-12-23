@@ -15,7 +15,9 @@ FortiOS today) your `affected` call stands and your `not affected` call is held:
    command the vendor gives, run by the script on the device's saved output.
    - `status: ran` with `lines`: what the device prints, each with its `file` and `line`.
    - `status: ran` with no lines: the command prints nothing on this device.
-   - `no saved output` or `not supported`: that command gives no evidence either way.
+   - `no saved output` or `not supported`: that command gives no evidence either way. `not
+     supported` also marks the advisory's ASA check on an IOS device.
+   - `instead`: the vendor gives those commands as a choice; one of them with `ran` is enough.
    You may also read other saved files in the entry's `folder` and quote lines from them.
 3. Decide the call (table below) and add it to `model_calls.calls_file`
    (`<out>/calls/calls.json`), a JSON list. Keep the calls already in it.

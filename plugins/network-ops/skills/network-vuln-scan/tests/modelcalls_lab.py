@@ -70,6 +70,17 @@ def pin_clock(monkeypatch):
     monkeypatch.setattr(vulnscan, "_today", lambda: NOW.date())
 
 
+def profile_without(monkeypatch, tmp_path, command, platform="cisco_ios"):
+    """The scan reads a copy of the platform's snapshot profile that does not save this command."""
+    text = (vulnscan.coverage.PROFILES / f"{platform}.yaml").read_text(encoding="utf-8")
+    kept = [ln for ln in text.splitlines(True) if not ln.startswith(f"  - cmd: {command} ")]
+    assert len(kept) == text.count("\n") - 1
+    folder = tmp_path / "profiles"
+    folder.mkdir()
+    (folder / f"{platform}.yaml").write_text("".join(kept), encoding="utf-8")
+    monkeypatch.setattr(vulnscan.coverage, "PROFILES", folder)
+
+
 def network(tmp_path, devices=None, device_type="cisco_ios", recs=None):
     """Write the snapshot repo and the advisory cache. Returns (repo, out)."""
     repo, out = tmp_path / "repo", tmp_path / "out"

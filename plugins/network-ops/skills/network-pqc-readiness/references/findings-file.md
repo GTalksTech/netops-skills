@@ -91,6 +91,12 @@ confirm: a list of the exact read-only commands whose output would settle it on 
 - A command in `missing_output` was already run, declined, refused or not run in this audit. It is not
   asked about again.
 
+**`crosses`** is optional on every use but `certificates`: whether its traffic crosses the internet or a
+carrier. `{"answer": "yes", "no" or "unknown", "evidence"}`. A yes or no needs a saved line, such as the
+description of the interface or the access list on it. It decides the ranking. Each device's `management`
+in the first pass has what the script read for SSH and web admin. A `no` against its `yes` is rejected. Every other use counts as inside the
+network until you quote a line, so give one for MACsec on a carrier line or a log server on the internet.
+
 ## VPNs: one entry per end
 
 The script finds the VPN ends in the saved configs and joins the two ends into one finding. You answer
@@ -109,13 +115,13 @@ what the script read for both key exchanges, and what `live` output shows. In th
 
 | Field | Rule |
 |---|---|
-| `name` | Copied from `vpns`. For a VPN the script did not list, such as remote access, a short name of your own. |
+| `name` | Copied from `vpns`. For a VPN the script did not list, such as remote access, a short name of your own. It is required, and the saved privacy answer hangs on it: when `privacy_saved` in the first pass has `device/name` with `unknown` for this VPN, use that name again. |
 | `first_exchange` | The first key exchange (IKE): `post_quantum` (`in use`, `configured` or `not configured`) and at least one line of `evidence`. |
 | `data_tunnel` | The same for the data tunnel (IPsec), with its rekey and perfect forward secrecy (PFS). The weaker of the two decides. |
 | `support` | As for every use, for ML-KEM in a VPN. |
 | `stopgap` | A second three-part support answer, for a post-quantum pre-shared key (RFC 8784). Required on every end you answer for when either end's `support.running` is `no`. |
 | `far_end` | Optional. Only when you can tie an end the script left unpaired: `{"device", "name", "evidence"}`, where each evidence line also has its `device`. The lines must tie the two: the IKE identity one end sends and the other expects, each from its own config, or a NAT line with both addresses. Otherwise leave it unpaired. |
-| `crosses` | Optional. Whether the link crosses the internet or a carrier: `{"answer": "yes", "no" or "unknown", "evidence"}`. A yes or no needs a saved line, such as an interface description. Leave it out when no line says so. |
+| `crosses` | Optional, as for every use. Whether the link crosses the internet or a carrier: `{"answer": "yes", "no" or "unknown", "evidence"}`. A yes or no needs a saved line, such as an interface description. Leave it out when no line says so. |
 
 - `in use` needs a line of live output (`live_files`) that shows this VPN up with ML-KEM in that key
   exchange. The file names are in `live_files`. One with a `why_not` can't be quoted: it is too old, has
@@ -127,8 +133,24 @@ what the script read for both key exchanges, and what `live` output shows. In th
 
 In the report's JSON each VPN finding has a `vpn` block: `id` (its two ends, `device/tunnel <->
 device/tunnel`, with an address or `any peer` for an unknown end), `ends`, `paired`, `far_end`, `live`,
-`crosses`, `protected` (`yes`, `no` or `unknown`), `may_fall_back`, `prove_with` and `stopgap`. The
+`crosses`, `protected` (`yes`, `no` or `unknown`), `may_fall_back`, `prove_with`, `stopgap` and
+`privacy`: `{"answer", "from"}`, whether its data must stay private for more than 5 years (`yes`, `no`,
+`not sure`, or null when nobody answered), and whether that came from the `inventory` or `this audit`. The
 top-level `seen_not_audited` lists far ends that are not in the inventory.
+
+## The ranking: worked out for you
+
+You never rank. In the report's JSON `findings` is in order, and each has `rank` (1 is first), `rank_step`
+(1 to 5) and `rank_reason` in plain words:
+
+1. Unprotected links that cross the internet or a carrier, with data that must stay private for more than 5 years.
+2. Links set up for post-quantum encryption, but not confirmed.
+3. Other unprotected links that cross the internet or a carrier.
+4. Everything inside the network.
+5. Certificates and host keys, as their own list.
+
+`rank` is null when there is nothing to do: confirmed in use, no change needed or not in use. The top-level
+`privacy` has `not_answered` (VPNs nobody answered for) and `saved_lines` (what was added to the inventory).
 
 ## support: three parts
 

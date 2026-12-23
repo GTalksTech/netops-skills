@@ -23,7 +23,8 @@ and never let the user read silence as a pass.
   out.
 - When the script prints `"status": "question"`, ask the user its `question` word for word. Then run
   the same command with the flag of their answer. Never answer for them, and never add
-  `--run-missing` or `--skip-missing` on your own.
+  `--run-missing`, `--skip-missing` or a privacy flag on your own.
+- The script ranks. Give findings in its order, and never move one up or down.
 - The report names real weak spots. Keep it local.
 - Never ask the user to paste VPN status into the chat, and never open a file in the `supplied` folder
   yourself when its `supply` has a `problem`: it may hold session keys.
@@ -59,7 +60,23 @@ first-time setup, then run again.
        `--run-missing`. When nothing was saved, the report is written.
      - **No** (`--skip-missing`): nothing runs, those answers stay as they are, and the report is
        written.
+   - `"status": "question"` about privacy: see [How long a VPN's data must stay private](#how-long-a-vpns-data-must-stay-private).
    - `"status": "done"`: the report is written.
+
+## How long a VPN's data must stay private
+
+Someone can record a VPN's traffic today and read it years from now. So the script asks once per VPN
+whether its data must stay private for more than 5 years. It asks about every new VPN in one question.
+
+1. Show the question with every VPN and its number. The user can answer in bulk: "1 and 3 yes, the rest
+   no". Run again with `--judged` and the numbers, separated by spaces. `rest` means every VPN not named:
+   `--judged --private-yes 1 3 --private-not-sure 4 --private-no rest`. "Not sure" ranks as yes.
+   If they don't want to answer, use `--skip-privacy`: the audit finishes, and those VPNs rank as yes.
+2. The next question shows the exact lines for the inventory in `lines`. Show them all. On a yes run
+   `--judged --save-privacy`, on a no `--judged --no-save-privacy`. The answers count for this audit either way.
+
+**To change a saved answer**, run `--judged --change-privacy` after an audit, or in the next one. It
+lists every VPN with the answer it has now. Then go on as above. Never edit the inventory yourself.
 
 ## When a vendor page is blocked
 
@@ -87,7 +104,9 @@ In this order, in plain words:
 1. The `verdict`, and where the report is (`report.html`).
 2. `wrong_pairs`: a model listed on a release it never ran. The inventory or snapshot has to be
    corrected before anything else about that device counts.
-3. Each finding: its status and what comes next. For "Not supported here", give the release that
+3. Each finding with a `rank`, in that order: its status, its `rank_reason` in short and what comes next.
+   Certificates and host keys (`rank_step` 5) are a list of their own, at the end. Those with no `rank`
+   leave nothing to do. If `privacy.not_answered` lists VPNs, say they rank as if the answer were yes. For "Not supported here", give the release that
    adds it or what is planned. Never suggest new hardware when `planned` was not checked.
    For a VPN, name both ends, say which key exchange lacks ML-KEM, and give the `stopgap` with what it
    does not protect. When a proof came from output the user supplied, say so.

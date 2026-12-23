@@ -40,6 +40,10 @@ def summary(f):
     if not vpn:
         return ""
     out = "".join(f"<div><strong>{escape(e['device'])}:</strong> {escape(_phases(e))}.</div>" for e in vpn["ends"])
+    private = vpn["privacy"]
+    out += "<div>Data must stay private for more than 5 years: " + escape(
+        f"{private['answer']} (from {'the inventory' if private['from'] == 'inventory' else 'this audit'})" if private["answer"]
+        else "not answered, so it ranks as yes") + ".</div>"
     if vpn["may_fall_back"]:
         out += "<div>The settings allow a fallback to older encryption.</div>"
     if vpn["protected"] != "no":

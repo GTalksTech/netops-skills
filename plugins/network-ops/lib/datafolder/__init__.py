@@ -16,6 +16,7 @@ import os
 import re
 from pathlib import Path
 
+import inventoryedit
 import yaml
 
 
@@ -69,9 +70,7 @@ def save(inventory, block, key, folder):
     inventory, value = Path(inventory), str(Path(folder).expanduser().absolute())
     hand = f"add '{key}: {json.dumps(value)}' under '{block}:' in {inventory} by hand"
     try:
-        with open(inventory, encoding="utf-8", newline="") as f:      # keep CRLF line endings as they are
-            text = f.read()
-        before = yaml.safe_load(text) or {}
+        text, before = inventoryedit.load(inventory)
     except (OSError, yaml.YAMLError) as e:
         return False, f"the inventory could not be read ({type(e).__name__}): {hand}"
     old = before.get(block) if isinstance(before, dict) else None
@@ -82,15 +81,11 @@ def save(inventory, block, key, folder):
     want = {**before, block: {**(old or {}), key: value}}
     new = _set(text, block, key, value, block in before)
     try:
-        same = new is not None and (yaml.safe_load(new) or {}) == want
-    except yaml.YAMLError:
-        same = False
-    if not same:
+        if new is None:
+            raise inventoryedit.EditError
+        inventoryedit.replace(inventory, new, want)
+    except inventoryedit.EditError:
         return False, f"the inventory could not be edited safely: {hand}"
-    tmp = inventory.with_name(inventory.name + ".writing")
-    with open(tmp, "w", encoding="utf-8", newline="") as f:
-        f.write(new)
-    os.replace(tmp, inventory)
     return True, None
 
 

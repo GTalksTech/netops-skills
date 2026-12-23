@@ -323,6 +323,37 @@ def _model_releases(doc, devices, vendors, reject):
     return out
 
 
+# ---------- what a link crosses ----------
+def said_crosses(device, c, found, problems):
+    """What the model says a link crosses, with the lines it quotes: (answer or None, evidence). found:
+    what the saved interfaces show, which a "no" can't overrule."""
+    answer = c.get("answer") if isinstance(c, dict) else None
+    mine = []
+    rows = _evidence(device, c.get("evidence"), mine) if isinstance(c, dict) else []
+    if answer not in ("yes", "no", "unknown"):
+        mine.append("answer is not one of: yes, no, unknown")
+    elif answer != "unknown" and not rows and not mine:
+        mine.append("a yes or no needs a saved line (evidence)")
+    elif answer == "no" and found["answer"] == "yes":
+        mine.append(f"\"no\" does not fit the saved output: {found['why']}")
+    problems += [f"crosses: {p}" for p in mine]
+    return None if mine else answer, [{"device": device["name"], **r} for r in rows]
+
+
+def _crosses(device, use, c, problems):
+    """Whether this use's traffic crosses the internet or a carrier, for every use but a VPN: what the
+    model quoted a line for, else what the saved interfaces show."""
+    found = device["management"].get(use) or {
+        "answer": "no", "why": "no saved line shows that it crosses the internet or a carrier", "evidence": []}
+    if c is None:
+        return found
+    answer, rows = said_crosses(device, c, found, problems)
+    if answer in (None, found["answer"]):
+        return found
+    return {"answer": answer, "evidence": rows,
+            "why": "read from the quoted lines" if rows else "the saved output does not settle what it crosses"}
+
+
 # ---------- status ----------
 def _unopened(part):
     return ", ".join(dict.fromkeys(s["url"] for s in part["sources"] if not s["checked"]))
@@ -362,7 +393,9 @@ def _finding(f, device, use, platform, must_change, vendor, wrong_pair, problems
     out = {"device": device["name"], "use": use, "name": _text(f.get("name")) or None, "answer": said,
            "status": None, "post_quantum": None, "settled_by": None, "lead": None,
            "evidence": _evidence(device, f.get("evidence"), problems), "absent": [],
-           "support": None, "reasoning": _clean(why) or None}
+           "support": None, "reasoning": _clean(why) or None, "crosses": None}
+    if said != NOT_IN_USE and use not in ("vpn", "certificates"):
+        out["crosses"] = _crosses(device, use, f.get("crosses"), problems)
     if said not in ANSWERS:
         problems.append(f"answer {_short(said)} is not one of: {', '.join(ANSWERS)}")
     elif not why:

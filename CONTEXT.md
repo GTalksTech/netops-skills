@@ -72,7 +72,7 @@ A difference between network intent and network state, found by comparing the tw
 _Avoid_: Config change (a change can be intended)
 
 **Inventory**:
-The skills' working copy of part of network intent: the devices to connect to (`inventory.yaml`) and their device tags. Where a source of truth exists, the inventory is filled from it, never kept by hand in both places.
+The skills' working copy of part of network intent: the devices to connect to (`inventory.yaml`), their device tags and each VPN's privacy lifetime. Where a source of truth exists, the inventory is filled from it, never kept by hand in both places.
 _Avoid_: Source of truth, device database
 
 **Device tag**:
@@ -157,6 +157,12 @@ _Avoid_: Misconfiguration scan, compliance check, security check
 How far a network's uses of encryption have moved to methods a quantum computer can't break, judged
 for the exact model and release of each device. An audit of it reads saved output and vendor pages.
 _Avoid_: Quantum-proof, quantum-safe score
+
+**Privacy lifetime**:
+How long the data on one VPN must stay private, asked as one question: more than 5 years, yes, no or not
+sure? It is network intent about the VPN, not about either device. Only the engineer's approval writes it
+to the inventory. "Not sure" and no answer count as yes in the ranking.
+_Avoid_: Data classification, retention period, sensitivity, device tag
 
 **Use of encryption**:
 One job encryption does on a device, such as SSH, a VPN or web admin. Each is answered as found, not

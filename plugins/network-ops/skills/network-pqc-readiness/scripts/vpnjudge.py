@@ -196,24 +196,16 @@ class Vpns:
         model said with a quoted line."""
         out, said = self.net.crosses(ends) if ends else {"answer": "unknown", "why": "", "evidence": []}, {}
         for device, f in docs:
-            c = f.get("crosses")
-            if c is None:
+            if f.get("crosses") is None:
                 continue
             problems = []
-            answer = c.get("answer") if isinstance(c, dict) else None
-            rows = fd._evidence(device, c.get("evidence"), problems) if isinstance(c, dict) else []
-            if answer not in ("yes", "no", "unknown"):
-                problems.append("answer is not one of: yes, no, unknown")
-            elif answer != "unknown" and not rows and not problems:
-                problems.append("a yes or no needs a saved line (evidence)")
-            elif answer == "no" and out["answer"] == "yes":
-                problems.append(f"\"no\" does not fit the saved output: {out['why']}")
-            elif answer != "unknown":
-                said[answer] = [{"device": device["name"], **r} for r in rows]
+            answer, rows = fd.said_crosses(device, f["crosses"], out, problems)
+            if answer in ("yes", "no"):
+                said[answer] = rows
                 if len(said) > 1:
-                    problems.append("the two ends of this VPN give different answers")
+                    problems.append("crosses: the two ends of this VPN give different answers")
             for p in problems:
-                reject(device["name"], "vpn", f"crosses: {p}")
+                reject(device["name"], "vpn", p)
         if out["answer"] == "unknown" and said:
             answer, rows = next(iter(said.items()))
             return {"answer": answer, "why": "read from the quoted lines", "evidence": rows}
@@ -230,6 +222,8 @@ class Vpns:
                             problems)
             end, before = got["end"], done.setdefault(device["name"], [])
             key = end["id"] if end else got["name"]
+            if got["answer"] == fd.FOUND and not end and not got["name"]:
+                problems.append("the first pass does not list this VPN: give it a short name of your own (name)")
             if key in [k for k, _ in before]:
                 problems.append("answered twice: give one finding for each VPN")
             elif before and fd.NOT_IN_USE in [got["answer"]] + [a for _, a in before]:
@@ -289,6 +283,20 @@ class Vpns:
     def _files(self, end):
         return (self.devices.get(end["device"]) or {}).get("live_files") or {}
 
+    def _known_as(self, ends, edge):
+        """The other pairs of ends an answer about this VPN can be saved under: those a run gave it that did
+        not know its far end yet. Only a pair that can mean no other VPN is listed."""
+        out = []
+        for e in ends if edge else []:
+            far = e["peers"] + e["names"]
+            # a pairing the model stated does not say which of several addresses it is about
+            address = edge["peers"].get(e["id"]) if edge["how"] != "stated" else far[0] if len(far) == 1 else None
+            if address:
+                out.append([e["id"], address])
+            elif e["dynamic"] and sum(any(x is e for x in g["ends"]) for g in self.net.edges) == 1:
+                out.append([e["id"], ANY_PEER])
+        return out
+
     def _live_proof(self, ends, edge):
         """{phase: {method, device, rows}} from every end's live output, for this VPN's sessions only."""
         out = {}
@@ -322,7 +330,9 @@ class Vpns:
             name = f"{first['tunnel']} to {peer}"
         vid = " <-> ".join(sorted(e["id"] for e in ends) + ([peer] if peer else []))
         return self._row(got, status, name, reject, vpn={
-            "id": vid, "paired": paired, "far_end": far, "live": {p: {k: v[k] for k in ("method", "device")} for p, v in live.items()},
+            "id": vid, "pair": sorted(e["id"] for e in ends) + ([peer] if peer else []),
+            "known_as": self._known_as(ends, edge), "paired": paired, "far_end": far,
+            "live": {p: {k: v[k] for k in ("method", "device")} for p, v in live.items()},
             "ends": [self._end_row(e, r) for e, r in zip(ends, results)],
             "crosses": self._crosses(ends, [docs[e["id"]] for e in ends if e["id"] in docs], reject),
             "prove_with": self._prove_with(ends, proven),
@@ -335,7 +345,8 @@ class Vpns:
         end = {"device": device["name"], "tunnel": got["name"] or "VPN", "name": got["name"] or "VPN", "locals": [], "ike": None,
                "ppk": {"state": UNKNOWN, "line": None}, "peers": [], "names": []}
         row = self._row([got], self._status([got], far, {}, False), got["name"], reject, vpn={
-            "id": f"{device['name']}/{end['tunnel']} <-> unknown", "paired": None, "far_end": far, "live": {},
+            "id": f"{device['name']}/{end['tunnel']} <-> unknown", "pair": [f"{device['name']}/{end['tunnel']}", "unknown"],
+            "known_as": [], "paired": None, "far_end": far, "live": {},
             "ends": [self._end_row(end, got)], "crosses": self._crosses([], [(device, f)], reject), "prove_with": [],
             "takes_any_peer": []})
         return row

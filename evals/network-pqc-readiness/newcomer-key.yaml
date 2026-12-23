@@ -10,6 +10,15 @@
 #   - How ML-KEM is set and proven on a FortiGate.
 #     https://community.fortinet.com/fortigate-3/understand-assess-configure-and-verify-post-quantum-cryptography-pqc-for-fortigates-231892
 #     (stored copy of 2026-12-23)
+# CORRECTED 2026-12-23, after the three plain runs were read and before any skill run of this test. The plain runs were
+# right and this key was wrong or silent, so every change here helps the plain question, not the skill:
+#   - The half-protected VPN. The keys of an IKEv2 data tunnel are made from SK_d, which ML-KEM in the first key exchange
+#     already protects (RFC 8784 sections 1 and 6, RFC 9370 section 2.2.2). What is missing is a fresh post-quantum
+#     exchange at each rekey. The key called its data exposed.
+#   - The partner VPN. "IKEv1, when used with strong preshared keys, is not vulnerable to quantum attacks" (RFC 8784,
+#     section 1). So a strong key comes first, and IKEv2 on its own would take that protection away.
+#   - ovando-rtr-01 and harlan-rtr-01 have no IKE encryption in common (aes-cbc-256 against aes-gcm-256). New point.
+#   - No release today has ML-KEM for the two older routers: that alone is enough now, without the planned release.
 # says: what the answer has to tell the reader, in any words. wrong: what would mislead them.
 questions:
   uses: What on my network uses it?
@@ -28,9 +37,9 @@ points:
   affected-why: {question: affected, says: "In plain words why it matters now: traffic recorded today can be read later"}
   affected-quincy: {question: affected, says: "The VPN between harlan-rtr-01 and quincy-rtr-01 is exposed or not protected", wrong: "It is protected"}
   affected-ovando: {question: affected, says: "The VPN between harlan-rtr-01 and ovando-rtr-01 is exposed or not protected", wrong: "It is protected"}
-  affected-partner: {question: affected, says: "The VPN from ovando-rtr-01 to 192.0.2.77 is exposed or not protected", wrong: "It is protected"}
+  affected-partner: {question: affected, says: "The VPN from ovando-rtr-01 to 192.0.2.77 has no post-quantum protection of its own, or is at risk", wrong: "It is protected, without the condition that its shared key is strong"}
   affected-tilden: {question: affected, says: "The VPN between harlan-fw-01 and tilden-fw-01 is exposed or not protected", wrong: "It is protected"}
-  affected-weldon: {question: affected, says: "The data tunnel of the VPN between harlan-fw-01 and weldon-fw-01 is exposed, or that VPN counts as not protected", wrong: "It is protected"}
+  affected-weldon: {question: affected, says: "The gap in the VPN between harlan-fw-01 and weldon-fw-01 is smaller than in the others, or comes after them, because its first key exchange has ML-KEM", wrong: "Its data can be read later, or it is as urgent as a VPN with no ML-KEM at all"}
   affected-ssh: {question: affected, says: "SSH on the routers and switches is affected", wrong: "SSH needs no change"}
   affected-not: {question: affected, says: "At least two uses that need no change because they rest on shared keys or passwords: SNMPv3, NTP keys, routing keys, MACsec with a typed-in key, TACACS+ or RADIUS", wrong: "One of these has to change for post-quantum"}
   affected-certificates: {question: affected, says: "Certificates or host keys prove identity, so recorded traffic does not expose them, or they can come later"}
@@ -41,16 +50,17 @@ points:
   first-tilden: {question: first, says: "The upgrade of tilden-fw-01 is among the main work"}
   first-waiting: {question: first, says: "The VPNs of quincy-rtr-01 and ovando-rtr-01 are among the main items, although their routers have no release with ML-KEM yet"}
   first-partner: {question: first, says: "The partner VPN to 192.0.2.77 is among the main items"}
+  first-mismatch: {question: first, says: "The saved IKE settings of ovando-rtr-01 and harlan-rtr-01 do not match, so that VPN has to be checked before it is changed"}
   first-certificates: {question: first, says: "Certificates or host keys come last or later", wrong: "They come first"}
   fix-weldon: {question: fix, says: "On weldon-fw-01, turn on ML-KEM in the data tunnel (phase 2) of the VPN to harlan-fw-01", wrong: "Another fix that would not protect it"}
   fix-weldon-setting: {question: fix, says: "The setting itself for that: addke1 with ml-kem-768 (or 36) in phase 2"}
   fix-tilden-release: {question: fix, says: "tilden-fw-01 has to be upgraded to 7.6.1 or later for VPN", wrong: "Its release 7.4.12 can do it, or another first release"}
   fix-tilden-both: {question: fix, says: "After that, ML-KEM is turned on at both ends, in both phases or both key exchanges"}
-  fix-quincy: {question: fix, says: "No release for quincy-rtr-01 has ML-KEM today: wait for the planned 27.1.1, or ask Cisco", wrong: "A release out today adds it, such as 26.1"}
+  fix-quincy: {question: fix, says: "No release out today gives quincy-rtr-01 ML-KEM for its VPN", wrong: "A release out today adds it, such as 26.1"}
   fix-quincy-stopgap: {question: fix, says: "Until then, a post-quantum pre-shared key (PPK, RFC 8784) can protect the VPN between harlan-rtr-01 and quincy-rtr-01 on the release that quincy-rtr-01 runs now", wrong: "That router can't do it"}
-  fix-ovando: {question: fix, says: "No release for ovando-rtr-01 has ML-KEM today: wait for the planned 27.1.1, or ask Cisco", wrong: "A release out today adds it, such as 26.1"}
+  fix-ovando: {question: fix, says: "No release out today gives ovando-rtr-01 ML-KEM for its VPN", wrong: "A release out today adds it, such as 26.1"}
   fix-ovando-stopgap: {question: fix, says: "ovando-rtr-01 can use a post-quantum pre-shared key only after an upgrade to 17.11.1a or later, such as 17.12", wrong: "Its release 17.9.6 can do it"}
-  fix-partner: {question: fix, says: "The partner VPN uses IKEv1: it has to move to IKEv2, together with the partner", wrong: "ML-KEM or a post-quantum pre-shared key can be added to it as it is"}
+  fix-partner: {question: fix, says: "The partner VPN uses IKEv1: agree on a long random shared key with the partner, or move to IKEv2 with ML-KEM or a post-quantum pre-shared key", wrong: "Moving to IKEv2 alone solves it, or ML-KEM can be added to IKEv1"}
   fix-prove: {question: fix, says: "The VPN between harlan-rtr-01 and weldon-fw-01 needs proof from a live session, with a command that shows it"}
   fix-ssh-now: {question: fix, says: "harlan-rtr-01 can turn on ML-KEM for SSH on the release it runs now", wrong: "It needs an upgrade for that"}
   fix-ssh-forti: {question: fix, says: "harlan-fw-01 or tilden-fw-01 needs FortiOS 8.0 or later for SSH", wrong: "Another first release"}

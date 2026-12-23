@@ -13,6 +13,7 @@
 #               A page that can't be opened never rejects anything: the model's answer, quote and
 #               link are kept, and what rested on that page is unconfirmed with a lead.
 # ============================================================
+import re
 from pathlib import Path
 
 import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
@@ -29,6 +30,7 @@ NOTHING = "nothing found"
 RUNNING = ("yes", "no", NOTHING)
 PARTS = {"running": "whether the running release supports it", "first_release": "the first release that adds it",
          "planned": "what the vendor has planned"}
+NO_OUTPUT = "(no output)"               # what network-snapshot saves when a device printed nothing
 MODEL_CHECK = "model and release"       # what a rejection names when it is about the pair, not a use
 
 
@@ -62,32 +64,39 @@ def _saved_lines(device, name):
 
 def _evidence(device, items, problems):
     """The quoted lines that are in the device's saved output, with their line numbers. A line must
-    be quoted whole, so a quote can't drop the 'no ' it starts with."""
-    out = []
+    be quoted whole, so a quote can't drop the 'no ' it starts with. A line that is there more than
+    once is the one after the line quoted before it, so a quoted "edit" line picks the entry."""
+    out, last = [], {}
     for e in _dicts(items):
         want, lines = _text(e.get("text")), _saved_lines(device, e.get("file"))
         if lines is None:
             problems.append(f"no saved file named {_short(e.get('file'))} for this device")
             continue
-        at = next((n for n, ln in enumerate(lines, 1) if want and want in (_text(ln), _text(mask(ln)))), None)
+        found = [n for n, ln in enumerate(lines, 1) if want and want in (_text(ln), _text(mask(ln)))]
+        at = next((n for n in found if n > last.get(e["file"], 0)), found[0] if found else None)
         if at is None:
             problems.append(f"this config quote is not a whole line of the saved {e['file']}: "
                             f"\"{_short(want, prose=False)}\"")
         else:
+            last[e["file"]] = at
             out.append({"file": e["file"], "line": at,
                         "text": mask(lines[at - 1].strip(), prose="config" not in e["file"])})
     return out
 
 
-def _absent(device, items, files, problems):
-    """The searched-for words that are not in the saved files this use rests on."""
+def _absent(device, items, files, hiding, problems):
+    """The searched-for words that are not in the saved files this use rests on. hiding: the files
+    that leave out settings at their default, where a missing line proves nothing."""
     out = []
     for e in _dicts(items):
         want, name = _text(e.get("text")), e.get("file")
         lines = _saved_lines(device, name) if name in files else None
-        if name not in files:
+        if name in hiding:
+            problems.append(f"{name} leaves out every setting at its default, so a missing line there never means off"
+                            + (f" (search one of: {', '.join(files)})" if files else ": answer unconfirmed"))
+        elif name not in files:
             problems.append(f"{_short(name)} can't show that this use is off (use one of: {', '.join(files)})")
-        elif not lines or not any(ln.strip() for ln in lines):
+        elif not lines or not any(ln.strip() for ln in lines) or (hiding and _text(lines[0]) == NO_OUTPUT):
             problems.append(f"{name} is not saved for this device, so it can't show that this use is off")
         elif len(want) < 3:
             problems.append("absent needs the words you searched for in text")
@@ -96,6 +105,51 @@ def _absent(device, items, files, problems):
         else:
             out.append({"file": name, "text": want})
     return out
+
+
+def _entry(device, e):
+    """The lines of the FortiOS table entry (edit ... next), or section, that a quoted line sits in."""
+    lines = _saved_lines(device, e["file"])
+    start = end = e["line"] - 1
+    while start > 0 and not re.match(r"    edit |config ", lines[start]):
+        start -= 1
+    while end < len(lines) - 1 and not re.match(r"(    next|end)\s*$", lines[end]):
+        end += 1
+    return [_text(ln) for ln in lines[start:end + 1]]
+
+
+def _post_quantum(device, pq, evidence, cfg, platform, look_in, hiding, problems):
+    """Check a post_quantum answer against what the platform file says about its lines: which name a
+    standardized group (pq_lines), which name an older method that doesn't count (older_methods), and
+    which saved files leave out defaults or show them (hides_defaults, defaults_in)."""
+    lines = [e["text"] for e in evidence]
+    counts = cfg.get("pq_lines")
+    if pq in (IN_USE, SET) and "pq_lines" in cfg and not any(counts and re.search(counts, ln, re.I) for ln in lines):
+        old = [name for name, rx in (platform.get("older_methods") or {}).items()
+               if any(re.search(rx, ln, re.I) for ln in lines)]
+        problems.append(f"only standardized ML-KEM groups count, and the quoted lines name only {', '.join(old)}: answer "
+                        f"\"{NOT_SET}\"" if old else
+                        f"\"{pq}\" needs a quoted line that names a standardized ML-KEM group" +
+                        ("" if counts else ", and no saved output names one for this use: answer unconfirmed"))
+    if pq != NOT_SET:
+        return
+    decides, defaults_in = cfg.get("decides"), cfg.get("defaults_in", cfg["commands"])
+    full = [x["file"] for x in look_in if x["file"] not in hiding and x["command"] in defaults_in]
+    if hiding and full and evidence and not any(
+            e["file"] in full or (decides and re.search(decides, e["text"], re.I)) for e in evidence):
+        problems.append(f"{', '.join(hiding)} leaves out every setting at its default, so it can't show that "
+                        f"post-quantum is \"{NOT_SET}\": quote the setting from {' or '.join(full)}, or answer unconfirmed")
+    places = [(e["file"], _entry(device, e)) for e in evidence] if counts else []
+    if counts and cfg.get("one_per_device"):
+        places = [(x["file"], map(_text, _saved_lines(device, x["file"]) or [])) for x in look_in]
+    for name, entry in places:
+        for ln in entry:
+            if re.search(counts, ln, re.I) and ln not in map(_text, lines):
+                problems.append(f"{name} sets a standardized ML-KEM group for this, and the answer leaves it out: "
+                                f"\"{_short(ln, prose=False)}\""
+                                + ("" if cfg.get("one_per_device") else ". If you mean another entry, quote its edit "
+                                   "line first"))
+                return
 
 
 # ---------- vendor pages ----------
@@ -248,9 +302,11 @@ def _status(post_quantum, support, release, wrong_pair):
 
 
 # ---------- one finding ----------
-def _finding(f, device, use, cfg, must_change, vendor, wrong_pair, problems):
+def _finding(f, device, use, platform, must_change, vendor, wrong_pair, problems):
     """One entry of the findings file, checked, as the report shows it."""
-    files = [x["file"] for a in device["answer_for"] if a["use"] == use for x in a["look_in"]]
+    cfg, look_in = platform["uses"][use], [x for a in device["answer_for"] if a["use"] == use for x in a["look_in"]]
+    hiding = [x["file"] for x in look_in if x["command"] in platform.get("hides_defaults", [])]
+    files = [x["file"] for x in look_in if x["file"] not in hiding]
     said, why = f.get("answer"), _text(f.get("reasoning"))
     out = {"device": device["name"], "use": use, "name": _text(f.get("name")) or None, "answer": said,
            "status": None, "post_quantum": None, "settled_by": None, "lead": None,
@@ -265,7 +321,10 @@ def _finding(f, device, use, cfg, must_change, vendor, wrong_pair, problems):
             problems.append("an unconfirmed answer must say what settles it (settled_by)")
         out.update(status=UNCONFIRMED, settled_by=_text(f.get("settled_by")), lead=_text(f.get("lead")) or None)
     elif said == NOT_IN_USE:
-        out["absent"] = _absent(device, f.get("absent"), files, problems)
+        out["absent"] = _absent(device, f.get("absent"), files, hiding, problems)
+        for e in out["evidence"]:
+            if e["file"] in hiding and not e["text"].startswith(("set ", "unset ")):
+                problems.append(f"\"{_short(e['text'], prose=False)}\" is not a setting, so it can't turn this use off")
         if not problems and not out["evidence"] and not out["absent"]:
             problems.append("\"not in use\" needs proof: a saved line that turns it off (evidence), or the words you "
                             "searched for and did not find (absent)")
@@ -276,8 +335,8 @@ def _finding(f, device, use, cfg, must_change, vendor, wrong_pair, problems):
         if pq not in POST_QUANTUM:
             problems.append(f"post_quantum {_short(pq)} is not one of: {', '.join(POST_QUANTUM)}")
             return out
-        live = [x["file"] for a in device["answer_for"] if a["use"] == use for x in a["look_in"]
-                if x["command"] in cfg["live_commands"]]
+        _post_quantum(device, pq, out["evidence"], cfg, platform, look_in, hiding, problems)
+        live = [x["file"] for x in look_in if x["command"] in cfg["live_commands"]]
         if pq == IN_USE and not any(e["file"] in live for e in out["evidence"]):
             problems.append("\"in use\" needs a saved line that shows what a live session negotiated"
                             + (f" (from {', '.join(live)})" if live else ", and no saved output shows that for this use")
@@ -286,6 +345,10 @@ def _finding(f, device, use, cfg, must_change, vendor, wrong_pair, problems):
             problems.append("this use agrees keys in a way that has to change, so it can't be \"not needed\"")
         if pq != NOT_NEEDED and not wrong_pair:
             out["support"] = _support(device, f.get("support"), vendor, problems)
+            if (pq == NOT_SET and cfg.get("on_by_itself") and not problems
+                    and out["support"]["running"]["answer"] == "yes"
+                    and not any(cfg.get("decides") and re.search(cfg["decides"], e["text"]) for e in out["evidence"])):
+                problems.append(f"{cfg['on_by_itself']}: answer unconfirmed")
         if not problems:
             out.update(_status(pq, out["support"], device["release"], wrong_pair))
     return out
@@ -319,7 +382,7 @@ def check(doc, devices, uses, platforms, others, pages):
             reject(name, use, f"{_short(use)} is not a use this device answers for")
             continue
         problems = []
-        got = _finding(f, d, use, platforms[d["platform"]]["uses"][use], uses[use].get("must_change"),
+        got = _finding(f, d, use, platforms[d["platform"]], uses[use].get("must_change"),
                        vendors(d, use), wrong.get(name), problems)
         before = answered.setdefault((name, use), [])
         if got["name"] in [b["name"] for b in before]:

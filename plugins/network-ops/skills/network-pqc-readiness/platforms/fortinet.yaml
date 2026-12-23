@@ -1,0 +1,111 @@
+# FortiGate (FortiOS) for the post-quantum readiness audit. The shared keys are explained in
+# cisco_ios.yaml. FortiOS needs these as well:
+#
+#   hides_defaults:  commands that leave out every setting at its default. A missing line there never
+#                    proves a use is off, and never proves post-quantum is not configured
+#   older_methods:   {name: regex}: pre-standard or non-ML-KEM methods. A line that names only these
+#                    never counts as post-quantum
+#   in a use:
+#     pq_lines:      the lines that name a standardized ML-KEM group. "in use" and "configured" need
+#                    one. Empty = no saved output names the group for this use
+#     decides:       the lines that settle "not configured" even where defaults are hidden, because
+#                    the setting itself is printed
+#     defaults_in:   the commands that print that setting with its default. Left out = every command of
+#                    the use that is not in hides_defaults
+#     one_per_device: true = one setting for the whole device, so an ML-KEM line in any of the saved
+#                    files contradicts "not configured". Left out = only in the entry that was quoted
+#     on_by_itself:  why a release that supports it can't be called "not configured" for this use unless
+#                    a line of decides is quoted
+#
+# No virtual_images here on purpose. Fortinet's release notes list the FortiGate VMs (FG-VM64,
+# FG-VM64-KVM and others) as supported models, so a VM's model and release are checked like any other.
+#
+# Group names from Fortinet's CLI reference, vpn ipsec phase1-interface, read 2026-12-23: 8.0.0 prints
+# names, 7.6.4 prints numbers. 35 to 37 are ML-KEM in IANA's IKEv2 registry too. 1080 and up are in
+# its private use range.
+name: FortiGate (FortiOS)
+notes: references/fortigate.md
+vendor_domains: [fortinet.com]
+hides_defaults: [show]
+older_methods:
+  Kyber: '^set addke[1-7] .*(?<!\S)(kyber(512|768|1024)|108[0-2])(?!\S)|kyber'
+  FrodoKEM: '^set addke[1-7] .*(?<!\S)(frodo-l[135]|108[3-5])(?!\S)'
+  BIKE: '^set addke[1-7] .*(?<!\S)(bike-l[135]|1089|109[01])(?!\S)'
+  HQC: '^set addke[1-7] .*(?<!\S)(hqc(128|192|256)|109[2-4])(?!\S)'
+uses:
+  vpn:
+    commands:
+      - show full-configuration vpn ipsec phase1-interface
+      - show full-configuration vpn ipsec phase2-interface
+      - show full-configuration vpn ipsec phase1
+      - show full-configuration vpn ipsec phase2
+      - show full-configuration vpn ssl settings
+      - show
+    live_commands: []       # the proof needs a diagnose command, which network-snapshot never runs
+    pq_lines: '^set addke[1-7] .*(?<!\S)(ml-kem-(512|768|1024)|3[567])(?!\S)|^set tls-groups .*ML-KEM(512|768|1024)|^set tls-groups .*-MLKEM(768|1024)'
+    decides: '^set (addke[1-7]|tls-groups) '
+  ssh:
+    commands:
+      - show full-configuration system ssh-config
+      - show full-configuration system global
+      - show full-configuration system interface
+      - show
+    live_commands: []
+    pq_lines: '^set ssh-kex-algo .*(?<!\S)mlkem768x25519-sha256(?!\S)'
+    decides: '^set ssh-kex-algo '
+    defaults_in: [show full-configuration system ssh-config, show full-configuration system global]
+    one_per_device: true
+  web_admin:
+    commands: [show full-configuration system global, show full-configuration system interface, show]
+    live_commands: []
+    pq_lines:
+    on_by_itself: >-
+      FortiOS has no setting for the key exchange of admin HTTPS: a release that supports the
+      post-quantum group offers it without one, so no saved line shows that it is off
+  macsec:
+    commands: [show full-configuration wireless-controller wtp-profile, show]
+    live_commands: []
+    pq_lines:
+  wifi_login:
+    commands: [show full-configuration wireless-controller vap, show]
+    live_commands: []
+    pq_lines:
+  wired_login:
+    commands:
+      - show full-configuration system interface
+      - show full-configuration switch-controller security-policy 802-1X
+      - show
+    live_commands: []
+    pq_lines:
+  snmpv3:
+    commands: [show full-configuration system snmp user, show]
+    live_commands: []
+  routing_auth:
+    commands:
+      - show full-configuration router ospf
+      - show full-configuration router ospf6
+      - show full-configuration router bgp
+      - show full-configuration router rip
+      - show full-configuration router isis
+      - show
+    live_commands: []
+  ntp_auth:
+    commands: [show full-configuration system ntp, get system ntp, show]
+    live_commands: []
+  server_connections:
+    commands:
+      - show full-configuration log syslogd setting
+      - show full-configuration log fortianalyzer setting
+      - show full-configuration user radius
+      - show full-configuration user ldap
+      - show full-configuration user tacacs+
+      - show
+    live_commands: []
+    pq_lines:
+    decides: '^set pqc-policy disable$'
+    on_by_itself: >-
+      no saved line names the key exchange group of these connections, and only "set pqc-policy disable"
+      shows that post-quantum is off
+  certificates:
+    commands: [show]
+    live_commands: []

@@ -43,7 +43,7 @@ rejected.
 | `name` | Only when one device has several of the same use: a short name for each, no two alike. |
 | `answer` | `found`, `not in use` or `unconfirmed`. |
 | `reasoning` | One or two plain sentences. Always required. It is shown in the report. |
-| `evidence` | Saved lines: `file` is a file name in the device's `folder`, `text` is the whole line, word for word. Keep `<hidden>` as shown. |
+| `evidence` | Saved lines: `file` is a file name in the device's `folder`, `text` is the whole line, word for word. Keep `<hidden>` as shown. When the same line is there for several entries, quote the line that names the entry (`edit "to-branch"`) just before it. |
 
 **`found`** also needs:
 
@@ -51,8 +51,11 @@ rejected.
 - `post_quantum`, one of:
   - `in use`: a saved line shows a live session negotiated it. Many uses have no such output; then
     the script rejects it and the answer is `configured`.
-  - `configured`: a post-quantum algorithm is on in the config or the enabled list.
-  - `not configured`: it is not.
+  - `configured`: a post-quantum algorithm is on in the config or the enabled list. Where the platform
+    says which lines count, quote one that names a standardized ML-KEM group. A line with only Kyber or
+    another older method is rejected.
+  - `not configured`: it is not. Never read this from a file that leaves out default settings: quote the
+    setting itself. An ML-KEM line you saw beside it must be quoted too.
   - `not needed`: this use does not have to change. Never for VPN, SSH or web admin.
 - `support`: see below. Leave it out only for `not needed`, or when the model and release can't be right.
 
@@ -60,7 +63,8 @@ rejected.
 
 - `evidence`: a line that turns the use off.
 - `absent`: `[{"file", "text"}]`, the words you searched for that the saved file does not hold. The
-  script searches again. Only the files in the use's `look_in` count.
+  script searches again. Only the files in the use's `look_in` count, and never one that leaves out
+  settings at their default (FortiGate's `show.txt`): a missing line there means nothing.
 
 **`unconfirmed`** is the right answer whenever the saved output does not settle it. A file that was
 never saved proves nothing. It needs `settled_by`: what would settle it, such as the exact show

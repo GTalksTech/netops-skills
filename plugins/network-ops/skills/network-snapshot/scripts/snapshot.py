@@ -25,7 +25,8 @@
 # Notes:        Never changes config. Every profile command must start with a
 #               read verb (show / get / display) or the profile is refused at load;
 #               commands built from device output (VRF names) are checked again just
-#               before they are sent. FortiGate logins go through fortigate_guard.py.
+#               before they are sent. Logins go through the shared read-only login
+#               (lib/devicelogin), FortiGate ones through its guard.
 #               Passwords come from the shared credential lookup (lib/credentials):
 #               an environment variable, the inventory's credentials command, then the
 #               OS credential store. Never from files or arguments; never printed.
@@ -50,17 +51,20 @@ import yaml
 import pluginlib  # noqa: F401  (puts plugins/network-ops/lib on sys.path)
 import api_collectors
 import credentials
+import devicelogin
 import hosttable
 import snapshotrepo
 from snapshotfiles import slug  # the file each command's output is saved to
 # the read-only rule, shared with the skills that ask this script to run a command
 from snapshotfiles import check_command
+# the read-only login every skill that reads a device uses
+from devicelogin import conn_params, connect, is_unsupported
 from devicefacts.mask import redact
 
 # a VRF name comes from device output, so it is untrusted text until it matches this
 VRF_NAME = re.compile(r"^[A-Za-z0-9_.:-]{1,32}$")
 HERE = Path(__file__).resolve().parent
-PLATFORMS = HERE.parent / "platforms"
+PLATFORMS = devicelogin.PLATFORMS
 # Committed at the repo root once redaction is on; its absence on a repo with history means older
 # commits may still hold secret values (ADR 0005).
 REDACTION_MARK = ".netops-redaction"
@@ -90,35 +94,8 @@ def expand(cmd, vrfs):
 
 
 def load_profile(device_type):
-    path = PLATFORMS / f"{device_type}.yaml"
-    if not path.exists():
-        raise ValueError(f"no profile for device_type '{device_type}' (expected {path.name})")
-    prof = yaml.safe_load(path.read_text(encoding="utf-8"))
-    prof.setdefault("health_commands", [])
-    prof.setdefault("state_commands", [])
-    extra = [prof["uptime"]["cmd"]] + [prof[k]["cmd"] for k in ("privilege", "vrfs") if prof.get(k)]
-    entries = prof["commands"] + prof["state_commands"] + prof["health_commands"]
-    bad = []
-    for c in [e["cmd"] for e in entries] + extra:
-        try:
-            check_command(c.replace("{vrf}", "x"))
-        except ValueError:
-            bad.append(c)
-    if bad:
-        raise ValueError(f"profile {path.name} refused, not read-only: {bad}")
-    if any("{vrf}" in e["cmd"] for e in entries) and not prof.get("vrfs"):
-        raise ValueError(f"profile {path.name}: a command uses {{vrf}} but the profile has no 'vrfs' block")
-    for e in entries:
-        e["_when"] = re.compile(e["when"], re.M) if e.get("when") else None
-    for i, e in enumerate(prof["commands"]):
-        # the config (always the first command) is redacted unless the profile says it is not a config
-        e["redact"] = bool(e.get("redact", i == 0))
-    prof["_redact"] = [(re.compile(m["pattern"], re.M), m["replace"]) for m in prof.get("redact_patterns", [])]
-    if prof.get("vrfs"):
-        prof["vrfs"]["_rx"] = re.compile(prof["vrfs"]["regex"], re.M)
-    prof["_strip"] = [re.compile(p) for p in prof.get("strip", [])]
-    prof["_mask"] = [(re.compile(m["pattern"], re.M), m["replace"]) for m in prof.get("mask", [])]
-    return prof
+    """This skill's platform profile, compiled and refused unless every command is a plain read."""
+    return devicelogin.load_profile(device_type, PLATFORMS)
 
 
 def normalize(text, prof, cmd=None):
@@ -186,28 +163,9 @@ def uptime_seconds(text, regex):
     return total
 
 
-def is_unsupported(output, prof):
-    return any(marker in output for marker in prof.get("invalid_markers", []))
-
-
 def is_no_data(output, prof):
     """Accepted, but nothing to show (no IPv6 in this VRF, BGP not running): not an error."""
     return any(marker in output for marker in prof.get("no_data_markers", []))
-
-
-def connect(prof, params):
-    """A Netmiko connection. FortiGate goes through the read-only guard (fortigate_guard.py),
-    which refuses a device rather than let the driver write console config."""
-    if prof["netmiko_device_type"] == "fortinet":
-        import fortigate_guard
-        return fortigate_guard.connect(**params)
-    from netmiko import ConnectHandler
-    return ConnectHandler(**params)
-
-
-def conn_params(dev, prof, password):
-    return {"device_type": prof["netmiko_device_type"], "host": dev["host"], "username": dev["username"],
-            "password": password, "timeout": 30, "fast_cli": False, **prof.get("connect", {})}
 
 
 def collect_asked(dev, prof, password, commands):

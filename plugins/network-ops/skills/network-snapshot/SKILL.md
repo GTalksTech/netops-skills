@@ -21,7 +21,8 @@ You run a bundled script that does all device access, then you explain the resul
    git). Details: [references/coverage.md](references/coverage.md), REST API collectors.
 
 Files in this skill's folder:
-- `scripts/snapshot.py`: the engine. `scripts/fortigate_guard.py`: the read-only FortiGate login.
+- `scripts/snapshot.py`: the engine. It logs in through the plugin's shared read-only login
+  (`lib/devicelogin`).
   `scripts/api_collectors.py` with `fmc_api.py` and `fortigate_logs.py`: the REST API reads.
 - `platforms/<device_type>.yaml`: one platform profile each, with its status (untested,
   lab-tested, tested).

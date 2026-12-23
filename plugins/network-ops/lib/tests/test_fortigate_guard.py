@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-import fortigate_guard  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from devicelogin import fortigate_guard  # noqa: E402
 
 STATUS = "Version: FortiGate-VM64 v8.0.1,build0123,251117 (GA.F)\nVirtual domain configuration: {vd}\n"
 CONSOLE = "mode                : line\nbaudrate            : 9600\noutput              : {mode}\nlogin               : enable\n"

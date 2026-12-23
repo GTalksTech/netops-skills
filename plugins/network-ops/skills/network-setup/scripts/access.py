@@ -4,15 +4,16 @@
 # Purpose:      Try a quick login on every device in the inventory at once and say which ones the
 #               skills can reach, with a reason for each one they can't. Read-only: a login, and the
 #               platform's own command for the account's privilege level where it has one. With
-#               --commands, also what a default snapshot sends, on one device per platform.
+#               --commands, also what a default snapshot sends, on one device per platform (and what it refuses, on a few more).
 # Usage:        python access.py [--repo PATH | --network NAME] [--device NAME ...] [--failed]
 #                                [--commands] [--workers N]
 #                 --device NAME   only this device (repeat for more)
 #                 --failed        only devices with no working login on record (a login discovery
 #                                 made counts as one)
-#                 --commands      then log in once more to one working device per platform and list
-#                                 the snapshot commands it refuses; their output is thrown away. With
-#                                 --failed that device may be one whose login is on record
+#                 --commands      then log in once more to one working device per platform and try the
+#                                 snapshot commands; the ones it refuses are tried on up to 5 more (a
+#                                 router refuses switch commands). Lists what all of them refused;
+#                                 output is thrown away. With --failed, logins on record count too
 # Dependencies: netmiko, keyring, pyyaml (network-snapshot's requirements.txt).
 # Author:       G Talks Tech
 # GitHub:       github.com/GTalksTech/netops-skills (plugins/network-ops)
@@ -45,7 +46,10 @@ from snapshotfiles import check_command, read_json, slug
 RESULTS = Path(".snapshot") / "setup" / "access.json"
 SNAPSHOT_SCRIPTS = Path(__file__).resolve().parents[2] / "network-snapshot" / "scripts"
 ADMIN_LEVEL = 15    # Cisco's highest; the only platform whose profile reads a level
+MORE_DEVICES = 5    # how many others try the commands the first device of a platform refused
 SPARSE = 5          # a config with fewer lines than this is not a whole config
+REFUSED_NOTE = ("A refused command may be not permitted for this account or not supported on these devices: "
+                "the answer doesn't say which.")
 NOTICE = ("This is an admin account. Setup continues. With a read-only account the device itself blocks changes. "
           "With an admin account the only protection is that these skills send read-only commands. network-push is "
           "the only skill that changes a device, and it shows every command before anything is sent. Consider a "
@@ -145,8 +149,7 @@ def try_commands(job, snapshot):
     no_answer = [e["cmd"] for e in res["command_errors"]]  # the error text can hold device output
     note = []
     if refused:
-        note.append("A refused command may be not permitted for this account or not supported on this device: "
-                    "the device's answer doesn't say which.")
+        note.append(REFUSED_NOTE)
     seen = config_seen(res, prof)
     if not seen:
         note.append("The config was refused or came back nearly empty, so the account probably can't read it, and "
@@ -159,20 +162,49 @@ def try_commands(job, snapshot):
             "no_answer": no_answer, "config_read": seen, "note": " ".join(note) or None}
 
 
+def allowed_elsewhere(refused, jobs, workers):
+    """(devices that answered, the commands of `refused` that at least one of them took)."""
+    def work(conn, job):
+        taken = []
+        for cmd in refused:
+            try:
+                if not is_unsupported(conn.send_command(check_command(cmd), read_timeout=60), job.profile):
+                    taken.append(cmd)
+            except Exception:  # no answer proves nothing: the command stays refused
+                if not conn.is_alive():
+                    break
+        return taken
+
+    done = [r for r in logins.run(jobs, work, workers=workers) if r["status"] == "ok"]
+    return [r["device"] for r in done], {c for r in done for c in r["value"]}
+
+
 def command_check(jobs, results, snapshot, workers):
-    """try_commands on the first device of each platform that this run logged in to."""
-    chosen = {}
+    """try_commands on the first device of each platform that this run logged in to. What it refused is
+    tried on a few more: one that takes a command shows the account may run it."""
+    chosen, more = {}, {}
     for job, r in zip(jobs, results):
         if job.profile:
             platform = str(job.device["device_type"])
             if r["status"] == "ok" and not chosen.get(platform):
                 chosen[platform] = job
+            elif r["status"] == "ok" and job.credential == chosen[platform].credential:
+                more.setdefault(platform, []).append(job)
             chosen.setdefault(platform, None)
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
         tried = pool.map(lambda j: try_commands(j, snapshot), [j for j in chosen.values() if j])
         done = {t["platform"]: t for t in tried}
+    for t in done.values():
+        t["tried_on"] = [t["device"]]
+        others = more.get(t["platform"], [])[-MORE_DEVICES:]
+        if t["refused"] and others:
+            names, taken = allowed_elsewhere(t["refused"], others, workers)
+            t["tried_on"] += names
+            t["refused"] = [c for c in t["refused"] if c not in taken]
+            if not t["refused"]:
+                t["note"] = (t["note"] or "").replace(REFUSED_NOTE, "").strip() or None
     return [done.get(p) or {"platform": p, "device": None, "credential": None, "ran": 0, "refused": [],
-                            "no_answer": [], "config_read": None,
+                            "no_answer": [], "config_read": None, "tried_on": [],
                             "note": "No device of this platform let the login in, so its commands were not tried."}
             for p in chosen]
 

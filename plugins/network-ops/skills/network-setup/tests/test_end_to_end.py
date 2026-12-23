@@ -183,10 +183,12 @@ def test_from_an_empty_folder_to_a_first_snapshot_and_a_diagram(net, tmp_path, m
     assert [d["name"] for d in added["add"]] == ["acc-01b", "fw-01"]
     approved.append("10.9.0.9")
 
-    # access: only the two new ones are logged in to again, plus one device per platform for its commands
+    # access: only the two new ones are tested, plus one device per platform for its commands; what that
+    # one refused is tried on the platform's other devices
     before = len(net.logins)
     rep = call(access.main, "--failed", "--commands")
-    assert sorted(net.logins[before:]) == ["10.9.0.5", "10.9.0.5", "10.9.0.9", "10.9.0.9"]
+    assert sorted(net.logins[before:]) == ["10.9.0.1", "10.9.0.2", "10.9.0.3", "10.9.0.4", "10.9.0.5", "10.9.0.5",
+                                           "10.9.0.9", "10.9.0.9"]
     assert rep["counts"] == {"ok": 2} and {c["platform"] for c in rep["commands"]} == {"cisco_ios", "fortinet"}
     done = call(check.main)
     assert done["ready"] is True

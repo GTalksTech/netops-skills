@@ -68,6 +68,7 @@ UNREADABLE = "(unreadable name)"
 # Sent in this order to a device whose platform isn't known, until one answer names it.
 PROBES = ("show version", "get system status", "display version")
 VERSION_COMMANDS = PROBES + ("show system info", "show system information")
+ADDRESSES = "show ip interface brief"    # read where the profile has it, to tell a link address
 PROBE = {"netmiko_device_type": "terminal_server"}  # logs in, changes no paging, sends no command
 PAGER = re.compile(r"(?:-+\s*\(?more\b[^\n]*|<-+ *more[^\n]*|\(END\)|lines \d+-\d+[^\n]*|press any key[^\n]*|\n:)\s*$", re.I)
 INTERFACE = re.compile(r"[A-Za-z0-9][A-Za-z0-9/._:-]{0,63}")
@@ -110,7 +111,23 @@ def clean(pattern, text):
     return text if isinstance(text, str) and pattern.fullmatch(text) else None
 
 
-def sighting(entry, protocol, device):
+def on_a_link(address, port, own, login):
+    """Whether a neighbor's address is only its end of a routed link: `own` ({interface: address}) has one
+    there too. Such an address may not be where the device is managed, and link networks are often reused:
+    from the engineer's PC it can even be some other machine. `login`: the address this device was reached
+    at; its own network is fine. The brief output has no masks, so the port's network is taken as a /24 and
+    any other interface's as a /30; a VLAN interface is a network, not a link."""
+    if address is None or address.version != 4:
+        return False
+    for name, ip in own.items():
+        near = 24 if name == port else 30
+        if (str(ip) != login and not name.startswith("Vlan")
+                and address in ipaddress.ip_network(f"{ip}/{near}", strict=False)):
+            return True
+    return False
+
+
+def sighting(entry, protocol, device, own):
     """One CDP or LLDP entry, reduced to checked values: this is all that is kept of it."""
     caps, model, text = entry["capabilities"], entry["platform"], f"{entry['platform']}\n{entry['description']}"
     platform = identify.from_neighbor(model, entry["description"])
@@ -137,6 +154,7 @@ def sighting(entry, protocol, device):
     return {"name": clean(identify.NAME, entry["remote"]), "address": str(address) if address else None,
             "platform": platform, "system": system, "model": clean(MODEL, model), "kind": kind, "network": network,
             "their_port": clean(INTERFACE, entry["remote_intf"]),
+            "link": on_a_link(address, entry["local_intf"], own, device["address"]),
             "seen_from": {"device": device["name"], "address": device["address"],
                           "interface": clean(INTERFACE, entry["local_intf"]), "protocol": protocol}}
 
@@ -215,6 +233,7 @@ def read_device(conn, job):
         why = ("neighbors can't be read on this platform yet" if any_own else
                "this platform's profile collects no CDP or LLDP")
         return {**device, "neighbors": {"read": False, "why": why}}, []
+    own = parsers.brief_ips(send(ADDRESSES)) if ADDRESSES in commands else {}
     found, notes, read = [], [], False
     for cmd, protocol, parse in usable:
         out, label = send(cmd), protocol.upper()
@@ -229,7 +248,7 @@ def read_device(conn, job):
             if listed > len(entries):
                 notes.append(f"{label}: {listed - len(entries)} neighbor(s) could not be read, often because "
                              "they sent no name")
-            found += [sighting(e, protocol, device) for e in entries]
+            found += [sighting(e, protocol, device, own) for e in entries]
     return {**device, "neighbors": {"read": read, "why": "; ".join(notes) or None}}, found
 
 
@@ -308,7 +327,7 @@ def _checked_sighting(s):
            "system": s["system"] if s["system"] in identify.UNSUPPORTED else None, "model": clean(MODEL, s["model"]),
            "kind": s["kind"] if s["kind"] in ("access_points", "phones", "hosts") else None,
            "network": s["network"] if isinstance(s["network"], bool) else None,
-           "their_port": clean(INTERFACE, s["their_port"]),
+           "their_port": clean(INTERFACE, s["their_port"]), "link": s.get("link") is not False,
            "seen_from": {"device": name, "address": clean_host(seen["address"]),
                          "interface": clean(INTERFACE, seen["interface"]),
                          "protocol": seen["protocol"] if seen["protocol"] in ("cdp", "lldp") else None}}
@@ -515,7 +534,9 @@ def summarize(progress, listed=()):
                 "seen_from": [dict(t) for t in dict.fromkeys(tuple(s["seen_from"].items()) for s in group)]})
             continue
         public = {a: ipaddress.ip_address(a).is_global for a in left}
-        address = next((a for a in left if not public[a]), left[0] if left else None)
+        links = {s["address"] for s in group if s["link"]}
+        left.sort(key=lambda a: (public[a], a in links))    # the best one first
+        address = left[0] if left else None
         row = {"name": name or UNREADABLE, "address": address, "addresses": left,
                "platform": platforms_[0] if len(platforms_) == 1 else None, "model": next(iter(_values(group, "model")), None),
                "public": bool(address and public[address]), "suggested": False,
@@ -525,6 +546,10 @@ def summarize(progress, listed=()):
             out["in_inventory"].append({**row, "in_inventory": entry(name, left)})
         elif why or before:
             out["unsure"].append({**row, "why": before or why})
+        elif address in links:
+            out["unsure"].append({**row, "why": (
+                f"{address} is its end of a link, not clearly its management address, and from this computer it "
+                "may lead to another machine. Ask for its management address and use --typed")})
         elif not address:
             out["no_address"].append({**row, "why": "reported no address it can be reached at"})
         else:

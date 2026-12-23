@@ -132,7 +132,7 @@ def test_one_address_gives_its_neighbors_and_nothing_else_is_contacted(net, repo
     assert [(c["name"], c["address"], c["platform"], c["suggested"]) for c in rep["candidates"]] == [
         ("dist-01", "10.0.0.2", "cisco_ios", True), ("dist-02", "10.0.0.3", "cisco_ios", True)]
     assert net.logins == [(SEED, "terminal_server"), (SEED, "cisco_ios")]
-    assert net.sent == ["show version", "show version", "show privilege", "show cdp neighbors detail",
+    assert net.sent == ["show version", "show version", "show privilege", "show ip interface brief", "show cdp neighbors detail",
                         "show lldp neighbors detail"]
 
 
@@ -306,6 +306,31 @@ def test_a_public_address_is_flagged_and_not_suggested(net, repo, capsys):
     seed(net, cdp("isp-rtr-01", "8.8.4.4", "cisco ASR1001-X", "Router"))
     [c] = run(net, capsys, repo)["candidates"]
     assert (c["address"], c["public"], c["suggested"]) == ("8.8.4.4", True, False)
+
+
+def test_an_address_on_a_link_is_not_suggested(net, repo, capsys):
+    seed(net, cdp("dist-01", "10.8.0.2", port="Gi1/0/1") + cdp("dist-02", "10.0.0.3", port="Gi1/0/2")
+         + cdp("dist-02", "10.8.0.6", port="Gi1/0/3") + cdp("dist-03", "10.8.0.10", port="Gi1/0/4")
+         + cdp("acc-01", "10.7.0.2", port="Gi1/0/5"))
+    net.devices[SEED]["outputs"]["show ip interface brief"] = (
+        "Interface              IP-Address      OK? Method Status                Protocol\n"
+        "GigabitEthernet1/0/1   10.8.0.1        YES NVRAM  up                    up\n"
+        "GigabitEthernet1/0/3   10.8.0.5        YES NVRAM  up                    up\n"
+        "GigabitEthernet1/0/4   unassigned      YES unset  up                    up\n"
+        "Port-channel1          10.8.0.9        YES NVRAM  up                    up\n"
+        "Vlan70                 10.7.0.1        YES NVRAM  up                    up\n"
+        f"Loopback0              {SEED}        YES NVRAM  up                    up\n")
+    rep = run(net, capsys, repo)
+    # dist-02 also has a management address; acc-01 is in a management VLAN of the first device
+    assert [(c["name"], c["address"], c["suggested"]) for c in rep["candidates"]] == [
+        ("dist-02", "10.0.0.3", True), ("acc-01", "10.7.0.2", True)]
+    # dist-03 is behind a port-channel, whose member port has no address of its own
+    assert [(u["name"], u["address"]) for u in rep["unsure"]] == [("dist-01", "10.8.0.2"), ("dist-03", "10.8.0.10")]
+    assert all("management address" in u["why"] and "--typed" in u["why"] for u in rep["unsure"])
+    box(net, "10.0.0.2", "dist-01", "FDO00000002", cdp("core-01", "10.8.0.1", port="Gi0/1").replace(
+        "(outgoing port): Gi0/1", "(outgoing port): Gi1/0/1"))
+    rep, tried = step(net, capsys, repo, "--typed", "10.0.0.2")
+    assert set(tried) == {"10.0.0.2"} and [u["name"] for u in rep["unsure"]] == ["dist-03"] and rep["clashes"] == []
 
 
 def test_what_the_engineer_has_to_decide_is_listed_with_why(net, repo, capsys):

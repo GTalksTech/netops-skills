@@ -146,6 +146,17 @@ def lldp(text):
 
 
 # ---------- addresses ----------
+def brief_ips(text):
+    """`show ip interface brief` (IOS, IOS-XE, EOS): {interface: its IPv4 address}. No masks."""
+    out = {}
+    for m in re.finditer(r"^([A-Za-z][A-Za-z-]*\d\S*)\s+(\d+\.\d+\.\d+\.\d+)(?:/\d+)?\s", text, re.M):
+        try:
+            out[norm_intf(m.group(1))] = ipaddress.ip_address(m.group(2))
+        except ValueError:
+            continue
+    return out
+
+
 def cisco_ips(config):
     """interface + ip address lines from a Cisco running config (IOS, IOS-XE, NX-OS):
     {intf: [(ipv4_interface, vrf)]}, secondary addresses included."""

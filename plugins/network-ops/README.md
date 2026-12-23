@@ -232,8 +232,8 @@ To do it by hand instead:
    later with `--set-repo PATH --replace`. More than one network: add `--network NAME` when you
    set each one, then pick one per run with `--network NAME`, or put a `.netops.yaml` holding
    `network: NAME` in a project folder (it holds no data, so it's safe to commit). The settings
-   live in `%APPDATA%\netops\config.yaml` on Windows and `~/.config/netops/config.yaml`
-   elsewhere (`NETOPS_CONFIG` overrides). Upgrading from 0.3 with snapshots in
+   live in `~/.config/netops/config.yaml`, on Windows too (`NETOPS_CONFIG` overrides). Settings
+   saved in `%APPDATA%\netops` by 0.4.1 or older are copied over on the first run. Upgrading from 0.3 with snapshots in
    `~/network-snapshots`: the first run finds them, saves that folder and says so.
 3. **An inventory.** Copy `skills/network-snapshot/inventory.example.yaml` to
    `inventory.yaml` in your snapshot repo and list your devices: name, IP or hostname, site, and

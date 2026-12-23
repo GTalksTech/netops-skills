@@ -102,8 +102,11 @@ document that tests and callers parse.
 **Settings file.** `networks: {NAME: PATH}` and `default: NAME`, at:
 
 - `NETOPS_CONFIG`, when set (tests always set it, through `plugins/conftest.py`);
-- else `%APPDATA%\netops\config.yaml` on Windows;
-- else `$XDG_CONFIG_HOME/netops/config.yaml`, default `~/.config/netops/config.yaml`.
+- else `$XDG_CONFIG_HOME/netops/config.yaml`, default `~/.config/netops/config.yaml`, on Windows too.
+
+Not `%APPDATA%`, where it was up to 0.4.1: Windows gives the Microsoft Store's Python a private copy
+of that folder (docs.python.org/3.11/using/windows.html, "Redirection of local data"), so on a PC with two Pythons each saw its own
+settings (found in the lab, 2026-12-23). What is saved there is copied over once.
 
 Why not the plugin data folder: the Claude Code plugins reference
 (code.claude.com/docs/en/plugins-reference, "Environment variables", checked 2026-11-28) defines
@@ -111,7 +114,7 @@ Why not the plugin data folder: the Claude Code plugins reference
 LSP servers, not to commands Claude runs through the Bash tool, and cron or Task Scheduler never
 see it. It is also deleted when the plugin is uninstalled. The snapshot repo's location has to
 outlive the plugin and be found the same way from Claude and from a scheduled run, so it lives
-in the OS's per-user config folder.
+in the user's home folder.
 
 ## devicefacts
 

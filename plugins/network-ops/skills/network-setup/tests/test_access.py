@@ -338,12 +338,30 @@ def test_commands_run_on_one_working_device_per_platform_and_refused_ones_are_li
     assert by["cisco_nxos"]["device"] is None and "not tried" in by["cisco_nxos"]["note"]
     assert rep["ready"] is True
     # one more login on the chosen devices only, never on one that refused or timed out
-    assert sorted(net.tried) == ["10.0.0.1", "10.0.0.2", "10.0.0.2", "10.0.0.3", "10.0.0.4", "10.0.0.4", "10.0.0.5"]
-    assert sorted(net.closed) == ["10.0.0.2", "10.0.0.2", "10.0.0.3", "10.0.0.4", "10.0.0.4"]
-    assert [c for h, c in net.sent if h == "10.0.0.3"] == ["show privilege"]
+    assert sorted(net.tried) == ["10.0.0.1", "10.0.0.2", "10.0.0.2", "10.0.0.3", "10.0.0.3", "10.0.0.4", "10.0.0.4", "10.0.0.5"]
+    assert sorted(net.closed) == ["10.0.0.2", "10.0.0.2", "10.0.0.3", "10.0.0.3", "10.0.0.4", "10.0.0.4"]
+    # another device of the platform gets only what the first one refused
+    assert [c for h, c in net.sent if h == "10.0.0.3"] == ["show privilege", "show startup-config", "show ip arp vrf BLUE"]
+    assert by["cisco_ios"]["tried_on"] == ["r2", "r3"]
     assert all(c.startswith("show ") for _, c in net.sent)
     assert "show ip arp" in [c for _, c in net.sent]                      # device state is part of a default run
     assert not {"show logging", "show ntp status"} & {c for _, c in net.sent}  # health commands are not
+
+
+def test_a_command_another_device_takes_is_not_reported_as_refused(net, shell, repo, capsys, monkeypatch):
+    inventory(repo, *range(1, 9))
+    send = Conn.send_command
+
+    def router_or_switch(self, cmd, read_timeout=60):
+        out = send(self, cmd, read_timeout)
+        switch = self.host == "10.0.0.8"
+        return REFUSED if cmd == "show logging onboard" or (cmd == "show vlan brief" and not switch) else out
+
+    monkeypatch.setattr(Conn, "send_command", router_or_switch)
+    rep, by = commands(repo, capsys)
+    assert by["cisco_ios"]["device"] == "r1" and by["cisco_ios"]["refused"] == [] and by["cisco_ios"]["note"] is None
+    assert by["cisco_ios"]["tried_on"] == ["r1", "r4", "r5", "r6", "r7", "r8"]
+    assert [c for h, c in net.sent if h == "10.0.0.8"] == ["show privilege", "show vlan brief"]
 
 
 def test_command_output_is_neither_printed_nor_saved(net, shell, repo, capsys):

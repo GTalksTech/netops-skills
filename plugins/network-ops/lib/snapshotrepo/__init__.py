@@ -17,9 +17,11 @@
 #                  adopt that path, save it as the default, and say so once (`note`)
 #               6. nothing: RepoError code no_snapshot_repo. Never prompts, guesses or
 #                  creates a repo; the message (lib/prereq) points to network-setup.
-# Settings:     NETOPS_CONFIG if set, else %APPDATA%\netops\config.yaml on Windows, else
-#               $XDG_CONFIG_HOME/netops/config.yaml (default ~/.config/netops/config.yaml).
-#               networks: {NAME: PATH}, default: NAME
+# Settings:     NETOPS_CONFIG if set, else $XDG_CONFIG_HOME/netops/config.yaml (default
+#               ~/.config/netops/config.yaml), on Windows too. networks: {NAME: PATH}, default: NAME.
+#               Not %APPDATA%, where it was up to 0.4.1: Windows gives the Microsoft Store's Python a
+#               private copy of that folder, so two Pythons on one PC saw different settings. What is
+#               saved there is copied over the first time there is no file in the new place.
 # Author:       G Talks Tech
 # GitHub:       github.com/GTalksTech/netops-skills (plugins/network-ops)
 # ============================================================
@@ -33,6 +35,7 @@ import prereq
 
 POINTER = ".netops.yaml"
 LEGACY = "~/network-snapshots"     # the default every skill used before 0.3.2
+WINDOWS = os.name == "nt"
 FIRST_NAME = "main"                # the name a network gets when the user never picks one
 EXIT_CODE = prereq.EXIT_CODE       # exit status when no repo can be found
 HEADER = ("# network-ops settings: where each network's snapshot repo lives.\n"
@@ -55,10 +58,33 @@ def settings_path(env=None):
     env = os.environ if env is None else env
     if env.get("NETOPS_CONFIG"):
         return Path(env["NETOPS_CONFIG"]).expanduser()
-    if os.name == "nt" and env.get("APPDATA"):
-        return Path(env["APPDATA"]) / "netops" / "config.yaml"
     base = env.get("XDG_CONFIG_HOME") or "~/.config"
     return Path(base).expanduser() / "netops" / "config.yaml"
+
+
+def _old_settings(env):
+    """The settings files older versions left on Windows, oldest first: in %APPDATA%, and in the private
+    copy of it that each Microsoft Store Python has."""
+    if not WINDOWS or env.get("NETOPS_CONFIG"):
+        return []
+    found = [Path(env["APPDATA"]) / "netops" / "config.yaml"] if env.get("APPDATA") else []
+    if env.get("LOCALAPPDATA"):
+        found += (Path(env["LOCALAPPDATA"]) / "Packages").glob(
+            "PythonSoftwareFoundation.Python.*/LocalCache/Roaming/netops/config.yaml")
+    return sorted((f for f in found if f.is_file()), key=lambda f: f.stat().st_mtime)
+
+
+def _load(spath, env):
+    """The settings, brought over from where older versions kept them when there are none yet. Of two old
+    files the newer one wins; the old files are left as they are."""
+    old = [] if spath.exists() else [load_settings(f) for f in _old_settings(env)]
+    settings = load_settings(spath)
+    for s in old:
+        settings["networks"].update(s["networks"])
+        settings["default"] = s["default"] or settings["default"]
+    if settings["networks"] and old:
+        save_settings(settings, spath)
+    return settings
 
 
 def _norm(path):
@@ -125,7 +151,7 @@ def resolve(repo=None, network=None, cwd=None, env=None):
     """Where this run's snapshot repo is, following the order in the header."""
     env = os.environ if env is None else env
     spath = settings_path(env)
-    settings = load_settings(spath)
+    settings = _load(spath, env)
     if repo:
         return _loc(repo, _name_of(settings, repo), "--repo")
     if network:
@@ -165,7 +191,7 @@ def set_repo(path, network=None, replace=False, env=None):
     network's entry: a name that already points elsewhere needs replace=True, and a path
     another network already uses is refused."""
     spath = settings_path(env)
-    settings = load_settings(spath)
+    settings = _load(spath, os.environ if env is None else env)
     nets = settings["networks"]
     name = network or settings.get("default") or (next(iter(nets)) if len(nets) == 1 else FIRST_NAME)
     path = _norm(path)

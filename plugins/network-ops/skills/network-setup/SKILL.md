@@ -69,11 +69,11 @@ says, because discovery logs in.
    and reads its neighbors.
 2. Show one short table of what was found: name, address, platform, seen from. Mark the `suggested`
    ones. Call out separately: public addresses (often a provider's device), `unsure` and `clashes`
-   with their `why`, and `no_address`. One line for what was `ignored`. Say how far along you are from
+   with their `why` (for a link address, ask for the device's management address), and `no_address`. One line for what was `ignored`. Say how far along you are from
    `counts`, such as "6 found, 4 to approve; there may be more behind them".
 3. Ask for one yes for the round, not per device, and which to drop. Then run
    `D --approve ADDR [ADDR ...]` with only the approved addresses. For an address the user gives
-   (a `no_address` device), use `--typed ADDR`. If the user knows the platform of an unclear device,
+   (a `no_address` device, or one known only by a link address), use `--typed ADDR`. If the user knows the platform of an unclear device,
    add `--platform ADDR=PROFILE`.
 4. Repeat 2 and 3 with the new report until nothing is left that the user wants. They can stop at any
    point: everything found is kept, and `D --status` shows it again without contacting anything.
@@ -86,7 +86,8 @@ let them check the username and the stored password. Add `--password-fixed` only
 fixed, or that only those devices don't know the account. A device that failed is tried again only if
 the user approves it again.
 
-5. **What discovery can't see.** Always ask, once: which firewalls do you have, and is anything
+5. **What discovery can't see.** Nothing left to approve doesn't mean everything was found: a device with
+   CDP and LLDP off, or behind a firewall, never shows up. Say so, name what was found, and always ask, once: which firewalls do you have, and is anything
    missing? Firewalls and several platforms give no neighbor list (each device's `neighbors.why` says
    so). Add those from a list (next section) once step 6 is done.
 6. **Save.** Ask once for the site, and whether any device belongs to another. Run
@@ -111,12 +112,12 @@ user decide.
 After the inventory is saved, also when the check already says ready, run
 `python <skill folder>/scripts/access.py --failed --commands`. Say what it does: discovery's logins
 already count, so it logs in once to each device not tried yet, then to one device per platform to try
-the commands a snapshot sends. It changes nothing. List the devices that failed, each with its
+the commands a snapshot sends, and the refused ones again on up to five more. It changes nothing. List the devices that failed, each with its
 `reason`. One working device is enough to go on, so don't hold setup up for the rest. If `stopped` is
 not empty, or every login was refused, have the user correct the username or the stored password
 before any rerun: more refused logins could lock the account.
 
-- `commands`: per platform, the commands the device `refused`, with its `note`. Say what a snapshot
+- `commands`: per platform, the commands every device in `tried_on` `refused`, with a `note`. Say what a snapshot
   will miss and point to the recipe. After they change the account, rerun with
   `--device NAME --commands`. Refused commands never hold setup up.
 - `notice`, when not null: relay it once, as written, and go on. `level_unknown`: say each line; never

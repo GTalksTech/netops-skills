@@ -12,8 +12,8 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-import fortigate_guard  # noqa: E402
 import snapshot  # noqa: E402
+from devicelogin import fortigate_guard  # noqa: E402  (after snapshot, which puts the library on the path)
 
 FULL = "show full-configuration "
 KEY = "OPENSSH " + "PRIVATE KEY"        # split so a key scanner does not flag the fake

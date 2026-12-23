@@ -354,7 +354,7 @@ def test_the_refresh_reads_endoflife_date_only_through_the_patched_getter(tmp_pa
     errs = support.fetch(PLATFORMS, ["cisco_ios"], tmp_path, log=lambda m: None, today=TODAY)
     assert "no network in tests" in errs["cisco-ios-xe"]
     assert support.load(tmp_path)["cisco-ios-xe"]["looked_up"] == "2026-12-09"
-    assert os.listdir(tmp_path / "endoflife") == sorted(os.listdir(EOL))
+    assert sorted(os.listdir(tmp_path / "endoflife")) == sorted(os.listdir(EOL))
 
 
 def test_the_report_heads_a_critical_line_critical(tmp_path):

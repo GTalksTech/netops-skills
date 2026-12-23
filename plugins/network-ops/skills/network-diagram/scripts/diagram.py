@@ -22,7 +22,8 @@
 #               inventory only with --write, after the user approved that exact change.
 #               The snapshot repo comes from the shared resolver (lib/snapshotrepo), as in
 #               network-snapshot: "Snapshot repo: ..." on stderr, exit 3 with
-#               {"error": "no_snapshot_repo"} when none is set up (unless --links and --out).
+#               {"error": "no_snapshot_repo"} when none is set up (unless --links and --out), or
+#               {"error": "no_snapshot"} when nothing is collected yet (unless --links): lib/prereq.
 #               A --links file that is missing, or whose columns can't be mapped, exits 2 with
 #               the reason on stderr (last line {"error": "bad_spreadsheet"}) and writes nothing.
 #               Nothing is opened without --open: the agent offers it after an interactive run,
@@ -45,16 +46,19 @@ import zlib
 from collections import Counter
 from pathlib import Path
 
-import yaml
-
 import pluginlib  # noqa: F401
-import devicetags
-import snapshotrepo
-import topology
-from topology import control, short_intf
+import prereq
+prereq.require_packages("network-diagram")  # before the first import that needs one
 
-import drawio
-import preview
+import yaml  # noqa: E402
+
+import devicetags  # noqa: E402
+import snapshotrepo  # noqa: E402
+import topology  # noqa: E402
+from topology import control, short_intf  # noqa: E402
+
+import drawio  # noqa: E402
+import preview  # noqa: E402
 
 BASENAME = "network-diagram"
 PREVIEW = f"{BASENAME}-preview.svg"     # the Physical (L1) page as one SVG, for chat and GitHub
@@ -73,9 +77,13 @@ def locate(args):
     try:
         loc = snapshotrepo.resolve(repo=args.repo, network=args.network)
     except snapshotrepo.RepoError as e:
-        if e.code == "no_snapshot_repo" and getattr(args, "links", None) and getattr(args, "out", None):
+        if e.code == "no_snapshot_repo" and args.links and args.out:
             print("Snapshot repo: none (spreadsheet only)", file=sys.stderr)
             return None
+        if e.code == "no_snapshot_repo" and args.links and not e.extra:
+            # not a setup gap: a spreadsheet needs no snapshot repo, only a place for the diagram
+            raise snapshotrepo.RepoError(e.code, "Say where to save the diagram: add --out DIR. A diagram from "
+                                         "a spreadsheet needs no setup.", needs="--out")
         raise
     snapshotrepo.announce(loc)
     return loc
@@ -84,11 +92,10 @@ def locate(args):
 def build(args, loc):
     repo = loc["path"] if loc else None
     topo = topology.new()
+    if not args.links and not prereq.has_snapshot(repo):
+        prereq.stop("network-diagram", "no_snapshot", repo=str(repo))
     if repo and repo.exists():
         topo = topology.read_snapshot(repo, load_inventory(repo), args.site)
-    elif not args.links:
-        sys.exit(f"diagram.py: no snapshot repo at {repo} and no --links: run network-snapshot first, "
-                 "or give a spreadsheet of links")
     topology.build_links(topo, subnets=not args.no_subnet)
     for p in args.links:
         if not Path(p).expanduser().is_file():
@@ -410,6 +417,7 @@ def tag(args, ap):
     loc = locate(args)
     inv = loc["path"] / "inventory.yaml"
     try:
+        prereq.read_inventory("network-diagram", inv)
         out = devicetags.apply(inv, args.device, {"role": args.role}, args.write,
                                allowed={"role": devicetags.ROLES})
     except (devicetags.TagError, OSError, yaml.YAMLError) as e:
@@ -438,7 +446,7 @@ def main():
     try:
         return run(args) if args.action == "run" else tag(args, ap)
     except snapshotrepo.RepoError as e:
-        snapshotrepo.fail(e)
+        snapshotrepo.fail(e, "network-diagram")
     except topology.CsvLayoutError as e:   # raised while reading, before anything is written
         print(f"diagram.py: {e}", file=sys.stderr)
         print(json.dumps(e.as_dict()), file=sys.stderr)

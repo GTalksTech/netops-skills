@@ -85,6 +85,7 @@ commands:
     when: '^interface nve'
   - cmd: show ip access-lists
   - cmd: show ip ssh
+  - cmd: show snmp user                # SNMPv3 users: never in the running config; prints no keys
 state_commands:                        # run by default (--no-state skips); never committed or diffed
   - cmd: show ip arp
     timeout: 300
@@ -104,6 +105,7 @@ state_commands:                        # run by default (--no-state skips); neve
     when: '^device-tracking'
   - cmd: show access-session           # 802.1X / MAB sessions
     when: '(access-session|dot1x pae|mab)'
+  - cmd: show udp                      # listening UDP ports: IKE, SNMP, NTP
   - cmd: show interfaces               # MAC, MTU, speed, duplex (also a health command)
   - cmd: show power inline             # PoE draw per port: phones and APs (hardware)
     when: '^\s*power inline'

@@ -21,6 +21,8 @@
 #                                        [--write]   (only after the user approved the command)
 #               python vulnscan.py finding --id CVE-ID [--device D] [--repo DIR] [--out DIR]   (one
 #                                        finding from the scan folder's last report, for a follow-up)
+#               A missing prerequisite (packages, snapshot repo, inventory, a first snapshot) exits
+#               3 with one JSON line on stderr (lib/prereq).
 # Dependencies: Python 3.9+, pyyaml; openpyxl optional (the Excel workbook; without it, a CSV).
 #               fetch needs HTTPS to the public sources above.
 # Author:       G Talks Tech
@@ -66,10 +68,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-import yaml
-
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import pluginlib  # noqa: E402,F401  (puts the network-ops lib on the path)
+import prereq  # noqa: E402  (what this skill needs, and how it stops when something is missing)
+prereq.require_packages("network-vuln-scan")    # before the first import that needs one
+
+import yaml  # noqa: E402
+
 import accepted_risk  # noqa: E402
 import advisories  # noqa: E402
 import changes  # noqa: E402
@@ -80,7 +86,6 @@ import fixoptions  # noqa: E402  (fix options with the model's cited trade-offs,
 import freshness  # noqa: E402
 import missingoutput  # noqa: E402  (ask before running a check command the snapshot has no output of)
 import modelcalls  # noqa: E402  (the run-time path: evidence, the model's calls and their check)
-import pluginlib  # noqa: E402,F401  (puts the network-ops lib on the path)
 import scanfolder  # noqa: E402  (where this network's scan data lives, chosen on the first run)
 import report  # noqa: E402
 import rollup as fleet  # noqa: E402
@@ -920,8 +925,10 @@ def tag(args, ap):
     if not args.device:
         ap.error("tag needs --device NAME")
     values = {k: getattr(args, k) for k in tags.TAGS if getattr(args, k)}
+    inv = Path(args.repo).expanduser() / "inventory.yaml"
     try:
-        out = tags.apply(Path(args.repo).expanduser() / "inventory.yaml", args.device, values, args.write)
+        prereq.read_inventory("network-vuln-scan", inv)
+        out = tags.apply(inv, args.device, values, args.write)
     except (tags.TagError, OSError, yaml.YAMLError) as e:
         ap.exit(2, f"vulnscan.py tag: {e}\n")
     print(json.dumps(out, indent=1))
@@ -997,7 +1004,7 @@ def main():
         try:            # the snapshot repo network-snapshot uses (ADR 0003); the scan folder sits beside it
             loc = snapshotrepo.resolve(repo=args.repo, network=args.network)
         except snapshotrepo.RepoError as e:
-            snapshotrepo.fail(e)
+            snapshotrepo.fail(e, "network-vuln-scan")
         snapshotrepo.announce(loc)
         args.repo = str(loc["path"])
     if args.scan_folder and (args.out or args.unattended or args.action not in ("fetch", "run")):
@@ -1006,6 +1013,8 @@ def main():
     if (args.run_missing or args.skip_missing) and (args.unattended or args.action != "run"):
         ap.error("--run-missing and --skip-missing are the user's answer to the missing-output question: only on "
                  "an interactive run (a scheduled run never runs a command on a device)")
+    if args.action in ("fetch", "run"):     # before any question: the answers can't help without it
+        prereq.read_inventory("network-vuln-scan", Path(args.repo).expanduser() / "inventory.yaml")
     if args.action in ("fetch", "run", "finding"):     # finding reads the scan folder's last report: never asks
         try:
             ask = scanfolder.settle(args, args.action != "finding" and not (args.unattended or args.judged))
@@ -1047,7 +1056,7 @@ def snapshot_step(args, repo, devices, inventory):
     after = freshness.check(repo, devices, limit, coverage.load_snapshot_report(repo), limit_source=src)
     return {**after, "before": {k: fr[k] for k in ("oldest", "age_hours", "stale", "unknown")},
             "decision": "refreshed" if ran["ok"] else "refresh failed",
-            "refresh": {k: ran[k] for k in ("ok", "command", "error")}}, None
+            "refresh": {**{k: ran[k] for k in ("ok", "command", "error")}, "stopped": ran.get("stopped")}}, None
 
 
 def snapshot_as_saved(repo, devices, inventory, first=None):
@@ -1199,6 +1208,13 @@ def scan(args):
     if ask:
         print(json.dumps(ask, indent=1))
         return 0
+    if not prereq.has_snapshot(repo):       # nothing to scan: say what kept it from being collected
+        if fr.get("decision") == "kept":
+            prereq.stop("network-vuln-scan", "no_snapshot", repo=str(repo))
+        if (fr.get("refresh") or {}).get("stopped"):
+            prereq.relay(fr["refresh"]["stopped"])
+    if fr.get("refresh"):
+        fr["refresh"].pop("stopped", None)      # the report says it in words (refresh.error)
     refreshed, err = (first.get("advisories") or [False, None])[:2] if judged else advisory_step(args)
     checks = load_checks()
     # the user said yes to the missing-output question: network-snapshot runs those commands first
@@ -1231,7 +1247,7 @@ def scan(args):
     waiting = bool(mc["to_judge"] or mc["end_of_support_to_read"] or fix) and not args.unattended and \
         (not judged_now or (bool(mc["rejected"] or fix) and attempt < 2))
     # Calls the snapshot lacks output for (#66): asked once, on the pass that would end the run.
-    plan = missingoutput.plan(rep["unconfirmed"], load_devices(repo))
+    plan = missingoutput.plan(rep["unconfirmed"], load_devices(repo), coverage.load_snapshot_report(repo))
     answered = args.run_missing or args.skip_missing or asked is not None
     ask_missing = bool(missingoutput.count(plan)) and not (args.unattended or answered or waiting)
     missing_section(rep, plan, asked, args, ask_missing)

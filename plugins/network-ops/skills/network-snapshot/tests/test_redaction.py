@@ -291,3 +291,31 @@ def test_asked_config_commands_are_redacted(lab, capsys):
     folder = lab.repo / "hq" / "r1"
     assert "GTTlab123" not in (folder / "show-running-config-include-snmp.txt").read_text(encoding="utf-8")
     assert (folder / "show-lacp-neighbor.txt").read_text(encoding="utf-8") == LACP
+
+
+# Issue #124: 'show run' was saved with its secrets.
+@pytest.mark.parametrize("cmd", ["show run", "show runn | include snmp", "show running", "show startup-config", "show start",
+                                 "show archive config differences", "show tech", "show derived-config", "show der"])
+def test_a_shortened_or_other_config_command_is_redacted_and_its_secret_never_committed(lab, capsys, monkeypatch, cmd):
+    path = lab.tmp / "asked.json"
+    path.write_text(json.dumps({"devices": [{"device": "r1", "commands": [cmd]}]}), encoding="utf-8")
+    monkeypatch.setattr(FakeConn, "send_command",
+                        lambda self, c, read_timeout=60: "hostname r1\nsnmp-server community GTTlab123 RO\n")
+    snapshot.run_asked(types.SimpleNamespace(repo=str(lab.repo), inventory=None, workers=1, run_commands=str(path)))
+    file = json.loads(capsys.readouterr().out)["saved"]["r1"][0]["file"]
+    assert (lab.repo / "hq" / "r1" / file).read_text(encoding="utf-8") == "hostname r1\nsnmp-server community <hidden> RO\n"
+
+
+@pytest.mark.parametrize("platform", sorted(p.stem for p in snapshot.PLATFORMS.glob("*.yaml")))
+def test_every_shortening_of_every_profiles_config_command_is_redacted(platform):
+    prof = snapshot.load_profile(platform)
+    for c in prof["commands"]:
+        head = c["cmd"].split("|")[0].split()[:2]
+        if c["redact"] and len(head) == 2:
+            for n in range(1, len(head[1]) + 1):
+                assert snapshot.asked_redacts(f"{head[0]} {head[1][:n]}", prof), (platform, head, n)
+
+
+@pytest.mark.parametrize("cmd", ["show snmp user", "show lacp neighbor", "show ip ssh", "show crypto map", "show version"])
+def test_output_that_is_not_a_config_is_left_as_the_device_printed_it(cmd):
+    assert not snapshot.asked_redacts(cmd, snapshot.load_profile("cisco_ios"))

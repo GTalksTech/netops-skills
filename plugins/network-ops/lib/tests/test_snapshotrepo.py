@@ -30,11 +30,35 @@ def two(tmp_path):
     return tmp_path
 
 
-def test_settings_file_follows_netops_config_then_the_os_convention(tmp_path):
+def test_settings_file_follows_netops_config_then_the_home_folder(tmp_path):
     assert snapshotrepo.settings_path() == Path(os.environ["NETOPS_CONFIG"])
-    if os.name == "nt":
-        assert snapshotrepo.settings_path({"APPDATA": r"C:\A"}) == Path(r"C:\A") / "netops" / "config.yaml"
     assert snapshotrepo.settings_path({"XDG_CONFIG_HOME": str(tmp_path)}) == tmp_path / "netops" / "config.yaml"
+    # on Windows too: %APPDATA% is not the same folder for every Python on the PC
+    assert snapshotrepo.settings_path({"APPDATA": str(tmp_path)}) == Path.home() / ".config" / "netops" / "config.yaml"
+
+
+def test_settings_of_older_versions_on_windows_are_brought_over_once(tmp_path, monkeypatch):
+    env = {"APPDATA": str(tmp_path / "Roaming"), "LOCALAPPDATA": str(tmp_path / "Local"),
+           "XDG_CONFIG_HOME": str(tmp_path / "new")}
+    plain = tmp_path / "Roaming" / "netops" / "config.yaml"
+    store = (tmp_path / "Local" / "Packages" / "PythonSoftwareFoundation.Python.3.12_x" / "LocalCache" / "Roaming"
+             / "netops" / "config.yaml")
+    for when, (f, nets) in enumerate([(plain, {"main": "/old", "lab": "/lab"}), (store, {"main": "/snaps"})]):
+        snapshotrepo.save_settings({"networks": nets, "default": "main"}, f)
+        os.utime(f, (1000 + when, 1000 + when))
+    before = plain.read_bytes(), store.read_bytes()
+    with pytest.raises(snapshotrepo.RepoError):         # nowhere but on Windows
+        monkeypatch.setattr(snapshotrepo, "WINDOWS", False)
+        snapshotrepo.resolve(cwd=tmp_path, env=env)
+    monkeypatch.setattr(snapshotrepo, "WINDOWS", True)
+    loc = snapshotrepo.resolve(cwd=tmp_path, env=env)
+    assert (loc["network"], loc["path"].name) == ("main", "snaps")      # the newer file wins
+    assert snapshotrepo.resolve(network="lab", cwd=tmp_path, env=env)["path"].name == "lab"
+    snapshotrepo.set_repo(tmp_path / "s2", "second", env=env)
+    store.write_text("networks: {main: /changed}\ndefault: main\n", encoding="utf-8")   # no longer read
+    assert snapshotrepo.resolve(cwd=tmp_path, env=env)["path"].name == "snaps"
+    assert snapshotrepo.resolve(network="second", cwd=tmp_path, env=env)["path"] == tmp_path / "s2"
+    assert plain.read_bytes() == before[0]
 
 
 def test_nothing_set_up_is_no_snapshot_repo_and_creates_nothing(tmp_path):
@@ -139,3 +163,16 @@ def test_snapshot_cli_set_repo_saves_and_refuses_a_silent_move(tmp_path):
     assert r.returncode == 0 and "Replaced" in r.stdout
     r = cli("--set-repo", str(tmp_path / "lab"), "--network", "lab", cwd=tmp_path)
     assert r.returncode == 0 and settings()["default"] == "main"
+
+
+def test_a_settings_write_that_fails_leaves_the_old_file_whole(two, monkeypatch):
+    path = snapshotrepo.settings_path()
+    before = path.read_bytes()
+
+    def full_disk(*a):
+        raise OSError("no space")
+
+    monkeypatch.setattr(snapshotrepo.os, "replace", full_disk)
+    with pytest.raises(OSError):
+        snapshotrepo.set_repo(two / "third", "third")
+    assert path.read_bytes() == before

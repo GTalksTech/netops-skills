@@ -11,13 +11,15 @@ One Python package per job, each a folder directly under `lib/`:
 | Package | What it does | Used by |
 |---|---|---|
 | `devicefacts/` | Device facts from saved snapshot files (and, for FTD, saved FMC device records): version, model, internet-facing interfaces, general features (web UI, SNMP, IKE, SSL VPN, Smart Install; never one invented for a single advisory) on / off / unknown, each with the lines that prove it | network-vuln-scan, network-snapshot (host table; the inventory's `fmc:` scope), network-diagram (role and kind) |
-| `credentials/` | A device password by credential name: environment variable, then the inventory's command, then the OS credential store | network-snapshot, network-push |
+| `devicelogin/` | The read-only login: `load_profile` (a platform profile, refused unless every command is a plain read), `connect` and `conn_params` (Netmiko, with the FortiGate guard), `is_unsupported` (the device refused a command) | network-snapshot, network-setup |
+| `credentials/` | A device password by credential name: environment variable, then the inventory's command, then the OS credential store | network-snapshot, network-push, network-setup |
 | `snapshotfiles/` | Where network-snapshot saves what it collects: `slug(cmd)`, the file a show command's output goes to (`show running-config` → `show-running-config.txt`); `fmc_records_path` and `api_state_path`, the files its REST API collectors write (FMC device records, committed; collector state and the FortiGate IPS log under `.snapshot/api/`); `read_json`; `check_command`, the read-only rule for every command network-snapshot sends (show, get, display; no pipe that writes), which a skill asking it to run a command checks first; `state_dir` and `saved_path`, a device's state folder outside git and one saved file wherever it is kept | network-snapshot, network-vuln-scan, network-diagram, network-pqc-readiness |
 | `devicefacts/fortigate_api.py` | Which FortiGates have their IPS log read over the REST API: `entries(devices)` from the inventory (`api_credential` and its settings), with the problems of any left out | network-snapshot, network-vuln-scan |
 | `devicetags/` | The device tags every skill reads from the inventory (role, criticality, exposure; ADR 0002): role guessing, `kind` derived from role, and the approved-only tag writer | network-diagram, devicefacts |
-| `topology/` | Devices and links from saved show output: CDP/LLDP neighbor links, subnet and tunnel links, port-channels, VLANs, trunks, spreadsheet links | network-diagram |
+| `topology/` | Devices and links from saved show output: CDP/LLDP neighbor links (with each neighbor's address, capabilities and version text), subnet and tunnel links, port-channels, VLANs, trunks, spreadsheet links | network-diagram, network-setup |
 | `devicefacts/tables.py` | Rows from host and link tables: ARP, MAC table, trunks, CDP/LLDP, DHCP snooping and server bindings, FortiGate ARP and interface addresses; `norm_mac`, `short_if` | hosttable |
-| `snapshotrepo/` | Which snapshot repo a run uses (flags, `NETOPS_REPO`, a `.netops.yaml` pointer, the saved default), and `--set-repo`'s writer of the user settings file (ADR 0003) | network-snapshot (and health check through it), network-diagram, network-push |
+| `snapshotrepo/` | Which snapshot repo a run uses (flags, `NETOPS_REPO`, a `.netops.yaml` pointer, the saved default), and `--set-repo`'s writer of the user settings file (ADR 0003) | network-snapshot (and health check through it), network-diagram, network-push, network-setup |
+| `prereq/` | What each skill needs before it can run (packages, snapshot repo, inventory, password, a first snapshot) and the message it stops with when one is missing | every skill with a script, snapshotrepo |
 | `askedcommands/` | Which read-only command network-snapshot would run for one a skill needs (`runnable`), and the run of the commands the user said yes to through `snapshot.py --run-commands` (`run`) | network-vuln-scan, network-pqc-readiness |
 | `snapshotage/` | When each device's saved output was taken (network-snapshot's last run report, else git), and an age in words | network-vuln-scan, network-pqc-readiness |
 | `datafolder/` | The folder a skill keeps one network's data in, outside git: read from the inventory, refused inside the snapshot repo, saved there keeping comments | network-vuln-scan, network-pqc-readiness |
@@ -44,6 +46,33 @@ import pluginlib  # noqa: F401  (puts plugins/network-ops/lib on sys.path)
 import devicefacts
 ```
 
+## prereq
+
+```python
+import pluginlib, prereq
+prereq.require_packages("network-diagram")                  # before the script's own `import yaml`
+inv = prereq.read_inventory("network-push", repo / "inventory.yaml")
+prereq.stop("network-snapshot", "no_password", names=["svc-ro"], failures=failures)
+```
+
+`prereq.SKILLS` lists, per skill, the packages its script imports and what else it can stop for. A
+new skill adds its entry there and writes no message of its own. When something is missing the run
+prints one JSON line on stderr and exits 3; nothing ever prompts, so a scheduled run gets the same.
+It is the last line on stderr (the snapshot repo banner may come before it):
+
+| `error` | Extra keys | The message sends the user to |
+|---|---|---|
+| `missing_packages` | `packages` (requirement lines), `python` | network-setup |
+| `no_snapshot_repo` | `settings` | network-setup |
+| `no_inventory` | `inventory` (path), `found` (the file is there but lists nothing) | network-setup |
+| `no_password` | `names`, `failures` (per device: the methods tried) | network-setup |
+| `no_snapshot` | `repo` | network-snapshot |
+
+Every one also has `message` and `skill`. One device with no password is that device's failure in
+the report, not a stop. `no_snapshot_repo` with a `networks` key (several networks, no default) or a
+`needs` key (a diagram from a spreadsheet, no `--out`) is not a setup gap: its message says which
+flag to add.
+
 ## snapshotrepo
 
 ```python
@@ -65,8 +94,8 @@ One snapshot repo per network, outside project folders, its location asked on fi
    default before 0.3.2). That folder is saved as network `main`, the default, and `loc["note"]`
    says so once; `announce` prints it.
 6. Nothing: `RepoError` with `code` `no_snapshot_repo`. The script never prompts, guesses or
-   creates a repo; `snapshotrepo.fail(e)` prints `e.as_dict()` as one JSON line on stderr and
-   exits 3, and the skill's SKILL.md tells the agent to ask the user and run `--set-repo`.
+   creates a repo; `snapshotrepo.fail(e, skill)` prints one JSON line on stderr and exits 3, with
+   the message from `prereq` that sends the user to network-setup.
 
 Other codes: `unknown_network` (a name no network has), `bad_settings`, and from `set_repo`,
 `network_exists` (the name already points to another folder: needs `replace=True`, the old folder
@@ -79,8 +108,11 @@ document that tests and callers parse.
 **Settings file.** `networks: {NAME: PATH}` and `default: NAME`, at:
 
 - `NETOPS_CONFIG`, when set (tests always set it, through `plugins/conftest.py`);
-- else `%APPDATA%\netops\config.yaml` on Windows;
-- else `$XDG_CONFIG_HOME/netops/config.yaml`, default `~/.config/netops/config.yaml`.
+- else `$XDG_CONFIG_HOME/netops/config.yaml`, default `~/.config/netops/config.yaml`, on Windows too.
+
+Not `%APPDATA%`, where it was up to 0.4.1: Windows gives the Microsoft Store's Python a private copy
+of that folder (docs.python.org/3.11/using/windows.html, "Redirection of local data"), so on a PC with two Pythons each saw its own
+settings (found in the lab, 2026-12-23). What is saved there is copied over once.
 
 Why not the plugin data folder: the Claude Code plugins reference
 (code.claude.com/docs/en/plugins-reference, "Environment variables", checked 2026-11-28) defines
@@ -88,7 +120,7 @@ Why not the plugin data folder: the Claude Code plugins reference
 LSP servers, not to commands Claude runs through the Bash tool, and cron or Task Scheduler never
 see it. It is also deleted when the plugin is uninstalled. The snapshot repo's location has to
 outlive the plugin and be found the same way from Claude and from a scheduled run, so it lives
-in the OS's per-user config folder.
+in the user's home folder.
 
 ## devicefacts
 
@@ -164,6 +196,7 @@ Adding a platform: an entry in `devicefacts/platforms.yaml` (version file and re
 ```python
 creds = credentials.Credentials(inventory.get("credentials"))   # CredentialError on a bad setting
 pw = creds.get(name)          # the secret, or CredentialError naming each method tried
+creds.source(name)            # which method had it, in words for a report; None if none did
 credentials.store(name, pw)   # what --set-credential does: into the OS store
 ```
 

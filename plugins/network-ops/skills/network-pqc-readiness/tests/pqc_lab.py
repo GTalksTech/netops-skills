@@ -77,6 +77,9 @@ def network(tmp_path, extra=None, only=(LAB, "srx-01")):
     (repo / "inventory.yaml").write_text("\n".join(lines) + "\n", encoding="utf-8")
     if LAB in only:
         shutil.copytree(FX / "lab-v2" / LAB, repo / "hq" / LAB)
+    if "srx-01" in only:                # a platform the audit does not cover, with a snapshot all the same
+        (repo / "branch1" / "srx-01").mkdir(parents=True)
+        (repo / "branch1" / "srx-01" / "show-version.txt").write_text("Junos: 23.4R2\n", encoding="utf-8")
     for name, files in (extra or {}).items():
         (repo / "branch1" / name).mkdir(parents=True)
         for fn, text in files.items():

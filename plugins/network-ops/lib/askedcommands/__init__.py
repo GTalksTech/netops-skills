@@ -14,6 +14,7 @@ import re
 import subprocess
 import sys
 
+import prereq
 from snapshotfiles import check_command
 
 TIMEOUT = 15 * 60
@@ -52,7 +53,8 @@ def run(script, repo, asked_file, timeout=TIMEOUT):
         res["error"] = f"could not start network-snapshot: {type(e).__name__}: {e}"
         return res
     if p.returncode:
-        res["error"] = "network-snapshot stopped: " + (p.stderr.strip().splitlines() or [f"exit code {p.returncode}"])[-1][:300]
+        text = prereq.why_stopped(p.stderr)[1] or f"exit code {p.returncode}"
+        res["error"] = f"network-snapshot stopped: {text[:300]}"
         return res
     try:
         res["report"] = json.loads(p.stdout)

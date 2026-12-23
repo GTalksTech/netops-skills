@@ -56,8 +56,47 @@ def short_host(name):
 
 
 # ---------- neighbors ----------
+LLDP_CAPS = {"other": "O", "repeater": "P", "bridge": "B", "wlan access point": "W", "router": "R",
+             "telephone": "T", "docsis cable device": "C", "station": "S", "station only": "S"}
+
+
+def _addresses(text, label):
+    """The addresses listed under a "<label>:" line, on that line or indented below it. A neighbor
+    wrote them: only real addresses come back."""
+    out = []
+    for m in re.finditer(rf"^[ \t-]*(?:{label})[ \t]*:([^\r\n]*)((?:\r?\n[ \t]+IP[^:\r\n]*:[^\r\n]*)*)", text, re.M | re.I):
+        for part in [m.group(1)] + [line.split(":", 1)[1] for line in m.group(2).splitlines() if line.strip()]:
+            try:
+                addr = ipaddress.ip_address((part.split() or [""])[0])
+            except ValueError:
+                continue
+            if not addr.is_unspecified:
+                out.append(addr)
+    return out
+
+
+def _pick(addresses):
+    """The one address to show for a neighbor: its first IPv4 address, else its first; "" if none."""
+    return str(next((a for a in addresses if a.version == 4), addresses[0] if addresses else ""))
+
+
+def _paragraph(text, label):
+    """The text after a label as one line, up to the first blank line."""
+    m = re.search(rf"^[ \t-]*{label}[ \t]*:[ \t]*\r?\n?((?:[^\r\n]*\S[^\r\n]*(?:\r?\n|\Z)){{0,12}})", text, re.M)
+    return " ".join(m.group(1).split()).strip('"') if m else ""
+
+
+def _lldp_capabilities(text):
+    """Enabled capabilities as their letters, whether printed "B,R" or "Bridge, Router"."""
+    m = re.search(r"^[ \t-]*Enabled Capabilities[ \t]*:([^\r\n]*)", text, re.M | re.I)
+    words = [w.strip() for w in m.group(1).split(",")] if m else []
+    return [LLDP_CAPS.get(w.lower(), w) for w in words if w]
+
+
 def cdp(text):
-    """show cdp neighbors detail (IOS, IOS-XE, NX-OS): [{remote, local_intf, remote_intf, platform}].
+    """show cdp neighbors detail (IOS, IOS-XE, NX-OS): [{remote, local_intf, remote_intf, platform,
+    address, capabilities, description}]. address is the management address, else the entry address,
+    else ""; description is the version text the neighbor sent.
     Splits on "Device ID:", not on dashed lines: network-snapshot sorts the entries, which can
     leave one without its dashes."""
     out = []
@@ -65,10 +104,15 @@ def cdp(text):
         dev = re.search(r"Device ID:\s*(\S+)", entry)
         intf = re.search(r"Interface:\s*([^,]+),\s*Port ID \(outgoing port\):\s*(\S+)", entry)
         plat = re.search(r"Platform:\s*([^,\r\n]+)", entry)
+        caps = re.search(r"^Platform:.*?Capabilities:([^\r\n]*)", entry, re.M)
         if dev and intf:
             out.append({"remote": short_host(re.sub(r"\(.*\)$", "", dev.group(1))),
                         "local_intf": norm_intf(intf.group(1)), "remote_intf": norm_intf(intf.group(2)),
-                        "platform": plat.group(1).strip() if plat else ""})
+                        "platform": plat.group(1).strip() if plat else "",
+                        "address": _pick(_addresses(entry, r"(?:Management|Mgmt) address\(es\)")
+                                         or _addresses(entry, r"(?:Entry|Interface) address\(es\)")),
+                        "capabilities": caps.group(1).split() if caps else [],
+                        "description": _paragraph(entry, "Version")})
     return out
 
 
@@ -78,8 +122,11 @@ def lldp_enabled(text):
 
 
 def lldp(text):
-    """show lldp neighbors detail: IOS/IOS-XE/NX-OS style ("Local Intf:") and Arista style
-    ("Interface X detected"): [{remote, local_intf, remote_intf}]. Other vendors: not read yet."""
+    """show lldp neighbors detail: IOS/IOS-XE style ("Local Intf:") and Arista style
+    ("Interface X detected"): [{remote, local_intf, remote_intf, platform, address, capabilities,
+    description}]. platform is always "" (LLDP has no such field); capabilities are the enabled ones
+    as letters (B bridge, R router, W access point, T phone, S station); description is the
+    system description. Other platforms, NX-OS among them: not read yet."""
     out = []
     if not lldp_enabled(text):
         return out
@@ -91,11 +138,25 @@ def lldp(text):
                 or re.search(r"Port ID\s*:\s*\"?([^\"\r\n]+)\"?", b))
         if local and name and port:
             out.append({"remote": short_host(name.group(1)), "local_intf": norm_intf(local.group(1)),
-                        "remote_intf": norm_intf(port.group(1)), "platform": ""})
+                        "remote_intf": norm_intf(port.group(1)), "platform": "",
+                        "address": _pick(_addresses(b, "Management Address(?:es)?(?: IPV6)?")),
+                        "capabilities": _lldp_capabilities(b),
+                        "description": _paragraph(b, "System Description")})
     return out
 
 
 # ---------- addresses ----------
+def brief_ips(text):
+    """`show ip interface brief` (IOS, IOS-XE, EOS): {interface: its IPv4 address}. No masks."""
+    out = {}
+    for m in re.finditer(r"^([A-Za-z][A-Za-z-]*\d\S*)\s+(\d+\.\d+\.\d+\.\d+)(?:/\d+)?\s", text, re.M):
+        try:
+            out[norm_intf(m.group(1))] = ipaddress.ip_address(m.group(2))
+        except ValueError:
+            continue
+    return out
+
+
 def cisco_ips(config):
     """interface + ip address lines from a Cisco running config (IOS, IOS-XE, NX-OS):
     {intf: [(ipv4_interface, vrf)]}, secondary addresses included."""

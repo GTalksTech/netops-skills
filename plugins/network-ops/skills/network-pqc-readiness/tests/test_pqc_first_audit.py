@@ -97,6 +97,16 @@ def test_no_snapshot_repo_gives_the_existing_error(command):
     assert code == 3 and got is None and '"error": "no_snapshot_repo"' in err
 
 
+def test_no_inventory_and_no_snapshot_yet_each_stop_with_what_to_do(command, tmp_path):
+    repo = tmp_path / "new"
+    repo.mkdir()
+    code, got, err = command("--repo", repo)
+    assert code == 3 and got is None and '"error": "no_inventory"' in err and "/network-ops:network-setup" in err
+    (repo / "inventory.yaml").write_text("devices:\n  - {name: r1, site: hq, device_type: cisco_ios}\n", encoding="utf-8")
+    code, got, err = command("--repo", repo)
+    assert code == 3 and got is None and '"error": "no_snapshot"' in err and "Take one with network-snapshot" in err
+
+
 # ---------- the second pass: a report ----------
 def test_a_checked_answer_becomes_a_one_page_report(tmp_path, pages, audit):
     repo = lab.network(tmp_path)

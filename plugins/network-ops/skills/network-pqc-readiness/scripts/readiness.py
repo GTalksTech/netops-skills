@@ -17,8 +17,9 @@
 #                                       (a change plan for one finding of the last report)
 # Output:       One JSON document on stdout. status: question, judge, rejected or done (plan: see
 #               changeplan.py).
-#               Exit code: 0; 1 findings rejected; 2 bad arguments, inventory or folder; 3 no
-#               snapshot repo.
+#               Exit code: 0; 1 findings rejected; 2 bad arguments, inventory or folder; 3 a
+#               missing prerequisite (packages, snapshot repo, inventory, a first snapshot), with one JSON
+#               line on stderr (lib/prereq).
 # Dependencies: Python 3.9+, pyyaml; openpyxl optional (the workbook; without it, CSV files);
 #               cryptography optional (reads certificates). The second pass needs HTTPS to the vendors'
 #               sites; without it the run uses saved pages, and what rested on any other page is unconfirmed.
@@ -44,15 +45,18 @@ import json
 import sys
 from pathlib import Path
 
-import yaml
-
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import pluginlib  # noqa: E402,F401  (puts the network-ops lib on the path)
+import prereq  # noqa: E402  (what this skill needs, and how it stops when something is missing)
+prereq.require_packages("network-pqc-readiness")    # before the first import that needs one
+
+import yaml  # noqa: E402
+
 import catalog  # noqa: E402
 import changeplan  # noqa: E402
 import findings  # noqa: E402
 import missingcommands  # noqa: E402
-import pluginlib  # noqa: E402,F401  (puts the network-ops lib on the path)
 import pqcdevices  # noqa: E402
 import pqcfolder  # noqa: E402
 import pqcrank  # noqa: E402
@@ -85,11 +89,11 @@ def load_inventory(repo):
     """The inventory as a mapping. Raises ValueError with the reason in words."""
     path = Path(repo) / "inventory.yaml"
     try:
-        inv = yaml.safe_load(path.read_text(encoding="utf-8"))
+        inv = prereq.read_inventory("network-pqc-readiness", path)      # stops here when there is none
     except (OSError, yaml.YAMLError) as e:
         raise ValueError(f"the inventory {path} could not be read ({type(e).__name__})")
-    if not isinstance(inv, dict):
-        raise ValueError(f"the inventory {path} is not a mapping with a devices list")
+    if not prereq.has_snapshot(repo):
+        prereq.stop("network-pqc-readiness", "no_snapshot", repo=str(repo))
     return inv
 
 
@@ -252,7 +256,7 @@ def main():
     try:
         loc = snapshotrepo.resolve(repo=args.repo, network=args.network)
     except snapshotrepo.RepoError as e:
-        snapshotrepo.fail(e)
+        snapshotrepo.fail(e, "network-pqc-readiness")
     snapshotrepo.announce(loc)
     try:
         doc, code = (plan if args.action == "plan" else run)(args, loc)

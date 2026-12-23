@@ -34,8 +34,9 @@ finding with two ends, and the weaker end decides. Every other platform is liste
 python <skill folder>/scripts/readiness.py run [--network NAME | --repo PATH] [--site S | --device D]
 ```
 
-With no snapshot repo the run exits with `"error": "no_snapshot_repo"`: follow network-snapshot's
-first-time setup, then run again.
+When something it needs is missing, the script exits with code 3 and one JSON line on stderr. Give the
+user its `message`. When it names `/network-ops:network-setup`, start that skill, then run again. On
+`"error": "no_snapshot"`, take a snapshot with network-snapshot first.
 
 1. **First pass.** The first run asks where to keep its data: its own folder beside the snapshot repo
    and outside git. Then it prints `"status": "judge"` with the devices, the uses to answer for, the

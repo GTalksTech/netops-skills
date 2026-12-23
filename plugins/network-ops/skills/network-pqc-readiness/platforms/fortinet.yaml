@@ -54,6 +54,7 @@ uses:
       show full-configuration vpn ipsec phase1: ['^\s*edit ']
       show full-configuration vpn ssl settings: ['^\s*set status enable', '^\s*set source-interface ']
     pq_lines: '^set addke[1-7] .*(?<!\S)(ml-kem-(512|768|1024)|3[567])(?!\S)|^set tls-groups .*ML-KEM(512|768|1024)|^set tls-groups .*-MLKEM(768|1024)'
+    data_tunnel_on: '(?ms)^config vpn ipsec phase2(-interface)?$.*^set addke[1-7] [^\n]*(ml-kem-(512|768|1024)|(?<!\S)3[567](?!\S))'
   ssh:
     commands:
       - show full-configuration system ssh-config

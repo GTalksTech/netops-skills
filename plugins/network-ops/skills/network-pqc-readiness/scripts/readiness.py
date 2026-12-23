@@ -10,7 +10,10 @@
 #                                       [--judged]       (second pass, after the findings are written)
 #                                       [--run-missing | --skip-missing]   (the answer to the
 #                                       missing-output question)
-# Output:       One JSON document on stdout. status: question, judge, rejected or done.
+#               python readiness.py plan [--repo DIR | --network NAME] [--item KEY] [--written]
+#                                       (a change plan for one finding of the last report)
+# Output:       One JSON document on stdout. status: question, judge, rejected or done (plan: see
+#               changeplan.py).
 #               Exit code: 0; 1 findings rejected; 2 bad arguments, inventory or folder; 3 no
 #               snapshot repo.
 # Dependencies: Python 3.9+, pyyaml. The second pass needs HTTPS to the vendors' sites; without it
@@ -25,7 +28,8 @@
 #               blocked, pagetext.py a page's words, missingcommands.py the missing-output
 #               question, vpnpairs.py which VPN ends belong together, vpnproof.py live VPN output,
 #               vpnjudge.py one finding per VPN, vpnreport.py its part of the report,
-#               pqcfolder.py the data folder, pqcreport.py the report files.
+#               pqcfolder.py the data folder, pqcreport.py the report files,
+#               changeplan.py, plancheck.py and planpage.py the change plan for one finding.
 # ============================================================
 import argparse
 import datetime as dt
@@ -38,6 +42,7 @@ import yaml
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import catalog  # noqa: E402
+import changeplan  # noqa: E402
 import findings  # noqa: E402
 import missingcommands  # noqa: E402
 import pluginlib  # noqa: E402,F401  (puts the network-ops lib on the path)
@@ -190,9 +195,18 @@ def run(args, loc):
     return {"status": "done", "report": files, **{k: v for k, v in rep.items() if k != "use_titles"}}, 0
 
 
+def plan(args, loc):
+    """One pass of the change plan for one finding. Returns (JSON document, exit code)."""
+    inventory = load_inventory(loc["path"])
+    folder, ask = pqcfolder.settle(loc["path"], inventory, args.folder)
+    if ask:
+        raise ValueError("there is no audit of this network yet: run the audit first")
+    return changeplan.run(loc["path"], inventory, folder["path"], args.item, args.written, _now())
+
+
 def main():
     ap = argparse.ArgumentParser(description="Post-quantum readiness audit from saved snapshot output (read-only).")
-    ap.add_argument("action", choices=["run"])
+    ap.add_argument("action", choices=["run", "plan"], help="run: the audit. plan: a change plan for one finding")
     ap.add_argument("--repo", help="the snapshot repo; default: the one chosen on first use (lib/snapshotrepo)")
     ap.add_argument("--network", help="use this network's snapshot repo from the network-ops settings file")
     scope = ap.add_mutually_exclusive_group()
@@ -207,14 +221,23 @@ def main():
                               "showed, and the first pass comes again with their output")
     missing.add_argument(missingcommands.NO, action="store_true",
                          help="the user said no to the missing-output question: nothing runs and the audit finishes")
+    of_plan = ap.add_argument_group("plan")
+    of_plan.add_argument("--item", metavar="KEY", help="the finding to plan; without it, the ones to pick from are listed")
+    of_plan.add_argument("--written", action="store_true", help="second pass: check the plan file and write the plan")
     args = ap.parse_args()
+    if args.action == "run" and (args.item or args.written):
+        ap.error("--item and --written belong to plan")
+    if args.action == "plan" and (args.site or args.device or args.judged or args.run_missing or args.skip_missing):
+        ap.error("plan takes only --item and --written, beside the repo and folder")
+    if args.written and not args.item:
+        ap.error("--written needs --item")
     try:
         loc = snapshotrepo.resolve(repo=args.repo, network=args.network)
     except snapshotrepo.RepoError as e:
         snapshotrepo.fail(e)
     snapshotrepo.announce(loc)
     try:
-        doc, code = run(args, loc)
+        doc, code = (plan if args.action == "plan" else run)(args, loc)
     except (ValueError, pqcfolder.FolderError) as e:
         ap.exit(2, f"readiness.py {args.action}: {e}\n")
     print(json.dumps(doc, indent=1))

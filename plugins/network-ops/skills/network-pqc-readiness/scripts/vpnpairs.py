@@ -147,6 +147,7 @@ class _Cisco:
             data = _phase(ON, self.file, bare, fallback=ike["fallback"])
         else:
             data = _phase(ike["state"], why=f"set pfs takes its method from the first key exchange, and there {ike['why']}")
+            data["follows_first"] = True        # for a change plan: turning on the first turns this on too
         return {"first_exchange": ike, "data_tunnel": data}, ppk, own, 2
 
     def _far(self, targets):

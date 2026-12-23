@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<!-- HAND-WRITTEN for the change plan tests, not saved from Cisco. The command forms follow Cisco's ML-KEM for
+     IKEv2 page as a web fetch tool described it on 2026-12-23; the sentences are made up. Do not read support
+     facts from it. -->
+<html><head><title>Made-up IKEv2 commands</title></head><body>
+<h1>Made-up command table for the change plan tests</h1>
+<table>
+<tr><td>configure terminal</td><td>Enters global configuration mode.</td></tr>
+<tr><td>crypto ikev2 proposal <i>name</i></td><td>Opens the IKEv2 proposal.</td></tr>
+<tr><td>pqc {mlkem512 | mlkem768 | mlkem1024} [optional]</td><td>Adds ML-KEM to the proposal.</td></tr>
+<tr><td>show crypto ikev2 sa detail</td><td>Shows what the first key exchange negotiated.</td></tr>
+<tr><td>show crypto ipsec sa detail</td><td>Shows what the data tunnel negotiated.</td></tr>
+<tr><td>ppk manual id <i>name</i> key hex <i>key</i> [required]</td><td>Adds a post-quantum pre-shared key.</td></tr>
+</table>
+<p>ML-KEM for IKEv2 was added in release 26.1.1 for this made-up router.</p>
+<p>Release 26.1.2 fixes a made-up defect.</p>
+</body></html>

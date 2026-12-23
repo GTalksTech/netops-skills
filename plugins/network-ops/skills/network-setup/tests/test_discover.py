@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+import pluginlib  # noqa: E402,F401
 import credentials  # noqa: E402
 import discover  # noqa: E402
 import devicelogin  # noqa: E402

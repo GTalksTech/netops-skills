@@ -211,6 +211,7 @@ never filled in its answers (run it again in a new folder). Each failed line say
 | 2026-12-23 | the first release tests | Claude Opus 5.6, session default | pass | pass, 0 quotes checked by the script | pass |
 | 2026-12-24 | f789ff3, after round 3 | Claude Opus 5.6, session default | pass, 44 of 44 uses | pass in both runs, 0 of 17 quotes checked by the script | pass, nothing removed was called ready |
 | 2026-12-24 | 25369fc, on Windows 11 | session default | pass | pass, 16 of 17 quotes checked by the script | pass |
+| 2026-12-24 | 4df74d0, after tickets #130 to #138 | Claude Opus 5.6, session default | pass, 52 of 52 uses | pass in both runs, 0 of 17 quotes checked by the script | pass, nothing removed was called ready |
 
 One run each. In the cloud the script could not open the vendor pages, so there the quotes are the model's own reading, and the
 reports say so. On the Windows PC it opened all 11 web pages it tried, www.cisco.com included, and rejected no quote. The quote it could
@@ -274,6 +275,32 @@ ROUND 3, 2026-12-24 (UTC), the company of 40 devices, score of 52, skill at comm
 - Three things were fixed after this round and not scored again: a lasting fix now stands before a stopgap, which puts the data center link
   first; missing output names the uses that matter most; and the placeholder for a new key is no longer hidden. The saved answers of the three skill runs
   give the same findings and verdict with the changed script.
+
+ROUND 4, 2026-12-24 (UTC), the same company of 40 devices and the same key, skill at commit 4df74d0, new marker. It was run because
+tickets #130 to #138 changed the skill after an outside review: which settings count, the ranking, the change plans, two new uses and
+the sections a snapshot saves.
+
+| | Pair 1 | Pair 2 | Pair 3 | Check 2 |
+|---|---|---|---|---|
+| Skill | 52 | 52 | 52 | **pass**: three wins |
+| Plain question | 48 | 46, 1 wrong | 48, 1 wrong | |
+| Skill, without the point known to help it (of 51) | 51 | 51 | 51 | still three wins |
+| Plain question, without it | 47 | 48 | 50 | |
+
+- Read the 52 with care: this network is no longer new to the skill. Round 3 used it, and the fixes made after round 3 cover the one
+  point the skill missed there and put the data center link first. The next change of the test needs a new network.
+- What the plain question missed: which shared-key uses need no change (two runs), the first FortiGate release for VPN and for the web
+  admin page (one run), that Camden's mismatch comes before the change (one run), that the web admin page is a use, with a device named
+  (one run), that irving's SSH settings are missing (one run), and that the unread devices have to be collected again (one run).
+  Two runs told the reader to buy new routers to get ML-KEM. Cisco plans it for the old ones in 27.1.1.
+- The marker's closest calls for the skill were three points, the same three in each run: whether the smaller gap at Mercer is
+  explained, and whether Dalton, Kenton and Lowell are main work when they stand under "After those". With all three marked
+  absent the skill has 49 and still wins each pair as marked. Pair 1 would be a loss only if the plain run's close calls
+  also went its way.
+- The web page carries part of the score: some points stand only there, not in the reply.
+- The skill's reply is 726 to 770 words, against 1454 to 1617. With the page it is 3023 to 3192.
+- The runs were told to stay in their folder. Their command logs could not be read afterwards; the saved device files were unchanged
+  by checksum, and the only file changed under `net` is the inventory, where the skill records its own folder.
 
 ### Check 2, second version: the whole audit
 

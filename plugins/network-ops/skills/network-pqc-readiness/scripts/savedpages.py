@@ -3,9 +3,9 @@
 # Purpose:      Vendor pages kept in the readiness folder, for when a page can't be opened:
 #                 vendor-pages/by-script      the text of each page an earlier run opened
 #                 vendor-pages/from-browser   pages the engineer saved from a browser
-# Usage:        copies = savedpages.Copies(folder); copies.keep(url, page, today); copies.get(url)
+# Usage:        copies = savedpages.Copies(folder); copies.keep(url, blocks, title, today); copies.get(url)
 #               files = savedpages.FromBrowser(folder, domains, today)
-#               files.get(url)                  # {blocks, saved, file, from} or None
+#               files.get(url)                  # {blocks, title, saved, file, from} or None
 #               files.rejected                  # [{file, why}]
 # Author:       G Talks Tech
 # Notes:        An engineer's file is matched by the address it holds, never by its name, because a
@@ -55,24 +55,24 @@ class Copies:
         host = re.sub(r"[^a-z0-9.-]", "_", urlsplit(address(url)).hostname or "")[:80]
         return self.folder / f"{hashlib.sha256(address(url).encode()).hexdigest()[:16]}-{host}.json"
 
-    def keep(self, url, blocks, today):
+    def keep(self, url, blocks, title, today):
         """Save the page's text, replacing an older copy only once the new one is whole. Raises OSError."""
         path = self._path(url)
         path.parent.mkdir(parents=True, exist_ok=True)
         part = path.with_suffix(".part")
-        part.write_text(json.dumps({"url": address(url), "saved": today.isoformat(), "text": blocks}, indent=1),
-                        encoding="utf-8")
+        part.write_text(json.dumps({"url": address(url), "saved": today.isoformat(), "title": title, "text": blocks},
+                                   indent=1), encoding="utf-8")
         os.replace(part, path)
 
     def _load(self, path):
         try:
             doc = json.loads(path.read_text(encoding="utf-8"))
-            saved, blocks = dt.date.fromisoformat(doc["saved"]), doc["text"]
-            if path != self._path(doc["url"]) or not all(isinstance(b, str) for b in blocks):
+            saved, blocks, title = dt.date.fromisoformat(doc["saved"]), doc["text"], doc.get("title", "")
+            if path != self._path(doc["url"]) or not all(isinstance(b, str) for b in [title, *blocks]):
                 return None
         except (OSError, ValueError, KeyError, TypeError):
             return None
-        return {"url": doc["url"], "blocks": blocks, "saved": saved, "file": str(path), "from": SCRIPT}
+        return {"url": doc["url"], "blocks": blocks, "title": title, "saved": saved, "file": str(path), "from": SCRIPT}
 
     def get(self, url):
         return self._load(self._path(url))
@@ -176,7 +176,8 @@ class FromBrowser:
         day = min(day or dt.date.fromtimestamp(path.stat().st_mtime), today)
         for url in there:
             if url not in self._pages or self._pages[url]["saved"] <= day:
-                self._pages[url] = {"url": url, "blocks": page.blocks, "saved": day, "file": str(path), "from": ENGINEER}
+                self._pages[url] = {"url": url, "blocks": page.blocks, "title": page.title, "saved": day,
+                                    "file": str(path), "from": ENGINEER}
 
     def get(self, url):
         return self._pages.get(address(url))

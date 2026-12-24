@@ -264,7 +264,7 @@ def test_a_page_that_refuses_the_script_leaves_the_answer_standing_and_says_so(t
     f = ssh_of(got)
     assert (f["status"], f["lead"], f["settled_by"]) == ("Not supported here", None, None)
     assert f["support"]["running"] == {"answer": "no", "checked": False, "pages_checked": [], "pages_not_read": [], "sources": [
-        {"url": SSH_PAGE, "quote": ONLY_26_1, "page_date": None, "checked": False, "copy": None}]}
+        {"url": SSH_PAGE, "quote": ONLY_26_1, "page_date": None, "checked": False, "copy": None, "note": None}]}
     assert f["support"]["planned"]["checked"] is True               # Cisco's blog did open
     closed, = got["pages_not_opened"]
     assert (closed["url"], closed["why"], closed["needed_for"]) == (SSH_PAGE, "HTTP 403", [f"{LAB}: ssh"])

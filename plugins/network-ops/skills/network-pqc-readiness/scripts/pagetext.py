@@ -15,6 +15,8 @@ MAX_BYTES = 20_000_000
 MIN_TEXT = 200              # characters: a page with less is an empty shell filled in by a browser
 MIN_QUOTE_WORDS = 4         # a shorter quote proves nothing ("is supported")
 _END = ".!?"
+# a full stop that ends no sentence: the words around it can hold the "not" ("Do not ..., e.g. use X")
+_ABBREVIATION = re.compile(r"(?<![a-z0-9])(e\. ?g|i\. ?e|eg|ie|vs?|etc|figs?|nos?|cf|approx|incl|ver|inc|ltd)\.$", re.I)
 _INLINE = {"a", "abbr", "b", "bdi", "bdo", "cite", "code", "data", "del", "dfn", "em", "font", "i", "img", "ins",
            "kbd", "label", "mark", "q", "s", "samp", "small", "span", "strong", "sub", "sup", "time", "tt", "u",
            "var", "wbr"}
@@ -33,6 +35,12 @@ def on_vendor_site(url, domains):
     except ValueError:
         return False
     return parts.scheme == "https" and any(host == d or host.endswith("." + d) for d in domains)
+
+
+def is_front_page(url):
+    """Whether the address is a site's front page: it has no path."""
+    whole = address(url)
+    return bool(whole) and not urlsplit(whole).path
 
 
 def address(url):
@@ -124,10 +132,12 @@ class Page:
     why_not  why there is no text to check a quote on, or None
     blocked  why the page itself did not open in this run, or None
     copy     None, or the saved page the text comes from instead: {from: SCRIPT or ENGINEER, saved:
-             date, age_days, file}"""
+             date, age_days, file}
+    title    the page's own title, or "" when it has none or nobody saw it"""
 
-    def __init__(self, url, blocks=(), why_not=None, blocked=None, copy=None):
+    def __init__(self, url, blocks=(), why_not=None, blocked=None, copy=None, title=""):
         self.url, self.why_not, self.blocked, self.copy = url, why_not, blocked or why_not, copy
+        self.title = plain(title)
         self.text, self._starts, self._ends = "", set(), set()
         for b in filter(None, map(plain, blocks)):
             self.text += " " if self.text else ""
@@ -138,7 +148,7 @@ class Page:
     def has(self, quote):
         """Whether the quote is on the page word for word, as whole sentences or whole blocks (a
         heading, a list item, a table cell). A part of a sentence is not enough: it could drop the
-        'not' or the 'only on' the sentence turns on."""
+        'not' or the 'only on' the sentence turns on. For the same reason an abbreviation ends no sentence."""
         q = plain(quote)
         if len(q.split()) < MIN_QUOTE_WORDS:
             return False
@@ -150,11 +160,15 @@ class Page:
         return False
 
     def _opens(self, i):
-        return i in self._starts or (self.text[i - 1] == " " and self.text[i - 2] in _END)
+        return i in self._starts or (self.text[i - 1] == " " and self._stops(i - 1))
 
     def _closes(self, j):
         if j in self._ends:
             return True
         if self.text[j - 1] in _END:
-            return self.text[j] == " "
-        return self.text[j] in _END and (j + 1 in self._ends or self.text[j + 1] == " ")
+            return self.text[j] == " " and self._stops(j)
+        return self.text[j] in _END and (j + 1 in self._ends or (self.text[j + 1] == " " and self._stops(j + 1)))
+
+    def _stops(self, j):
+        """Whether the text up to j ends a sentence."""
+        return self.text[j - 1] in _END and not _ABBREVIATION.search(self.text[max(j - 12, 0):j])

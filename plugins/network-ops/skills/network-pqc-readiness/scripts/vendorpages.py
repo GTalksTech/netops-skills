@@ -14,12 +14,14 @@
 #               firewall may block the rest. With no saved
 #               page either, the caller keeps the model's answer as a lead. A page that opens now
 #               always wins over a saved one, and only such a page is ever kept. A page is read once
-#               per run. A host that gives no answer at all is not waited for again in that run; an
-#               HTTP error is about one page. Nothing about the network is sent: the request holds
-#               the page's address only.
+#               per run. A host that refuses the connection, has no address or times out twice in a row is
+#               not waited for again in that run; one timeout or an HTTP error is about one page. HTTP 404 or
+#               410 from the vendor's own site says that the page does not exist (is_gone). Nothing about the
+#               network is sent: the request holds the page's address only.
 # ============================================================
 import http.client
 import re
+import socket
 import urllib.request
 from urllib.parse import urlsplit
 
@@ -29,6 +31,7 @@ from pagetext import MAX_BYTES, MIN_QUOTE_WORDS, MIN_TEXT, Page, address, decode
 UA = "Mozilla/5.0 (compatible; netops-skills network-pqc-readiness)"
 TIMEOUT = 20
 GONE = ("HTTP 404", "HTTP 410")
+ELSEWHERE = "it sends the reader to a page outside the vendor's site"
 NOT_A_WEB_PAGE = "it is not a web page the script can read"
 
 
@@ -42,6 +45,16 @@ def http_get(url):
         return r.geturl(), r.headers.get("Content-Type") or "", body
 
 
+def is_gone(page):
+    """Whether the vendor's site says there is no such page, and no saved copy of it exists."""
+    return page.why_not in GONE
+
+
+def _timed_out(e):
+    late = (TimeoutError, socket.timeout)           # two classes before Python 3.10
+    return isinstance(e, late) or isinstance(getattr(e, "reason", None), late)
+
+
 class Pages:
     """The vendor pages of one run, each opened once. domains: every vendor site the skill knows."""
 
@@ -49,18 +62,18 @@ class Pages:
         self.today, self.notes = today, []
         self._copies = savedpages.Copies(folder)
         self._files = savedpages.FromBrowser(folder, domains, today)
-        self._seen, self._silent = {}, set()
+        self._seen, self._silent, self._late = {}, set(), set()     # late: hosts whose last page timed out
 
     def open(self, url, domains):
         if url not in self._seen:
             try:
-                blocks = self._fetch(url, domains)
+                blocks, title = self._fetch(url, domains)
             except ValueError as e:
                 self._seen[url] = self._instead(url, str(e))
             else:
-                self._seen[url] = Page(url, blocks)
+                self._seen[url] = Page(url, blocks, title=title)
                 try:
-                    self._copies.keep(url, blocks, self.today)
+                    self._copies.keep(url, blocks, title, self.today)
                 except OSError as e:
                     self._note(f"no copy of the vendor pages could be kept in {self._copies.folder} ({type(e).__name__})")
         return self._seen[url]
@@ -70,29 +83,39 @@ class Pages:
             self.notes.append(text)
 
     def _fetch(self, url, domains):
-        """The page's text blocks. Raises ValueError with why it can't be read."""
+        """(text blocks, title) of the page. Raises ValueError with why it can't be read."""
         host = urlsplit(url).hostname
         if host in self._silent:
             raise ValueError(f"not tried: {host} gave no answer earlier in this run")
+        late = host in self._late
+        self._late.discard(host)
         try:
             final, kind, body = http_get(url)
         except (OSError, http.client.HTTPException) as e:
             code = getattr(e, "code", None)
+            if code and not on_vendor_site(getattr(e, "url", None) or url, domains):
+                raise ValueError(ELSEWHERE) from None       # a firewall's own page: it says nothing about the vendor's
             if code:
                 raise ValueError(f"HTTP {code}") from None
-            if isinstance(e, OSError):
+            if _timed_out(e) and not late:
+                self._late.add(host)
+            elif isinstance(e, OSError):
                 self._silent.add(host)
             raise ValueError(f"{type(e).__name__}: {getattr(e, 'reason', None) or e}"[:200]) from None
         if not on_vendor_site(final, domains):
-            raise ValueError("it sends the reader to a page outside the vendor's site")
+            raise ValueError(ELSEWHERE)
         if not re.match(r"\s*(text/html|application/xhtml\+xml|text/plain)", kind, re.I):
             raise ValueError(f"{NOT_A_WEB_PAGE} ({kind or 'no type given'})")
         charset = re.search(r"charset=[\"']?([\w-]+)", kind, re.I)
         text = decode(body, charset and charset.group(1))
-        blocks = text.split("\n\n") if re.match(r"\s*text/plain", kind, re.I) else read_html(text).blocks
+        if re.match(r"\s*text/plain", kind, re.I):
+            blocks, title = text.split("\n\n"), ""
+        else:
+            page = read_html(text)
+            blocks, title = page.blocks, page.title
         if len(Page(url, blocks).text) < MIN_TEXT:
             raise ValueError("it holds almost no text without a browser")
-        return blocks
+        return blocks, title
 
     def _instead(self, url, why):
         """The newest saved page for an address that did not open, or a page with no text."""
@@ -104,15 +127,17 @@ class Pages:
         if not had:
             return Page(url, why_not=why)
         best = max(reversed(had), key=lambda p: p["saved"])             # the same day: the engineer's
-        return Page(url, best["blocks"], blocked=why, copy={
+        return Page(url, best["blocks"], blocked=why, title=best["title"], copy={
             "from": best["from"], "saved": best["saved"].isoformat(),
             "age_days": max((self.today - best["saved"]).days, 0), "file": best["file"]})
 
     def what_to_do(self, page, missing=False):
         """What the engineer can do about a page that did not open. missing: the saved page used
         instead does not hold a quoted sentence."""
-        if page.why_not and page.blocked in GONE:
-            return "The site says there is no page at this address. Look for the page's new address."
+        if page.copy and page.blocked in GONE:
+            return (f"The site says there is no page at this address any more. The page saved {page.copy['saved']} by "
+                    f"{page.copy['from']} was used" + (", and it does not hold a quoted sentence" if missing else "")
+                    + ". Look for the page's new address.")
         if page.why_not and page.blocked.startswith(NOT_A_WEB_PAGE):
             return "The script reads web pages only. Open it and check the quoted sentence, or look for a web page that says it."
         save = f"open it in a browser, save it into {self._files.folder} ({savedpages.SAVE_AS}), and run the audit again"

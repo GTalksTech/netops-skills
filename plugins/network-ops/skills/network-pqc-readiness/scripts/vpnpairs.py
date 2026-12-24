@@ -33,7 +33,7 @@ import devicefacts
 import topology
 from devicefacts.mask import mask
 from devicefacts.net import is_public
-from snapshotfiles import slug
+from snapshotfiles import is_current, slug
 from topology import norm_intf
 
 ON, OFF, UNKNOWN = "on", "off", "unknown"
@@ -76,7 +76,7 @@ def _end(device, platform, tunnel, **more):
 
 def _read(folder, command):
     path = Path(folder) / slug(command)
-    return path.read_text(encoding="utf-8", errors="replace").splitlines() if path.is_file() else None
+    return path.read_text(encoding="utf-8", errors="replace").splitlines() if is_current(path) else None
 
 
 # ---------- Cisco IOS XE ----------

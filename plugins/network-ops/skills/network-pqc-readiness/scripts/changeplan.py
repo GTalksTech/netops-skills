@@ -31,7 +31,7 @@ import releases
 import vendorpages
 import vpnpairs
 from devicefacts.mask import mask
-from snapshotfiles import slug
+from snapshotfiles import is_current, slug
 
 FORMAT = Path(__file__).resolve().parent.parent / "references" / "plan-file.md"
 PLAN, PLANS = "plan.json", "plans"
@@ -235,7 +235,7 @@ def _moved(ends, rep, covered, ages):
 
 def _still_there(device, row):
     path = Path(device["folder"]) / row["file"]
-    lines = path.read_text(encoding="utf-8", errors="replace").splitlines() if path.is_file() else []
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines() if is_current(path) else []
     return row["line"] <= len(lines) and mask(lines[row["line"] - 1].strip(), prose="config" not in row["file"]) == row["text"]
 
 

@@ -15,7 +15,7 @@ import pqccerts
 import snapshotage
 import tlsinspection
 from devicefacts.mask import mask
-from snapshotfiles import slug
+from snapshotfiles import is_current, slug
 
 
 def in_scope(inventory, site=None, device=None):
@@ -37,14 +37,14 @@ def _virtual_image(folder, platform):
     """The name of the virtual image this device's saved output shows, or None."""
     for v in platform.get("virtual_images") or []:
         path = folder / v["file"]
-        if path.is_file() and re.search(v["regex"], path.read_text(encoding="utf-8", errors="replace")):
+        if is_current(path) and re.search(v["regex"], path.read_text(encoding="utf-8", errors="replace")):
             return v["name"]
     return None
 
 
 def _answer_for(folder, platform):
     """[{use, look_in: [{command, file, saved}]}] for each use the platform answers for."""
-    return [{"use": use, "look_in": [{"command": c, "file": slug(c), "saved": (folder / slug(c)).is_file()}
+    return [{"use": use, "look_in": [{"command": c, "file": slug(c), "saved": is_current(folder / slug(c))}
                                      for c in cfg["commands"]]}
             for use, cfg in platform["uses"].items()]
 
@@ -55,10 +55,10 @@ def _controller_mode(folder, platform):
     cfg = platform.get("controller_mode") or {}
     for s in cfg.get("signs") or []:
         path = folder / s["file"]
-        m = re.search(s["regex"], path.read_text(encoding="utf-8", errors="replace"), re.M) if path.is_file() else None
+        m = re.search(s["regex"], path.read_text(encoding="utf-8", errors="replace"), re.M) if is_current(path) else None
         if m:
             file = slug(cfg["whole_config"])
-            return {"sign": m.group(0).strip(), "command": cfg["whole_config"], "file": file, "saved": (folder / file).is_file(),
+            return {"sign": m.group(0).strip(), "command": cfg["whole_config"], "file": file, "saved": is_current(folder / file),
                     "hides": cfg["hides"], "turns_on": cfg["turns_on"]}
     return None
 

@@ -26,7 +26,7 @@ import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
 import releases
 from devicefacts.mask import mask
 from pagetext import address, is_front_page, plain
-from snapshotfiles import slug  # noqa: F401  (vpnjudge uses it from here)
+from snapshotfiles import is_current, slug  # noqa: F401  (vpnjudge uses it from here)
 from vendorpages import MIN_QUOTE_WORDS, is_gone, on_vendor_site
 from vpnproof import hide_keys
 
@@ -85,7 +85,8 @@ def _saved_lines(device, name):
     if live and live["why_not"]:
         return None
     path = Path(live["path"]) if live else Path(device["folder"]) / name
-    return path.read_text(encoding="utf-8-sig" if live else "utf-8", errors="replace").splitlines() if path.is_file() else None
+    there = path.is_file() if live else is_current(path)
+    return path.read_text(encoding="utf-8-sig" if live else "utf-8", errors="replace").splitlines() if there else None
 
 
 def _evidence(device, items, problems):

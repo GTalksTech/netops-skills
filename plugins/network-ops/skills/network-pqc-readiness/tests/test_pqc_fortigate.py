@@ -339,3 +339,23 @@ def test_a_secret_in_an_older_fortigate_snapshot_never_reaches_the_report(networ
     assert code == 0
     text = json.dumps(got) + lab.report_text(got)
     assert "Planted99" not in text and "with words" not in text
+
+
+# ---------- output left over from an earlier snapshot ----------
+def _refused(repo, *commands):
+    (repo / ".snapshot").mkdir(exist_ok=True)
+    (repo / ".snapshot" / "last-report.json").write_text(json.dumps(
+        {"taken": "2026-12-23 08:00:00", "devices_ok": [FW], "unsupported_commands": {FW: list(commands)}}), encoding="utf-8")
+
+
+def test_a_file_the_device_refused_last_time_is_no_longer_saved_output(network, audit, monkeypatch, capsys):
+    """After an upgrade drops a section, network-snapshot leaves the old file in place."""
+    repo = network(saved())
+    proof = {"absent": [{"file": P1, "text": "edit"}], "evidence": [{"file": SSL, "text": "set status disable"}]}
+    assert audit(repo, off("vpn", **proof))[0] == 0
+    _refused(repo, "show full-configuration vpn ssl settings")
+    _, got, _ = lab.command(monkeypatch, capsys, "--repo", repo, "--folder", repo.parent / "pqc")
+    look = {x["file"]: x["saved"] for a in got["devices"][0]["answer_for"] if a["use"] == "vpn" for x in a["look_in"]}
+    assert look[SSL] is False and look[P1] is True
+    code, got = audit(repo, off("vpn", **proof))
+    assert code == 1 and SSL in lab.reasons(got, FW, "vpn")

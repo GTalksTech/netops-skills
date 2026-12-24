@@ -24,7 +24,7 @@ from pathlib import Path
 import pluginlib
 import askedcommands
 import snapshotage
-from snapshotfiles import slug
+from snapshotfiles import is_current, slug
 
 FILE = "asked-commands.json"
 SNAPSHOT_SCRIPT = pluginlib.LIB.parent / "skills" / "network-snapshot" / "scripts" / "snapshot.py"
@@ -174,7 +174,7 @@ class Audit:
                     problems.append({"device": d["name"], "use": use, "reason": f"commands: {e}"})
                     continue
                 live = d["live_files"].get(slug(row["command"]))
-                if live["why_not"] is None if live else (Path(d["folder"]) / slug(row["command"])).is_file():
+                if live["why_not"] is None if live else is_current(Path(d["folder"]) / slug(row["command"])):
                     problems.append({"device": d["name"], "use": use, "reason": (
                         f"commands: the output of '{row['command']}' is already saved in {slug(row['command'])}. Read it, "
                         "answer from it, and leave the command out")})
@@ -254,4 +254,4 @@ class Audit:
         """[{command, file, uses}] of the asked output saved for one device, for the model to read."""
         return [{k: r[k] for k in ("command", "file", "uses")} for r in self.answered
                 if r["result"] == SAVED and r["device"] == device["name"]
-                and (r["file"] in device["live_files"] or (Path(device["folder"]) / r["file"]).is_file())]
+                and (r["file"] in device["live_files"] or is_current(Path(device["folder"]) / r["file"]))]

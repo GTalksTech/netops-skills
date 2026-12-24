@@ -16,6 +16,9 @@ import base64
 import re
 from pathlib import Path
 
+import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
+from snapshotfiles import is_current
+
 try:
     from cryptography import x509
     from cryptography.hazmat.primitives.asymmetric import dsa, ec, ed448, ed25519, rsa
@@ -176,7 +179,7 @@ def saved(folder, sources):
     out = []
     for src in sources or []:
         path = Path(folder) / src["file"]
-        if not path.is_file():
+        if not is_current(path):
             continue
         for row in READERS[src["reader"]](path.read_text(encoding="utf-8", errors="replace").splitlines()):
             decoded = (decode(row["data"]) if "data" in row else [_host_key(row)] if "key" in row

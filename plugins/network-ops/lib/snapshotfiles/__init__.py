@@ -9,6 +9,7 @@
 #               snapshotfiles.fmc_records_path(repo, site, fmc_name)       # committed to git
 #               snapshotfiles.api_state_path(repo, site, name, snapshotfiles.FORTIGATE_IPS_LOG)
 #               snapshotfiles.read_json(path)                              # dict, or None
+#               snapshotfiles.is_current(folder / file)    # saved, and not left over from an earlier snapshot
 #               check_command("show snmp user")   # the command, or ValueError when it is not a plain read
 # Author:       G Talks Tech
 # Notes:        See lib/README.md. Paths, one reader and the read-only command rule; network-snapshot
@@ -16,6 +17,7 @@
 #               check_command is network-snapshot's read-only rule for every command it sends; a
 #               skill that asks network-snapshot to run a command checks it with the same rule first.
 # ============================================================
+import functools
 import json
 import re
 from pathlib import Path
@@ -72,6 +74,41 @@ def saved_path(folder, file):
     own = Path(folder) / file
     state = state_dir(own.parents[2], own.parents[1].name, own.parent.name) / file
     return state if not own.is_file() and state.is_file() else own
+
+
+@functools.lru_cache(maxsize=16)
+def _read_once(path, _changed):
+    return read_json(path) or {}
+
+
+def _report(path):
+    try:
+        st = path.stat()
+    except OSError:
+        return {}
+    return _read_once(str(path), (st.st_mtime_ns, st.st_size))
+
+
+def ran_later(asked, last):
+    """Whether the asked commands ran after the last full snapshot. One report writes its time with a T, the other without."""
+    one, two = (str(r.get("taken") or "").replace("T", " ") for r in (asked, last))
+    return one > two
+
+
+def is_current(path):
+    """Whether a committed file of a device folder (<repo>/<site>/<name>/<file>) is there and is what the device says now.
+    When a device refuses a command (an upgrade took the section away, or the account lost its right), network-snapshot
+    leaves the file of an earlier snapshot in place. An asked command that ran after that makes it current again."""
+    path = Path(path)
+    if not path.is_file():
+        return False
+    reports, name = path.parents[2] / ".snapshot", path.parent.name
+    last, asked = _report(reports / "last-report.json"), _report(reports / "last-asked-report.json")
+    refused = {slug(c) for c in (last.get("unsupported_commands") or {}).get(name) or []}
+    if path.name not in refused:
+        return True
+    ran = {slug(str(r.get("command"))) for r in (asked.get("saved") or {}).get(name) or []}
+    return ran_later(asked, last) and path.name in ran
 
 
 def read_json(path):

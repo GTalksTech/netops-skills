@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
 from devicefacts.mask import mask
-from snapshotfiles import slug
+from snapshotfiles import is_current, slug
 
 ON, OFF, UNKNOWN = "on", "off", "unknown"
 SHOW = slug("show")
@@ -69,7 +69,7 @@ class _FortiGate:
         self.files = {}
         for name in [slug(_command(t)) for t in TABLES] + [SHOW]:
             path = Path(folder) / name
-            self.files[name] = _tables(path) if path.is_file() else ({}, set())
+            self.files[name] = _tables(path) if is_current(path) else ({}, set())
 
     def _entries(self, table):
         """[(file, entries, whether every setting is printed)] of a table: the full output first, then show."""

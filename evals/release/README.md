@@ -200,6 +200,16 @@ never filled in its answers (run it again in a new folder). Each failed line say
 
 ## Results
 
+### Checks 1, 3 and 5
+
+| Date (UTC) | Skill commit | Model, effort | Check 1 lab | Check 3 quotes | Check 5 missing |
+|---|---|---|---|---|---|
+| 2026-12-23 | the first release tests | Claude Opus 5.6, session default | pass | pass, 0 quotes checked by the script | pass |
+| 2026-12-24 | f789ff3, after round 3 | Claude Opus 5.6, session default | pass, 44 of 44 uses | pass in both runs, 0 of 17 quotes checked by the script | pass, nothing removed was called ready |
+
+One run each. The script could not open the vendor pages from the test machine, so the quotes are the model's own reading, and the
+reports say so.
+
 ### Check 2, what a newcomer learns
 
 Score of 42, one separate marker for each round. ROUND 1, 2026-12-23, Claude Opus 5.6, session default:

@@ -148,7 +148,7 @@ def failed(checks):
 # ---------- the keys ----------
 def test_every_line_of_the_lab_key_is_in_the_saved_file_at_its_number():
     entries = [(d, u, e) for d, uses in g.key("lab")["devices"].items() for u, e in uses.items() if u != "platform"]
-    assert len(entries) == 4 * 11
+    assert len(entries) == 4 * 13
     for device, use, e in entries:
         for x in e.get("lines") or []:
             saved = (g.LAB / device / x["file"]).read_text(encoding="utf-8").splitlines()
@@ -284,7 +284,7 @@ def test_answers_from_the_lab_key_pass_the_skill_and_the_grader(run):
     ws, got = run("lab")
     assert got["status"] == "done", got.get("rejected")
     checks, notes = g.grade_lab(g.report(ws))
-    assert not failed(checks) and len(checks) == 44 and not notes
+    assert not failed(checks) and len(checks) == 52 and not notes
     assert g.main(["lab", str(ws)]) == 0
 
 

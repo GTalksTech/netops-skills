@@ -69,6 +69,8 @@ devices:
       expect: not in use
       absent: {show-running-config-view-full.txt: [radius, tacacs, ldap, transport tls]}
       why: Logins are local (line 21) and syslog (line 178) is plain.
+    tls_inspection: {expect: not in use, absent: {show-running-config-view-full.txt: [sslproxy, tls-decryption]}, why: Nothing in the config opens passing traffic.}
+    control_connections: {expect: not in use, absent: {show-running-config-view-full.txt: [tunnel mode sdwan, vbond, grpc-tls, tls-native, gnxi, gnmi-yang, crypto tls-tunnel, service meraki]}, why: "No controller, telemetry or cloud line is there."}
     certificates:
       expect: not configured
       lines:
@@ -117,6 +119,8 @@ devices:
       expect: not in use
       absent: {show-running-config-view-full.txt: [radius, tacacs, ldap, transport tls]}
       why: Logins are local (line 22) and syslog (line 193) is plain.
+    tls_inspection: {expect: not in use, absent: {show-running-config-view-full.txt: [sslproxy, tls-decryption]}, why: Nothing in the config opens passing traffic.}
+    control_connections: {expect: not in use, absent: {show-running-config-view-full.txt: [tunnel mode sdwan, vbond, grpc-tls, tls-native, gnxi, gnmi-yang, crypto tls-tunnel, service meraki]}, why: "No controller, telemetry or cloud line is there."}
     certificates:
       expect: not configured
       lines:
@@ -163,6 +167,8 @@ devices:
       expect: not in use
       absent: {show-running-config-view-full.txt: [radius, tacacs, ldap, transport tls]}
       why: Logins are local (line 22) and syslog (line 132) is plain.
+    tls_inspection: {expect: not in use, absent: {show-running-config-view-full.txt: [sslproxy, tls-decryption]}, why: Nothing in the config opens passing traffic.}
+    control_connections: {expect: not in use, absent: {show-running-config-view-full.txt: [tunnel mode sdwan, vbond, grpc-tls, tls-native, gnxi, gnmi-yang, crypto tls-tunnel, service meraki]}, why: "No controller, telemetry or cloud line is there."}
     certificates:
       expect: not configured
       lines:
@@ -212,6 +218,14 @@ devices:
         - {file: show.txt, line: 84, text: set status enable}
         - {file: show.txt, line: 85, text: 'set server "192.168.1.230"'}
       why: Syslog goes to 192.168.1.230. Whether it is encrypted (enc-algorithm) is a hidden default. RADIUS, LDAP and TACACS+ are not printed.
+    tls_inspection:
+      expect: unconfirmed
+      why: The policy section, if there is one, is not printed with a profile, and the file cannot show a hidden default.
+      unsure: It looks unused. A person with full access can settle it from the policies.
+    control_connections:
+      expect: unconfirmed
+      why: The sections for a central manager, the fabric and a cluster are not printed. The account may not see them.
+      unsure: A lone lab firewall has most likely none of them.
     certificates:
       expect: unconfirmed
       seen: true

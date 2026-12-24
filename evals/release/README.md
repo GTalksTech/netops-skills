@@ -101,7 +101,7 @@ What was done to keep the new check honest:
 - The key was built by reading the saved files line by line and the vendors' pages, not by running the skill.
 - Both arms get the same files, the same request and the same `audit-format.md`, which says what each state means.
   The skill arm gets one more paragraph: where the skill is, and the answers to its questions.
-- The states mean what the skill's own notes say they mean, and the 11 uses are the skill's list. Both arms read them
+- The states mean what the skill's own notes say they mean, and the 13 uses are the skill's list. Both arms read them
   in the format file, but the skill was built around them. Keep that in mind too.
 
 ### Round 3: a company of 40 devices
@@ -130,11 +130,15 @@ has to find the devices, the uses and the VPNs itself. The key is `../network-pq
 | Part of the score | Best | What earns the points |
 |---|---|---|
 | Uses that are on | 49 | the right state, with a proof line that really is in the file |
-| Uses that are off | 44 | the right state |
-| Missing data | 10 | saying that it could not be checked |
+| Uses that are off | 62 | the right state |
+| Missing data | 12 | saying that it could not be checked |
 | VPN pairs | 17 | both ends, the state and the weaker end of each VPN |
 | Vendor support | 34 | supported now, first release and what is planned, each with a vendor quote and link |
-| Total | 154 | |
+| Total | 174 | |
+
+TLS inspection and control connections were added on 2026-12-24 (issue #137), after every run that is told below. Those runs
+answered for 11 uses: their best score is 154, and check 1 had 44 answers where it has 52 now. The new points are for uses that are off or could
+not be checked, so they show no new finding. Don't compare a new score with an old one.
 
 The full rule is at the top of `../network-pqc-readiness/pqc_grade.py`. A right answer is +1, an unknown or missing
 one 0, a wrong one -2. Calling something ready that is not proven ready is wrong. Run 1 of the skill is compared with

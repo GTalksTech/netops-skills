@@ -56,7 +56,7 @@ def fine(device):
     return [{"device": device, "use": u, "answer": "not in use", "reasoning": "None of the words is there.",
              "absent": [{"file": CFG, "text": "words that are not there"}]}
             for u in ("vpn", "ssh", "web_admin", "macsec", "wifi_login", "wired_login", "snmpv3", "routing_auth", "ntp_auth",
-                      "server_connections", "certificates")]
+                      "server_connections", "tls_inspection", "control_connections", "certificates")]
 
 
 @pytest.fixture

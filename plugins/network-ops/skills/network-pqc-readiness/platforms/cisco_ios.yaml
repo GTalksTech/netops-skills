@@ -21,16 +21,23 @@
 #     commands:      the saved show commands to read. "not in use" can rest only on these
 #     live_commands: the ones that show what a live session negotiated: the only proof for
 #                    "in use". Empty = nothing saved can prove it
+#     proves_on:     {command: [regex]}: a saved line for each regex means the use is set up there, and
+#                    each file has to be saved before "not in use" can hold
 #   for vpn also:
 #     pq_lines:      a line that names a standardized ML-KEM group, for a VPN the script can't read
 #     first_exchange_on: the ones of pq_lines that count for the first key exchange, where a line can be for the data
 #                    tunnel alone. Left out = all of them
 #     data_tunnel_on: in a change plan, the lines that give the data tunnel ML-KEM where it does not follow
 #                    the first key exchange
-#     proves_on:     {command: [regex]}: a saved line for each regex means a VPN is set up there, and
-#                    each file has to be saved before "not in use" can hold
 #   for vpn, live_commands are device state: network-snapshot keeps them out of git and
 #   scripts/vpnproof.py reads them, with their age
+#   controller_mode: a mode in which SD-WAN controllers hand the device its config, so the saved one may not hold all
+#     signs:         [{file, regex}]: a saved line that shows the mode
+#     whole_config:  the command that shows the rest
+#     hides:         the uses that a line missing from the saved config never turns off, until whole_config is saved too
+#     turns_on:      {use: why it ranks as crossing the internet}: the uses the mode itself rests on, so they are never
+#                    "not in use" there
+#     note:          what the report says about such a device while whole_config is not saved
 #   change_plan:     what a change plan has to look at before the change, for what the change can break:
 #     fragmentation: IKEv2 fragmentation, which ML-KEM needs. where: the saved file that shows it, or "vpn" for
 #                    the VPN's own lines. is_on, is_off: how a line reads that sets it. missing: what no line means.
@@ -54,6 +61,25 @@ virtual_images:
 saved_keys:
   - {file: show-running-config-view-full.txt, reader: ios_certificates}
   - {file: show-ip-ssh.txt, reader: ios_host_keys}
+# Both lines of show version ("Router operating mode: Controller-Managed" or "Autonomous"), and that show sdwan
+# running-config leaves lines out that show running-config has. That it also shows lines show running-config
+# leaves out is (unverified), so a missing line is taken as not checked:
+# https://www.cisco.com/c/en/us/td/docs/routers/sdwan/26x-later/onboarding/sdwan-onboarding-guide/device-install-upgrade-17-2-later/verifying-controller-autonomous-modes.html
+# tunnel mode sdwan: https://www.cisco.com/c/en/us/support/docs/routers/xe-sd-wan-routers/218137-configure-basic-parameters-to-form-contr.html
+# (both read 2026-12-24 with a web tool)
+controller_mode:
+  signs:
+    - {file: show-version.txt, regex: '^Router operating mode: Controller'}
+    - {file: show-running-config-view-full.txt, regex: '^\s+tunnel mode sdwan\s*$'}
+  whole_config: show sdwan running-config
+  hides: [vpn, tls_inspection]
+  turns_on:
+    control_connections: >-
+      SD-WAN routers often reach their controllers and each other over the internet or a carrier, and no saved line
+      shows otherwise
+  note: >-
+    this router is in controller mode (SD-WAN), where the saved running config may not hold every setting. What it does not
+    show for VPN, TLS inspection and control connections could not be checked. show sdwan running-config shows the rest
 change_plan:
   # https://www.cisco.com/c/en/us/td/docs/routers/ios-xe/security-vpn/security-vpn/m-pqc-ikev2.html and
   # https://www.cisco.com/c/en/us/td/docs/IIOT/routers/IR8140/software/b_ir8100-config-guide/m-post-quantum-cryptography.html
@@ -108,6 +134,20 @@ uses:
   server_connections:
     commands: [show running-config view full]
     live_commands: []
+  tls_inspection:
+    # the words to search for are in the notes, and none of them was seen on a Cisco page (unverified)
+    commands: [show running-config view full]
+    live_commands: []
+    pq_lines:
+  control_connections:
+    commands: [show running-config view full]
+    live_commands: []
+    pq_lines:
+    # SD-WAN, gNXI and grpc-tls: the pages named in the notes. gnmi-yang, tls-native, crypto tls-tunnel and
+    # service meraki were not seen on a Cisco page (unverified)
+    proves_on:
+      show running-config view full:
+        - '^\s*(tunnel mode sdwan\s*$|sdwan\s*$|vbond \S|(gnxi|gnmi-yang) secure-server|crypto tls-tunnel \S|service meraki)|\bprotocol (grpc-tls|tls-native)\b'
   certificates:
     commands: [show running-config view full, show ip ssh]
     live_commands: []

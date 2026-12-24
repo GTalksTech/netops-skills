@@ -63,7 +63,7 @@ saved on each. Never for a VPN. On a large network, write the file with a short 
   - `not configured`: it is not. Never read this from a file that leaves out default settings: quote the
     setting itself. An ML-KEM line you saw beside it must be quoted too.
   - `not needed`: this use does not have to change, because it rests only on shared keys, ciphers
-    and hashes. Never for VPN, SSH, web admin or certificates. For the others, the use's `what` says
+    and hashes. Never for VPN, SSH, web admin, TLS inspection or certificates. For the others, the use's `what` says
     what decides it, and `reasoning` names what you saw. When the saved output does not show it, the
     answer is `unconfirmed`. An old cipher or hash (MD5, DES) may be mentioned in `reasoning`, but it
     does not make this `not configured`.
@@ -78,6 +78,11 @@ A VPN has no `post_quantum` of its own: see [VPNs](#vpns-one-entry-per-end).
   script searches again. Only the files in the use's `look_in` count, and never one that leaves out
   settings at their default (FortiGate's `show.txt`): a missing line there means nothing.
   A config that may be cut short (no closing `end`) can't show that a use is off: answer `unconfirmed`.
+
+Each device in the first pass has two records that bind an answer. `by_script` is what the script read by itself for a use:
+`state` (`on`, `off` or `unknown`), `why` and `lines`. An answer that does not agree is rejected, and `unconfirmed` is always
+allowed. `controller_mode` is there when controllers hand the device its config: for the uses in `hides`, a missing line never means off
+until the file it names is saved too, and the ones in `turns_on` are never `not in use`.
 
 **`unconfirmed`** is the right answer whenever the saved output does not settle it. A file that was
 never saved proves nothing. It needs `settled_by`: what would settle it, such as the exact show
@@ -101,8 +106,9 @@ confirm: a list of the exact read-only commands whose output would settle it on 
 **`crosses`** is optional on every use but `certificates`: whether its traffic crosses the internet or a
 carrier. `{"answer": "yes", "no" or "unknown", "evidence"}`. A yes or no needs a saved line, such as the
 description of the interface or the access list on it. It decides the ranking. Each device's `management`
-in the first pass has what the script read for SSH and web admin. A `no` against its `yes` is rejected. Every other use counts as inside the
-network until you quote a line, so give one for MACsec on a carrier line or a log server on the internet.
+in the first pass has what the script read for SSH and web admin. A `no` against its `yes` is rejected. TLS inspection, and the control
+connections of a router in SD-WAN controller mode, count as crossing until you quote a line that shows they do not. Every other use counts as
+inside the network until you quote a line, so give one for MACsec on a carrier line or a log server on the internet.
 
 ## VPNs: one entry per end
 
@@ -158,7 +164,7 @@ You never rank. In the report's JSON `findings` is in order, and each has `rank`
 
 1. Unprotected links that cross the internet or a carrier, with data that must stay private for more than 5 years.
 2. Other unprotected links that cross the internet or a carrier: VPNs whose data does not have to stay private that long,
-   SSH and web admin. A post-quantum pre-shared key that is optional (`ppk` without `required`, `set ppk allow`) and known
+   SSH, web admin and TLS inspection. A post-quantum pre-shared key that is optional (`ppk` without `required`, `set ppk allow`) and known
    at only one end leaves a VPN unprotected, in step 1 or 2: a far end without the key can still connect.
 3. Links set up for post-quantum encryption, but not completely or not proven. A VPN with ML-KEM in the first key
    exchange at both ends and not in the data tunnel is here: the data tunnel's keys are made from the first exchange. So is

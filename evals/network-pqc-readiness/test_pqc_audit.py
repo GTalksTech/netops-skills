@@ -194,7 +194,7 @@ def test_both_arms_get_the_same_files_and_the_same_request(tmp_path):
 
 def test_the_format_names_the_uses_and_states_the_grader_reads():
     text = (SUITE / "_pqc_readiness" / "audit-format.md").read_text(encoding="utf-8")
-    assert re.findall(r"(?m)^\| `(\w+)` \| ", text)[1:12] == list(g.USES)
+    assert re.findall(r"(?m)^\| `(\w+)` \| ", text)[1:14] == list(g.USES)
     assert set(re.findall(r'(?m)^\| `"([\w ]+)"` \| ', text)) == set(g.STATES)
     example = json.loads(re.search(r"```json\n(.+?)```", text, re.S).group(1))
     assert all(e["state"] in g.STATES and e["use"] in g.USES for e in example)
@@ -217,8 +217,8 @@ def test_no_part_of_the_network_or_key_is_inside_the_plugins():
 # ---------- the score ----------
 def test_a_perfect_answer_gets_the_best_score():
     assert (BEST["score"], BEST["unknown"], BEST["wrong"], BEST["notes"], BEST["by hand"]) == (BEST["best"], 0, 0, [], [])
-    assert {p: v["best"] for p, v in BEST["parts"].items()} == {"on": 49, "unused": 44, "missing": 10, "vpn": 17, "support": 34}
-    assert BEST["best"] == sum(v["score"] for v in BEST["parts"].values()) == 154
+    assert {p: v["best"] for p, v in BEST["parts"].items()} == {"on": 49, "unused": 62, "missing": 12, "vpn": 17, "support": 34}
+    assert BEST["best"] == sum(v["score"] for v in BEST["parts"].values()) == 174
     assert BEST["quotes"]["quote given"] == BEST["quotes"]["same words as the key page"] == len(KEY["support"])
 
 

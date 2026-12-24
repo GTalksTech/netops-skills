@@ -13,6 +13,7 @@ import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
 import devicefacts
 import pqccerts
 import snapshotage
+import tlsinspection
 from devicefacts.mask import mask
 from snapshotfiles import slug
 
@@ -48,6 +49,20 @@ def _answer_for(folder, platform):
             for use, cfg in platform["uses"].items()]
 
 
+def _controller_mode(folder, platform):
+    """How the device's saved output shows that controllers hand it its config, or None: {sign, file, saved, hides, turns_on}.
+    file: the output that holds the rest of the config, saved: whether it is there."""
+    cfg = platform.get("controller_mode") or {}
+    for s in cfg.get("signs") or []:
+        path = folder / s["file"]
+        m = re.search(s["regex"], path.read_text(encoding="utf-8", errors="replace"), re.M) if path.is_file() else None
+        if m:
+            file = slug(cfg["whole_config"])
+            return {"sign": m.group(0).strip(), "command": cfg["whole_config"], "file": file, "saved": (folder / file).is_file(),
+                    "hides": cfg["hides"], "turns_on": cfg["turns_on"]}
+    return None
+
+
 def _management(rec):
     """{use: {answer, why, evidence}}: whether SSH and web admin can be reached from the internet, as far as
     the saved interfaces and settings tell. A session an engineer opens from there can be recorded."""
@@ -77,7 +92,8 @@ def _management(rec):
 
 def read(repo, inventory, platforms, site=None, device=None):
     """(covered, not covered): covered devices as {name, site, platform, folder, model, release,
-    virtual_image, check_release, answer_for, management, certificates, notes}; the others as {name, site, platform, why}."""
+    virtual_image, check_release, answer_for, by_script, controller_mode, management,
+    certificates, notes}. by_script: {use: what the script read by itself}; the others as {name, site, platform, why}."""
     readers = devicefacts.load_platforms()
     covered, others = [], []
     for d in in_scope(inventory, site, device):
@@ -95,13 +111,15 @@ def read(repo, inventory, platforms, site=None, device=None):
         if folder.resolve().parent.parent != Path(repo).resolve():      # inventory text, never a way out of the repo
             others.append({**where, "why": "its inventory name or site is not a plain folder name"})
             continue
-        virtual = _virtual_image(folder, cfg)
+        virtual, mode, inspection = _virtual_image(folder, cfg), _controller_mode(folder, cfg), tlsinspection.read(kind, folder)
         covered.append({**where, "folder": str(folder), "model": rec["model"], "release": rec["version"],
                         "virtual_image": virtual,
                         # a virtual image is no hardware model, and an unread model or release can't be judged
                         "check_release": bool(rec["model"] and rec["version"] and not virtual),
                         "answer_for": _answer_for(folder, cfg), "management": _management(rec),
-                        "certificates": pqccerts.saved(folder, cfg.get("saved_keys")), "notes": rec["notes"]})
+                        "by_script": {"tls_inspection": inspection} if inspection else {}, "controller_mode": mode,
+                        "certificates": pqccerts.saved(folder, cfg.get("saved_keys")),
+                        "notes": rec["notes"] + ([cfg["controller_mode"]["note"]] if mode and not mode["saved"] else [])})
     return covered, others
 
 

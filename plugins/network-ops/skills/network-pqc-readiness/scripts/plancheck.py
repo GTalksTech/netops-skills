@@ -373,6 +373,7 @@ class _Check:
             platform, mine = self.platform[n], [(i, c) for i, s in enumerate(steps["action"], 1) if s["device"] == n
                                                 for c in s["commands"]]
             pq = platform["uses"][self.use].get("pq_lines")
+            first = platform["uses"][self.use].get("first_exchange_on") or pq
             for i, c in mine:
                 old = [k for k, rx in (platform.get("older_methods") or {}).items() if re.search(rx, c, re.I)]
                 if old:
@@ -385,7 +386,7 @@ class _Check:
                 continue
             if self.method == "stopgap" and not any("<NEW-KEY>" in c for _, c in mine):
                 self.bad("action", f"no command on {n} sets the new key (<NEW-KEY>)")
-            if self.method != "stopgap" and pq and not e["first_exchange_set"] and not any(re.search(pq, c, re.I) for _, c in mine):
+            if self.method != "stopgap" and pq and not e["first_exchange_set"] and not any(re.search(first, c, re.I) for _, c in mine):
                 self.bad("action", f"no command on {n} turns on a standardized ML-KEM group")
             data = platform["uses"][self.use].get("data_tunnel_on")
             if self.method != "stopgap" and data and not e["data_tunnel_set"] and not re.search(data, "\n".join(c for _, c in mine), re.I):

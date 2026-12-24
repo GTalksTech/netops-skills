@@ -16,6 +16,13 @@
 #                             This is what finds a VPN behind NAT
 #                 stated      the model quoted lines that tie them, and state_pair agreed
 #               An end with several far ends (a spoke with two hubs) is in one VPN for each.
+#               How IOS XE picks the IKEv2 policy of a tunnel (_fits): by the outside VRF and the own address. No match
+#               fvrf means the global VRF, no match address local means every address, and of several addresses one is
+#               enough. Policies that overlap are "a misconfiguration":
+#               https://www.cisco.com/c/en/us/td/docs/routers/ios/config/17-x/sec-vpn/b-security-vpn/m_sec-cfg-ikev2-flex.html
+#               tunnel vrf is that outside VRF: https://www.cisco.com/c/en/us/support/docs/security-vpn/
+#               ipsec-architecture-implementation/214938-configuring-ikev2-vrf-aware-svti.html
+#               (both read 2026-12-24 with a web tool).
 # ============================================================
 import ipaddress
 import re
@@ -31,6 +38,7 @@ from topology import norm_intf
 
 ON, OFF, UNKNOWN = "on", "off", "unknown"
 ANY_PEER = "any peer"
+SIZES = {"35": "512", "36": "768", "37": "1024"}        # FortiOS prints the numbers IANA gave ML-KEM on some releases
 
 
 def _ip(text):
@@ -40,10 +48,19 @@ def _ip(text):
         return None
 
 
-def _phase(state, file=None, lines=(), why="", only_standard=True, fallback=False, older=()):
-    """One key exchange as the saved config sets it. lines: [(number, text)] that set ML-KEM."""
+def _sizes(lines):
+    """The ML-KEM sizes config lines name: {"768"}. A line that takes them over from elsewhere names none."""
+    words = [w for _, t in lines for w in t.split()[2 if t.startswith("set ") else 1:]]
+    named = [re.fullmatch(r"ml-?kem-?(512|768|1024)", w) for w in words]
+    return {m.group(1) for m in named if m} | {SIZES[w] for w in words if w in SIZES}
+
+
+def _phase(state, file=None, lines=(), why="", only_standard=True, fallback=False, older=(), default_shown_by=None):
+    """One key exchange as the saved config sets it. lines: [(number, text)] that set ML-KEM. default_shown_by: the command
+    that shows a default, where the config has no line and a release could turn ML-KEM on by itself."""
     return {"state": state, "lines": [{"file": file, "line": n, "text": mask(t)} for n, t in lines], "why": why,
-            "only_standard": only_standard, "fallback": fallback, "older": list(older)}
+            "sizes": sorted(_sizes(lines), key=int), "only_standard": only_standard, "fallback": fallback, "older": list(older),
+            "default_shown_by": default_shown_by}
 
 
 def _end(device, platform, tunnel, **more):
@@ -88,8 +105,29 @@ def _after(children, prefix):
     return [c[len(prefix):].strip() for _, c in children if c.startswith(prefix + " ")]
 
 
+def _all(*answers):
+    """Several conditions that all have to hold: True, False, or None when the saved lines do not settle one."""
+    return False if False in answers else None if None in answers else True
+
+
+def _fits(policy, vrf, address):
+    """Whether an IKEv2 policy is for a tunnel with this outside VRF ("" = global) and own outer address: True, False, or
+    None when that is not certain. vrf, address: None = not known."""
+    vrfs = _after(policy, "match fvrf") or [""]
+    own = [_ip(a) for a in _after(policy, "match address local")]
+    new = any(re.match(r"match (?!fvrf |address local )", c) for _, c in policy)
+    return _all(None if new else True, True if "any" in vrfs else None if vrf is None else vrf in vrfs,
+                True if not own or address and address in own else None if address is None or None in own else False)
+
+
+def _vrf(interface):
+    """The VRF an interface is in, from its lines. "" = global."""
+    return (_after(interface, "vrf forwarding") + _after(interface, "ip vrf forwarding") + [""])[0]
+
+
 class _Cisco:
     FILE = "show running-config view full"
+    DEFAULTS = "show crypto ikev2 proposal"
 
     def __init__(self, device, folder, ips, _cfg, _platform):
         self.device, self.ips, self.file = device, ips, slug(self.FILE)
@@ -99,20 +137,44 @@ class _Cisco:
         """The block with exactly this header, as (number, header, children), or None."""
         return next((b for b in self.blocks if b[1] == header), None)
 
-    def _ike(self):
-        """The first key exchange for every IKEv2 VPN here: the policies' proposals decide."""
+    def _interfaces(self):
+        return [(norm_intf(h.split()[1]), ch) for _, h, ch in self.blocks if re.match(r"interface \S+", h)]
+
+    def _outside(self, source, vrf, ipv6=False):
+        """(outside VRF, own outer address) of a VPN end, by which the router picks its IKEv2 policy. None for one the
+        saved lines do not settle. source: the address or interface its packets leave from. vrf: the VRF its lines name."""
+        if _ip(source):
+            nics = [ch for _, ch in self._interfaces() if any(a.split()[0] == source for a in _after(ch, "ip address"))]
+            return vrf if not nics or vrf in map(_vrf, nics) else None, _ip(source)
+        nic = next((ch for name, ch in self._interfaces() if name == norm_intf(source)), None)
+        if nic is None:         # no source, or one that is not saved: in the global VRF when no VPN line names another
+            named = any(re.match(r"(match fvrf|tunnel vrf) ", c) for _, _, ch in self.blocks for _, c in ch)
+            return vrf or (None if named else ""), None
+        first = [a.split()[0] for a in _after(nic, "ip address") if not a.endswith(" secondary")]
+        return vrf if _vrf(nic) == vrf else None, _ip(first[0]) if first and not ipv6 else None
+
+    def _ike(self, outside):
+        """The first key exchange of a VPN: the proposals of the IKEv2 policy that fits it decide. outside: see _outside."""
         proposals = {h.split()[3]: ch for _, h, ch in self.blocks if re.match(r"crypto ikev2 proposal \S+$", h)}
-        policies = [_after(ch, "proposal") for _, h, ch in self.blocks if re.match(r"crypto ikev2 policy \S+$", h)]
-        policies = [[proposals.get(p, []) for p in names] for names in policies if names]
+        policies = [(ch, _after(ch, "proposal")) for _, h, ch in self.blocks if re.match(r"crypto ikev2 policy \S+$", h)]
+        policies = [(_fits(ch, *outside), [proposals.get(p, []) for p in names]) for ch, names in policies if names]
         if not policies:
             return _phase(UNKNOWN, why="no IKEv2 policy names a proposal, so the defaults apply and the config does not "
-                                       "show them (show crypto ikev2 proposal)")
+                                       f"show them ({self.DEFAULTS})", default_shown_by=self.DEFAULTS)
+        fits, policies = [f for f, _ in policies], [used for f, used in policies if f is not False]
+        if not policies:
+            return _phase(UNKNOWN, why="no IKEv2 policy matches this VPN's outside VRF and own address, so the config does not "
+                                       "show which proposal it uses")
+        if True not in fits:
+            return _phase(UNKNOWN, why="the IKEv2 policies match by outside VRF or own address, and the saved config does not "
+                                       "settle which one this VPN uses")
 
         def pq(proposal):
             return [(n, c) for n, c in proposal if re.match(r"pqc .*\bmlkem(512|768|1024)\b", c)]
         has = [any(pq(p) for p in policy) for policy in policies]
         if not any(has):
-            return _phase(OFF, why="no IKEv2 proposal in use has a pqc line")
+            said = any(re.match(r"(no )?pqc\b", c) for policy in policies for p in policy for _, c in p)
+            return _phase(OFF, why="no IKEv2 proposal in use has a pqc line", default_shown_by=None if said else self.DEFAULTS)
         if not all(has):
             return _phase(UNKNOWN, why="one IKEv2 policy has a proposal with ML-KEM and another has none, and the saved "
                                        "config does not settle which one this VPN uses")
@@ -120,14 +182,14 @@ class _Cisco:
         lines = [x for p in used for x in pq(p)]
         return _phase(ON, self.file, lines, fallback=any(not pq(p) for p in used) or any("optional" in c for _, c in lines))
 
-    def _phases(self, settings):
-        """Both key exchanges and the pre-shared key stopgap for one IPsec profile or crypto map entry."""
+    def _phases(self, settings, outside):
+        """Both key exchanges and the pre-shared key stopgap for one IPsec profile or crypto map entry. outside: see _outside."""
         own = set()
         profile = (_after(settings, "set ikev2-profile") or [None])[0]
         if not profile:
             old = _phase(OFF, why="it has no IKEv2 profile, so it uses IKEv1, which has no ML-KEM")
             return {"first_exchange": old, "data_tunnel": old}, {"state": OFF, "line": None}, own, 1
-        ike, ppk = self._ike(), {"state": OFF, "line": None}
+        ike, ppk = self._ike(outside), {"state": OFF, "line": None}
         block = self.named(f"crypto ikev2 profile {profile}")
         if block:
             own |= {(self.file, n) for n, _ in block[2]}
@@ -139,8 +201,12 @@ class _Cisco:
                                "line": {"file": self.file, "line": n, "text": mask(c)}}
         pfs = [(n, c) for n, c in settings if re.match(r"set pfs\b", c)]
         bare = [(n, c) for n, c in pfs if c == "set pfs"]
+        # https://www.cisco.com/c/en/us/td/docs/IIOT/routers/IR8140/software/b_ir8100-config-guide/m-post-quantum-cryptography.html
+        named = [(n, c) for n, c in pfs if re.match(r"set pfs group\d+ pqc mlkem(512|768|1024)\b", c)]
         if not pfs:
             data = _phase(OFF, why="there is no set pfs line, so a rekey of the data tunnel makes no key exchange of its own")
+        elif named:
+            data = _phase(ON, self.file, named)
         elif not bare:
             data = _phase(OFF, why=f"\"{pfs[0][1]}\" names a classic group, so the data tunnel does not take over ML-KEM")
         elif ike["state"] == ON:
@@ -163,10 +229,13 @@ class _Cisco:
             if not m:
                 continue
             intf, own = m.group(1), {(self.file, n) for n, _ in [(at, h)] + ch}
+            source = (_after(ch, "tunnel source") or [""])[0].split(" ")[0]
+            outside = self._outside(source, (_after(ch, "tunnel vrf") or [""])[0],
+                                    any(re.search(r"\b(ipv6|dual-overlay)\b", x) for x in _after(ch, "tunnel mode")))
             for profile in _after(ch, "tunnel protection ipsec profile")[:1]:
                 block = self.named(f"crypto ipsec profile {profile.split()[0]}")
                 if block:
-                    phases, ppk, more, ike = self._phases(block[2])
+                    phases, ppk, more, ike = self._phases(block[2], outside)
                     own = own | more | {(self.file, n) for n, _ in block[2]}
                 else:
                     lost = _phase(UNKNOWN, why=f"the saved config has no IPsec profile {profile.split()[0]}")
@@ -174,19 +243,21 @@ class _Cisco:
                 targets = [t.split()[0] for t in _after(ch, "tunnel destination") if t.split()[0] != "dynamic"]
                 # a DMVPN spoke names its hubs in NHRP: 'nhs TUNNEL nbma OUTER' or 'map TUNNEL OUTER'
                 targets += re.findall(r"ip nhrp (?:nhs \S+ nbma|map(?! multicast) \S+) (\S+)", "\n".join(c for _, c in ch))
-                source = (_after(ch, "tunnel source") or [""])[0].split(" ")[0]
                 out.append(_end(self.device, "cisco_ios", intf, interface=norm_intf(intf), **self._far(list(dict.fromkeys(targets))),
                                 locals=[_ip(source)] if _ip(source) else self._addresses(source) if source else [],
                                 dynamic=not targets, outer=[] if _ip(source) or not source else [norm_intf(source)],
                                 own=own, phases=phases, ppk=ppk, ike=ike,
                                 inner=[str(i.ip) for i, _ in self.ips.get(norm_intf(intf), [])]))
             for name in _after(ch, "crypto map")[:1]:
-                out += self._maps(name.split()[0], intf, own)
+                out += self._maps(name.split()[0], intf, own, _vrf(ch), " redundancy " in name)
         return out
 
-    def _maps(self, name, intf, own):
-        """A policy-based VPN: one end per entry of the crypto map on this interface."""
+    def _maps(self, name, intf, own, vrf, shared):
+        """A policy-based VPN: one end per entry of the crypto map on this interface. vrf: the interface's. shared: a pair of
+        routers shares the address the VPN uses, which is not the interface's own."""
         source = next((h.split()[-1] for _, h, _ in self.blocks if h.startswith(f"crypto map {name} local-address ")), intf)
+        vrf, address = self._outside(source, vrf)
+        outside = vrf, None if shared else address
         for at, h, ch in self.blocks:
             m = re.match(rf"crypto map {re.escape(name)} (\d+) ipsec-isakmp(?: dynamic (\S+))?", h)
             if not m:
@@ -194,7 +265,7 @@ class _Cisco:
             if m.group(2):
                 dyn = next((b for b in self.blocks if re.match(rf"crypto dynamic-map {re.escape(m.group(2))} \d+", b[1])), None)
                 ch = dyn[2] if dyn else []
-            phases, ppk, more, ike = self._phases(ch)
+            phases, ppk, more, ike = self._phases(ch, outside)
             targets = [p.split()[0] for p in _after(ch, "set peer")]
             yield _end(self.device, "cisco_ios", f"{name} {m.group(1)} on {intf}", interface=norm_intf(intf),
                        **self._far(targets), locals=self._addresses(source), dynamic=not targets, outer=[norm_intf(intf)],

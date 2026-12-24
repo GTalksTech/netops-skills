@@ -16,6 +16,7 @@ import re
 
 import findings as fd
 import nextstep
+import releases
 from devicefacts.mask import mask
 from vpnpairs import ANY_PEER, OFF, ON, UNKNOWN
 from vpnproof import ML_KEM, OLDER, PHASES, first_only, hide_keys, negotiated, pre_shared_key, sessions
@@ -30,6 +31,18 @@ STOPGAP = ("A post-quantum pre-shared key (RFC 8784) is a stopgap for IKEv2, not
            "the key as optional, the VPN can come up without it. Use a random key of at least 256 bits.")
 HOW = {"addresses": "each end points at the other's address", "hub": "one end points at the other, which takes any peer",
        "tunnel": "both tunnel interfaces share one small subnet", "stated": "the quoted lines tie the two ends"}
+
+
+def _no_common_size(ends, live):
+    """Where both ends name ML-KEM sizes for the same key exchange and share none, in words, or None. Live output that
+    shows ML-KEM there is proof that they do agree. live: {phase: {method}}."""
+    out = []
+    for p, title in PHASES.items():
+        one, two = (e["phases"][p]["sizes"] for e in ends)
+        if one and two and not set(one) & set(two) and live.get(p, {}).get("method", OLDER) == OLDER:
+            has = [f"{e['device']} has only {' and '.join(f'ML-KEM-{s}' for s in x)}" for e, x in zip(ends, (one, two))]
+            out.append(f"{title}: {' and '.join(has)}. The two ends have no ML-KEM size in common, so they can't agree on one.")
+    return " ".join(out) or None
 
 
 def _rejection(end, phase, reason):
@@ -56,6 +69,7 @@ class Vpns:
         pq, rows = said.get("post_quantum"), fd._evidence(device, said.get("evidence"), mine)
         out = {"post_quantum": pq, "evidence": rows, "fallback": False}
         saved = end["phases"][phase] if end else None
+        first = cfg.get("first_exchange_on") if phase == "first_exchange" else None
         old = (f"only standardized ML-KEM groups count, and the quoted lines name only {', '.join(saved['older'])}. "
                if saved and saved["older"] and saved["state"] != ON else "")
         if pq == fd.NOT_NEEDED:
@@ -67,7 +81,7 @@ class Vpns:
         elif saved is None:
             if pq == fd.IN_USE:
                 mine.append(f"the script can't tie live output to a VPN it did not find in the saved config: answer \"{fd.SET}\"")
-            elif pq == fd.SET and not any(re.search(cfg["pq_lines"], r["text"], re.I) for r in rows):
+            elif pq == fd.SET and not any(re.search(first or cfg["pq_lines"], r["text"], re.I) for r in rows):
                 mine.append(f"\"{fd.SET}\" needs a quoted line that names a standardized ML-KEM group")
         elif pq == fd.IN_USE and old:
             mine.append(f"{old}Answer \"{fd.NOT_SET}\"")
@@ -128,13 +142,17 @@ class Vpns:
         said = f.get("answer")
         if said == fd.NOT_IN_USE:
             self._off(device, cfg, problems)
-        if said == fd.NOT_SETTLED and name and end and all(p["state"] != UNKNOWN for p in end["phases"].values()):
+        default = None
+        if said == fd.NOT_SETTLED and end and f.get("on_by_default") is not None:
+            default = self._by_default(device, f, end, vendor, problems)
+        elif said == fd.NOT_SETTLED and name and end and all(p["state"] != UNKNOWN for p in end["phases"].values()):
             problems.append(f"{end['name']}: the saved config shows how both key exchanges are set up, so answer \"{fd.FOUND}\" with "
                             "first_exchange and data_tunnel. When you could not read a vendor page, that goes in support "
                             f"(\"{fd.NOTHING}\" with pages_not_read), and never hides what the config shows")
         if said != fd.FOUND:
-            return {**fd._finding(f, device, "vpn", platform, True, vendor, wrong, problems), "end": end, "phases": None,
-                    "stopgap": None}
+            out = {**fd._finding(f, device, "vpn", platform, True, vendor, wrong, problems), "end": end, "phases": None,
+                   "stopgap": None}
+            return {**out, "lead": " ".join(x for x in (default, out["lead"]) if x) or None}
         if f.get("post_quantum") is not None:
             problems.append("a VPN has no post_quantum of its own: answer first_exchange and data_tunnel instead")
         label = f"{name or (end and end['name']) or 'this VPN'}"
@@ -157,6 +175,28 @@ class Vpns:
             out["post_quantum"] = max((p["post_quantum"] for p in phases.values()), key=WEAKEST.index)
             out.update(fd._status(out["post_quantum"], out["support"], device["release"], wrong))
         return out
+
+    @staticmethod
+    def _by_default(device, f, end, vendor, problems):
+        """The vendor's words that the running release turns ML-KEM on by itself, for an end whose config has no line for it.
+        They leave the answer unconfirmed: the command that shows the defaults settles it."""
+        first, said, mine = end["phases"]["first_exchange"], f["on_by_default"], []
+        said = said if isinstance(said, dict) else {}
+        shown_by = first["default_shown_by"]
+        if not shown_by and first["state"] != UNKNOWN:
+            why = first["why"] or f"the saved config sets it: \"{first['lines'][0]['text']}\""
+            problems.append(f"on_by_default: {why}, and a default does not change that")
+            return None
+        if device["release"] and not releases.same(said.get("release"), device["release"]):
+            mine.append(f"it is for release {fd._short(said.get('release'))}, but this device runs {device['release']}")
+        got = vendor.answer({"answer": "yes", "sources": said.get("sources")}, "on_by_default", problems)["sources"]
+        if got and not any(re.search(r"\b(default|automatic)", s["quote"], re.I) for s in got):
+            mine.append("no quote says that it is on by default")
+        if shown_by and shown_by not in fd._text(f.get("settled_by")):
+            mine.append(f"settled_by has to name {shown_by}, which shows it")
+        problems += [f"on_by_default: {p}" for p in mine]
+        return " ".join(f"The vendor writes: \"{s['quote']}\" ({s['url']}{'' if s['checked'] else ', not checked by the script'})."
+                        for s in got)
 
     def _settings(self, f, end, problems):
         """What stops the two ends from agreeing, in the model's words, or None. Asked for every VPN whose two ends
@@ -371,6 +411,7 @@ class Vpns:
         vid = " <-> ".join(sorted(e["id"] for e in ends) + ([peer] if peer else []))
         return self._row(got, status, name, reject, vpn={
             "id": vid, "pair": sorted(e["id"] for e in ends) + ([peer] if peer else []),
+            "mismatch": _no_common_size(ends, live) if edge else None,
             "known_as": self._known_as(ends, edge), "paired": paired, "far_end": far,
             "live": {p: {k: v[k] for k in ("method", "device")} for p, v in live.items()}, "live_pre_shared_key": key,
             "ends": [self._end_row(e, r) for e, r in zip(ends, results)],
@@ -458,7 +499,8 @@ class Vpns:
         vpn["protected"] = "yes" if status["status"] == fd.CONFIRMED else "no" if (off or old) and not covered else "unknown"
         vpn["may_fall_back"] = any(p["fallback"] for r in got if r["phases"] for p in r["phases"].values())
         vpn["stopgap"] = self._stopgap(got, vpn["far_end"], reject)
-        vpn["mismatch"] = next((r["mismatch"] for r in got if r.get("mismatch")), None)
+        said = next((r["mismatch"] for r in got if r.get("mismatch")), None)
+        vpn["mismatch"] = " ".join(x for x in (vpn.get("mismatch"), said) if x) or None
         return {"device": got[0]["device"], "use": "vpn", "name": name, "answer": worst["answer"], **status,
                 "post_quantum": worst["post_quantum"], "evidence": worst["evidence"], "absent": worst["absent"],
                 "support": worst["support"], "reasoning": worst["reasoning"], "how": worst.get("how"), "vpn": vpn}

@@ -504,6 +504,15 @@ def test_a_cisco_data_tunnel_with_its_own_group_needs_its_own_line(make, audit, 
     code, got = submit(repo)
     assert code == 1 and f"{BRANCH}: only the first key exchange" in why(got) and f"{HQ}: only" not in why(got)
     assert submit(repo, change=lambda d: d["action"][0]["commands"].append("set pfs"))[0] == 0
+    own = "set pfs group19 pqc mlkem1024"
+    assert submit(repo, change=lambda d: d["action"][0]["commands"].append(own))[0] == 0
+    code, got = submit(repo, change=lambda d: d["action"][0]["commands"].append("set pfs group19"))
+    assert code == 1 and f"{BRANCH}: only the first key exchange" in why(got)
+
+    def data_tunnel_only(d):
+        d["action"][0]["commands"] = [own if c == "pqc mlkem768 optional" else c for c in d["action"][0]["commands"]]
+    code, got = submit(repo, change=data_tunnel_only)       # the first key exchange needs its own line too
+    assert code == 1 and f"no command on {BRANCH} turns on a standardized ML-KEM group" in why(got)
 
 
 # ---------- IKEv2 fragmentation before ML-KEM ----------

@@ -26,13 +26,31 @@ finds `tunnel protection ipsec profile` under a tunnel interface and `crypto map
   and is not a VPN.
 - **First key exchange:** a `pqc` line in the IKEv2 proposal, such as `pqc mlkem768 mlkem1024 optional`,
   means `configured` ([Cisco, post-quantum IKEv2](https://www.cisco.com/c/en/us/td/docs/routers/ios-xe/security-vpn/security-vpn/m-pqc-ikev2.html)).
-  `optional` allows a fallback: say so in `reasoning`. No `pqc` line means `not configured`. With no
-  proposal in an IKEv2 policy the defaults apply, which the config does not show: `unconfirmed`, settled
-  by `show crypto ikev2 proposal` *(unverified)*. IKEv1 (`crypto isakmp`) is `not configured`.
-- **Data tunnel:** in the IPsec profile or crypto map, `set pfs` with no group takes ML-KEM over from
-  the first key exchange (same page), so quote that line. `set pfs group21` names a classic group: the
-  page's table points that way, though one cell of it is mixed. No `set pfs` line is `not configured`
-  too: a rekey then makes no key exchange of its own.
+  `optional` allows a fallback: say so in `reasoning`. No `pqc` line means `not configured`, unless a Cisco page says
+  that the running release has it on by default (next point). With no proposal in an IKEv2 policy the defaults apply,
+  which the config does not show: `unconfirmed`, settled by `show crypto ikev2 proposal` *(unverified)*. IKEv1
+  (`crypto isakmp`) is `not configured`.
+- **On by default:** Cisco's guide for one router family says "The proposal enables pqc mlkem768 optional by default."
+  ([Cisco, IR8100 guide](https://www.cisco.com/c/en/us/td/docs/IIOT/routers/IR8140/software/b_ir8100-config-guide/m-post-quantum-cryptography.html),
+  read 2026-12-24 with a web tool). It is a note under the `pqc` command, so it may mean every proposal or only what that
+  command does. The other page does not say it. So with no `pqc` line, look on the page for this family and the running
+  release. When it says so, answer `unconfirmed` with that sentence in `on_by_default` (see the findings file) and
+  `settled_by` `show crypto ikev2 proposal`. When no page says it for this release, the answer is `not configured`.
+- **Several IKEv2 policies:** the script judges each VPN by the policy that fits its tunnel: `match fvrf` against the
+  tunnel's `tunnel vrf` (or the VRF of the crypto map's interface), `match address local` against its source address.
+  No `match fvrf` means the global VRF only, and no `match address local` means every address
+  ([Cisco, IKEv2](https://www.cisco.com/c/en/us/td/docs/routers/ios/config/17-x/sec-vpn/b-security-vpn/m_sec-cfg-ikev2-flex.html),
+  read 2026-12-24 with a web tool). When none fits for certain, or two that differ both fit, it says so in `why` and the
+  answer is `unconfirmed`. Then `show crypto ikev2 policy` *(unverified)* lists them, and live output shows what was used.
+- **Data tunnel:** in the IPsec profile or crypto map, one of these lines. Quote it.
+  - `set pfs` with no group takes ML-KEM over from the first key exchange. It rests on "Between two IOS-XE devices, the
+    set pfs command automatically inherits ML-KEM settings from the IKEv2 SA." (the post-quantum IKEv2 page above). With
+    another vendor at the far end the page says nothing: say so in `reasoning`.
+  - `set pfs group19 pqc mlkem1024` names its own ML-KEM size: `configured` (the IR8100 guide above, and the table on
+    the post-quantum IKEv2 page).
+  - `set pfs group21` names a classic group only: `not configured`. The tables on both pages point that way, though some
+    of their cells disagree on which pairs come up. No `set pfs` line is `not configured` too: a rekey then makes no key
+    exchange of its own.
 - **Live proof:** `show-crypto-ikev2-sa-detail.txt` and `show-crypto-ipsec-sa-detail.txt`, lines with
   `PQC Key Exchange: ML-KEM-768` (same page). network-snapshot keeps both as device state, out of git,
   with their own time. The IPsec line shows ML-KEM only after a rekey, so a new tunnel can't prove the
@@ -220,6 +238,9 @@ Then, for what they leave open:
 - `pqc ... optional` lets a peer without ML-KEM in; without `optional` the VPN fails until both ends have it
   ([Cisco, post-quantum IKEv2](https://www.cisco.com/c/en/us/td/docs/routers/ios-xe/security-vpn/security-vpn/m-pqc-ikev2.html)).
   The page does not say how to remove a `pqc` line.
+- The data tunnel needs its own line where the saved one names a classic group: `set pfs`, or `set pfs group19 pqc mlkem1024`
+  with the group and size that both ends have. Neither replaces the `pqc` line in the proposal. Give both ends at least one
+  ML-KEM size in common.
 - ML-KEM needs IKEv2 fragmentation, which is off when the saved config has no line for it. Turn it on at both ends with
   `crypto ikev2 fragmentation mtu 1400`, the size Cisco recommends (same page, and
   [the IR8100 guide](https://www.cisco.com/c/en/us/td/docs/IIOT/routers/IR8140/software/b_ir8100-config-guide/m-post-quantum-cryptography.html)).
@@ -231,7 +252,7 @@ Then, for what they leave open:
   The order on the line is the order of choice, so put the `mlkem` name first, then every name `show ip ssh`
   prints today.
 - Stopgap: "`required` means the tunnel won't come up without PPK." The proof is a line `Quantum-safe Encryption using
-  Manual PPK` in `show crypto ikev2 sa detailed`
+  Manual PPK` in `show crypto ikev2 sa detail`
   ([Cisco blog](https://blogs.cisco.com/developer/post-quantum-key-exchange-on-cisco-routers-ipsec-series-part-9)).
 - Look up the hex key's rules before you name its format
   ([Cisco, PPK troubleshooting](https://www.cisco.com/c/en/us/support/docs/security-vpn/internet-security-association-key-management-protocol-isakmp/226283-troubleshoot-pqc-ppk-manual-key.html)).

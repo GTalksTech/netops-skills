@@ -416,7 +416,7 @@ def supply(make):
 
 def test_the_engineer_gets_the_filtered_command_and_where_to_save_it(make, first):
     got = first(make(fw_01=forti(B, {"to-hq": (A, "10.9.0.2", "10.9.0.1")})))[FW]["supply"]
-    assert got["command"] == r"diagnose vpn ike gateway list | grep 'name:\|addr:\|status:\|PQC-KEM'"
+    assert got["command"] == r"diagnose vpn ike gateway list | grep 'name:\|addr:\|status:\|PQC-KEM\|PPK:'"
     assert got["save_as"].endswith(SUPPLIED) and os.path.isdir(os.path.dirname(got["save_as"]))
 
 
@@ -458,6 +458,144 @@ def test_old_supplied_output_and_an_older_method_prove_nothing(supply, audit):
 def test_a_yes_from_a_tunnel_that_may_use_kyber_is_no_proof(supply, audit):
     code, got = audit(supply(gateway(), one="kyber768"), claim())
     assert code == 1 and "only standardized ML-KEM groups count" in lab.reasons(got, FW, "vpn")
+
+
+# ---------- FortiGate: PPK lines, tunnel names, and ML-KEM in one of the two key exchanges ----------
+def status_file(ike="yes", ipsec="yes", ppk=None, name="to-hq", prompt=True):
+    """The filtered output in the order Fortinet's 8.0.0 page shows it: PPK for the gateway, then again for its session."""
+    key = f"PPK: {ppk}\n" if ppk else ""
+    head = "fw-01 # diagnose vpn ike gateway list | grep 'name:\\|addr:\\|status:\\|PQC-KEM\\|PPK:'\n" if prompt else ""
+    return (f"{head}name: {name}\naddr: {B}:500 -> {A}:500\n{key}  status: established 2818-2818s ago = 50ms\n  {key}"
+            f"  PQC-KEM (IKE): {ike}\n  PQC-KEM (all IPsec): {ipsec}\nfw-01 #\n")
+
+
+@pytest.mark.parametrize("ppk", ["yes", "no"])
+def test_the_stopgaps_filtered_output_is_read_with_its_prompt_line(supply, audit, ppk):
+    _, got = audit(supply(status_file(ppk=ppk)), claim())
+    f, = vpns(got)
+    assert f["status"] == "Confirmed in use" and not any("Delete the file" in n for n in got["notes"])
+
+
+@pytest.mark.parametrize("line", [
+    "PPK: 9f3c5a7e11d2", "PPK: yes 9f3c5a7e11d2", "PPK: maybe", "PPK ID: P1", "PQC-KEM (IKE): 9f3c5a7e11d2",
+    "ppk-secret: Planted4711", "name: SK_ei 9f3c5a7e11d2", "name: 9f3c5a7e11d24b68a0c4e2f6", "name: 9f3c 5a7e 11d2 4b68 a0c4 e2f6",
+    "name: UGxhbnRlZEtleQ+/x==", "name: Branch Office 2", "network-id: 0"])
+def test_a_line_that_is_no_status_name_or_yes_and_no_is_still_refused(supply, audit, line):
+    repo = supply(status_file(ppk="yes") + line + "\n")
+    code, got = audit(repo, claim())
+    assert code == 1 and "Delete the file" in lab.reasons(got, FW, "vpn")
+    assert not any(k in json.dumps(got) for k in ("9f3c", "Planted4711", "UGxhbnRl"))
+
+
+@pytest.mark.parametrize("tunnel, live_name", [("Branch Office 2", "Branch Office 2"), ("Branch Office 2", "Branch Office 2_0"),
+                                               ("HQ/backup+1", "HQ/backup+1")])
+def test_a_tunnel_name_the_saved_config_has_is_read_whatever_is_in_it(make, audit, tunnel, live_name):
+    repo = make(fw_01=forti(B, {tunnel: (A, "10.9.0.2", "10.9.0.1")}))
+    path = repo.parent / "network-pqc-readiness" / "supplied" / SUPPLIED
+    path.parent.mkdir(parents=True)
+    path.write_text(status_file(name=live_name), encoding="utf-8")
+    os.utime(path, (lab.NOW.timestamp() - 3600,) * 2)
+    code, got = audit(repo, {**claim(), "name": f"{tunnel} to {A}"})
+    assert code == 0, got
+    assert vpns(got)[0]["status"] == "Confirmed in use"
+
+
+def on_fw(audit, repo, one="ml-kem-768", two="ml-kem-768", pq=("configured", "configured")):
+    code, got = audit(repo, fw_end(f"to-hq to {A}", one, two, pq))
+    assert code == 0, got
+    return vpns(got)[0], got["vpns"][0], got
+
+
+def test_ml_kem_in_the_first_exchange_only_is_partly_protected(supply, audit):
+    """RFC 9370, section 2.2.2: SK_d, which the data tunnel's first keys are made from, is updated by the extra exchange."""
+    repo = supply(status_file(ipsec="no"))
+    f, row, got = on_fw(audit, repo)
+    assert row["today"] == "Partly" and "not in the data tunnel" in row["why"]
+    assert f["rank_step"] == 2 and "stays protected" in f["rank_reason"] and f["vpn"]["protected"] == "unknown"
+    assert "only the fresh exchange at each rekey is missing" in f["settled_by"]
+    assert "rekey" in f["next_step"] and "fell back" not in json.dumps(got) and "up without" not in json.dumps(got)
+    code, got = audit(repo, claim())
+    assert code == 1 and "data tunnel (IPsec)" in lab.reasons(got, FW, "vpn")          # partly is never "in use" for both
+
+
+def test_the_half_that_live_output_shows_can_be_answered_as_in_use(supply, audit):
+    f = {**claim(), "data_tunnel": fw_end("x")["data_tunnel"]}
+    code, got = audit(supply(status_file(ipsec="no")), f)
+    assert code == 0, got
+    assert got["vpns"][0]["today"] == "Partly" and vpns(got)[0]["status"] == "Unconfirmed"
+
+
+def test_live_ml_kem_against_an_old_snapshot_of_the_far_end_asks_for_a_new_one(make, audit):
+    repo = make(live(two=None), hq_rtr=cisco(HQ, A, [(10, B, "10.9.0.1")]), branch_rtr=cisco(BRANCH, B, [(10, A, "10.9.0.2")], pq=False))
+    _, got = audit(repo, end(HQ, f"Tunnel10 to {B}"), end(BRANCH, f"Tunnel10 to {A}", **OFF))
+    f, = vpns(got)
+    assert f"the saved config of {BRANCH} has none. Take a new snapshot" in f["settled_by"] and "stays protected" not in json.dumps(f)
+
+
+def test_a_cisco_session_with_ml_kem_in_the_first_exchange_only_is_partly_protected(make, audit):
+    _, got = audit(make(live(two=None), **two_routers()), end(HQ, f"Tunnel10 to {B}"), end(BRANCH, f"Tunnel10 to {A}"))
+    assert got["vpns"][0]["today"] == "Partly" and vpns(got)[0]["rank_step"] == 2
+
+
+@pytest.mark.parametrize("ipsec", ["yes", "no"])
+@pytest.mark.parametrize("ppk", ["no", None])
+def test_no_ml_kem_in_the_first_exchange_is_unprotected(supply, audit, ipsec, ppk):
+    f, row, _ = on_fw(audit, supply(status_file("no", ipsec, ppk)))
+    assert row["today"] == "No" and f["rank_step"] == 1 and f["vpn"]["protected"] == "no"
+    assert "Live output shows it up without post-quantum" in f["rank_reason"] and "Find out why it fell back" in f["next_step"]
+
+
+def test_live_output_decides_when_only_the_first_exchange_is_set_up(supply, audit):
+    pq = ("configured", "not configured")
+    f, row, _ = on_fw(audit, supply(status_file("yes", "no"), two="none"), two="none", pq=pq)
+    assert row["today"] == "Partly" and FW in row["why"] and f["rank_step"] == 2
+
+
+def test_an_old_session_is_unprotected_when_only_the_first_exchange_is_set_up(supply, audit):
+    pq = ("configured", "not configured")
+    f, row, _ = on_fw(audit, supply(status_file("no", "no"), two="none"), two="none", pq=pq)
+    assert row["today"] == "No" and "live output shows the VPN up without ML-KEM" in row["why"] and f["rank_step"] == 1
+
+
+# ---------- FortiGate: a pre-shared key in place of ML-KEM ----------
+def keyed(supply, audit, ppk):
+    """A tunnel without ML-KEM and with 'set ppk allow', and what its live output says about the key."""
+    repo = supply(status_file("no", "no", ppk), one="none", two="none")
+    table = repo / "hq" / FW / P1
+    table.write_text(table.read_text(encoding="utf-8").replace("set ppk disable", "set ppk allow"), encoding="utf-8")
+    return on_fw(audit, repo, "none", "none", ("not configured", "not configured"))
+
+
+@pytest.mark.parametrize("ppk, today, step, why, then", [
+    ("yes", "Partly", 2, "pre-shared key (PPK) in use", "is in use, and it protects the data"),
+    ("no", "No", 1, "a session without the post-quantum pre-shared key (PPK)", "live output shows a session without it"),
+    (None, "Set up, not proven", 2, "No saved output shows a session that uses it", "Check on a live session that it does")])
+def test_live_output_says_whether_the_pre_shared_key_is_used(supply, audit, ppk, today, step, why, then):
+    f, row, _ = keyed(supply, audit, ppk)
+    assert (row["today"], f["rank_step"]) == (today, step) and why in row["why"] and then in f["next_step"]
+    assert f["vpn"]["protected"] == ("no" if ppk == "no" else "unknown") and "Turn on ML-KEM" in f["next_step"]
+
+
+def test_a_pre_shared_key_protects_a_vpn_whose_ml_kem_was_not_used(supply, audit):
+    f, row, _ = on_fw(audit, supply(status_file("no", "no", "yes")))
+    assert row["today"] == "Partly" and f["rank_step"] == 2 and "why it does not use ML-KEM" in f["next_step"]
+    assert "post-quantum pre-shared key (PPK) instead" in f["settled_by"]
+
+
+def test_a_pre_shared_key_next_to_ml_kem_changes_nothing(supply, audit):
+    f, row, _ = on_fw(audit, supply(status_file("yes", "yes", "yes")))
+    assert row["today"] == "Set up, not proven" and "Find out why" not in f["next_step"]
+
+
+def test_one_session_without_the_pre_shared_key_decides(supply, audit):
+    second = status_file("no", "no", "no", prompt=False)
+    f, row, _ = on_fw(audit, supply(status_file("no", "no", "yes") + second))
+    assert row["today"] == "No" and f["rank_step"] == 1
+
+
+def test_the_first_pass_shows_whether_a_session_uses_the_pre_shared_key(supply, first):
+    v, = first(supply(status_file("no", "no", "yes")))[FW]["vpns"]
+    assert v["live_pre_shared_key"] == "yes" and v["live"] == {"first_exchange": "no ML-KEM", "data_tunnel": "no ML-KEM"}
 
 
 # ---------- the stopgap ----------

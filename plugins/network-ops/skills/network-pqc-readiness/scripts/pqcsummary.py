@@ -72,11 +72,16 @@ def vpn_table(findings):
             pqcrank.KEYED: ("Set up, not proven", _keyed(vpn)),
             pqcrank.SET: ("Set up, not proven", "ML-KEM is set up" + (" at both ends" if len(first) == 2 else "")
                           + ", and no saved output shows a session that uses it"),
-            pqcrank.REKEY: ("Partly", f"ML-KEM is in the first key exchange. The data tunnel lacks its own at {names(lacks)}"),
+            pqcrank.REKEY: ("Partly", f"ML-KEM is in the first key exchange. The data tunnel lacks its own at {names(lacks)}" if lacks
+                            else "Live output shows ML-KEM in the first key exchange, and not in the data tunnel yet"),
+            pqcrank.KEY_USED: ("Partly", "Live output shows a post-quantum pre-shared key (PPK) in use, in place of ML-KEM. It "
+                               "protects the data, not the first key exchange"),
             pqcrank.OLD: ("No", "It is set up, but live output shows the VPN up without ML-KEM"),
             pqcrank.OPEN: ("Not known", "The saved output does not settle it")}.get(has) or ("No", (
                 f"{names(having)} offers ML-KEM and {names(without)} does not, so they use the old method" if having else
                 "Neither end has ML-KEM" if len(without) == 2 else f"{names(without)} has no ML-KEM"))
+        if has in (pqcrank.NONE, pqcrank.PART) and nextstep.keyed(vpn):
+            why += ". Live output shows a session without the post-quantum pre-shared key (PPK) that is set"
         if has not in (None, pqcrank.SET) and any(e["ike_version"] == 1 for e in vpn["ends"]):
             why += ". It uses the older IKEv1"
         out.append({"vpn": " and ".join([e["device"] for e in vpn["ends"]] + ([far or "an unknown far end"] if len(vpn["ends"]) == 1 else [])),

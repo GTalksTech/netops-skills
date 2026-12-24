@@ -100,11 +100,12 @@ def load_inventory(repo):
     return inv
 
 
-def add_live(covered, platforms, repo, folder, now):
+def add_live(covered, platforms, repo, folder, now, network):
     """Give each covered device its live VPN output (vpnproof): live_files, live_commands and supply."""
     for d in covered:
         cfg = platforms[d["platform"]]["uses"].get("vpn") or {}
-        d["live_files"], d["supply"] = vpnproof.live_files(d, cfg, repo, folder, now)
+        d["live_files"], d["supply"] = vpnproof.live_files(
+            d, cfg, repo, folder, now, [e["tunnel"] for e in network.of(d["name"])])
         d["live_commands"] = cfg.get("live_commands") or []
 
 
@@ -145,8 +146,8 @@ def run(args, loc):
     if covered and not judged and not new_output:
         audit.begin()
         privacy.begin()
-    add_live(covered, platforms, repo, folder["path"], now)
     network = vpnpairs.read(repo, inventory, platforms)
+    add_live(covered, platforms, repo, folder["path"], now, network)
     here = {d["platform"]: platforms[d["platform"]] for d in covered}
     pages = vendorpages.Pages(folder["path"], [x for p in platforms.values() for x in p["vendor_domains"]], now.date())
     findings_file = folder["path"] / pqcfolder.FINDINGS

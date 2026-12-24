@@ -18,7 +18,7 @@ import findings as fd
 import nextstep
 from devicefacts.mask import mask
 from vpnpairs import ANY_PEER, OFF, ON, UNKNOWN
-from vpnproof import ML_KEM, OLDER, PHASES, hide_keys, negotiated, sessions
+from vpnproof import ML_KEM, OLDER, PHASES, first_only, hide_keys, negotiated, pre_shared_key, sessions
 
 ORDER = [fd.CONFIRMED, fd.CONFIGURED, fd.SUPPORTED, fd.UNCONFIRMED, fd.NOT_SUPPORTED]     # strongest first
 WEAKEST = [fd.IN_USE, fd.SET, fd.NOT_SET]
@@ -108,7 +108,7 @@ class Vpns:
             problems.append("\"in use\" needs live output that shows this VPN is up and what it negotiated, and none does"
                             + (f" ({'; '.join(stale)})" if stale else "") + ": answer from the config instead")
         elif got["method"] == OLDER:
-            problems.append(f"live output shows this VPN up without ML-KEM ({got['rows'][0][0]} line {got['rows'][0][1]}): answer "
+            problems.append(f"live output shows it up without ML-KEM ({got['rows'][0][0]} line {got['rows'][0][1]}): answer "
                             "from the config instead, and say so in reasoning")
         else:
             same = {(f, n): fd._saved_lines(device, f)[n - 1].strip() for f, n in got["rows"]}
@@ -318,23 +318,43 @@ class Vpns:
         return out
 
     def _live_proof(self, ends, edge):
-        """{phase: {method, device, rows}} from every end's live output, for this VPN's sessions only."""
-        out = {}
+        """({phase: {method, device, rows}}, whether it uses a pre-shared key) from every end's live output, for this
+        VPN's sessions only."""
+        out, keys = {}, set()
         for e in ends:
             other = next((x for x in ends if x is not e), None)
             peer = edge["peers"].get(e["id"]) if edge else None
             remotes = {peer} if peer else set(e["peers"]) or (set(other["locals"]) if other else None)
+            keys.add(pre_shared_key(e, remotes, self._files(e)))
             for phase, got in negotiated(e, remotes, self._files(e)).items():
                 if phase not in out or got["method"] == OLDER:
                     out[phase] = {**got, "device": e["device"]}
-        return out
+        return out, "no" if "no" in keys else "yes" if "yes" in keys else None
+
+    @staticmethod
+    def _live_note(live, key, got):
+        """What live output shows that is short of proof, in words, or None."""
+        against = [r["device"] for r in got if r["phases"] and r["phases"]["first_exchange"]["post_quantum"] == fd.NOT_SET]
+        words = {p: title[0].lower() + title[1:] for p, title in PHASES.items()}
+        if first_only(live) and against:
+            return (f"Live output shows ML-KEM in the {words['first_exchange']}, but the saved config of {against[0]} has none. "
+                    "Take a new snapshot of both ends, then run again.")
+        if first_only(live):
+            return (f"Live output shows ML-KEM in the {words['first_exchange']} and not in the {words['data_tunnel']}. The data "
+                    "tunnel's first keys are made from the first exchange, so a recording stays protected, and only the fresh "
+                    "exchange at each rekey is missing.")
+        old = [p for p, v in live.items() if v["method"] == OLDER]
+        if not old:
+            return None
+        return f"Live output shows this VPN up without ML-KEM in the {' and the '.join(words[p] for p in old)}." + (
+            " It uses a post-quantum pre-shared key (PPK) instead, which protects the data." if key == "yes" else "")
 
     def _item(self, ends, edge, peer, by_end, docs, reject):
         """One VPN: its two ends, or one end and what is known of the other."""
         ends = sorted(ends, key=lambda e: (e["id"] not in by_end, e["id"]))
         results = [by_end.get(e["id"]) for e in ends]
         got = [r for r in results if r]
-        live, far = self._live_proof(ends, edge), None
+        (live, key), far = self._live_proof(ends, edge), None
         if len(ends) == 1:
             far = self._far(ends[0], peer)
         elif len(got) == 1:
@@ -342,7 +362,7 @@ class Vpns:
                 f"The far end, {ends[1]['device']}, is in the inventory but not in this run.")}
         claimed = {p: any(r["phases"] and r["phases"][p]["post_quantum"] == fd.IN_USE for r in got) for p in PHASES}
         proven = all(claimed[p] and p in live and live[p]["method"] != OLDER for p in PHASES)
-        status = self._status(got, far, live, proven)
+        status = self._status(got, far, self._live_note(live, key, got), proven)
         paired = {"how": edge["how"], "why": HOW[edge["how"]], "evidence": edge["rows"]} if edge else None
         first = ends[0]
         name = f"{first['tunnel']} to {ends[1]['device']} {ends[1]['tunnel']}" if edge else first["name"]
@@ -352,7 +372,7 @@ class Vpns:
         return self._row(got, status, name, reject, vpn={
             "id": vid, "pair": sorted(e["id"] for e in ends) + ([peer] if peer else []),
             "known_as": self._known_as(ends, edge), "paired": paired, "far_end": far,
-            "live": {p: {k: v[k] for k in ("method", "device")} for p, v in live.items()},
+            "live": {p: {k: v[k] for k in ("method", "device")} for p, v in live.items()}, "live_pre_shared_key": key,
             "ends": [self._end_row(e, r) for e, r in zip(ends, results)],
             "crosses": self._crosses(ends, [docs[e["id"]] for e in ends if e["id"] in docs], reject),
             "prove_with": self._prove_with(ends, proven),
@@ -364,15 +384,14 @@ class Vpns:
                                                             "config."}
         end = {"device": device["name"], "tunnel": got["name"] or "VPN", "name": got["name"] or "VPN", "locals": [], "ike": None,
                "ppk": {"state": UNKNOWN, "line": None}, "peers": [], "names": []}
-        row = self._row([got], self._status([got], far, {}, False), got["name"], reject, vpn={
+        row = self._row([got], self._status([got], far, None, False), got["name"], reject, vpn={
             "id": f"{device['name']}/{end['tunnel']} <-> unknown", "pair": [f"{device['name']}/{end['tunnel']}", "unknown"],
-            "known_as": [], "paired": None, "far_end": far, "live": {},
+            "known_as": [], "paired": None, "far_end": far, "live": {}, "live_pre_shared_key": None,
             "ends": [self._end_row(end, got)], "crosses": self._crosses([], [(device, f)], reject), "prove_with": [],
             "takes_any_peer": []})
         return row
 
-    def _status(self, got, far, live, proven):
-        fell_back = [p for p, v in live.items() if v["method"] == OLDER]
+    def _status(self, got, far, note, proven):
         against = [r for r in got if r["post_quantum"] == fd.NOT_SET]
         if proven and not against:
             return {"status": fd.CONFIRMED, "settled_by": None, "lead": None}
@@ -383,8 +402,6 @@ class Vpns:
         # an end's own "in use" that does not hold for this VPN's two exchanges is only its config
         rows = [{**r, "status": fd.CONFIGURED} if r["status"] == fd.CONFIRMED else r for r in got]
         worst = max(rows, key=lambda r: ORDER.index(r["status"] or fd.UNCONFIRMED))
-        note = ("Live output shows this VPN up without ML-KEM in the " + " and the ".join(
-            PHASES[p][0].lower() + PHASES[p][1:] for p in fell_back) + ".") if fell_back else None
         if far:
             lead = worst["lead"] if worst["status"] == fd.UNCONFIRMED else f"this end alone is \"{worst['status']}\""
             own = f" This end: {worst['settled_by']}" if worst["status"] == fd.UNCONFIRMED and worst["settled_by"] else ""
@@ -434,10 +451,11 @@ class Vpns:
         phases = [r["phases"] for r in got if r["phases"]]
         # the data tunnel's keys are made from the first key exchange, so ML-KEM there covers a data tunnel without its own
         off = any(p["first_exchange"]["post_quantum"] == fd.NOT_SET for p in phases)
-        vpn["protected"] = "yes" if status["status"] == fd.CONFIRMED else \
-            "no" if off or OLDER in [v["method"] for v in vpn["live"].values()] else "unknown"
-        if off and nextstep.keyed(vpn):             # no ML-KEM, but a pre-shared key that protects it when a session uses it
-            vpn["protected"] = "unknown"
+        old = OLDER in [v["method"] for v in vpn["live"].values()] and not first_only(vpn["live"])
+        # no ML-KEM, but a pre-shared key that protects it: one a session uses, or one that is set and nothing says it is not used
+        key = vpn["live_pre_shared_key"]
+        covered = key == "yes" or off and key is None and nextstep.keyed(vpn)
+        vpn["protected"] = "yes" if status["status"] == fd.CONFIRMED else "no" if (off or old) and not covered else "unknown"
         vpn["may_fall_back"] = any(p["fallback"] for r in got if r["phases"] for p in r["phases"].values())
         vpn["stopgap"] = self._stopgap(got, vpn["far_end"], reject)
         vpn["mismatch"] = next((r["mismatch"] for r in got if r.get("mismatch")), None)
@@ -456,6 +474,7 @@ def first_pass(network, device):
         far += [{"address": p, "not_paired": network.why(e, p) or (
             "this end takes any peer" if p == ANY_PEER else "no address of an inventory device")} for p in network.open_peers(e)]
         out.append({"name": e["name"], "tunnel": e["tunnel"], "far_ends": far, "pre_shared_key": e["ppk"], "live": {
-            p: g["method"] for p, g in negotiated(e, set(e["peers"]) or None, device["live_files"]).items()}, **{
+            p: g["method"] for p, g in negotiated(e, set(e["peers"]) or None, device["live_files"]).items()},
+            "live_pre_shared_key": pre_shared_key(e, set(e["peers"]) or None, device["live_files"]), **{
                 p: {k: e["phases"][p][k] for k in ("state", "why", "lines")} for p in PHASES}})
     return out

@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import pytest
+import yaml
 
 import pqc_lab as lab
 from pqc_lab import BLOG, HW
@@ -303,3 +304,10 @@ def test_an_ssl_vpn_that_listens_nowhere_is_not_in_use(network, audit, nowhere):
     lines = f"config vpn ssl settings\n    set status enable\n    set source-interface {nowhere}\nend\n"
     code, got = audit(network(saved(**{SSL: lines})), off("vpn", evidence=[{"file": SSL, "text": f"set source-interface {nowhere}"}]))
     assert code == 0, got
+
+
+def test_the_header_of_the_skill_is_plain_yaml():
+    """A strict reader drops a skill whose description holds an unquoted colon and space."""
+    text = (Path(__file__).resolve().parent.parent / "SKILL.md").read_text(encoding="utf-8")
+    head = yaml.safe_load(text.split("---")[1])
+    assert head["name"] == "network-pqc-readiness" and len(head["description"]) <= 1024

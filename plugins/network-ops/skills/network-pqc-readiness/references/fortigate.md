@@ -157,7 +157,7 @@ One finding per kind, each with a `name`. Log servers, FortiAnalyzer included, s
 | Where | On | `post_quantum` |
 |---|---|---|
 | `system central-management`: FortiManager | `set type fortimanager` | TLS ([Fortinet, hardening](https://community.fortinet.com/fortigate-3/hardening-the-fortigate-to-cnsa-1-0-and-2-0-for-the-post-quantum-cryptography-pqc-transition-231950)): has to change |
-| The same: FortiGate Cloud | `set type fortiguard` *(unverified)*, which can be there on a device that no account manages | `unconfirmed`, settled by the FortiGate Cloud page of the web interface |
+| The same: FortiGate Cloud | `set type fortiguard`: "Central management of this FortiGate using FortiCloud." The default is `none` ([Fortinet, CLI reference](https://docs.fortinet.com/document/fortigate/7.4.2/cli-reference/67620)) | TLS *(unverified)*: has to change |
 | `system csf`: the Security Fabric | `set status enable` | TLS *(unverified)*: has to change |
 | `system ha`: the cluster | `set mode a-p` or `a-a` | see below |
 

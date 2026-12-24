@@ -1,6 +1,6 @@
 ---
 name: network-pqc-readiness
-description: Read-only audit of how ready a network is for post-quantum encryption (PQC, ML-KEM, "harvest now, decrypt later"), from network-snapshot files. Finds where routers, switches and firewalls use encryption, checks the vendor's own pages for the exact model and release, and says in plain words what is affected, what to fix first and how. Use when someone asks if their network is post-quantum or quantum ready, which devices support ML-KEM, or where to start with PQC. Today it covers Cisco IOS XE and FortiGate: VPN, SSH, web admin, MACsec, Wi-Fi and wired logins, SNMPv3, routing and NTP authentication, log and login servers, TLS inspection, control connections (SD-WAN, FortiManager, HA), and certificates.
+description: Read-only audit of how ready a network is for post-quantum encryption (PQC, ML-KEM, "harvest now, decrypt later"), from network-snapshot files. Finds where routers, switches and firewalls use encryption, checks the vendor's own pages for the exact model and release, and says in plain words what is affected, what to fix first and how. Use when someone asks if their network is post-quantum or quantum ready, which devices support ML-KEM, or where to start with PQC. Today it covers Cisco IOS XE and FortiGate, for VPN, SSH, web admin, MACsec, Wi-Fi and wired logins, SNMPv3, routing and NTP authentication, log and login servers, TLS inspection, control connections (SD-WAN, FortiManager, HA), and certificates.
 ---
 
 # Network post-quantum readiness

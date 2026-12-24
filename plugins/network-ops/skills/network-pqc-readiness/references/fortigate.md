@@ -12,9 +12,12 @@ Fortinet's pages, every time. Fortinet's pages below were read 2026-12-23 with a
   configured. A default can be the post-quantum choice.
 - The `show-full-configuration-...` files print the defaults too. A value read there is proof, and so
   is an empty section (only `config` and `end`).
-- network-snapshot collects the VPN sections, `system global` and `system ssh-config` this way. The
-  other files in `look_in` show `"saved": false` until someone runs the command. Until then, a use you
-  can't find in `show.txt` is `unconfirmed`, and `settled_by` is that command.
+- network-snapshot saves every section in `look_in` this way, with secret values hidden. A file with `"saved": false` means
+  that the model or release does not have the section, that the account can't see it, or that an older network-snapshot
+  took the snapshot. It never means that the use is off: a use you can't find in `show.txt` is then `unconfirmed`, and
+  `settled_by` is that command.
+- A use that several sections can hold (routing authentication, wired logins, log and login servers) is `not in use` only
+  when every one of them is saved.
 - A read-only account may not see every section. When a whole section you expect is missing, say so.
 
 ## What counts as post-quantum

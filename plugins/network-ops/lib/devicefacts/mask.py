@@ -30,7 +30,8 @@ _SKIP_AFTER = {"community": {"read", "write", "readonly", "readwrite"}, "passwor
 # FortiOS: 'set <name> [ENC] <value>' where the name holds a secret. ssh-hsk is the SSH host's private
 # key. After any name, ENC marks an encrypted value.
 _FGT_SECRET = re.compile(r"^([\w-]*-)?(password|passwd|pwd|secret|passphrase|psksecret|private-key|key|"
-                         r"ppk-secret|ldap-password|authpasswd|psksecret-remote|ssh-hsk|authkey|enckey)"
+                         r"ppk-secret|ldap-password|authpasswd|psksecret-remote|ssh-hsk|authkey|enckey|"
+                         r"key-string|auth-string|md5-keys|token|psk)"
                          r"(-l\d|\d)?$", re.I)
 _FHRP = {"standby", "vrrp", "glbp"}
 # Words that never hold a secret when masking prose (a finding's detail): stops a sentence such as
@@ -127,22 +128,40 @@ def mask(line, prose=False):
 
 _RUN = re.compile(r"<hidden>(?:\s+<hidden>)+")
 _PROSE_LINE = re.compile(r"(^|\s)(description|remark)(\s|$)", re.I)
+_QUOTE = re.compile(r'\\.|(")')          # FortiOS writes a quote inside a value as \"
+# FortiOS tables of names and values the engineer made up, where a password sits in 'set value' as plain text: the login a
+# web portal bookmark fills in (https://docs.fortinet.com/document/fortigate/7.0.11/cli-reference/357620/config-vpn-ssl-web-portal)
+# and the headers a webhook sends (config system automation-action, .../7.4.2/cli-reference/124620). Read 2026-12-24
+_PAIRS = {"config form-data", "config http-headers"}
+_VALUE = re.compile(r"^(\s*set value )\s*\S.*$")
+
+
+def _quotes(line):
+    """How many quotes in a line open or close a value: an escaped one does neither."""
+    return sum(1 for m in _QUOTE.finditer(line) if m.group(1))
 
 
 def redact(text):
     """Redaction for committed config (ADR 0005): every secret value becomes <hidden>, one-way
     hashes included; the line, the keyword and the type digit or algorithm word stay. Free-text
     lines (description, remark) keep their words. A quoted secret that runs over several lines
-    (a FortiOS private key) is hidden whole: its continuation lines are dropped."""
-    out, in_block = [], False
+    (a FortiOS private key) is hidden whole: its continuation lines are dropped. in_text: inside another
+    FortiOS value that runs over several lines (a comment, a certificate), where the closing quote opens nothing."""
+    out, in_block, in_text, in_pairs = [], False, False, False
     for line in str(text).split("\n"):
         if in_block:
-            if '"' in line:
-                in_block = False
+            in_block = not _quotes(line)
             continue
-        new = mask(line, prose=bool(_PROSE_LINE.search(line)))
+        words = line.strip()
+        if not in_text:
+            in_pairs = words in _PAIRS or in_pairs and words != "end"
+        new = _VALUE.sub(r"\1<hidden>", line) if in_pairs else line
+        new = mask(new, prose=bool(_PROSE_LINE.search(line)))
+        odd, is_set = _quotes(line) % 2 == 1, words.startswith("set ")
         if new != line:
             new = _RUN.sub("<hidden>", new)
-            in_block = line.count('"') % 2 == 1
+            in_block = odd and (is_set or not in_text)
+        if odd:
+            in_text = not in_text and is_set and not in_block
         out.append(new)
     return "\n".join(out)

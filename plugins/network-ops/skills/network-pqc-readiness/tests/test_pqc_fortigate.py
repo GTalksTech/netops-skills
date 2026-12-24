@@ -2,11 +2,15 @@
 # (pqc_lab.command). The saved output below is HAND-WRITTEN from Fortinet's CLI reference (8.0.0, and 7.6.4
 # for the numbered groups), not read from a device. Offline: the vendor page is made up, the clock is pinned.
 import json
+import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 import pqc_lab as lab
+import tlsinspection  # noqa: E402  (on the path through pqc_lab)
+from snapshotfiles import slug
 
 FW = "fw-01"
 NOTES = "https://docs.fortinet.com/example/made-up-fortios-notes.html"
@@ -55,7 +59,8 @@ def network(tmp_path):
             f"devices:\n  - {{name: {FW}, site: hq, device_type: fortinet}}\n", encoding="utf-8")
         for name, text in files.items():
             (folder / name).write_text(text, encoding="utf-8")
-        return folder.parents[1]
+        make.repo = folder.parents[1]
+        return make.repo
     return make
 
 
@@ -125,6 +130,57 @@ def test_a_fortigate_answers_for_every_use_from_its_own_notes(network, monkeypat
     assert look["show full-configuration vpn ipsec phase1-interface"] is True
     notes = Path(got["platforms"]["fortinet"]["notes"])
     assert notes.name == "fortigate.md" and notes.is_file()
+
+
+# ---------- what the snapshot saves for it ----------
+def _files(value):
+    """Every saved file that a value of the platform file names, itself or by the show or get command that makes it."""
+    if isinstance(value, dict):
+        return set().union(*[_files(v) for v in value.values()], *[_files(k) for k in value.get("proves_on") or {}])
+    if isinstance(value, list):
+        return set().union(*map(_files, value))
+    text = str(value)
+    if re.fullmatch(r"[a-z0-9-]+\.txt", text):
+        return {text}
+    return {slug(text.split("|")[0].strip())} if re.match(r"(show|get)( |$)", text) else set()
+
+
+def test_the_snapshot_saves_every_section_the_audit_reads():
+    skills = lab.readiness.catalog.SKILL.parent
+    audit_reads = yaml.safe_load((skills / "network-pqc-readiness/platforms/fortinet.yaml").read_text(encoding="utf-8"))
+    snapshot = yaml.safe_load((skills / "network-snapshot/platforms/fortinet.yaml").read_text(encoding="utf-8"))
+    reads = _files(audit_reads) | {slug(f"show full-configuration {t}") for t in tlsinspection.TABLES}
+    assert {"show.txt", "get-system-ntp.txt", P1, "show-full-configuration-vpn-ssl-web-portal.txt",
+            "show-full-configuration-firewall-proxy-policy.txt"} <= reads      # each way a file is named is followed
+    assert reads - {slug(c["cmd"]) for c in snapshot["commands"]} == set()
+
+
+# One use per kind of proof. files: what the snapshot did save. gone: the section this model or account does not have.
+ROUTERS = {f"show-full-configuration-router-{r}.txt": f"config router {r}\nend\n" for r in ("ospf", "ospf6", "bgp", "rip", "isis")}
+SERVERS = {f"show-full-configuration-{slug(t)}": f"config {t}\nend\n" for t in (
+    "log syslogd setting", "log fortianalyzer setting", "user radius", "user ldap", "user tacacs+")}
+WIRED = {f"show-full-configuration-{slug(t)}": f"config {t}\nend\n" for t in (
+    "system interface", "switch-controller security-policy 802-1X")}
+
+
+@pytest.mark.parametrize("use, files", [("routing_auth", ROUTERS), ("server_connections", SERVERS), ("wired_login", WIRED)])
+def test_a_use_is_off_only_when_every_section_that_can_hold_it_is_saved(network, audit, use, files):
+    first, *_, gone = files
+    nowhere = off(use, absent=[{"file": first, "text": "made-up words"}])
+    code, got = audit(network(saved(**files)), nowhere)
+    assert code == 0 and status(got, use) is None, got
+    (network.repo / "hq" / FW / gone).unlink()
+    code, got = audit(network.repo, nowhere)
+    assert code == 1 and f"{gone} is not saved for this device" in lab.reasons(got, FW, use)
+
+
+@pytest.mark.parametrize("use, command", [
+    ("macsec", "wireless-controller wtp-profile"), ("wifi_login", "wireless-controller vap"),
+    ("snmpv3", "system snmp user"), ("ntp_auth", "system ntp")])
+def test_a_section_the_model_lacks_never_shows_that_its_use_is_off(network, audit, use, command):
+    file = slug(f"show full-configuration {command}")
+    code, got = audit(network(saved()), off(use, absent=[{"file": file, "text": "edit"}]))
+    assert code == 1 and f"{file} is not saved for this device" in lab.reasons(got, FW, use)
 
 
 # ---------- defaults that show leaves out ----------

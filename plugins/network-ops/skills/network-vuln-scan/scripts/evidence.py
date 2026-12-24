@@ -27,6 +27,7 @@ from devicefacts.mask import mask
 from snapshotfiles import saved_path, slug
 
 RAN, MISSING, UNSUPPORTED = "ran", "no saved output", "not supported"
+NO_OUTPUT = "(no output)"   # what network-snapshot saves for a command that printed nothing
 MAX_LINES = 200         # lines recorded per command; 'matched' still counts them all
 MAX_PATTERN = 300
 SPARSE = 5              # a saved file with fewer lines than this is not trusted to show "nothing"
@@ -302,7 +303,14 @@ def select_fortios(lines, picked, opts, pattern, blocks=None):
     return sorted(keep)
 
 
-def _run_fortios(out, folder, config_file, cache):
+def _refused(out, base, name):
+    """No evidence: the last snapshot was refused this command, so its saved file is an older one."""
+    return {**out, "status": MISSING, "file": name, "lines": [], "matched": 0,
+            "note": f"the device refused '{base}' in the last snapshot; the saved {name} is from an earlier one and "
+                    "may no longer be true"}
+
+
+def _run_fortios(out, folder, config_file, cache, refused=()):
     """run() for a FortiOS command. 'show' and 'show <config path>' read the saved full 'show'
     (the platform's config file); a path the saved config has no block for gives no evidence: the
     device prints nothing set there, or the snapshot account cannot see it. Any other show or get
@@ -324,6 +332,8 @@ def _run_fortios(out, folder, config_file, cache):
     path, out["file"] = (cfg, cfg.name) if from_config else (own, own.name)
     if not path.is_file():
         return {**out, "status": MISSING, "note": f"the snapshot has no saved output of '{base}' ({own.name})"}
+    if path != cfg and path.name in refused:
+        return _refused(out, base, path.name)
     lines = read_lines(path, cache)
     if sum(1 for ln in lines if ln.strip()) < (SPARSE if from_config else 1):
         return {**out, "status": MISSING, "note": f"the saved file {path.name} is empty or nearly empty"}
@@ -355,15 +365,16 @@ def _run_fortios(out, folder, config_file, cache):
 
 
 def _record(out, lines, picked):
-    """The picked lines of a saved file as a ran command's result: blank lines left out."""
-    picked = [i for i in picked if lines[i].strip()]
+    """The picked lines of a saved file as a ran command's result: blank lines left out, and the
+    snapshot's own '(no output)' note, which the device never printed."""
+    picked = [i for i in picked if lines[i].strip() and lines[i].strip() != NO_OUTPUT]
     out["matched"] = len(picked)
     out["truncated"] = len(picked) > MAX_LINES
     out["lines"] = [{"line": i + 1, "text": mask(lines[i].rstrip())} for i in picked[:MAX_LINES]]
     return out
 
 
-def run(command, folder, config_file=None, cache=None, syntax=IOS):
+def run(command, folder, config_file=None, cache=None, syntax=IOS, refused=()):
     """One check command against one device's saved files. Returns {command, status, file,
     matched, lines: [{line, text}], truncated, note}: status 'ran' (lines holds what the device
     would print, [] when nothing), 'no saved output' (the snapshot has no file for the command) or
@@ -372,11 +383,13 @@ def run(command, folder, config_file=None, cache=None, syntax=IOS):
     written for: IOS, ASA (IOS filters, and a config section read from the saved config), FORTIOS
     (show and get, with grep), or None for another CLI, read with the IOS filters. A FortiOS
     result read from a saved 'show' also has defaults_hidden, and a grep on a config section has
-    unset: the entries (or the block) of that section where no line matched (fortios_unset)."""
+    unset: the entries (or the block) of that section where no line matched (fortios_unset).
+    refused: the file names of the commands the device refused in the last snapshot. A file still
+    saved for one of them is an older run's and is no evidence ('no saved output')."""
     out = {"command": str(command).strip(), "status": RAN, "file": None, "matched": 0, "lines": [], "truncated": False,
            "note": None}
     if syntax == FORTIOS:
-        return _run_fortios(out, folder, config_file, cache)
+        return _run_fortios(out, folder, config_file, cache, refused)
     base, kind, pattern = split(command)
     if not base.lower().startswith("show "):
         return {**out, "status": UNSUPPORTED, "note": "not a show command"}
@@ -392,6 +405,8 @@ def run(command, folder, config_file=None, cache=None, syntax=IOS):
     out["file"] = name
     if path is None:
         return {**out, "status": MISSING, "note": f"the snapshot has no saved output of '{base}' ({name})"}
+    if name in refused and name != config_file:     # a refused config command is a gap of its own (coverage.py)
+        return _refused(out, base, name)
     lines = read_lines(path, cache)
     if sum(1 for ln in lines if ln.strip()) < (SPARSE if _is_running_config(base) else 1):
         # an empty or cut-short file would make every filter print nothing

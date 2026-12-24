@@ -653,7 +653,7 @@ def build(args):
     attacked = set((ev_summary or {}).get("cve_events", {})) | \
         {c for e in fortigate_entries(fgts) for c in fgt_logs.cves_for(e, *maps)}
     by_version = []     # the not-affected appendix's version rule-outs, per device
-    judge = modelcalls.Session(repo, out_dir)
+    judge = modelcalls.Session(repo, out_dir, coverage.refused_commands(repo))
     findings, _ = cve_findings(facts, platforms, cache, attacked, notes, ruled_out=by_version, judge=judge)
     judge.save()        # the calls that passed the check, for later runs (a scheduled one too)
     notes += judge.problems

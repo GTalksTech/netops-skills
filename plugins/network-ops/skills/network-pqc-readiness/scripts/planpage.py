@@ -11,12 +11,14 @@ import hashlib
 from html import escape
 from pathlib import Path
 
-from plancheck import CLIENTS, FRAGMENTATION, NEGOTIATED, NOT_BACK, OOB, REKEY, SECTIONS, TOOLS, UPGRADE
-from pqcreport import _copy_text, _link
+import beforeupgrade
+from plancheck import CLIENTS, FRAGMENTATION, NEGOTIATED, NOT_BACK, OOB, REKEY, REMOTE_USERS, SECTIONS, TOOLS, UPGRADE
+from pqcreport import _copy_text, _link, _with_links
 from vpnjudge import RFC
 
 LABELS = {OOB: "Out-of-band access", FRAGMENTATION: "IKEv2 fragmentation", CLIENTS: "Your clients and tools",
-          UPGRADE: "Upgrade", NEGOTIATED: "Proof", REKEY: "After the next rekey", NOT_BACK: "If it does not come back"}
+          REMOTE_USERS: "Remote users", UPGRADE: "Upgrade", NEGOTIATED: "Proof", REKEY: "After the next rekey",
+          NOT_BACK: "If it does not come back"}
 KEY_WARNING = ("Never send a new key across the VPN it will protect. Agree on it another way, such as a phone call or a shared "
                "password vault, and never write it in this plan.")
 KEY_WARNING_OTHER = ("Never send a new key across the connection it will protect. Agree on it another way, and never write it in "
@@ -106,6 +108,8 @@ def plan(head, p, use):
     first = [f"<strong>Upgrade first.</strong> {escape(u['device'])}: from {escape(u['from'])} to {escape(u['to'])}, before "
              "anything else in this plan." + ("" if u["checked"] else " <strong>Unverified:</strong> the page that names this "
                                               "release could not be opened.") for u in p["upgrades"]]
+    if rows := p["before_upgrade"]:
+        first.append(f"<strong>Remote users:</strong> {_with_links(escape(beforeupgrade.text(rows)), rows)}")
     first.append(f"<strong>Outage:</strong> {escape(p['outage'])}")
     if p["method"] == "stopgap":
         first.append(f"<strong>What it does not protect:</strong> {escape(STOPGAP)} <a href=\"{RFC}\">RFC 8784, section 6</a>")

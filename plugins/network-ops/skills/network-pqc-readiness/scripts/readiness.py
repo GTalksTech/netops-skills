@@ -35,7 +35,8 @@
 #               question, vpnpairs.py which VPN ends belong together, vpnproof.py live VPN output,
 #               vpnjudge.py one finding per VPN, vpnreport.py its part of the report,
 #               vpnprivacy.py how long a VPN's data must stay private, pqcrank.py the order,
-#               pqcfolder.py the data folder, pqcsummary.py the verdict and what to do next,
+#               beforeupgrade.py what an upgrade can take away, pqcfolder.py the data folder,
+#               pqcsummary.py the verdict and what to do next,
 #               seenneighbors.py neighbors outside the inventory, pqcreport.py the page and the other
 #               report files, pqcworkbook.py the workbook,
 #               changeplan.py, plancheck.py and planpage.py the change plan for one finding.
@@ -54,6 +55,7 @@ prereq.require_packages("network-pqc-readiness")    # before the first import th
 
 import yaml  # noqa: E402
 
+import beforeupgrade  # noqa: E402
 import catalog  # noqa: E402
 import changeplan  # noqa: E402
 import findings  # noqa: E402
@@ -197,8 +199,10 @@ def run(args, loc):
         ask = privacy.settle(result["findings"], args)
         if ask:
             return ask, 0
+        at_risk = {d["name"]: beforeupgrade.read(d, platforms[d["platform"]]) for d in covered}
         for f in result["findings"]:
             f["when"], f["next_step"] = nextstep.of(f)
+            f["before_upgrade"] = [at_risk[n] for n in nextstep.upgrades(f) if at_risk.get(n)]
         result["findings"] = pqcrank.rank(result["findings"], uses)
         common["notes"] += pages.notes + privacy.notes
     for f in result["findings"]:

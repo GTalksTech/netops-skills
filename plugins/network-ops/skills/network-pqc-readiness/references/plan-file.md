@@ -56,7 +56,7 @@ of both ends in the order to do them.
 | `do` | One or two short sentences. No commands in it. |
 | `commands` | The exact lines to type, one per entry, with the real names from the saved config. |
 | `sources` | Vendor quotes that show those commands: see below. |
-| `expect` | What the engineer has to see. Required in `post_check`, and in a `fragmentation` or `clients` step. |
+| `expect` | What the engineer has to see. Required in `post_check`, and in a `fragmentation`, `clients` or `remote_users` step. |
 | `check` | Marks a required step: see below. |
 | `undoes` | In `rollback`: the numbers of the action steps this one undoes, counted from 1, on the same device. |
 
@@ -65,6 +65,7 @@ What has to be there:
 - `pre_check`, `out_of_band` for every device: a way in that does not use this connection, tested first.
 - `pre_check`, `fragmentation` for every device, when the plan adds ML-KEM to an IPsec VPN: see below.
 - `pre_check`, `clients` for the device, for SSH and web admin: see below.
+- `pre_check`, `remote_users` for each device in `upgrades` whose `before_upgrade` is not empty: see below.
 - `action`, `upgrade` for each device in `upgrades`, before every other action.
 - `action`, a step for every end that does not have the method set up. For a VPN, both key exchanges:
   `data_tunnel_needs_its_own_line` says where the data tunnel does not follow the first one. When every end
@@ -98,6 +99,23 @@ A device that stops offering the older methods locks out every client and tool t
   `ssh_methods_today`: a plan that leaves one out is rejected.
 - Removing the older ones is a separate later change, once every client and tool has logged in with the new method.
   Never put it in this plan.
+
+### Remote users, before a FortiGate upgrade
+
+Newer FortiOS releases remove SSL VPN tunnel mode and do not convert its settings, so an upgrade can cut off every remote
+user. `before_upgrade` in the first pass says whether SSL VPN is in use on that device, and what the saved output can't tell.
+
+```json
+{"device": "branch-fw", "check": "remote_users", "do": "Read the release notes of 99.4.1 for SSL VPN, and list who uses it today.",
+ "commands": ["show full-configuration vpn ssl settings", "show full-configuration vpn ssl web portal"],
+ "expect": "No portal in use has tunnel mode on. If one has, stop: move those users to IPsec VPN first."}
+```
+
+- Read the page `must_have` names and the release notes of the release in `upgrades` yourself, and write what they say for
+  this model. The command shows what is in use today, also when the saved output already says so.
+- `expect` says what has to be true before the upgrade, and what to do when it is not. Moving the users to another VPN is its
+  own change: never put it in this plan.
+- When the notes say that nothing changes for this device, say that in `expect`. The step stays.
 
 ### Order
 

@@ -18,6 +18,7 @@ import json
 import re
 from pathlib import Path
 
+import beforeupgrade
 import catalog
 import findings as fd
 import nextstep
@@ -210,6 +211,7 @@ def _before(ends, use, covered, platforms, network):
         saved = next((x for x in network.of(e["device"]) if x["tunnel"] == e["tunnel"]), None)
         platform = platforms[d["platform"]]
         e["ikev2_fragmentation"] = _fragmentation(d, saved, platform) if use == "vpn" else None
+        e["before_upgrade"] = beforeupgrade.read(d, platform)
         e["ssh_methods_today"] = _ssh_today(d, platform) if use == "ssh" else None
 
 
@@ -305,6 +307,8 @@ def run(repo, inventory, folder, wanted, written, now):
                 "methods": [{"method": m, "ends": [
                     {"device": e["device"], "tunnel": e["tunnel"], "release": e["release"], "can": e["can"][m][0],
                      "why": e["can"][m][1], "upgrade_to_at_least": e["can"][m][2], "already_set": e["set"][m],
+                     "before_upgrade": beforeupgrade.text([e["before_upgrade"]])
+                     if e["can"][m][2] and e["before_upgrade"] else None,
                      **({"data_tunnel_needs_its_own_line": not e["data_tunnel_set"],
                          "ikev2_fragmentation": e["ikev2_fragmentation"]} if m == DIRECT and f.get("vpn") else {}),
                      **({"ssh_methods_today": e["ssh_methods_today"]} if f["use"] == "ssh" else {})} for e in ends]}

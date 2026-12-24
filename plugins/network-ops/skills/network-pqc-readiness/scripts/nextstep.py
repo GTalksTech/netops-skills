@@ -3,6 +3,7 @@
 # Purpose:      What to do next about one finding, in one or two plain sentences, and when it can be done:
 #               now, after an upgrade, when the vendor has it, or after more output was collected.
 # Usage:        when, text = nextstep.of(finding)       # when: one of WHEN, None when nothing is left to do
+#               nextstep.upgrades(finding)              # the devices that next step says to upgrade, now or later
 #               nextstep.unopened(finding)              # the vendor pages it rests on that the script could not open
 # Author:       G Talks Tech
 # Notes:        The two ends' support answers decide (changeplan._can). What can be done today comes first in the
@@ -14,6 +15,8 @@
 #                 In aggressive mode the key can be guessed offline (https://kb.cert.org/vuls/id/857035, which finds a weak
 #                 key unsafe in main mode too). IKEv1 itself is deprecated (RFC 9395). Stored copies read 2026-12-24.
 # ============================================================
+import re
+
 import findings as fd
 from vpnproof import PHASES, first_is_old, first_only
 
@@ -188,6 +191,15 @@ def _vpn(f):
     how = f"run the filtered command (under Proof) on {names(by)}, then audit again" if by else \
         "take a new snapshot while the VPN is up, then audit again"
     return PROVE, f"It is set up. Prove that it is in use: {how}."
+
+
+def upgrades(f):
+    """The devices the next step of a finding says to upgrade, read from its own words (_direct, _stopgap)."""
+    text = f["next_step"]
+    if not f.get("vpn"):
+        return [f["device"]] if text.startswith("Upgrade to release ") else []
+    return [e["device"] for e in _judged(f)
+            if re.search(rf"\bUpgrade (\S+ and )?{re.escape(e['device'])} (and \S+ )?to release ", text)]
 
 
 def is_stopgap(text):

@@ -2,10 +2,10 @@
 # Script:       plancheck.py
 # Purpose:      Check the plan file the model wrote (format: references/plan-file.md). It has to cover
 #               every end, check first what the change can break (IKEv2 fragmentation for a VPN, the
-#               clients and tools that log in for SSH and web admin), prove the negotiation from live
-#               output, undo every action, hold no key and stay short. Each command is looked for in the
-#               vendor quotes given with it; one that is not there is marked unverified here, never by
-#               the model.
+#               clients and tools that log in for SSH and web admin, SSL VPN before a FortiGate
+#               upgrade), prove the negotiation from live output, undo every action, hold no key and
+#               stay short. Each command is looked for in the vendor quotes given with it; one that is
+#               not there is marked unverified here, never by the model.
 # Usage:        plan, problems = plancheck.check(doc, head, methods, ends, devices, platforms, vendor)
 # Author:       G Talks Tech
 # Notes:        vendor(device) gives a findings._Vendor, so a quote is checked as a finding's quote is:
@@ -14,6 +14,7 @@
 # ============================================================
 import re
 
+import beforeupgrade
 import findings as fd
 import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
 import releases
@@ -22,8 +23,8 @@ from vpnproof import hide_keys
 
 SECTIONS = {"pre_check": "Pre-check", "action": "Action", "post_check": "Post-check", "rollback": "Rollback"}
 OOB, UPGRADE, NEGOTIATED, REKEY, NOT_BACK = ("out_of_band", "upgrade", "negotiated", "after_rekey", "not_back")
-FRAGMENTATION, CLIENTS = "fragmentation", "clients"
-BELONGS = {OOB: "pre_check", FRAGMENTATION: "pre_check", CLIENTS: "pre_check", UPGRADE: "action",
+FRAGMENTATION, CLIENTS, REMOTE_USERS = "fragmentation", "clients", "remote_users"
+BELONGS = {OOB: "pre_check", FRAGMENTATION: "pre_check", CLIENTS: "pre_check", REMOTE_USERS: "pre_check", UPGRADE: "action",
            NEGOTIATED: "post_check", REKEY: "post_check", NOT_BACK: "rollback"}
 MAX_TEXT, MAX_COMMAND = 220, 250            # characters. A list of every SSH method fills more than 200
 MAX_LINES = 86                             # printed lines: two A4 or Letter pages in Chromium, header included
@@ -80,10 +81,19 @@ def _first_steps(use, ends, ml_kem):
                    f"rollback step needs: {f['turn_off']}" for e in ends for f in [e["ikev2_fragmentation"]] if f["state"] == OFF]
 
 
+def _upgrade_steps(ends):
+    """The check an upgrade needs where it can take something away (beforeupgrade.py)."""
+    return [f"pre_check: when upgrades holds {e['device']}, a step with check \"{REMOTE_USERS}\" for it, before the upgrade: see "
+            f"before_upgrade. Read {f['page']} and the release notes of the release in upgrades for {f['what']}. Give a command that "
+            f"shows {f['what']} today ({' or '.join(f['check_with'])}), and say in expect what has to be true before the upgrade"
+            for e in ends if e["before_upgrade"] and any(first for _, _, first in e["can"].values())
+            for f in [e["before_upgrade"]["facts"]]]
+
+
 def must_have(use, ends, ml_kem):
     """What the plan has to hold, for the first pass. ml_kem: whether ML-KEM is one of the methods to pick from."""
     both = " and ".join(sorted(e["device"] for e in ends))
-    rows = [f"pre_check: a step with check \"{OOB}\" for {both}", *_first_steps(use, ends, ml_kem),
+    rows = [f"pre_check: a step with check \"{OOB}\" for {both}", *_first_steps(use, ends, ml_kem), *_upgrade_steps(ends),
             f"post_check: a step with check \"{NEGOTIATED}\" for {both}, with a command that shows live output"]
     if use == "vpn":
         rows.append(f"post_check: a step with check \"{REKEY}\"")
@@ -225,7 +235,7 @@ class _Check:
         device, check = v.get("device"), v.get("check")
         out = {"device": device, "check": check, "do": self.text(v.get("do"), where), "commands": [],
                "expect": self.text(v.get("expect"), f"{where}, expect", required=section == "post_check" or check in (
-                   FRAGMENTATION, CLIENTS)), "undoes": []}
+                   FRAGMENTATION, CLIENTS, REMOTE_USERS)), "undoes": []}
         if device not in self.ends:
             self.bad(where, f"device is not one of: {', '.join(self.ends)}")
             return out
@@ -422,6 +432,7 @@ class _Check:
                 out.append({"device": n, "from": e["release"], "to": to.strip(), "checked": checked})
         ups = {u["device"] for u in out}
         self._need(steps, UPGRADE, ups, "the upgrade that has to come first")
+        self._remote_users(ups, steps)
         first_change = next((i for i, s in enumerate(steps["action"]) if s["check"] != UPGRADE), len(steps["action"]))
         for i, s in enumerate(steps["action"]):
             if s["check"] == UPGRADE and i > first_change:
@@ -429,6 +440,16 @@ class _Check:
             if s["check"] == UPGRADE and s["device"] not in ups and s["device"] in self.ends:
                 self.bad(f"action step {i + 1}", f"name the release for {s['device']} in upgrades")
         return out
+
+    def _remote_users(self, upgraded, steps):
+        """An upgrade that can take a remote access VPN away is checked first, on each device where it is in use or not known."""
+        for n in [n for n in self.ends if n in upgraded and self.ends[n]["before_upgrade"]]:
+            facts = self.platform[n]["before_upgrade"]
+            self._need(steps, REMOTE_USERS, [n], f"the upgrade can take {facts['what']} away, so look at who uses it first")
+            for i, s in enumerate(steps["pre_check"], 1):
+                if s["device"] == n and s["check"] == REMOTE_USERS and not self._sets(s, facts["command"]):
+                    self.bad(f"pre_check step {i}", f"it needs a command that shows {facts['what']}: "
+                                                    f"{' or '.join(facts['check_with'])}")
 
     def mark(self, steps):
         """Give each command its source, or mark it unverified. Returns (sources shown, unverified)."""
@@ -514,5 +535,6 @@ def check(doc, head, methods, ends, devices, platforms, vendor):
                                  for rows in steps.values() for s in rows])
     return {"method": doc["method"], "outage": outage, "steps": steps, "upgrades": ups, "sources": sources,
             "unverified": unverified, "ends": list(c.ends),
+            "before_upgrade": [c.ends[u["device"]]["before_upgrade"] for u in ups if c.ends[u["device"]]["before_upgrade"]],
             "fragmentation": bool(c.on_first), "fragmentation_off": [n for n in c.on_first if c.on_first[n] == OFF],
             "key": head["use"] == "vpn" or bool(re.search(r"<(NEW|OLD)-KEY>|\b(shared|secret|new) key\b", words))}, []

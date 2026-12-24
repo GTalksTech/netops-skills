@@ -69,6 +69,10 @@ where 35 to 37 are ML-KEM and numbers from 1024 up are for private use.
   `set source-interface` are there. `set status` is on by default, so read the full file. `set tls-groups`
   holds its key exchange groups. Some models lack this section. The script does not list it in `vpns`:
   add an entry with a name of your own, and quote `set tls-groups` for both key exchanges.
+- An upgrade can take SSL VPN away: newer releases remove tunnel mode and do not convert its settings
+  ([Fortinet](https://community.fortinet.com/fortigate-3/technical-tip-ssl-vpn-support-on-fortigate-models-189872)). The script
+  reads whether it is in use and says so in `check_first`. Don't repeat it in `how`. Tunnel mode is `set tunnel-mode enable` in
+  `vpn ssl web portal`. It is off by default, so `show.txt` can show that it is on, never that it is off.
 - Not in use needs every one of these empty or off. Give an `absent` entry with the text `edit` for both
   phase 1 files, and the SSL VPN line that shows it is off.
 
@@ -151,6 +155,9 @@ diagnose vpn ike gateway list | grep 'name:\|addr:\|status:\|PQC-KEM\|PPK:'
   ([Fortinet, IKE fragmentation](https://community.fortinet.com/fortigate-3/technical-tip-ikev1-and-ikev2-fragmentation-101671)).
   Turn it on with `set fragmentation enable` in the same phase 1 entry. Both peers have to support it. Check it with
   `show full-configuration vpn ipsec phase1-interface | grep 'edit\|fragmentation'` *(unverified)*.
+- Before an upgrade, `before_upgrade` says whether SSL VPN is in use. When it is, or when that is not known, the plan needs a
+  `remote_users` pre-check (see the plan file's section). Read the release notes of the release in `upgrades`, under special
+  notices, and never say from memory which release removed what. Newer releases call the web mode Agentless VPN.
 - SSH: `set ssh-kex-algo` replaces the whole list *(unverified)*. Put the `mlkem` name first and keep every name that is there
   today.
 - Stopgap: `set ppk require` demands the key. The proof is `PPK: yes` in the gateway list

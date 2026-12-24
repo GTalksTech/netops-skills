@@ -29,8 +29,9 @@ def ws(tmp_path):
     return tmp_path
 
 
-def test_the_key_is_complete():
-    key = g.key()
+@pytest.mark.parametrize("name", ["newcomer", "company"])
+def test_the_key_is_complete(name):
+    key = g.key(name)
     assert set(key["questions"]) == {p["question"] for p in key["points"].values()} and len(key["points"]) >= 40
     assert all(p["says"] for p in key["points"].values())
 
@@ -74,7 +75,7 @@ def test_the_rule_for_check_2(ws, skill, plain, passes):
 
 
 def test_the_checklist_arm_is_shown_and_does_not_decide(ws, monkeypatch, capsys, tmp_path):
-    monkeypatch.setattr(g, "key", lambda: {"questions": dict.fromkeys(("uses", "affected", "first", "fix"), "q"), "points": POINTS})
+    monkeypatch.setattr(g, "key", lambda name: {"questions": dict.fromkeys(("uses", "affected", "first", "fix"), "q"), "points": POINTS})
     arms = {}
     for arm, n in (("skill", 20), ("plain", 10), ("checklist", 20)):
         d = arms[arm] = tmp_path / arm
@@ -85,3 +86,16 @@ def test_the_checklist_arm_is_shown_and_does_not_decide(ws, monkeypatch, capsys,
     assert g.main(["compare", *args]) == 0
     out = capsys.readouterr().out
     assert "Check 2 passed" in out and "checklist 3" in out
+
+
+def test_points_known_to_help_the_skill_are_also_reported_without(monkeypatch, capsys, tmp_path):
+    points = {**POINTS, "fix-4": {**POINTS["fix-4"], "known": True}}
+    monkeypatch.setattr(g, "key", lambda name: {"questions": dict.fromkeys(("uses", "affected", "first", "fix"), "q"), "points": points})
+    for arm, n in (("skill", 20), ("plain", 19)):
+        (tmp_path / arm).mkdir()
+        (tmp_path / arm / "reply.md").write_text("Turn on ML-KEM", encoding="utf-8")
+        (tmp_path / arm / "marks.json").write_text(json.dumps(marks(n)), encoding="utf-8")
+    assert g.main(["compare", "--key", "company", "--skill", *[str(tmp_path / "skill")] * 3, "--plain", *[str(tmp_path / "plain")] * 3]) == 0
+    out = capsys.readouterr().out
+    assert out.index("Without the points known to help the skill (fix-4)") < out.index("With the points known to help") < out.index("Check 2 passed")
+    assert "19 / 19" in out and "20 / 20" in out

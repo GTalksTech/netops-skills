@@ -145,10 +145,15 @@ def test_each_top_item_has_its_next_step_and_the_key_a_change_plan_takes(two_vpn
     assert all(not k.startswith("certificates") for i in two_vpns["top_five"] for k in i["keys"])
 
 
-def test_the_page_says_how_many_things_it_left_out_and_the_workbook_has_them(make, audit):  # noqa: F811
-    peers = [f"203.0.113.{n}" for n in range(101, 117)]
-    router = cisco(HQ, A, [(n, p, f"10.8.0.{n}") for n, p in enumerate(peers, 1)], pq=False)
-    code, got = audit(make(hq_rtr=router), *[end(HQ, f"Tunnel{n} to {p}", **OFF) for n, p in enumerate(peers, 1)])
+def test_the_page_says_how_many_things_it_left_out_and_the_workbook_has_them(make, audit, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(lab.readiness.pqcreport, "MAX_VPNS", 12)
+    far = {f"spoke-{n:02}": f"203.0.113.{n}" for n in range(1, 17)}         # settings that do not match: one item for each VPN
+    hub = cisco(HQ, A, [(n, ip, f"10.8.{n}.1") for n, ip in enumerate(far.values(), 1)], pq=False)
+    odd = {**OFF, "settings_match": {"answer": "no", "why": "one end offers group 14 only"}}
+    code, got = audit(make(hq_rtr=hub, **{name.replace("-", "_"): cisco(name, ip, [(10, A, f"10.8.{n}.2")], pq=False)
+                                         for n, (name, ip) in enumerate(far.items(), 1)}),
+                      *[end(HQ, f"Tunnel{n} to {ip}", **odd) for n, ip in enumerate(far.values(), 1)],
+                      *[end(name, f"Tunnel10 to {A}", **odd) for name in far])
     assert code == 0, got
     listed = [i["what"] for i in got["after_those"] if i["what"] in section(got, "After those")]
     left = got["more_to_do"] - len(listed)

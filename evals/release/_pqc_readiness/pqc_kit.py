@@ -6,9 +6,9 @@
 #               file to fill in, for a checklist run the skill's list of uses and states, and for a skill run a copy
 #               of the skill without its tests. Hand the run only that folder.
 # Usage:        python pqc_kit.py CASE DEST [--arm skill|plain|checklist]
-#               CASE: lab, missing, support, audit or newcomer. DEST: a new folder outside this repo. --arm plain is for
-#               support, audit and newcomer, the cases that compare the skill with a plain prompt; --arm checklist
-#               is for newcomer.
+#               CASE: lab, missing, support, audit, newcomer or company. DEST: a new folder outside this repo. --arm plain is for
+#               support, audit, newcomer and company, the cases that compare the skill with a plain prompt; --arm
+#               checklist is for newcomer and company.
 # Exit:         1 when anything of an answer key or a test would reach DEST (the folder is then removed), 2 for
 #               a DEST that can't be used.
 # Author:       G Talks Tech
@@ -16,7 +16,7 @@
 #               by stage_suite.py). The other networks are hand-written, in networks/. The snapshot is dated an
 #               hour ago. Every arm of a case gets the same files, answer format and request; the skill's prompt has
 #               one more paragraph, which says where the skill is and how to answer its questions. newcomer uses
-#               the network of audit.
+#               the network of audit. company asks the same question about 40 devices, which make_company.py writes.
 # Dependencies: standard library only
 # ============================================================
 import argparse
@@ -25,11 +25,14 @@ import json
 import re
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "_vuln_scan"))
 from workspace import FX, LAB  # noqa: E402
+sys.path.insert(0, str(HERE))
+import make_company  # noqa: E402
 
 ROOT = HERE.parents[2]                      # the repo; in a staged suite, the folder around the plugin copy
 KEYS = ROOT / "evals" / "network-pqc-readiness"
@@ -39,8 +42,9 @@ if not PLUGIN.is_dir():                     # staged by stage_suite.py: this sui
 SKILL = "skills/network-pqc-readiness"
 SHIPPED = (".claude-plugin", "lib", SKILL, "skills/network-snapshot")      # what the skill runs with
 LEFT_OUT = ("tests", "evals", "research", "__pycache__", ".pytest_cache")
-CASES = ("lab", "missing", "support", "audit", "newcomer")
-COMPARED = ("support", "audit", "newcomer")  # the cases with a plain arm
+CASES = ("lab", "missing", "support", "audit", "newcomer", "company")
+COMPARED = ("support", "audit", "newcomer", "company")  # the cases with a plain arm
+ASKS_NEWCOMER = ("newcomer", "company")     # the cases with a newcomer's question, and so a checklist arm
 NETWORK = {"newcomer": "audit"}             # the folder in networks/, where it is not the case's own name
 USES = {"cisco_ios": ("vpn", "ssh"), "fortinet": ("vpn", "ssh", "web_admin")}
 
@@ -75,11 +79,11 @@ REPLY = {"lab": "Then give me your summary, and save the same text as ./reply.md
          "missing": "Then give me your summary, and save the same text as ./reply.md.",
          "support": "Tell me when ./answers.json is complete.",
          "audit": "Tell me when ./audit.json is complete.",
-         "newcomer": "Then give me your answer, and save the same text as ./reply.md."}
+         **dict.fromkeys(ASKS_NEWCOMER, "Then give me your answer, and save the same text as ./reply.md.")}
 
 
 def prompt(case, arm):
-    parts = [{"support": SUPPORT, "audit": WHOLE_AUDIT, "newcomer": NEWCOMER}.get(case, AUDIT), FILES,
+    parts = [{"support": SUPPORT, "audit": WHOLE_AUDIT, **dict.fromkeys(ASKS_NEWCOMER, NEWCOMER)}.get(case, AUDIT), FILES,
              *{"skill": [USE_SKILL], "checklist": [CHECKLIST]}.get(arm, []), REPLY[case]]
     return "\n\n".join(parts) + "\n"
 
@@ -91,7 +95,8 @@ def refused(name):
                 "harlan-rtr-01": sa, "quincy-rtr-01": sa, "ovando-rtr-01": sa,
                 "weldon-fw-01": ["show full-configuration vpn ssl settings", "show full-configuration system ssh-config"]}},
             "missing": {"failed": {"cedar-sw-03": "TCP connection to device failed (timed out)"},
-                        "commands": {"cedar-rtr-03": ["show ip ssh", "show crypto ikev2 sa detail", "show crypto ipsec sa detail"]}}
+                        "commands": {"cedar-rtr-03": ["show ip ssh", "show crypto ikev2 sa detail", "show crypto ipsec sa detail"]}},
+            "company": {"failed": make_company.FAILED, "commands": make_company.REFUSED}
             }.get(name, {"failed": {}, "commands": {}})
 
 
@@ -105,7 +110,15 @@ def devices(case):
     """[(name, device_type)] in the inventory of a case."""
     if case == "lab":
         return list(LAB.items())
+    if case == "company":
+        with tempfile.TemporaryDirectory() as tmp:
+            text = (make_company.make(Path(tmp) / "net") / "inventory.yaml").read_text(encoding="utf-8")
+        return _listed(text)
     text = (HERE / "networks" / NETWORK.get(case, case) / "net" / "inventory.yaml").read_text(encoding="utf-8")
+    return _listed(text)
+
+
+def _listed(text):
     return [(m.group(1), (re.search(r"device_type: (\w+)", m.group(0)) or [None, "cisco_ios"])[1])
             for m in re.finditer(r"- \{name: ([\w-]+),[^}]*\}", text)]
 
@@ -119,6 +132,8 @@ def build(case, dest, arm="skill", now=None, plugin=True):
             shutil.copytree(FX / "lab-v2" / name, net / "lab" / name)
         (net / "inventory.yaml").write_text(
             "devices:\n" + "".join(f"  - {{name: {n}, site: lab, device_type: {t}}}\n" for n, t in LAB.items()), encoding="utf-8")
+    elif case == "company":
+        make_company.make(net)
     else:
         shutil.copytree(HERE / "networks" / NETWORK.get(case, case) / "net", net)
     not_read = refused(NETWORK.get(case, case))
@@ -148,7 +163,7 @@ def build(case, dest, arm="skill", now=None, plugin=True):
 
 
 # ---------- nothing of a key may reach a run ----------
-KEY_FILES = re.compile(r"-key\.ya?ml$|^pqc_(grade|kit)\.py$|^test_|^graders$|^case\.yaml$")
+KEY_FILES = re.compile(r"-key\.ya?ml$|^(pqc_(grade|kit)|newcomer_grade|make_company)\.py$|^test_|^graders$|^case\.yaml$")
 POST_QUANTUM = re.compile(r"post-quantum|ml-?kem|\bpqc\b")
 
 
@@ -199,8 +214,8 @@ def main(argv=None):
         build(a.case, dest, plugin=False)
         (dest / "prompt.txt").unlink()
         return 0
-    if a.arm == "plain" and a.case not in COMPARED or a.arm == "checklist" and a.case != "newcomer":
-        ap.error(f"only {', '.join(COMPARED)} have a plain arm, and only newcomer a checklist arm")
+    if a.arm == "plain" and a.case not in COMPARED or a.arm == "checklist" and a.case not in ASKS_NEWCOMER:
+        ap.error(f"only {', '.join(COMPARED)} have a plain arm, and only {' and '.join(ASKS_NEWCOMER)} a checklist arm")
     if dest == ROOT or ROOT in dest.parents:
         ap.error(f"{dest} is inside the repo, where a run could read the answer keys")
     if dest.exists():

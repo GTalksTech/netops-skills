@@ -34,12 +34,17 @@ one JSON mapping with two lists. The model, page and release in the example are 
 
 ## findings: one entry per use
 
-Every device in `devices` needs an answer for every use in its `answer_for`. A missing one is
-rejected.
+Every device in `devices` needs an answer for every use in its platform's `look_in`, which lists the
+commands that show it and their file names. A missing one is rejected. What the script read on each device
+(`vpns`, `management`, `certificates`, `live_files`) is in the `first_pass` file, under `devices`.
+
+**One answer for several devices:** put a list `devices` in place of `device`, and the script checks the answer on
+each one's own files. Only for the same use, on the same release and the same product family, where the same line is
+saved on each. Never for a VPN. On a large network, write the file with a short script.
 
 | Field | Rule |
 |---|---|
-| `device`, `use` | Copied from the first pass. |
+| `device` or `devices`, `use` | Copied from the first pass. |
 | `name` | Only when one device has several of the same use: a short name for each, no two alike. |
 | `answer` | `found`, `not in use` or `unconfirmed`. |
 | `reasoning` | One or two plain sentences. Always required. It is shown in the report. |
@@ -147,7 +152,8 @@ You never rank. In the report's JSON `findings` is in order, and each has `rank`
 
 1. Unprotected links that cross the internet or a carrier, with data that must stay private for more than 5 years.
 2. Links set up for post-quantum encryption, but not completely or not confirmed. A VPN with ML-KEM in the first key
-   exchange at both ends and not in the data tunnel is here: the data tunnel's keys are made from the first exchange.
+   exchange at both ends and not in the data tunnel is here: the data tunnel's keys are made from the first exchange. So is
+   one with a post-quantum pre-shared key in place of ML-KEM.
 3. Other unprotected links that cross the internet or a carrier.
 4. Everything inside the network.
 5. Certificates and host keys, as their own list.
@@ -173,7 +179,8 @@ What the second pass prints also has:
 | Field | What it holds |
 |---|---|
 | `vpns` | Each VPN: `vpn` (its two ends), `today` (`Yes`, `Set up, not proven`, `Partly`, `No` or `Not known`) and `why`. |
-| `top_five`, `after_those` | What to do, in order: `what`, `when`, `next_step`, `how` (`{"device", "how"}`), `check_first`, `why`, `source_not_opened`, `status` and the `keys` of its findings. The same step for the same use on several devices is one item, and all missing output is one item. `more_to_do` counts `after_those`. Certificates and host keys are in neither. |
+| `findings`, `certificates` | Not printed: they are in the `json` file of `report`. |
+| `top_five`, `after_those` | What to do, in order: `what`, `when`, `next_step`, `how` (`{"device", "how"}`), `check_first`, `why`, `source_not_opened`, `status` and the `keys` of its findings. The same step for the same use on several devices, or for several VPNs on one platform, is one item, and all missing output is one item. `more_to_do` counts `after_those`. Certificates and host keys are in neither. |
 | `to_collect` | Each device with uses that wait for output: `uses` and `settle_with`. |
 
 ## support: three parts

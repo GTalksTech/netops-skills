@@ -39,9 +39,10 @@ user its `message`. When it names `/network-ops:network-setup`, start that skill
 `"error": "no_snapshot"`, take a snapshot with network-snapshot first.
 
 1. **First pass.** The first run asks where to keep its data: its own folder beside the snapshot repo
-   and outside git. Then it prints `"status": "judge"` with the devices, the uses to answer for, the
-   files to look in and the age of the snapshot. Tell the user how old the snapshot is. If it is days
-   old, suggest a new one with network-snapshot before you go on. When no device is covered it prints
+   and outside git. Then it prints `"status": "judge"` with a short list of the devices, the uses to answer for,
+   the files to look in and the age of the snapshot. The whole record of each device (`vpns`, `management`,
+   `certificates`, `supply`) is in the file `first_pass` names. Tell the user how old the snapshot is. If it is
+   days old, suggest a new one with network-snapshot before you go on. When no device is covered it prints
    `"status": "done"` at once: go to [Tell the user](#tell-the-user).
 2. **Your answers.** Read `findings_format`, then the `notes` of each platform listed. Read the saved
    files, look up support on the vendor's pages, and write `findings_file`. Where missing output would
@@ -127,7 +128,8 @@ them there for more. When a note says to delete a supplied file, that
 comes before everything, and never repeat what the file holds.
 
 1. **What on your network uses it?** The `verdict`, word for word. Then a table of `vpns`: both ends, `today` and
-   `why`. Then where SSH and web admin are on. Say that "set up" is not "proven in use".
+   `why`. With more than ten VPNs, give those with the same `today` and `why` one row that names every far end. Then
+   where SSH and web admin are on. Say that "set up" is not "proven in use".
 2. **What is affected, and what is not?** One or two sentences on why it matters now: traffic recorded today can be
    read later. Which VPNs that hits, then SSH and web admin. Then what to leave alone, by name ("No change needed"
    findings rest on shared keys), and that certificates and host keys come last, because a recording does not expose them.

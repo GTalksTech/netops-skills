@@ -104,6 +104,23 @@ What was done to keep the new check honest:
 - The states mean what the skill's own notes say they mean, and the 11 uses are the skill's list. Both arms read them
   in the format file, but the skill was built around them. Keep that in mind too.
 
+### Round 3: a company of 40 devices
+
+Rounds 1 and 2 used the ten devices of `networks/audit`. In round 2 a plain question reached the highest possible score there, so
+that network can't separate the two any more. Round 3 asks the same question, with the same rule, about a made-up company that
+`_pqc_readiness/make_company.py` writes: 40 devices, 16 sites and 17 VPNs. Case `company`, key
+`../network-pqc-readiness/company-key.yaml`, 52 points. Read a pass with these in mind:
+
+- It is a change of the test after a bad result. The size was chosen because a real network is that size, and because the skill has
+  a script to keep track of many devices.
+- The key was written before any run and before the skill's own script had read the network. Its author knows the skill and had read the
+  answers of rounds 1 and 2.
+- One point, `fix-older-routers`, is known to help the skill from round 2. It counts, and the result is also printed without it.
+- The skill's script was run on this network before round 3, with made-up answers and no vendor page. That showed four faults that any
+  large network has, and they were fixed before the first run: the first pass printed 213 KB, more than a tool shows; the same answer
+  had to be written once for every device; VPNs that need the same step filled the top five one by one; and a VPN
+  protected by a post-quantum pre-shared key, which the skill itself tells people to set up, was reported as not protected.
+
 ### The whole audit
 
 `networks/audit` has ten devices at five sites: three routers, four switches and three FortiGates, with six VPNs,
@@ -138,6 +155,8 @@ python3 evals/release/_pqc_readiness/pqc_kit.py newcomer /tmp/pqc/skill-1 --arm 
 python3 evals/release/_pqc_readiness/pqc_kit.py newcomer /tmp/pqc/plain-1 --arm plain    # and plain-2, plain-3
 ```
 
+For the 40 devices of round 3 the case is `company` in place of `newcomer`.
+
 ## Run it
 
 Start a new agent in that folder with the text of `prompt.txt` as its whole request. It needs files, `python3` and
@@ -159,6 +178,8 @@ python3 evals/network-pqc-readiness/newcomer_grade.py points                    
 python3 evals/network-pqc-readiness/newcomer_grade.py compare --skill /tmp/pqc/skill-1 /tmp/pqc/skill-2 /tmp/pqc/skill-3 \
   --plain /tmp/pqc/plain-1 /tmp/pqc/plain-2 /tmp/pqc/plain-3
 ```
+
+For round 3, add `--key company` to `points`, `score` and `compare`.
 
 For the second version, build with the case `audit` and grade with `pqc_grade.py audit` and `compare-audit`.
 

@@ -91,14 +91,24 @@ def network(tmp_path, extra=None, only=(LAB, "srx-01")):
 
 
 def command(monkeypatch, capsys, *argv):
-    """Run the skill's command. Returns (exit code, printed JSON or None, stderr)."""
+    """Run the skill's command. Returns (exit code, its JSON or None, stderr): what it prints, with the parts it only
+    writes to a file (the whole first pass, and each finding and certificate of the report)."""
     monkeypatch.setattr(sys, "argv", ["readiness.py", "run", *map(str, argv)])
     try:
         code = readiness.main()
     except SystemExit as e:
         code = e.code
     out, err = capsys.readouterr()
-    return code, json.loads(out) if out.strip() else None, err
+    return code, whole_answer(json.loads(out)) if out.strip() else None, err
+
+
+def whole_answer(got):
+    if got["status"] == "judge":
+        return {**got, **json.loads(Path(got["first_pass"]).read_text(encoding="utf-8"))}
+    if got["status"] == "done" and "json" in got.get("report", {}):
+        rep = json.loads(Path(got["report"]["json"]).read_text(encoding="utf-8"))
+        return {**got, **{k: rep[k] for k in ("findings", "certificates")}}
+    return got
 
 
 def source(quote, url):

@@ -18,6 +18,8 @@
 #               - A VPN with it in the first key exchange at both ends and not in the data tunnel is step 2. The keys
 #                 of the data tunnel are made from the first key exchange (SK_d: RFC 9370, section 2.2.2, and RFC 8784,
 #                 section 1), so a recording stays protected. What it lacks is a fresh exchange at each rekey.
+#               - A VPN without ML-KEM and with a post-quantum pre-shared key is step 2 too: that key goes into SK_d
+#                 (RFC 8784, section 3). Nothing saved shows that a session uses it.
 #               - Unconfirmed: a link whose read ends all have it configured is step 2 (its far end is what is
 #                 not known). Any other unconfirmed one ranks as unprotected. When it is not even known
 #                 whether a device has a VPN, nobody could be asked about it: step 3.
@@ -38,14 +40,17 @@ STEPS = {1: "Unprotected links that cross the internet or a carrier, with data t
          3: "Other unprotected links that cross the internet or a carrier",
          4: "Inside the network",
          5: "Certificates and host keys"}
-NONE, PART, OLD, OPEN, REKEY, SET = "none", "part", "old", "open", "rekey", "set"
-URGENCY = {NONE: 0, PART: 0, OLD: 0, OPEN: 1, REKEY: 2, SET: 3}
+NONE, PART, OLD, OPEN, REKEY, KEYED, SET = "none", "part", "old", "open", "rekey", "keyed", "set"
+PARTLY = (REKEY, KEYED, SET)                             # step 2: set up, not completely or not confirmed
+URGENCY = {NONE: 0, PART: 0, OLD: 0, OPEN: 1, REKEY: 2, KEYED: 3, SET: 3}
 PROTECTION = {NONE: "It has no post-quantum encryption yet.",
               PART: "Only one end, or only the data tunnel, has post-quantum encryption, which leaves the link unprotected.",
               OLD: "Live output shows it up without post-quantum encryption.",
               OPEN: "Whether it is protected is not settled, so it ranks as unprotected.",
               REKEY: "A recording made today stays protected, because the data tunnel's keys are made from the first key "
                      "exchange, which has ML-KEM. Its rekeys get no fresh post-quantum exchange.",
+              KEYED: "A post-quantum pre-shared key (PPK) is set in place of ML-KEM. It protects a recording made today when the "
+                     "session uses it, and nothing shows that it does.",
               SET: "Post-quantum encryption is set up, but nothing shows it is in use."}
 PRIVACY = {YES: "Its data must stay private for more than 5 years.",
            NOT_SURE: "Nobody is sure whether its data must stay private for more than 5 years, so it ranks as yes.",
@@ -62,6 +67,8 @@ def vpn_state(f):
     first = [e["phases"]["first_exchange"]["post_quantum"] for e in vpn["ends"] if e["phases"]]
     if fd.NOT_SET in said and fd.NOT_SET not in first and vpn["protected"] != "no":
         return REKEY
+    if fd.NOT_SET in first and nextstep.keyed(vpn):
+        return KEYED
     if fd.NOT_SET in said:
         return NONE if set(said) == {fd.NOT_SET} else PART
     if vpn["protected"] == "no":                # configured, and live output shows older encryption
@@ -86,10 +93,10 @@ def _place(f):
         f"What it crosses is not known ({crosses['why']}), so it ranks as crossing the internet."
     tie = (1 if crosses["answer"] == "unknown" else 0, URGENCY[protection])
     if not vpn:
-        return 2 if protection in (REKEY, SET) else 3, f"{where} {PROTECTION[protection]}", (0, *tie)
+        return 2 if protection in PARTLY else 3, f"{where} {PROTECTION[protection]}", (0, *tie)
     private = vpn["privacy"]["answer"]
     tie = ([YES, NOT_SURE, None, NO].index(private), *tie)
-    step = 2 if protection in (REKEY, SET) else 3 if private == NO else 1
+    step = 2 if protection in PARTLY else 3 if private == NO else 1
     return step, f"{where} {PROTECTION[protection]} {PRIVACY[private]}", tie
 
 

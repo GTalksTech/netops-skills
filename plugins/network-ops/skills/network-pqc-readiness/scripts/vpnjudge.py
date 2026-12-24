@@ -15,6 +15,7 @@
 import re
 
 import findings as fd
+import nextstep
 from devicefacts.mask import mask
 from vpnpairs import ANY_PEER, OFF, ON, UNKNOWN
 from vpnproof import ML_KEM, OLDER, PHASES, hide_keys, negotiated, sessions
@@ -393,10 +394,10 @@ class Vpns:
         return {"status": worst["status"], "lead": worst["lead"],
                 "settled_by": " ".join(x for x in (note, worst["settled_by"]) if x) or None}
 
-    @staticmethod
-    def _end_row(end, r):
+    def _end_row(self, end, r):
         """One end in the report. judged False: this run has no answer for it."""
         row = {"device": end["device"], "tunnel": end["tunnel"], "name": end["name"], "addresses": end["locals"],
+               "platform": (self.devices.get(end["device"]) or {}).get("platform"),
                "points_at": end["peers"] + end["names"], "ike_version": end["ike"], "pre_shared_key": end["ppk"], "judged": bool(r)}
         keys = ("answer", "status", "post_quantum", "phases", "support", "stopgap", "settled_by", "lead", "evidence", "absent",
                 "reasoning", "how")
@@ -435,6 +436,8 @@ class Vpns:
         off = any(p["first_exchange"]["post_quantum"] == fd.NOT_SET for p in phases)
         vpn["protected"] = "yes" if status["status"] == fd.CONFIRMED else \
             "no" if off or OLDER in [v["method"] for v in vpn["live"].values()] else "unknown"
+        if off and nextstep.keyed(vpn):             # no ML-KEM, but a pre-shared key that protects it when a session uses it
+            vpn["protected"] = "unknown"
         vpn["may_fall_back"] = any(p["fallback"] for r in got if r["phases"] for p in r["phases"].values())
         vpn["stopgap"] = self._stopgap(got, vpn["far_end"], reject)
         vpn["mismatch"] = next((r["mismatch"] for r in got if r.get("mismatch")), None)

@@ -16,7 +16,7 @@ from datafolder import FolderError  # noqa: F401
 
 BLOCK, KEY = "pqc_readiness", "folder"
 ANSWER = "--folder"
-FINDINGS, REPORTS = "findings.json", "reports"
+FINDINGS, FIRST_PASS, REPORTS = "findings.json", "first-pass.json", "reports"
 
 
 def default(repo):

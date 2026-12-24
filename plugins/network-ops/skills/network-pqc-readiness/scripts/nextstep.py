@@ -47,6 +47,16 @@ def unopened(f):
     return [u for u, checked in out.items() if not checked] if not any(out.values()) else []
 
 
+def keyed(vpn):
+    """How a post-quantum pre-shared key (PPK) is set where ML-KEM is not: "required", "optional", or None. Set at both ends
+    it is used whatever each end allows, so "optional" is said only when one end is known (RFC 8784, section 3)."""
+    ends = [e for e in vpn["ends"] if e["judged"]]
+    states = [e["pre_shared_key"]["state"] for e in ends]
+    if not ends or any(s not in ("required", "optional") for s in states) or any(e["ike_version"] == 1 for e in ends):
+        return None
+    return "required" if len(ends) == 2 or "required" in states else "optional"
+
+
 def _missing(end):
     """Which key exchange of a VPN end still lacks ML-KEM, in words."""
     off = [p for p, v in (end.get("phases") or {}).items() if v["post_quantum"] == fd.NOT_SET]
@@ -132,6 +142,11 @@ def _vpn(f):
         return NOW, (f"This VPN uses IKEv1, which can't carry ML-KEM. If it logs in with a shared key, agree on a new one{who} now, long and "
                      "random: IKEv1 mixes that key into the encryption, so a strong one holds against a quantum computer. Then move both "
                      "ends to IKEv2 together with ML-KEM or " + PPK + ". IKEv2 on its own would be weaker than what you have.")
+    if off and keyed(vpn):
+        judged = [e for e in ends if e["phases"] and e["support"]]
+        later = f" Later: {_direct(judged, True)[1]}" if judged else ""
+        return PROVE, (f"{PPK[0].upper() + PPK[1:]} is set at {names([e['device'] for e in ends])}, and it protects the data when a "
+                       f"session uses it. Check on a live session that it does.{later}")
     if off and any(e["support"] for e in ends):
         when, text = _direct([e for e in ends if e["phases"] and e["support"]], True)
         if when in (WAIT, LOOK, ASK):

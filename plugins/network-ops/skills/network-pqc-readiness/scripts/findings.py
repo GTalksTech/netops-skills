@@ -61,8 +61,14 @@ def _dicts(v):
 
 
 def _entries(v):
-    """[(the entry's name in a rejection, entry)] of a list in the findings file."""
-    return [(x.get("device") if isinstance(x.get("device"), str) else None, x) for x in _dicts(v)]
+    """[(the entry's name in a rejection, entry)] of a list in the findings file. An entry with a devices list is
+    one answer for each of them, checked on each one's own saved files."""
+    out = []
+    for x in _dicts(v):
+        many = x.get("devices")
+        many = [n for n in many if isinstance(n, str)] if isinstance(many, list) and "device" not in x else []
+        out += [(n, {**x, "device": n}) for n in many] or [(x.get("device") if isinstance(x.get("device"), str) else None, x)]
+    return out
 
 
 # ---------- saved output ----------

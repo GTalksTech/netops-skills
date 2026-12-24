@@ -106,7 +106,7 @@ def audit(monkeypatch, capsys):
     lab.serve(monkeypatch)
 
     def run(repo, *findings, **kw):
-        names = {f["device"] for f in findings} | {d.name for d in (repo / "hq").iterdir()}
+        names = {f["device"] for f in findings if "device" in f} | {d.name for d in (repo / "hq").iterdir()}
         pairs = [{"device": n, "first_release": "nothing found", "pages_checked": [PAGE if n.startswith("fw") else lab.SSH_PAGE]}
                  for n in sorted(names)]
         return lab.audit(monkeypatch, capsys, repo, *findings, releases=kw.pop("releases", pairs), **kw)

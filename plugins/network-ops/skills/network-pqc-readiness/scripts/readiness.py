@@ -16,7 +16,8 @@
 #               python readiness.py plan [--repo DIR | --network NAME] [--item KEY] [--written]
 #                                       (a change plan for one finding of the last report)
 # Output:       One JSON document on stdout. status: question, judge, rejected or done (plan: see
-#               changeplan.py).
+#               changeplan.py). judge and done print a short version: the whole of it is in the file first_pass
+#               names, and in report.json (shorter).
 #               Exit code: 0; 1 findings rejected; 2 bad arguments, inventory or folder; 3 a
 #               missing prerequisite (packages, snapshot repo, inventory, a first snapshot), with one JSON
 #               line on stderr (lib/prereq).
@@ -72,8 +73,9 @@ import vpnproof  # noqa: E402
 import snapshotrepo  # noqa: E402  (after pluginlib, which puts it on the path)
 
 FORMAT = HERE.parent / "references" / "findings-file.md"
-HOW = ("Read findings_format and each platform's notes. For every device answer every use in its answer_for from the "
-       "saved files in its folder, and every device with check_release true its model and release. Write them all to "
+HOW = ("Read findings_format and each platform's notes. devices is a short list: first_pass has the whole record of each, under "
+       "devices, with its VPN ends, management, certificates and live output. Read that a few devices at a time. For every device "
+       "answer every use in its platform's look_in from the saved files in its folder, and every device with check_release true its model and release. Write them all to "
        "findings_file, replacing any older one, then run the same command with --judged added.")
 HOW_AGAIN = ("Nothing was reported. Correct each rejected answer in the findings file from the saved output or the "
              "vendor's page, or answer unconfirmed when nothing settles it. Then run the same command again.")
@@ -148,11 +150,15 @@ def run(args, loc):
     here = {d["platform"]: platforms[d["platform"]] for d in covered}
     pages = vendorpages.Pages(folder["path"], [x for p in platforms.values() for x in p["vendor_domains"]], now.date())
     findings_file = folder["path"] / pqcfolder.FINDINGS
+    said = {}                               # the same note on many devices is said once
+    for d in covered:
+        for n in d["notes"]:
+            said.setdefault(n, []).append(d["name"])
     common = {**snapshotrepo.report_fields(loc), "folder": str(folder["path"]), "folder_chosen_by": folder["chosen_by"],
               "snapshot": pqcdevices.snapshot_age(repo, covered + others, now), "not_covered": others,
               "uses_not_covered": {p["name"]: [u for u in uses if u not in p["uses"]] for p in here.values()},
               "missing_output": audit.report(covered),
-              "notes": folder["notes"] + notes + [f"{d['name']}: {n}" for d in covered for n in d["notes"]]
+              "notes": folder["notes"] + notes + [f"{nextstep.names(on, 5)}: {n}" for n, on in said.items()]
               + [f"{d['name']}: {d['supply']['problem']}" for d in covered if d["supply"] and d["supply"]["problem"]]}
     if covered and not judged:
         for d in covered:
@@ -219,6 +225,39 @@ def run(args, loc):
             "after_those": todo[pqcsummary.TOP:], "more_to_do": len(todo[pqcsummary.TOP:]), **{k: v for k, v in rep.items() if k != "use_titles"}}, 0
 
 
+def shorter(doc):
+    """What is printed: tools cut long output off, and forty devices make 200 KB. The first pass is kept whole in first_pass
+    and prints one row per device; the last pass is whole in report.json and prints everything but each finding and certificate."""
+    if doc["status"] == "judge":
+        whole = Path(doc["folder"]) / pqcfolder.FIRST_PASS
+        whole.parent.mkdir(parents=True, exist_ok=True)
+        whole.write_text(json.dumps(doc, indent=1), encoding="utf-8")
+        look_in, rows = {}, []
+        for d in doc["devices"]:
+            files = [x for a in d["answer_for"] for x in a["look_in"]]
+            look_in[d["platform"]] = {a["use"]: {x["command"]: x["file"] for x in a["look_in"]} for a in d["answer_for"]}
+            rows.append({**{k: d[k] for k in ("name", "platform", "model", "release", "check_release", "folder")},
+                         "vpns": len(d["vpns"]), **({"asked_output": d["asked_output"]} if d["asked_output"] else {}),
+                         "not_saved": list(dict.fromkeys(x["command"] for x in files if not x["saved"]))})
+        return {"status": "judge", "how": doc["how"], "first_pass": str(whole), **{k: v for k, v in doc.items() if k != "how"},
+                "platforms": {k: {**p, "look_in": look_in.get(k, {})} for k, p in doc["platforms"].items()}, "devices": rows,
+                "snapshot": {k: v for k, v in doc["snapshot"].items() if k != "devices"}}
+    if doc["status"] == "done":
+        return {k: v for k, v in doc.items() if k not in ("findings", "certificates")}
+    return doc
+
+
+def _shown(doc):
+    """JSON with one line for each row of a list, so a person can still read it."""
+    def value(v):
+        if isinstance(v, list) and any(isinstance(x, dict) for x in v):
+            return "[\n  " + ",\n  ".join(json.dumps(x) for x in v) + "\n ]"
+        if isinstance(v, dict) and any(isinstance(x, dict) for x in v.values()):
+            return "{\n  " + ",\n  ".join(f"{json.dumps(k)}: {json.dumps(x)}" for k, x in v.items()) + "\n }"
+        return json.dumps(v)
+    return "{\n " + ",\n ".join(f"{json.dumps(k)}: {value(v)}" for k, v in doc.items()) + "\n}"
+
+
 def plan(args, loc):
     """One pass of the change plan for one finding. Returns (JSON document, exit code)."""
     inventory = load_inventory(loc["path"])
@@ -266,7 +305,7 @@ def main():
         doc, code = (plan if args.action == "plan" else run)(args, loc)
     except (ValueError, pqcfolder.FolderError) as e:
         ap.exit(2, f"readiness.py {args.action}: {e}\n")
-    print(json.dumps(doc, indent=1))
+    print(_shown(shorter(doc)))
     return code
 
 

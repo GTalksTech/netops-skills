@@ -12,10 +12,14 @@
 #               - Certificates and host keys never fill the top five, also when it has room: they are their
 #                 own list, and nothing recorded today is exposed by them later.
 #               - The same step for the same use on several devices is one thing to do, in the place of its
-#                 first finding. A VPN is always its own.
+#                 first finding. So are VPNs with the same step on the same platform: twelve branches that need one
+#                 setting are one job, and would hide every other job in the top five. A VPN whose two ends do not
+#                 match is its own item, because it has to be checked first.
 #               - A device whose model never ran its release comes first, as one item: nothing else about it
 #                 counts until that is right.
 # ============================================================
+import re
+
 import findings as fd
 import nextstep
 import pqcrank
@@ -45,6 +49,12 @@ def devices(f):
 
 
 # ---------- the VPNs ----------
+def _keyed(vpn):
+    ends = names([e["device"] for e in vpn["ends"] if e["judged"]])
+    return f"A post-quantum pre-shared key (PPK) is set at {ends}, in place of ML-KEM. No saved output shows a session that uses it" + (
+        ", and a far end without it can still connect" if nextstep.keyed(vpn) == "optional" else "")
+
+
 def vpn_table(findings):
     """One row for each VPN: {vpn, today, why, when}. today: whether post-quantum encryption protects it."""
     out = []
@@ -59,6 +69,7 @@ def vpn_table(findings):
         lacks = [e["device"] for e in vpn["ends"] if e["phases"] and e["phases"]["data_tunnel"]["post_quantum"] == fd.NOT_SET]
         today, why = {
             None: ("Yes", "Live output shows ML-KEM in use"),
+            pqcrank.KEYED: ("Set up, not proven", _keyed(vpn)),
             pqcrank.SET: ("Set up, not proven", "ML-KEM is set up" + (" at both ends" if len(first) == 2 else "")
                           + ", and no saved output shows a session that uses it"),
             pqcrank.REKEY: ("Partly", f"ML-KEM is in the first key exchange. The data tunnel lacks its own at {names(lacks)}"),
@@ -95,7 +106,9 @@ def verdict(checked, covered, gaps):
         return f"No use of encryption was found {where}" + (
             ", but parts of the network were not checked, so this is no all-clear." if gaps else
             "; this audit may not have found every use.")
+    keyed = [f for f in used if f.get("vpn") and f["status"] in TO_CHANGE and pqcrank.vpn_state(f) == pqcrank.KEYED]
     change, confirm = (sum(f["status"] in s for f in used) for s in (TO_CHANGE, TO_CONFIRM))
+    change, confirm = change - len(keyed), confirm + len(keyed)         # set up another way, and not proven
     if change or confirm:
         left = [f"{change} still {'has' if change == 1 else 'have'} to change"] if change else []
         left += [f"{confirm} could not be confirmed"] if confirm else []
@@ -108,9 +121,49 @@ def verdict(checked, covered, gaps):
 
 
 # ---------- the top five ----------
+def _ends(f):
+    """The two ends of a VPN in words: devices, or a far end's address."""
+    ends, far = [e["device"] for e in f["vpn"]["ends"]], f["vpn"]["far_end"]
+    return ends if len(ends) == 2 else ends + [(far and far["address"]) or "an unknown far end"]
+
+
+def _slots(f):
+    """(next_step with each run of this VPN's own ends as @, those runs): two VPNs with the same text need the same."""
+    own = "|".join(re.escape(d) for d in sorted(set(_ends(f)), key=len, reverse=True))
+    run, found = rf"(?<![\w.-])(?:{own})(?![\w-])", []
+
+    def slot(m):
+        found.append(re.findall(run, m.group(0)))
+        return "@"
+    return re.sub(rf"{run}(?: and {run})*", slot, f["next_step"]), found
+
+
+def _step(found):
+    """The next step of an item, naming every device it is for."""
+    if len(found) == 1 or not found[0].get("vpn"):
+        return found[0]["next_step"]
+    text, runs = _slots(found[0])[0], [_slots(f)[1] for f in found]
+    for places in zip(*runs):
+        text = text.replace("@", names([d for p in places for d in p], 8), 1)
+    return text
+
+
+def _why(found):
+    """The reasons the findings of an item share, or what their step means."""
+    said = [re.split(r"(?<=[.!?]) ", f["rank_reason"]) for f in found]
+    shared = [s for s in said[0] if all(s in other for other in said)]
+    return " ".join(shared) or f"{pqcrank.STEPS[found[0]['rank_step']]}."
+
+
 def _title(found, titles):
     f = found[0]
     use = titles[f["use"]]
+    if f.get("vpn") and len(found) > 1:
+        pairs = [_ends(x) for x in found]
+        hub = next((d for d in pairs[0] if all(d in p for p in pairs)), None)
+        if hub:
+            return f"{len(found)} VPNs, from {hub} to {names([next(d for d in p if d != hub) for p in pairs], 12)}"
+        return f"{len(found)} VPNs: " + "; ".join(" and ".join(p) for p in pairs)
     if f.get("vpn"):
         ends = [e["device"] for e in f["vpn"]["ends"]]
         if len(ends) == 2:
@@ -166,21 +219,22 @@ def top_items(findings, wrong_pairs, titles):
     for f in findings:
         if not f["rank"] or f["use"] == "certificates" or f["next_step"] == fd.FIX_PAIR:
             continue
-        same = nextstep.COLLECT if f["when"] == nextstep.COLLECT else f["vpn"]["id"] if f.get("vpn") else (
-            f["use"], f["status"], f["rank_step"], f["next_step"], f["lead"])
+        same = nextstep.COLLECT if f["when"] == nextstep.COLLECT else (f["use"], f["status"], f["rank_step"], f["next_step"], f["lead"])
+        if f.get("vpn") and same != nextstep.COLLECT:
+            same = f["vpn"]["id"] if _mismatch(f) else (
+                f["status"], f["rank_step"], _slots(f)[0], *sorted({e["platform"] or "" for e in f["vpn"]["ends"]}))
         groups.setdefault(same, []).append(f)
     for same, found in groups.items():
-        reasons = {f["rank_reason"] for f in found}
-        step, collect = found[0]["rank_step"], same == nextstep.COLLECT
+        collect = same == nextstep.COLLECT
         rows = to_collect(found, titles) if collect else []
         items.append({"what": f"Collect missing output from {names([r['device'] for r in rows])}" if collect else _title(found, titles),
                       "status": found[0]["status"], "when": found[0]["when"],
                       "next_step": (f"{_n(len(found), 'use')} of encryption could not be settled without it. The audit can ask for "
                                     "the read-only commands and network-snapshot runs them." if len(found) > 1 or not rows else
-                                    found[0]["next_step"]) if collect else found[0]["next_step"],
+                                    found[0]["next_step"]) if collect else _step(found),
                       "how": [] if collect else _hows(found), "check_first": _mismatch(found[0]),
                       "source_not_opened": any(nextstep.unopened(f) for f in found),
                       "why": "It is not known yet whether anything there has to change." if collect else
-                      found[0]["rank_reason"] if len(reasons) == 1 else f"{pqcrank.STEPS[step]}.",
+                      _why(found),
                       "keys": [f["key"] for f in found], "findings": found})
     return items

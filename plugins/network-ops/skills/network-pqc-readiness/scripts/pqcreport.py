@@ -57,7 +57,7 @@ SAFELY = ("Before you change a VPN: have a way in to the far end that does not u
           "to go back. Afterwards, check on a live session that ML-KEM or the PPK is really in use")
 FINE = "They rest on keys or passwords that both ends already share, and a quantum computer does not break those this way"
 NONE = "None."
-MAX_VPNS, MAX_AFTER, MAX_COLLECT = 12, 8, 6              # rows of each list on the page: the workbook has the rest
+MAX_VPNS, MAX_AFTER, MAX_COLLECT, MAX_HOW = 40, 8, 6, 4             # rows of each list on the page: the workbook has the rest
 
 
 # ---------- proof and sources (folded) ----------
@@ -140,11 +140,12 @@ def _when(i):
 
 def _how(i):
     many = len(i["how"]) > 1 or any(f.get("vpn") for f in i["findings"])
-    out = ""
+    rows = []
     for h in i["how"]:
         on = f" on {escape(h['device'])}" if many else ""
-        out += f"<p><strong>How{on}:</strong> {_code(h['how'])}</p>"
-    return out
+        rows.append(f"<p><strong>How{on}:</strong> {_code(h['how'])}</p>")
+    more = len(rows) - MAX_HOW
+    return "".join(rows) if more < 2 else "".join(rows[:MAX_HOW]) + _fold(f"How on the other {more}", "".join(rows[MAX_HOW:]))
 
 
 def _vpns(rep):

@@ -186,7 +186,7 @@ def test_each_vpn_is_listed_with_its_far_end_that_no_inventory_device_has(tmp_pa
     assert [f["name"] for f in got["findings"] if f["use"] == "vpn"] == ["Tunnel10 to 203.0.113.5",
                                                                          "Tunnel20 to 203.0.113.9"]
     page = page_of(got)
-    assert f"VPN on {HW}: Tunnel10 to 203.0.113.5" in page and "203.0.113.9, is no address of an inventory device" in page
+    assert f"2 VPNs, from {HW} to 203.0.113.5 and 203.0.113.9" in page and "203.0.113.9, is no address of an inventory device" in page
 
 
 def test_a_config_that_was_cut_short_never_shows_that_a_use_is_off(tmp_path, audit):

@@ -162,6 +162,10 @@ def _vpn(f):
         if key == "no":
             return PROVE, (f"{PPK[0].upper() + PPK[1:]} is set at {names([e['device'] for e in ends])}, and live output shows a session "
                            f"without it. Check that both ends have the same key and name for it, and that both demand it.{later}")
+        if keyed(vpn) == "optional" and sum(e["pre_shared_key"]["state"] in ("required", "optional") for e in vpn["ends"]) == 1:
+            return PROVE, (f"{PPK[0].upper() + PPK[1:]} is optional at {names([e['device'] for e in ends])}, so a far end without it can "
+                           "still connect. Check on a live session that it does use the key, then have both ends demand it."
+                           f"{later}")
         return PROVE, (f"{PPK[0].upper() + PPK[1:]} is set at {names([e['device'] for e in ends])}, and it protects the data when a "
                        f"session uses it. Check on a live session that it does.{later}")
     if off and any(e["support"] for e in ends):

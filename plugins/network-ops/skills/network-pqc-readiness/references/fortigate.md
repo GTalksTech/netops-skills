@@ -47,7 +47,7 @@ where 35 to 37 are ML-KEM and numbers from 1024 up are for private use.
   computer, but only when the encryption, PRF and authentication are quantum secure too
   ([RFC 8784, section 1](https://www.rfc-editor.org/rfc/rfc8784.html)). Say in `reasoning` whether phase 1 has main mode and
   AES-256 with SHA-256 or better: `set mode` *(unverified)* and `set proposal`, read in the full file. In aggressive mode the
-  key can be guessed offline ([CERT/CC](https://kb.cert.org/vuls/api/857035/)). IKEv1 is deprecated
+  key can be guessed offline ([CERT/CC](https://kb.cert.org/vuls/id/857035)). IKEv1 is deprecated
   ([RFC 9395](https://www.rfc-editor.org/rfc/rfc9395.html)), but never write in `how` that IKEv2 alone is enough: it needs ML-KEM
   or a PPK with it.
 - `set childless-ike` matters in two cases. The first data tunnel is made during the login (IKE_AUTH), which carries no

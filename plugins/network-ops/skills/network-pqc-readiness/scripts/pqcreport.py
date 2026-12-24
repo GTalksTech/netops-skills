@@ -212,6 +212,8 @@ def _after(rep, items, book):
     out += _checks_left(rest[MAX_AFTER:], book) + _certificates(rep, book)
     fine = [f for f in rep["findings"] if f["status"] == findings.NO_CHANGE]
     out += "<h2>Leave these alone</h2>" + _line("No change needed", fine, titles, FINE if fine else "")
+    if any(f["next_step"] == nextstep.KEEP_WPA3 for f in fine):
+        out += f"<p class=line><strong>Wi-Fi:</strong> {escape(nextstep.KEEP_WPA3)}</p>"
     out += _line("Confirmed in use", [f for f in rep["findings"] if f["status"] == findings.CONFIRMED], titles)
     return out + _fold("Not in use", _line("Not in use", [f for f in rep["findings"] if f["answer"] == findings.NOT_IN_USE], titles))
 

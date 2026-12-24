@@ -1,5 +1,7 @@
 # Cisco IOS XE for the post-quantum readiness audit. One file per platform, named after the
-# inventory's device_type; adding a platform adds a file here and its notes, nothing else.
+# inventory's device_type. Adding a platform adds a file here and its notes. Reading its VPNs and its
+# certificates also needs code: a reader in scripts/vpnpairs.py (the config), scripts/vpnproof.py (live
+# output) and scripts/pqccerts.py (certificates and host keys).
 #
 #   name:            what the report calls the platform
 #   os:              the OS this file covers, where one device_type covers two (devicefacts 'os')

@@ -65,8 +65,9 @@ finds `tunnel protection ipsec profile` under a tunnel interface and `crypto map
   list of supported platforms. It came to other releases and more models than ML-KEM, so a router that will wait
   for ML-KEM may be able to do this today, or after a small upgrade. IKEv2 only.
 - **IKEv1:** its shared key goes into the encryption keys, so with a strong one it is "not vulnerable to quantum
-  attacks" ([RFC 8784, section 1](https://www.rfc-editor.org/rfc/rfc8784.html)). In IKEv2 the shared key only
-  proves who is there. So never write in `how` that a move to IKEv2 is enough: it needs ML-KEM or a PPK with it. The
+  attacks" ([RFC 8784, section 1](https://www.rfc-editor.org/rfc/rfc8784.html)). That holds only when the
+  encryption, PRF and authentication are quantum secure too: say in `reasoning` whether it uses main mode, AES-256 and SHA-256
+  or better. In IKEv2 the shared key only proves who is there. So never write in `how` that a move to IKEv2 is enough: it needs ML-KEM or a PPK with it. The
   strength of a hidden key is not known: say so.
 
 ## SSH
@@ -198,10 +199,11 @@ One finding per kind of server that is in the config.
   and each `IOS Keys in SECSH format` line. RSA and ECDSA both have to change.
 - Look up `support` for ML-DSA certificates or host keys, apart from ML-KEM for SSH or VPN.
 - A certificate with a `problem`: `show crypto pki certificates verbose` shows its type, size and dates. A
-  host key with one: `show crypto key mypubkey rsa` shows the size.
+  host key with one: `show crypto key mypubkey rsa` shows the size of an RSA key, and `show crypto key mypubkey ec` the
+  curve of an elliptic-curve one ([Cisco, IOS XE PKI](https://www.cisco.com/c/en/us/support/docs/security-vpn/public-key-infrastructure-pki/220422-configure-ca-signed-certificates-with-io.html)).
 - `crypto pki trustpoint` with no matching chain has no certificate yet.
 - SSH on means a host key exists, even when the list is empty: then answer `unconfirmed`, settled by
-  `show crypto key mypubkey rsa`.
+  `show crypto key mypubkey rsa` and `show crypto key mypubkey ec`.
 - `not in use` needs SSH and HTTPS off, and `absent` for `crypto pki certificate chain`.
 
 ## Finding Cisco's support pages

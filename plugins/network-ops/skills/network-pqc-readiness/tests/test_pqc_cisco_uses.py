@@ -209,6 +209,7 @@ def test_a_wpa2_passphrase_that_can_stay_is_no_reason_to_leave_wpa3(tmp_path, au
     assert code == 0, got
     f, = [f for f in got["findings"] if f["use"] == "wifi_login"]
     assert f["status"] == "No change needed" and f["when"] is None
+    assert page_of(got).count("never go back from WPA3 to WPA2") == 1
     row, = [r for r in lab.sheet(got) if r["Use of encryption"] == "Wi-Fi logins"]
     for said in (f["next_step"], row["What to do next"], for_the_model):
         assert "long and random" in said and "never go back from WPA3 to WPA2" in said

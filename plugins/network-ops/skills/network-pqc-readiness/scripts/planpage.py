@@ -11,12 +11,12 @@ import hashlib
 from html import escape
 from pathlib import Path
 
-from plancheck import NEGOTIATED, NOT_BACK, OOB, REKEY, SECTIONS, UPGRADE
+from plancheck import CLIENTS, FRAGMENTATION, NEGOTIATED, NOT_BACK, OOB, REKEY, SECTIONS, TOOLS, UPGRADE
 from pqcreport import _copy_text, _link
 from vpnjudge import RFC
 
-LABELS = {OOB: "Out-of-band access", UPGRADE: "Upgrade", NEGOTIATED: "Proof", REKEY: "After the next rekey",
-          NOT_BACK: "If it does not come back"}
+LABELS = {OOB: "Out-of-band access", FRAGMENTATION: "IKEv2 fragmentation", CLIENTS: "Your clients and tools",
+          UPGRADE: "Upgrade", NEGOTIATED: "Proof", REKEY: "After the next rekey", NOT_BACK: "If it does not come back"}
 KEY_WARNING = ("Never send a new key across the VPN it will protect. Agree on it another way, such as a phone call or a shared "
                "password vault, and never write it in this plan.")
 KEY_WARNING_OTHER = ("Never send a new key across the connection it will protect. Agree on it another way, and never write it in "
@@ -24,6 +24,10 @@ KEY_WARNING_OTHER = ("Never send a new key across the connection it will protect
 STOPGAP = ("This is a stopgap, not ML-KEM. A post-quantum pre-shared key protects the keys of the data tunnel. It does not "
            "protect the first key exchange: someone who records it can later read the identities of both ends, the settings "
            "they exchange and which traffic the tunnel carries.")
+FRAGMENTS = ("ML-KEM makes the key exchange too big for one packet. IKEv2 fragmentation splits it up. Without it the VPN can fail "
+             "to come up.")
+KEEP_OLD = ("This plan adds the new method beside the older ones. Remove the older ones in a later change, after every client and "
+            "tool has logged in with the new one: {}.")
 MAX_QUOTE = 150         # characters of a quote on the page: a whole sample config is no reading matter
 COPY = """for(const b of document.querySelectorAll('button')){b.hidden=false;b.onclick=async()=>{
 const p=b.nextElementSibling,t=[...p.querySelectorAll('.c')].map(e=>e.textContent).join('\\n');
@@ -45,7 +49,7 @@ pre>span{display:block;padding-left:1.2rem;text-indent:-1.2rem}pre i{font:600 11
 pre i.u{color:#9a3412;border:1px solid #c2410c;border-radius:.2rem;padding:0 .25rem}
 button{position:absolute;right:.3rem;top:.3rem;font:12px system-ui,sans-serif;padding:.25rem .5rem;border:1px solid #9aa5b8;border-radius:.25rem;background:#fff;color:#1d2433;cursor:pointer}
 .expect{margin:.25rem 0 0;color:#3d4658}.src{font-size:.8rem;padding-left:1.4rem;color:#3d4658;margin:.3rem 0}.src li{margin:.15rem 0}
-@media print{@page{margin:13mm}body{font-size:9.6pt;line-height:1.35;margin:0;padding:0;max-width:none}button{display:none}
+@media print{@page{margin:12mm}body{font-size:9.6pt;line-height:1.35;margin:0;padding:0;max-width:none}button{display:none}
 h1{font-size:14pt}h2{font-size:11pt;margin:.7rem 0 .15rem;break-after:avoid}ol.steps>li{padding:.18rem 0;break-inside:avoid}
 pre{font-size:8.6pt;line-height:1.35;padding:.2rem .5rem}.first{padding:.25rem .6rem;margin:.4rem 0}.first p{margin:.12rem 0}.meta{margin:.1rem 0 .3rem}
 .src{font-size:7.6pt;margin:.15rem 0}.src li{margin:.05rem 0}pre,.at.b{print-color-adjust:exact;-webkit-print-color-adjust:exact}}"""
@@ -105,6 +109,12 @@ def plan(head, p, use):
     first.append(f"<strong>Outage:</strong> {escape(p['outage'])}")
     if p["method"] == "stopgap":
         first.append(f"<strong>What it does not protect:</strong> {escape(STOPGAP)} <a href=\"{RFC}\">RFC 8784, section 6</a>")
+    if p["fragmentation"]:
+        off = " and ".join(p["fragmentation_off"])
+        off = f" It is off today on {off}, so the action turns it on." if off else ""
+        first.append(f"<strong>Packet size:</strong> {escape(FRAGMENTS + off)}")
+    if head["use"] in TOOLS and p["steps"]["action"]:
+        first.append(f"<strong>Logins:</strong> {escape(KEEP_OLD.format(TOOLS[head['use']]))}")
     if p["key"]:
         first.append(f"<strong>Keys:</strong> {escape(KEY_WARNING if head['use'] == 'vpn' else KEY_WARNING_OTHER)}")
     if p["unverified"]:

@@ -5,7 +5,8 @@ script checks them, looks for each command on the vendor's page, marks the ones 
 writes the finished plan as its own page. You never mark a command yourself.
 
 The file is `plan_file` (`plan.json` in the readiness folder): one JSON mapping. The names, the page
-and the quotes in the example are made up.
+and the quotes in the example are made up. It shows one device of each kind of step: `must_have` in the first
+pass lists every step this plan needs, for each device.
 
 ```json
 {
@@ -14,19 +15,23 @@ and the quotes in the example are made up.
   "outage": "The VPN drops for about a minute when it is set up again.",
   "upgrades": {"branch-rtr": {"release": "99.4.1"}},
   "pre_check": [
-    {"device": "hq-rtr", "check": "out_of_band", "do": "Log in through the console server and stay in."}],
+    {"device": "hq-rtr", "check": "out_of_band", "do": "Log in through the console server and stay in."},
+    {"device": "branch-rtr", "check": "fragmentation", "do": "Check that IKEv2 fragmentation is on.",
+     "commands": ["show running-config | include ikev2 fragmentation"],
+     "expect": "No line comes back: it is off, and the action turns it on."}],
   "action": [
     {"device": "branch-rtr", "check": "upgrade", "do": "Upgrade to 99.4.1 by your usual steps."},
     {"device": "branch-rtr", "do": "Add ML-KEM as optional, so the VPN comes up while one end has it.",
-     "commands": ["configure terminal", "crypto ikev2 proposal PROP", "pqc mlkem768 optional"],
+     "commands": ["configure terminal", "crypto ikev2 fragmentation mtu 1400", "crypto ikev2 proposal PROP",
+                  "pqc mlkem768 optional"],
      "sources": [{"url": "https://www.example.com/ikev2", "quote": "pqc {mlkem768 | mlkem1024} [optional]"}]}],
   "post_check": [
     {"device": "hq-rtr", "check": "negotiated", "do": "Read what the new session negotiated.",
      "commands": ["show crypto ikev2 sa detail"], "expect": "PQC Key Exchange: ML-KEM-768"}],
   "rollback": [
     {"device": "branch-rtr", "check": "not_back", "undoes": [2],
-     "do": "If the VPN is not up after five minutes, take the line out from the console.",
-     "commands": ["configure terminal", "crypto ikev2 proposal PROP", "no pqc"]},
+     "do": "If the VPN is not up after five minutes, take both lines out from the console.",
+     "commands": ["configure terminal", "crypto ikev2 proposal PROP", "no pqc", "exit", "no crypto ikev2 fragmentation"]},
     {"device": "branch-rtr", "undoes": [1], "do": "Boot the old image again."}]
 }
 ```
@@ -51,13 +56,15 @@ of both ends in the order to do them.
 | `do` | One or two short sentences. No commands in it. |
 | `commands` | The exact lines to type, one per entry, with the real names from the saved config. |
 | `sources` | Vendor quotes that show those commands: see below. |
-| `expect` | What the engineer has to see. Required in `post_check`. |
+| `expect` | What the engineer has to see. Required in `post_check`, and in a `fragmentation` or `clients` step. |
 | `check` | Marks a required step: see below. |
 | `undoes` | In `rollback`: the numbers of the action steps this one undoes, counted from 1, on the same device. |
 
 What has to be there:
 
 - `pre_check`, `out_of_band` for every device: a way in that does not use this connection, tested first.
+- `pre_check`, `fragmentation` for every device, when the plan adds ML-KEM to an IPsec VPN: see below.
+- `pre_check`, `clients` for the device, for SSH and web admin: see below.
 - `action`, `upgrade` for each device in `upgrades`, before every other action.
 - `action`, a step for every end that does not have the method set up. For a VPN, both key exchanges:
   `data_tunnel_needs_its_own_line` says where the data tunnel does not follow the first one. When every end
@@ -67,6 +74,32 @@ What has to be there:
 - `post_check`, `after_rekey` for a VPN: the same proof after the next rekey.
 - `rollback`, `not_back`: what to do, and after how long, when the connection does not come back.
 - `rollback`, something for every action. Preparation belongs in `pre_check`, not in `action`.
+
+### IKEv2 fragmentation, for ML-KEM in a VPN
+
+ML-KEM makes the key exchange too big for one packet. IKEv2 fragmentation splits it up, and without it the VPN can
+fail to come up. Both ends need it. The first pass gives `ikev2_fragmentation` for each end:
+
+- `state` is what the saved config shows, and `why` says how it was read: `on`, `off` or `not known`.
+- The pre-check step runs `check_with` or another command that shows the setting. Its `expect` says what the
+  engineer has to see and what to do when it is different.
+- With `off`, the action on that device holds `turn_on`, in the same step as ML-KEM or an earlier one. The rollback
+  step that undoes it holds `turn_off`. This goes for an end that has ML-KEM already too.
+- A plan that adds only a post-quantum pre-shared key does not need this check.
+
+### Clients and tools, for SSH and web admin
+
+A device that stops offering the older methods locks out every client and tool that can't use the new one.
+
+- The `clients` step names who and what logs in: engineers' computers, jump hosts, monitoring, backup jobs and,
+  for SSH, network-snapshot with its own SSH library. Each one is tested with the new method before the change.
+  `expect` says what shows that it works.
+- The action puts the new method first and keeps the older ones beside it. For SSH, keep every method in
+  `ssh_methods_today`: a plan that leaves one out is rejected.
+- Removing the older ones is a separate later change, once every client and tool has logged in with the new method.
+  Never put it in this plan.
+
+### Order
 
 Think about the order: change the far end first, from its console, while you can still reach it. Where the
 platform allows an optional setting, use it until both ends have it, and say that it can fall back.

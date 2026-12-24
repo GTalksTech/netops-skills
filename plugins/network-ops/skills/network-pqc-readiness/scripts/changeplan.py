@@ -15,6 +15,7 @@
 import datetime as dt
 import hashlib
 import json
+import re
 from pathlib import Path
 
 import catalog
@@ -29,6 +30,7 @@ import releases
 import vendorpages
 import vpnpairs
 from devicefacts.mask import mask
+from snapshotfiles import slug
 
 FORMAT = Path(__file__).resolve().parent.parent / "references" / "plan-file.md"
 PLAN, PLANS = "plan.json", "plans"
@@ -165,6 +167,52 @@ def _no_plan(f, ends, worth):
     return {"kind": "nothing to plan", "rows": change, "known": known}
 
 
+# ---------- what the saved output says of what the change can break ----------
+def _own_lines(device, saved, facts):
+    """The saved lines that can set IKEv2 fragmentation for this VPN. None: they are not saved."""
+    if facts["where"] != "vpn":
+        return fd._saved_lines(device, facts["where"])
+    files = {f: fd._saved_lines(device, f) or [] for f, _ in saved["own"]} if saved else {}
+    return [files[f][n - 1] for f, n in sorted(saved["own"]) if n <= len(files[f])] if files else None
+
+
+def _fragmentation(device, saved, platform):
+    """What the saved config says about IKEv2 fragmentation for one end: {state, why} and the commands for it."""
+    facts = plancheck.change_facts(device["platform"], platform).get("fragmentation")
+    if not facts:
+        return {"state": plancheck.NOT_KNOWN, "why": "This skill does not know how this platform shows it.", "turn_on": None,
+                "turn_off": None, "check_with": "the vendor's command that shows IKEv2 fragmentation"}
+    lines = [" ".join(ln.split()) for ln in _own_lines(device, saved, facts) or []]
+    hits = [(ln, state) for ln in lines for state in (plancheck.ON, plancheck.OFF) if re.search(facts[f"is_{state}"], ln)]
+    command = next((c for c in platform["uses"]["vpn"]["commands"] if slug(c) == facts["where"]), None)
+    if hits:
+        state, why = hits[-1][1], f"The saved config has the line \"{hits[-1][0]}\"."
+    elif not any(lines) or command and fd._cut_short(device, [{"command": command, "file": facts["where"]}], platform):
+        state, why = plancheck.NOT_KNOWN, "The saved config is missing or may be cut short, so it does not show whether it is on."
+    else:
+        state, why = facts["missing"], f"The saved config has no line for it, and it is {facts['missing']} by default."
+    return {"state": state, "why": why, **{k: facts[k] for k in ("turn_on", "turn_off", "check_with")}}
+
+
+def _ssh_today(device, platform):
+    """The SSH key exchange methods the device offers now, in order. None: the saved output does not show them."""
+    for row in plancheck.change_facts(device["platform"], platform).get("ssh_list", {}).get("saved", []):
+        for ln in fd._saved_lines(device, row["file"]) or []:
+            if m := re.search(row["regex"], ln.strip()):
+                return re.split(r"[,\s]+", m.group(1).strip())
+    return None
+
+
+def _before(ends, use, covered, platforms, network):
+    """Add to each end what a plan has to look at first (plancheck._Check reads it)."""
+    for e in ends:
+        d = covered[e["device"]]
+        saved = next((x for x in network.of(e["device"]) if x["tunnel"] == e["tunnel"]), None)
+        platform = platforms[d["platform"]]
+        e["ikev2_fragmentation"] = _fragmentation(d, saved, platform) if use == "vpn" else None
+        e["ssh_methods_today"] = _ssh_today(d, platform) if use == "ssh" else None
+
+
 # ---------- whether the report still holds ----------
 def _moved(ends, rep, covered, ages):
     """What changed in the saved output since the report, in words."""
@@ -224,7 +272,8 @@ def run(repo, inventory, folder, wanted, written, now):
     f, ask = _choose(rep, wanted)
     if ask:
         return ask, 1 if ask["problem"] else 0
-    ends = _ends(f, vpnpairs.read(repo, inventory, platforms))
+    network = vpnpairs.read(repo, inventory, platforms)
+    ends = _ends(f, network)
     names = {e["device"] for e in ends}
     covered = {d["name"]: {**d, "live_files": {}} for d in pqcdevices.read(repo, inventory, platforms)[0] if d["name"] in names}
     ages = pqcdevices.snapshot_age(repo, list(covered.values()), now)
@@ -248,6 +297,7 @@ def run(repo, inventory, folder, wanted, written, now):
                              "both ends to IKEv2." for e in ends if e["ike_version"] == 1]
         if f["vpn"]["may_fall_back"]:
             head["warnings"].append("The settings today let the VPN fall back to older encryption.")
+    _before(ends, f["use"], covered, platforms, network)
     pages = vendorpages.Pages(folder, [x for p in platforms.values() for x in p["vendor_domains"]], now.date())
     file, here = folder / PLAN, {covered[n]["platform"] for n in names}
     if not written:
@@ -255,10 +305,12 @@ def run(repo, inventory, folder, wanted, written, now):
                 "methods": [{"method": m, "ends": [
                     {"device": e["device"], "tunnel": e["tunnel"], "release": e["release"], "can": e["can"][m][0],
                      "why": e["can"][m][1], "upgrade_to_at_least": e["can"][m][2], "already_set": e["set"][m],
-                     **({"data_tunnel_needs_its_own_line": not e["data_tunnel_set"]} if m == DIRECT and f.get("vpn") else {})} for e in ends]}
+                     **({"data_tunnel_needs_its_own_line": not e["data_tunnel_set"],
+                         "ikev2_fragmentation": e["ikev2_fragmentation"]} if m == DIRECT and f.get("vpn") else {}),
+                     **({"ssh_methods_today": e["ssh_methods_today"]} if f["use"] == "ssh" else {})} for e in ends]}
                     for m in methods],
                 "prove_with": {n: plancheck.proof_commands(platforms[covered[n]["platform"]], f["use"]) for n in sorted(names)},
-                "must_have": plancheck.must_have(f["use"], sorted(names)), "length_limit": plancheck.LIMIT_TEXT,
+                "must_have": plancheck.must_have(f["use"], ends, DIRECT in methods), "length_limit": plancheck.LIMIT_TEXT,
                 "platforms": {p: {"notes": catalog.notes_path(platforms[p]), "vendor_domains": platforms[p]["vendor_domains"]}
                               for p in sorted(here)},
                 "folders": {n: covered[n]["folder"] for n in sorted(names)}, "vendor_pages": pages.saved(),

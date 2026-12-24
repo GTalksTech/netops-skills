@@ -1,4 +1,4 @@
-"""The FortiGate sections collected with their defaults shown (issue #111): what is collected, every
+"""The FortiGate sections collected with their defaults shown (issues #111 and #138): what is collected, every
 secret value hidden, and a quiet FortiGate giving no change. The output is HAND-WRITTEN from Fortinet's
 8.0.0 CLI reference, not read from a device. Every planted secret holds the word Planted. Offline: a fake
 connection in place of the read-only FortiGate login, with the shipped fortinet profile.
@@ -61,6 +61,282 @@ PlantedHostKeyLine2
 end
 """
 
+# Every other section that can hold a secret (#138), each value encrypted once and typed once, with quotes, spaces and line
+# breaks. The lines after a value have to survive. "form-data" is a login a bookmark fills in: Fortinet types it as text.
+SECTIONS = {
+    "vpn ssl web portal": """config vpn ssl web portal
+    edit "full-access"
+        set tunnel-mode enable
+        config bookmark-group
+            edit "gui-bookmarks"
+                config bookmarks
+                    edit "wiki"
+                        set logon-password ENC PlantedLogon{n}==
+                        set sso-password "Planted sso words"
+                        config form-data
+                            edit "pin"
+                                set value "Planted form words"
+                            next
+                            edit "pin2"
+                                set value "Planted form line
+Planted form line 2"
+                            next
+                        end
+                        set sso-credential-sent-once disable
+                    next
+                end
+            next
+        end
+        set web-mode enable
+    next
+end
+""",
+    "system interface": """config system interface
+    edit "wan1"
+        set mode pppoe
+        set password ENC PlantedPppoe{n}==
+        set allowaccess ping https ssh
+        set eap-password "Planted eap words"
+        set security-mode 802.1X
+    next
+end
+""",
+    "system snmp user": """config system snmp user
+    edit "poller"
+        set security-level auth-priv
+        set auth-proto sha256
+        set auth-pwd ENC PlantedSnmpAuth{n}==
+        set priv-proto aes256
+        set priv-pwd "Planted \\"priv\\" words"
+        set status enable
+    next
+end
+""",
+    "system ntp": """config system ntp
+    set ntpsync enable
+    config ntpserver
+        edit 1
+            set server "192.0.2.123"
+            set authentication enable
+            set key-type SHA256
+            set key ENC PlantedNtp{n}==
+            set key-id 7
+        next
+    end
+    set key "Planted ntp words"
+    set key-id 8
+    set server-mode enable
+end
+""",
+    "system csf": """config system csf
+    set status enable
+    set group-name "lab"
+    set group-password ENC PlantedFabric{n}==
+    set fixed-key ENC PlantedFixed{n}==
+    config fabric-device
+        edit "faz"
+            set access-token "Planted token words"
+            set https-port 443
+        next
+    end
+    set configuration-sync default
+end
+""",
+    "system ha": """config system ha
+    set mode a-p
+    set password ENC PlantedHa{n}==
+    set key "Planted ha
+Planted \\" ha line 2
+Planted ha line 3"
+    set encryption enable
+end
+""",
+    "router ospf": """config router ospf
+    config area
+        edit 0.0.0.0
+            config virtual-link
+                edit "v"
+                    set authentication-key ENC PlantedVirtual{n}==
+                    set md5-keychain "ospf-keys"
+                next
+            end
+        next
+    end
+    config ospf-interface
+        edit "core"
+            set authentication message-digest
+            set authentication-key "Planted ospf words"
+            config md5-keys
+                edit 1
+                    set key-string ENC PlantedOspfMd5{n}==
+                next
+                edit 2
+                    set key-string "Planted ospf md5 words"
+                next
+            end
+            set md5-key 3 ENC PlantedOldMd5{n}==
+            set md5-keys 4 "Planted old md5 words"
+            set dead-interval 40
+        next
+    end
+end
+""",
+    "router ospf6": """config router ospf6
+    config ospf6-interface
+        edit "core"
+            set authentication ah
+            config ipsec-keys
+                edit 256
+                    set auth-key ENC PlantedAh{n}==
+                    set enc-key "Planted esp words"
+                next
+            end
+            set mtu 1500
+        next
+    end
+end
+""",
+    "router bgp": """config router bgp
+    set as 65001
+    config neighbor
+        edit "192.0.2.2"
+            set password ENC PlantedBgp{n}==
+            set remote-as 65002
+        next
+    end
+end
+""",
+    "router rip": """config router rip
+    config interface
+        edit "lan"
+            set auth-keychain "rip-keys"
+            set auth-mode text
+            set auth-string ENC PlantedRip{n}==
+        next
+        edit "lan2"
+            set auth-string "Planted rip words"
+            set flags 8
+        next
+    end
+end
+""",
+    "router isis": """config router isis
+    set auth-mode-l1 md5
+    set auth-password-l1 ENC PlantedIsis{n}==
+    set auth-password-l2 "Planted isis words"
+    config isis-interface
+        edit "core"
+            set auth-password-l1 ENC PlantedIsisPort{n}==
+            set circuit-type level-1
+        next
+    end
+end
+""",
+    "wireless-controller wtp-profile": """config wireless-controller wtp-profile
+    edit "FAP431F"
+        set wan-port-auth 802.1x
+        set wan-port-auth-usrname "ap"
+        set wan-port-auth-password ENC PlantedApPort{n}==
+        set wan-port-auth-macsec enable
+        set login-passwd-change yes
+        set login-passwd "Planted ap words"
+        config lbs
+            set fortipresence-secret ENC PlantedPresence{n}==
+            set fortipresence-port 3000
+        end
+    next
+end
+""",
+    "wireless-controller vap": """config wireless-controller vap
+    edit "corp"
+        set security wpa3-sae-transition
+        set passphrase ENC PlantedWifi{n}==
+        set sae-password "Planted sae words"
+        set sae-private-key "-----BEGIN {key}-----
+PlantedSaeLine
+-----END {key}-----"
+        set captive-portal-radius-secret ENC PlantedPortal{n}==
+        set captive-portal-macauth-radius-secret ENC PlantedPortalMac{n}==
+        set key ENC PlantedWep{n}==
+        set pmf optional
+    next
+end
+""",
+    "log fortianalyzer setting": """config log fortianalyzer setting
+    set status enable
+    set preshared-key "Planted faz words"
+    set enc-algorithm high
+end
+""",
+    "user radius": """config user radius
+    edit "ise"
+        set server "192.0.2.10"
+        set secret ENC PlantedRadius{n}==
+        set secondary-secret ENC PlantedRadius2{n}==
+        set tertiary-secret "Planted radius words"
+        set rsso-secret ENC PlantedRsso{n}==
+        config accounting-server
+            edit 1
+                set secret ENC PlantedAcct{n}==
+                set port 1813
+            next
+        end
+        set transport-protocol tls
+    next
+end
+""",
+    "user ldap": """config user ldap
+    edit "ad"
+        set username "cn=reader"
+        set password ENC PlantedLdap{n}==
+        set password-attr "userPassword"
+        set secure ldaps
+    next
+end
+""",
+    "user tacacs+": """config user tacacs+
+    edit "tac"
+        set key ENC PlantedTacacs{n}==
+        set secondary-key "Planted tacacs words"
+        set tertiary-key ENC PlantedTacacs3{n}==
+        set authorization enable
+    next
+end
+"""}
+# A line that has to be left in each, the last one after a secret: hiding never costs the setting that follows
+KEPT = {"vpn ssl web portal": ["set tunnel-mode enable", 'edit "pin2"', "set sso-credential-sent-once disable", "set web-mode enable"],
+        "system interface": ["set allowaccess ping https ssh", "set security-mode 802.1X"],
+        "system snmp user": ["set security-level auth-priv", "set auth-proto sha256", "set priv-proto aes256", "set status enable"],
+        "system ntp": ["set key-type SHA256", "set key-id 7", "set server-mode enable"],
+        "system csf": ['set group-name "lab"', "set https-port 443", "set configuration-sync default"],
+        "system ha": ["set mode a-p", "set password ENC <hidden>", "set encryption enable"],
+        "router ospf": ['set md5-keychain "ospf-keys"', "set authentication message-digest", "set dead-interval 40"],
+        "router ospf6": ["set authentication ah", "set mtu 1500"],
+        "router bgp": ["set password ENC <hidden>", "set remote-as 65002"],
+        "router rip": ['set auth-keychain "rip-keys"', "set auth-mode text", "set flags 8"],
+        "router isis": ["set auth-mode-l1 md5", "set circuit-type level-1"],
+        "wireless-controller wtp-profile": ["set wan-port-auth-macsec enable", "set login-passwd-change yes", "set fortipresence-port 3000"],
+        "wireless-controller vap": ["set security wpa3-sae-transition", "set pmf optional"],
+        "log fortianalyzer setting": ["set status enable", "set enc-algorithm high"],
+        "user radius": ['set server "192.0.2.10"', "set port 1813", "set transport-protocol tls"],
+        "user ldap": ['set password-attr "userPassword"', "set secure ldaps"],
+        "user tacacs+": ["set authorization enable"]}
+POLICIES = """config firewall policy
+    edit 1
+        set name "web"
+        set uuid 11111111-2222-3333-4444-555555555555
+        set comments "moved the 5\\" password sheet"
+        set ssl-ssh-profile "open-all"
+        set nat enable
+    next
+    edit 2
+        set comments "first line
+the old password was here"
+        set profile-group "staff"
+    next
+end
+"""
+
 
 def outputs(n):
     """What the FortiGate prints on run n: encrypted values, uptime and clocks differ each time."""
@@ -76,6 +352,9 @@ def outputs(n):
         FULL + "vpn ssl settings": "config vpn ssl settings\n    set status disable\nend\n"}
     for s in ("phase1-interface", "phase2-interface", "phase1", "phase2"):
         out[FULL + f"vpn ipsec {s}"] = TUNNEL.format(section=s, n=n)
+    for s, text in SECTIONS.items():
+        out[FULL + s] = text.replace("\\\\", "\\").format(n=n, key=KEY)
+    out[FULL + "firewall policy"] = POLICIES.replace("\\\\", "\\")
     return out
 
 
@@ -134,6 +413,44 @@ def test_no_planted_secret_reaches_any_file_or_the_report(fgt):
     assert "Planted" not in history and "mlkem768x25519-sha256" in history
 
 
+@pytest.mark.parametrize("section", SECTIONS)
+def test_a_section_is_saved_with_its_secrets_hidden_and_its_settings_kept(fgt, section):
+    assert "Planted" in outputs(1)[FULL + section]
+    rep = fgt.take(1)
+    text = (fgt.folder / snapshot.slug(FULL + section)).read_text(encoding="utf-8")
+    assert "Planted" not in text and "<hidden>" in text
+    lines = [ln.strip() for ln in text.splitlines()]
+    assert lines[0] == f"config {section}" and lines[-1] == "end"
+    assert [k for k in KEPT[section] if k not in lines] == []
+    assert lines.count("next") == outputs(1)[FULL + section].count("next\n")      # no entry lost its end
+    assert "Planted" not in json.dumps(rep)
+
+
+def test_a_policy_comment_never_costs_the_policies_after_it(fgt):
+    fgt.take(1)
+    text = (fgt.folder / "show-full-configuration-firewall-policy.txt").read_text(encoding="utf-8")
+    for line in ('set ssl-ssh-profile "open-all"', "set nat enable", "edit 2", 'set profile-group "staff"'):
+        assert f"{line}\n" in text
+
+
+def test_a_large_policy_table_is_saved_whole_and_quietly(fgt):
+    one = "".join(f"    edit {{i}}\n" if k == 0 else f"        set setting-{k} disable\n" for k in range(100)) + "    next\n"
+    big = "config firewall policy\n" + "".join(one.replace("{i}", str(i)) for i in range(1, 501)) + "end\n"
+    fgt.take(1, {FULL + "firewall policy": big})
+    assert (fgt.folder / "show-full-configuration-firewall-policy.txt").read_text(encoding="utf-8") == big
+    before = commits(fgt.repo)
+    fgt.take(2, {FULL + "firewall policy": big})
+    assert commits(fgt.repo) == before
+    prof = snapshot.load_profile("fortinet")
+    wait = {c["cmd"]: c.get("timeout", 90) for c in prof["commands"]}
+    assert wait[FULL + "firewall policy"] >= wait["show"]
+
+
+def test_every_full_section_is_a_show_with_its_secrets_hidden():
+    full = [c for c in snapshot.load_profile("fortinet")["commands"] if c["cmd"].startswith(FULL)]
+    assert len(full) > 20 and all(c["redact"] for c in full)
+
+
 def test_a_hidden_secret_keeps_its_line_and_the_settings_around_it(fgt):
     fgt.take(1)
     text = (fgt.folder / "show-full-configuration-vpn-ipsec-phase1-interface.txt").read_text(encoding="utf-8")
@@ -160,8 +477,13 @@ def test_a_quiet_fortigate_gives_no_change(fgt):
     assert "+        set addke1 kyber768" in diff
 
 
-def test_a_section_the_release_does_not_have_is_reported_not_saved(fgt):
-    cmd = FULL + "vpn ssl settings"
-    rep = fgt.take(1, {cmd: "command parse error before 'ssl'\nCommand fail. Return code -61\n"})
-    assert not (fgt.folder / "show-full-configuration-vpn-ssl-settings.txt").exists()
-    assert cmd in json.dumps(rep)
+@pytest.mark.parametrize("answer", ["command parse error before 'ssl'\nCommand fail. Return code -61\n",
+                                    "Unknown action 0\n", "Permission denied\n"])
+def test_a_section_the_model_does_not_have_is_reported_not_saved_and_the_rest_is(fgt, answer):
+    gone = [FULL + s for s in ("vpn ssl settings", "vpn ssl web portal", "wireless-controller vap", "firewall proxy-policy",
+                               "switch-controller security-policy 802-1X", "user tacacs+")]
+    rep = fgt.take(1, dict.fromkeys(gone, answer))
+    assert rep["devices_ok"] == ["fw-01"] and rep["failures"] == [] and rep["command_errors"] == {}
+    assert set(gone) <= set(rep["unsupported_commands"]["fw-01"])
+    assert not [c for c in gone if (fgt.folder / snapshot.slug(c)).exists()]
+    assert (fgt.folder / "show-full-configuration-user-radius.txt").is_file() and rep["commit"]

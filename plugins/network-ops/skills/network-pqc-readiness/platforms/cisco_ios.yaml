@@ -22,7 +22,7 @@
 #     live_commands: the ones that show what a live session negotiated: the only proof for
 #                    "in use". Empty = nothing saved can prove it
 #     proves_on:     {command: [regex]}: a saved line for each regex means the use is set up there, and
-#                    each file has to be saved before "not in use" can hold
+#                    each file has to be saved before "not in use" can hold. [] = only the second
 #   for vpn also:
 #     pq_lines:      a line that names a standardized ML-KEM group, for a VPN the script can't read
 #     first_exchange_on: the ones of pq_lines that count for the first key exchange, where a line can be for the data

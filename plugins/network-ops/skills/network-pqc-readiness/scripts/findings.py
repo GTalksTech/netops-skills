@@ -155,14 +155,15 @@ def _absent(device, items, files, hiding, cut, problems):
 
 def shown_on(device, cfg, problems, what="this use", look=True):
     """Add why "not in use" can't hold for a use whose platform file says which lines turn it on (proves_on): one of those
-    files is not saved, or it holds such a line. look False: only whether they are saved."""
+    files is not saved, or it holds such a line. look False: only whether they are saved. A command with no lines ([]) is
+    only checked for that too."""
     for command, wanted in (cfg.get("proves_on") or {}).items():
         name = slug(command)
         lines = _saved_lines(device, name)
         if not lines or not any(ln.strip() for ln in lines) or _text(lines[0]) == NO_OUTPUT:
             problems.append(f"{name} is not saved for this device, so it can't show that this use is off: {what} can also be "
                             "set up there. Answer unconfirmed")
-        elif look:
+        elif look and wanted:
             hits = [next((ln for ln in lines if re.search(rx, ln)), None) for rx in wanted]
             if all(hits):
                 problems.append(f"{name} turns {what} on: \"{_short(hits[-1], prose=False)}\"")

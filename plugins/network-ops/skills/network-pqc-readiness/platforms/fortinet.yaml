@@ -141,6 +141,11 @@ uses:
       - show
     live_commands: []
     pq_lines:
+    # each table can hold the use by itself: one that is not saved (the model lacks it, or the account can't see it) leaves
+    # "not in use" open. The same for routing_auth and server_connections
+    proves_on:
+      show full-configuration system interface: []
+      show full-configuration switch-controller security-policy 802-1X: []
   snmpv3:
     commands: [show full-configuration system snmp user, show]
     live_commands: []
@@ -153,6 +158,12 @@ uses:
       - show full-configuration router isis
       - show
     live_commands: []
+    proves_on:
+      show full-configuration router ospf: []
+      show full-configuration router ospf6: []
+      show full-configuration router bgp: []
+      show full-configuration router rip: []
+      show full-configuration router isis: []
   ntp_auth:
     commands: [show full-configuration system ntp, get system ntp, show]
     live_commands: []
@@ -170,6 +181,12 @@ uses:
     on_by_itself: >-
       no saved line names the key exchange group of these connections, and only "set pqc-policy disable"
       shows that post-quantum is off
+    proves_on:
+      show full-configuration log syslogd setting: []
+      show full-configuration log fortianalyzer setting: []
+      show full-configuration user radius: []
+      show full-configuration user ldap: []
+      show full-configuration user tacacs+: []
   # scripts/tlsinspection.py reads which enabled policy uses which profile, and an answer has to agree with it.
   # What shows the key exchange of an inspected session is a diagnose command, which network-snapshot never runs:
   # https://docs.fortinet.com/document/fortigate/7.6.0/new-features/90507 (read 2026-12-24 with a web tool)

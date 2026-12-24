@@ -9,6 +9,11 @@
 #   must_change:  true = it always rests on public-key cryptography (a key exchange or a signature),
 #                 which a quantum computer breaks, so an answer may never call it "not needed".
 #                 Left out = it depends on how it is set up, or never does; "what" says which.
+#   words:        how a vendor names this use, whole words in any spelling of case and dash. "ssh" also
+#                 covers "SSHv2". A vendor quote given for this use where neither the sentence, the page's
+#                 title nor its address holds one gets a note in the report. Generous on purpose: a word
+#                 missing here puts a needless note beside a correct quote. mlkem768x25519 and the like
+#                 are the names SSH has for its key exchanges (references/cisco-ios-xe.md has the source).
 #
 # Why: NIST IR 8547 (https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf, read 2026-12-23)
 # lists RSA, ECDSA, EdDSA, Diffie-Hellman and elliptic-curve Diffie-Hellman for replacement. Of the
@@ -19,22 +24,31 @@ vpn:
   plain: encrypted links between sites, or for remote users
   what: site-to-site and remote access tunnels (IKE, IPsec)
   must_change: true
+  words: [VPN, DMVPN, FlexVPN, GETVPN, ADVPN, SSLVPN, WebVPN, IPsec, IKE, ISAKMP, ESP, tunnel, phase 1,
+    phase1, phase 2, phase2, crypto map, SD-WAN, SDWAN, VTI, SVTI, DVTI, site-to-site, remote access, PPK,
+    pre-shared key, preshared key, RFC 8784, RFC 9370, addke,
+    GDOI, EasyVPN, AnyConnect, security association]
 ssh:
   title: SSH
   plain: how engineers log in to the device
   what: the SSH server engineers log in to, and the device's own SSH client
   must_change: true
+  words: [SSH, sshd, secure shell, KEX, SFTP, SCP, CLI access, management access, mlkem768x25519,
+    mlkem768nistp256, mlkem1024nistp384]
 web_admin:
   title: Web admin
   plain: the web page that manages the device
   what: the HTTPS pages and APIs that manage the device
   must_change: true
+  words: [HTTP, HTTPS, TLS, SSL, GUI, WebUI, web, admin, administrative, management access, management
+    interface, browser, RESTCONF, NETCONF, REST API]
 macsec:
   title: MACsec
   plain: encrypted cables between switches or routers
   what: >-
     encrypted Ethernet links, and how their keys are agreed. A shared key typed in on both ends does not
     have to change. Keys that come from an 802.1X login with certificates (EAP-TLS) do
+  words: [MACsec, MKA, 802.1AE, CAK, EAP-TLS, 802.1X, Ethernet encryption, link encryption]
 wifi_login:
   title: Wi-Fi logins
   plain: how wireless users prove who they are
@@ -42,38 +56,51 @@ wifi_login:
     how wireless users and access points prove who they are. A WPA2 shared passphrase does not have to
     change. WPA3 passphrases (SAE), Enhanced Open (OWE), certificate or TLS logins, and access point
     tunnels (DTLS) do
+  words: [Wi-Fi, WiFi, WLAN, wireless, WPA, SAE, OWE, enhanced open, SSID, "802.11", 802.1X, EAP, PEAP, EAP-TLS,
+    RADIUS, access point, AP, CAPWAP, DTLS]
 wired_login:
   title: Wired logins (802.1X)
   plain: how wired users prove who they are
   what: >-
     how wired users and devices prove who they are. Logins inside TLS (EAP-TLS, PEAP, EAP-TTLS, TEAP) have to
     change, on the clients and the login server; the switch only passes them on
+  words: [802.1X, dot1x, EAP, PEAP, TEAP, EAP-TLS, EAP-TTLS, RADIUS, supplicant, authenticator, port
+    authentication, port-based authentication, NAC]
 snmpv3:
   title: SNMPv3
   plain: how monitoring tools read the device
   what: >-
     SNMP users with authentication and privacy. Their keys come from passwords, so they do not have to
     change. SNMP carried over TLS, DTLS or SSH does
+  words: [SNMP, USM]
 routing_auth:
   title: Routing authentication
   plain: how routers trust each other
   what: >-
     keys on OSPF, EIGRP, BGP and similar neighbors. They are shared keys, so they do not have to change,
     unless IKE agrees them
+  words: [OSPF, EIGRP, BGP, IS-IS, ISIS, RIP, LDP, PIM, TCP-AO, HSRP, VRRP, GLBP, routing protocol, routing
+    authentication, neighbor authentication, key chain, keychain]
 ntp_auth:
   title: NTP authentication
   plain: how the time source proves who it is
   what: >-
     keys that prove the time source. Shared keys do not have to change. Network Time Security (NTS) gets its
     keys over TLS, so it does
+  words: [NTP, NTS, network time, time source, time server, time synchronization]
 server_connections:
   title: Connections to log and login servers
   plain: where logs and logins go
   what: >-
     connections from the device to syslog, RADIUS, TACACS+ and LDAP servers. TLS and DTLS have to change. A
     RADIUS or TACACS+ shared secret alone does not. Plain syslog is not encrypted, so it does not count
+  words: [syslog, logging, log, FortiAnalyzer, RADIUS, RadSec, TACACS, LDAP, LDAPS, AAA, TLS, DTLS, login
+    server, authentication server]
 certificates:
   title: Certificates and host keys
   plain: what proves a device is real
   what: the keys that prove the device's identity; each is decoded by the script
   must_change: true
+  words: [certificate, PKI, trustpoint, trustpool, host key, hostkey, ML-DSA, SLH-DSA, FN-DSA, signature,
+    signing, CSR, X.509, public key, RSA,
+    ECDSA]

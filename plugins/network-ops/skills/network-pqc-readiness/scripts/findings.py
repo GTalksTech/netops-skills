@@ -10,20 +10,24 @@
 # Notes:        A finding is checked in two halves, which vpnjudge.py reuses for each end of a VPN: the
 #               saved output that proves the use (_evidence) and the support answer (_support). Both
 #               take a device and a part of the file, and return their result and add problems.
-#               A page that can't be opened never rejects anything. A quote found on a saved copy of it
-#               counts, with who saved it and when. Otherwise the model's answer stands with its quote and
-#               link, and the report says that the script could not open that page (nextstep.unopened).
+#               A page that can't be opened never rejects anything, unless the vendor's own site says that the
+#               address does not exist (HTTP 404 or 410) and no copy of the page is saved. A quote found on a
+#               saved copy counts, with who saved it and when. Otherwise the model's answer stands with its
+#               quote and link, and the report says that the script could not open that page (nextstep.unopened).
 #               It was unconfirmed at first: that hid the answer from the engineer behind "open this link".
 # ============================================================
 import datetime as dt
+import functools
 import re
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
 import releases
 from devicefacts.mask import mask
+from pagetext import address, is_front_page, plain
 from snapshotfiles import slug  # noqa: F401  (vpnjudge uses it from here)
-from vendorpages import MIN_QUOTE_WORDS, on_vendor_site
+from vendorpages import MIN_QUOTE_WORDS, is_gone, on_vendor_site
 from vpnproof import hide_keys
 
 CONFIRMED, CONFIGURED, SUPPORTED, NOT_SUPPORTED, UNCONFIRMED, NO_CHANGE = STATUSES = (
@@ -198,6 +202,32 @@ def _post_quantum(device, pq, evidence, cfg, platform, look_in, hiding, problems
 OLD_DAYS = 90       # a judgment call: vendors add releases and plans several times a year
 
 
+ANY_USE = re.compile(r"\b(post ?quantum|quantum|pqc|\w*ml ?kem\w*)\b")      # in a sentence that names no use
+
+
+@functools.lru_cache(maxsize=4096)
+def _flat(text):
+    """Text as words are looked for in it: small letters and digits, one space between."""
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", plain(text).lower()).split())
+
+
+def _named(text, uses):
+    """The uses that the text names, by their words in settings/uses.yaml. A number or a plural may follow a word."""
+    text = _flat(text)
+    return {u for u, v in uses.items() if re.search(rf"\b(?:{'|'.join(map(_flat, v['words']))})(?:v?\d+)?s?\b", text)}
+
+
+def names_use(use, uses, quote, title, url):
+    """Whether a vendor quote is about the use it is given for: the sentence, the page's title or its address
+    names it. The page's own name counts before the folders it sits in (Cisco keeps its SSH page under
+    security-vpn). True when in doubt: words on post-quantum encryption that name no use can be about any."""
+    parts = urlsplit(url)
+    folders, _, name = unquote(parts.path).rstrip("/").rpartition("/")
+    said = f"{quote} {title} {name} {parts.query}"
+    named = _named(said, uses)
+    return use in named or (not named and (use in _named(folders, uses) or bool(ANY_USE.search(_flat(said)))))
+
+
 def _built(device, platform):
     """The day the running release was built, as the device itself prints it, or None. It came out on
     that day or later, so a page saved before it can't be about it."""
@@ -213,19 +243,24 @@ class _Vendor:
     """One device's vendor sources: its vendor's domains, the run's pages, and the pages that could
     not be opened."""
 
-    def __init__(self, pages, platform, unopened, device, use, running=()):
-        """running: the releases the network's devices of this platform run, so all of them are out."""
-        self.running = running
+    def __init__(self, pages, platform, unopened, device, use, running=(), uses=None):
+        """running: the releases the network's devices of this platform run, so all of them are out. uses:
+        settings/uses.yaml, to note a quote that does not name this use. Without it nothing is noted."""
+        self.running, self.use, self.uses = running, use, uses or {}
         self.pages, self.domains, self.unopened = pages, platform["vendor_domains"], unopened
         self.announced_on = platform.get("announced_on") or []
         self.about, self.release, self.built = f"{device['name']}: {use}", device["release"], _built(device, platform)
 
     def open(self, url, problems):
-        """The page, or None with the problem when it is not on the vendor's site."""
+        """The page, or None with the problem when it is not on the vendor's site or does not exist there."""
         if not on_vendor_site(url, self.domains):
             problems.append(f"{_short(url)} is not an https page on a known vendor site ({', '.join(self.domains)})")
             return None
         page = self.pages.open(url, self.domains)
+        if is_gone(page):
+            problems.append(f"the vendor's site says there is no page at {url} ({page.blocked}): find the page's new "
+                            "address and read it there")
+            return None
         if page.blocked:
             row = self.unopened.setdefault(url, {"url": url, "why": page.blocked, "needed_for": [], "copy": page.copy,
                                                  "what_to_do": self.pages.what_to_do(page)})
@@ -245,9 +280,17 @@ class _Vendor:
         return {**page.copy, "warnings": warnings}
 
     def _announced(self, urls):
-        """True when one of the pages read is where this vendor announces what is coming."""
-        read = [re.sub(r"^https://", "", str(u).strip().lower()) for u in urls]
-        return not self.announced_on or any(u == a or u.startswith(a + "/") for u in read for a in self.announced_on)
+        """True when one of the pages read is where this vendor announces what is coming, and not only the
+        front page there."""
+        read = [address(u).lower() for u in urls]
+        return not self.announced_on or any(u.startswith(f"https://{a}/") for u in read for a in self.announced_on)
+
+    def _note(self, quote, page):
+        """What to say beside the link of a quote that does not name the use it is given for, or None."""
+        if self.use not in self.uses or names_use(self.use, self.uses, quote, page.title, page.url):
+            return None
+        return (f"Neither this sentence nor the page's {'title or ' if page.title else ''}address names "
+                f"{self.uses[self.use]['title']}. Check that it is about that.")
 
     def answer(self, part, label, problems, release=False, planned=False):
         """One answer that must rest on the vendor's pages: {answer, checked, sources,
@@ -260,19 +303,23 @@ class _Vendor:
         out = {"answer": said, "checked": False, "sources": [], "pages_checked": [], "pages_not_read": []}
         mine = []
         if said == NOTHING:
-            urls, closed = part.get("pages_checked"), part.get("pages_not_read")
-            for url in closed if isinstance(closed, list) else []:
-                if on_vendor_site(url, self.domains):
-                    out["pages_not_read"].append(url)
-                else:
+            urls, closed = (v if isinstance(v, list) else [] for v in (part.get("pages_checked"), part.get("pages_not_read")))
+            for url in closed:
+                if not on_vendor_site(url, self.domains):
                     mine.append(f"{_short(url)} is not an https page on a known vendor site ({', '.join(self.domains)})")
-            if (not isinstance(urls, list) or not urls) and not out["pages_not_read"]:
+                elif not is_front_page(url):
+                    out["pages_not_read"].append(url)
+            if not urls and not closed:
                 mine.append(f"\"{NOTHING}\" must list the pages checked (pages_checked), or the ones you could not read "
                             "(pages_not_read)")
-            elif planned and not self._announced([*(urls if isinstance(urls, list) else []), *out["pages_not_read"]]):
-                mine.append(f"\"{NOTHING}\" for what is planned must list a page read on {' or '.join(self.announced_on)}: "
-                            "release notes rarely name a later release")
-            for url in urls if isinstance(urls, list) else []:
+            elif all(map(is_front_page, urls + closed)):
+                mine.append("a site's front page does not count as a page read: list the pages you read on it")
+            elif planned and not self._announced(urls + out["pages_not_read"]):
+                mine.append(f"\"{NOTHING}\" for what is planned must list a page read on {' or '.join(self.announced_on)} (its front "
+                            "page does not count): release notes rarely name a later release")
+            for url in urls:
+                if on_vendor_site(url, self.domains) and is_front_page(url):
+                    continue
                 page = self.open(url, mine)
                 if page:
                     out["pages_checked"].append({"url": url, "opened": not page.why_not, "copy": self._copy(page)})
@@ -298,7 +345,7 @@ class _Vendor:
                     if page.copy and not there:
                         self.unopened[page.url]["what_to_do"] = self.pages.what_to_do(page, missing=True)
                     out["sources"].append({"url": page.url, "quote": quote, "page_date": _text(s.get("page_date")) or None,
-                                           "checked": there, "copy": self._copy(page)})
+                                           "checked": there, "copy": self._copy(page), "note": self._note(quote, page)})
                     if there and (not release or releases.named_in(said, quote)):
                         out["checked"] = True
         problems += [f"{label}: {p}" for p in mine]
@@ -519,7 +566,7 @@ def check(doc, devices, uses, platforms, others, pages, vpns):
 
     def vendors(d, use):
         return _Vendor(pages, platforms[d["platform"]], unopened, d, use,
-                       [x["release"] for x in devices if x["platform"] == d["platform"] and x["release"]])
+                       [x["release"] for x in devices if x["platform"] == d["platform"] and x["release"]], uses)
 
     if not isinstance(doc, dict) or not isinstance(doc.get("findings"), list):
         doc = {"findings": []} if not isinstance(doc, dict) else {**doc, "findings": []}

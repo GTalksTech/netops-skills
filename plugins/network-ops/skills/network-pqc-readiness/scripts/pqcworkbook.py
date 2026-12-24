@@ -116,7 +116,7 @@ def source_rows(rep):
                 "yes" if seen else "no, the page did not open",
                 "Saved copy": None if not copy else "from the engineer" if copy["from"] == ENGINEER else "from an earlier run",
                 "Copy saved on": copy and copy["saved"], "Copy age in days": copy and copy["age_days"],
-                "Warnings": " ".join(copy["warnings"]) if copy else None})
+                "Warnings": " ".join((copy["warnings"] if copy else []) + ([s["note"]] if s.get("note") else [])) or None})
     for w in rep["wrong_pairs"]:
         add(None, w["device"], "Model and release", "First release for this model", {**w, "answer": w["first_release"]})
     for f in rep["findings"]:

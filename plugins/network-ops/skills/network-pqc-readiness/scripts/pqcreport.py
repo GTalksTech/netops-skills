@@ -85,7 +85,7 @@ def _origin(s):
 def _sources(part):
     out = "".join(f"<blockquote>\"{escape(s['quote'])}\"<br>{_link(s['url'])}"
                   + (f" (page dated {escape(s['page_date'])})" if s["page_date"] else "")
-                  + _origin(s) + "</blockquote>" for s in part["sources"])
+                  + _origin(s) + (f" {escape(s['note'])}" if s["note"] else "") + "</blockquote>" for s in part["sources"])
     if part.get("pages_checked"):
         out += "<br>Pages checked: " + ", ".join(
             _link(p["url"]) + (f" ({escape(_copy_text(p['copy']))})" if p["copy"] else

@@ -200,7 +200,8 @@ device's `release`, copied. Look up each use on its own: support for one never p
 - When two vendor pages disagree, such as a blog that plans a release and an older slide that says "never", go by the newer
   one and say so in `how` with both dates: the engineer may be about to buy a new device.
 - `planned` is only for what is not out yet. When `first_release` is out already, it is `nothing found` or something later.
-- `nothing found` needs `pages_checked`: the addresses you read. For `planned`, one of them must be on the
+- `nothing found` needs `pages_checked`: the addresses you read. A site's front page (`https://www.example.com`)
+  does not count as a page read. For `planned`, one of them must be on the
   site where the vendor announces what is coming (`announced_on`). The platform's notes say how to search it.
 - Match the full product family name. Similar model numbers can be different products.
 - Never answer from memory. If you did not read it on a vendor page, it is `nothing found`.
@@ -229,7 +230,11 @@ device. A virtual image has `check_release` false and needs no entry.
   release notes over blogs, and either over forum posts.
 - `quote` is one whole sentence, heading, list item or table cell, copied word for word, at least
   four words long. For several table cells in a row, copy their text with a space between them. Part
-  of a sentence is rejected: it could drop the "not" that matters.
+  of a sentence is rejected: it could drop the "not" that matters. A quote can't start or end at an
+  abbreviation either ("e.g.", "i.e.", "vs.", "v.", "etc.", "Fig.", "No."): copy the sentence around it.
+- Quote a sentence about the use you answer for. When neither the quote, the page's title nor its address
+  names that use, the report says so beside the link. The answer still stands, and a sentence on
+  post-quantum encryption that names no use at all gets no note.
 - The quote for a `first_release` must name that release.
 - **A page the script can't open** is not your mistake: some networks and vendors refuse scripts. Give the
   answer, the quote and the link anyway. The script then looks for the quote on a saved page: one an
@@ -239,6 +244,8 @@ device. A virtual image has `check_release` false and needs no entry.
   the words from the page itself: nobody but the engineer catches a wrong one.
 - `url` is the address of the page you read, after any redirect. A saved page is matched by it. You
   can quote a file listed in `vendor_pages`: copy its `url`.
+- **An address that does not exist** is rejected: the vendor's site says so (HTTP 404 or 410) and no saved copy
+  of the page exists. Find the page's new address, such as by its title, and read it there. Never guess one.
 - A page the script did open and that does not hold the quote is a rejection. Read the page
   again. Never reword a quote until it passes.
 

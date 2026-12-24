@@ -5,6 +5,7 @@
 import datetime as dt
 import json
 import os
+import socket
 import urllib.error
 from pathlib import Path
 
@@ -13,6 +14,7 @@ import pytest
 import pqc_lab as lab
 from pqc_lab import BLOG, HW, LAB, NOTES, ONLY_26_1, PLANNED, SSH_PAGE, source
 
+THIRD, FOURTH = "https://www.cisco.com/example/third.html", "https://www.cisco.com/example/fourth.html"
 TEXT = (lab.FX / "vendor-pages" / "cisco-pqc-for-ssh.html").read_text(encoding="utf-8")
 BODY = TEXT[TEXT.index("<html>"):]
 CANONICAL = f'<link rel="canonical" href="{SSH_PAGE}">'
@@ -108,12 +110,49 @@ def test_with_every_page_unreachable_the_audit_finishes_and_fills_nothing_in(mon
     assert page.count("save it into") == 2
 
 
-def test_a_host_that_gives_no_answer_is_waited_for_once(monkeypatch, repo, audit):
-    asked = fail_all(monkeypatch, urllib.error.URLError(TimeoutError("timed out")))
-    code, got = audit(repo, lab.ssh(support=lab.support(first_release={
-        "answer": "26.1.1", "sources": [source("Supported starting with Cisco IOS XE 26.1.1.", NOTES)]})))
-    assert code == 0 and asked == [SSH_PAGE, BLOG]      # NOTES is on the first page's host
-    assert "gave no answer earlier" in closed(got, NOTES)["why"] and "timed out" in closed(got)["why"]
+def three_pages():
+    """An answer that rests on three pages of www.cisco.com, in this order, and then on Cisco's blog."""
+    return lab.ssh(support=lab.support(first_release={"answer": "26.1.1", "sources": [
+        source("Supported starting with Cisco IOS XE 26.1.1.", url) for url in (NOTES, THIRD)]}))
+
+
+@pytest.mark.parametrize("error", [ConnectionRefusedError("refused"), socket.gaierror(-2, "Name or service not known")])
+def test_a_host_that_refuses_or_has_no_address_is_asked_once(monkeypatch, repo, audit, error):
+    asked = fail_all(monkeypatch, urllib.error.URLError(error))
+    code, got = audit(repo, three_pages())
+    assert code == 0 and asked == [SSH_PAGE, BLOG]
+    assert "gave no answer earlier" in closed(got, NOTES)["why"] and "gave no answer earlier" in closed(got, THIRD)["why"]
+
+
+@pytest.mark.parametrize("error", [urllib.error.URLError(TimeoutError("timed out")), socket.timeout("timed out")])
+def test_a_host_is_given_up_after_two_timeouts_in_a_row(monkeypatch, repo, audit, error):
+    asked = fail_all(monkeypatch, error)
+    code, got = audit(repo, three_pages())
+    assert code == 0 and asked == [SSH_PAGE, NOTES, BLOG]
+    assert "timed out" in closed(got, NOTES)["why"] and "gave no answer earlier" in closed(got, THIRD)["why"]
+
+
+@pytest.mark.parametrize("between", [None, urllib.error.HTTPError(NOTES, 403, "Forbidden", {}, None)])
+def test_one_slow_page_does_not_stop_the_check_of_the_others(monkeypatch, repo, audit, between):
+    """Two timeouts with an answer between them are not in a row."""
+    asked = lab.serve(monkeypatch)
+    good, slow = lab.vendorpages.http_get, socket.timeout("timed out")
+    errors = {SSH_PAGE: slow, NOTES: between, THIRD: slow}
+
+    def get(url):
+        if errors.get(url):
+            asked.append(url)
+            raise errors[url]
+        return good(url)
+    monkeypatch.setattr(lab.vendorpages, "http_get", get)
+    monkeypatch.setitem(lab.PAGES, FOURTH, "cisco-pqc-for-ssh.html")
+    answer = three_pages()
+    answer["support"]["first_release"] = {"answer": "26.1.1", "sources": [
+        source("The Cisco C8999 Secure Router is supported starting with Cisco IOS XE 26.1.1.", u) for u in (NOTES, THIRD)]
+        + [source(ONLY_26_1, FOURTH)]}
+    code, got = audit(repo, answer)
+    assert code == 0 and asked == [SSH_PAGE, NOTES, THIRD, FOURTH, BLOG]
+    assert ssh_of(got)["support"]["first_release"]["sources"][-1]["checked"] is True
 
 
 def test_a_refused_page_does_not_stop_the_next_page_of_its_host(monkeypatch, repo, audit):
@@ -123,12 +162,12 @@ def test_a_refused_page_does_not_stop_the_next_page_of_its_host(monkeypatch, rep
     assert asked == [SSH_PAGE, NOTES, BLOG]
 
 
-def test_a_page_that_is_gone_or_no_web_page_is_not_one_to_save(monkeypatch, repo, audit):
+def test_a_file_that_is_no_web_page_is_not_one_to_save(monkeypatch, repo, audit):
     lab.serve(monkeypatch)
-    gone = "https://blogs.cisco.com/example/gone"
-    planned = {"answer": "nothing found", "pages_checked": [gone]}
-    _, got = audit(repo, lab.ssh(support=lab.support(planned=planned)))
-    assert "no page at this address" in closed(got, gone)["what_to_do"]
+    good = lab.vendorpages.http_get
+    monkeypatch.setattr(lab.vendorpages, "http_get", lambda url: (url, "application/pdf", b"%PDF") if url == BLOG else good(url))
+    code, got = audit(repo, lab.ssh())
+    assert code == 0 and "The script reads web pages only" in closed(got, BLOG)["what_to_do"]
 
 
 # ---------- the copy an earlier run kept ----------

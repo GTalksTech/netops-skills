@@ -210,6 +210,7 @@ def keys(got):
     return [(c["what"], c["name"], c["type"], c["size"], c["expires"]) for c in got["devices"][0]["certificates"]]
 
 
+@lab.needs_excel
 def test_certificates_and_host_keys_are_decoded_with_type_size_and_expiry(tmp_path, audit, first_pass):
     pytest.importorskip("cryptography")
     repo = made_up(tmp_path)

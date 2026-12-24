@@ -191,7 +191,7 @@ never filled in its answers (run it again in a new folder). Each failed line say
 - `audit` prints a score with its subtotals. It fails only on check 3, or when the saved files were changed. For the
   old check, build with the case `support`, and grade with `support` and `compare`.
 - "quote given" and "quote checked by the script" are two counts. www.cisco.com and docs.fortinet.com refuse
-  scripts (HTTP 403), so a good quote is often not checked. `audit` lists each quote that is not in the key. Open
+  scripts from some networks (HTTP 403), so a good quote is often not checked. `audit` lists each quote that is not in the key. Open
   those pages in a browser. If the words are not there, add a line `device use` (such as `harlan-rtr-01 ssh`) to
   `struck-quotes.txt` in that workspace and grade again. Do this for both arms, before `compare-audit`.
 - `audit` also lists each proof line that is in the file but not in the key. It counted. Read whether it shows what
@@ -206,9 +206,11 @@ never filled in its answers (run it again in a new folder). Each failed line say
 |---|---|---|---|---|---|
 | 2026-12-23 | the first release tests | Claude Opus 5.6, session default | pass | pass, 0 quotes checked by the script | pass |
 | 2026-12-24 | f789ff3, after round 3 | Claude Opus 5.6, session default | pass, 44 of 44 uses | pass in both runs, 0 of 17 quotes checked by the script | pass, nothing removed was called ready |
+| 2026-12-24 | 25369fc, on Windows 11 | session default | pass | pass, 16 of 17 quotes checked by the script | pass |
 
-One run each. The script could not open the vendor pages from the test machine, so the quotes are the model's own reading, and the
-reports say so.
+One run each. In the cloud the script could not open the vendor pages, so there the quotes are the model's own reading, and the
+reports say so. On the Windows PC it opened all 11 web pages it tried, www.cisco.com included, and rejected no quote. The quote it could
+not check is in a PDF, which it does not read. The day before, www.cisco.com gave HTTP 403 to scripts on that same PC.
 
 ### Check 2, what a newcomer learns
 

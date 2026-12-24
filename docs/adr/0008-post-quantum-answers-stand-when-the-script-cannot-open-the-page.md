@@ -1,7 +1,7 @@
 # A post-quantum answer stands when only the script could not open the vendor's page
 
 ADR 0004 holds an answer as unconfirmed when the script can't check its proof. network-pqc-readiness did the
-same at first. www.cisco.com refuses scripts, so on a test network every item of the top five read "open
+same at first. www.cisco.com refuses scripts from some networks, so on a test network every item of the top five read "open
 this link and check the sentence", and the answer sat underneath as a lead. An engineer who is new to the subject
 learned neither what to fix first nor how.
 

@@ -274,7 +274,7 @@ def test_the_ranking_follows_the_five_steps_and_two_runs_agree(make, skill):  # 
     assert page.index(f"Tunnel10 to {C}") < page.index("Tunnel5 to 10.1.1.2") < page.index("<h2>After those</h2>")
     # certificates never fill the top five, and the workbook has every finding in the same order
     assert not any("ertificates" in i["what"] for i in got["top_five"])
-    assert [r["Order"] or None for r in lab.sheet(got)] == ranks
+    assert [int(r["Order"]) if r["Order"] else None for r in lab.sheet(got)] == ranks
 
     path = Path(skill.first["findings_file"])
     for seed in range(4):

@@ -9,8 +9,9 @@
 #               page.has(quote)
 #               pages.saved()                               # what the folder holds already
 # Author:       G Talks Tech
-# Notes:        A page that can't be opened is an answer, not an error: www.cisco.com refuses
-#               scripts (HTTP 403, tested 2026-12-23) and a firewall may block the rest. With no saved
+# Notes:        A page that can't be opened is an answer, not an error: www.cisco.com can
+#               refuse scripts (from one PC it gave HTTP 403 on 2026-12-23 and opened a day later) and a
+#               firewall may block the rest. With no saved
 #               page either, the caller keeps the model's answer as a lead. A page that opens now
 #               always wins over a saved one, and only such a page is ever kept. A page is read once
 #               per run. A host that gives no answer at all is not waited for again in that run; an

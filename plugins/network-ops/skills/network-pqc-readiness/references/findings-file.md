@@ -231,7 +231,7 @@ device. A virtual image has `check_release` false and needs no entry.
   four words long. For several table cells in a row, copy their text with a space between them. Part
   of a sentence is rejected: it could drop the "not" that matters.
 - The quote for a `first_release` must name that release.
-- **A page the script can't open** is not your mistake. www.cisco.com refuses scripts. Give the
+- **A page the script can't open** is not your mistake: some networks and vendors refuse scripts. Give the
   answer, the quote and the link anyway. The script then looks for the quote on a saved page: one an
   earlier run kept, or one the user saved from a browser (`vendor_pages` in the first pass). Found
   there, it counts, and the report shows whose copy it is and its age. Not found, or no saved page: your

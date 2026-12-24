@@ -206,9 +206,9 @@ Then, for what they leave open:
 - For what is planned, search blogs.cisco.com. Release notes and roadmap papers rarely name a later release. Search
   for "post-quantum" or "ML-KEM" with the family's name and "planned", not the model number. Open the newest posts
   first, and read their tables: one post often covers several families, each with its own release.
-- www.cisco.com refuses scripts, so the script will often mark a correct Cisco quote as not
+- www.cisco.com refuses scripts from some networks, so the script may mark a correct Cisco quote as not
   checked. Quote it exactly all the same: the engineer opens the link and compares. When
-  blogs.cisco.com says the same thing, add it as a second source, because the script can open it.
+  blogs.cisco.com says the same thing, add it as a second source, because it is refused less often.
 - Two families share model numbers and are different products: the
   [Cisco 8000 Series Secure Routers](https://www.cisco.com/c/en/us/products/collateral/networking/sdwan-routers/8000-series-secure-routers-faq.html)
   (which include C8200 and C8300) and the

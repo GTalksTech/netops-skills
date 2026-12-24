@@ -82,6 +82,7 @@ def switches(make, audit):  # noqa: F811
 
 
 # ---------- the page ----------
+@lab.needs_excel
 def test_the_page_is_one_file_that_opens_offline(two_vpns):
     html = page(two_vpns)
     assert "default-src 'none'" in html and "<script" not in html
@@ -104,6 +105,7 @@ def test_the_layout_is_the_same_with_much_little_or_nothing_to_say(two_vpns, tmp
     assert "Nothing to do first in what was checked." in words(empty)
 
 
+@lab.needs_excel
 def test_the_page_never_claims_to_have_found_everything(switches, two_vpns):
     done = switches({"lab-sw-01": switch("lab-sw-01", **{CDP: "Total cdp entries displayed : 0\n"})}, *fine("lab-sw-01"))
     assert done["verdict"] == "No use of encryption was found on 1 device; this audit may not have found every use."
@@ -145,6 +147,7 @@ def test_each_top_item_has_its_next_step_and_the_key_a_change_plan_takes(two_vpn
     assert all(not k.startswith("certificates") for i in two_vpns["top_five"] for k in i["keys"])
 
 
+@lab.needs_excel
 def test_the_page_says_how_many_things_it_left_out_and_the_workbook_has_them(make, audit, monkeypatch):  # noqa: F811
     monkeypatch.setattr(lab.readiness.pqcreport, "MAX_VPNS", 12)
     far = {f"spoke-{n:02}": f"203.0.113.{n}" for n in range(1, 17)}         # settings that do not match: one item for each VPN
@@ -224,6 +227,7 @@ def test_a_device_outside_this_run_is_not_called_unknown(switches):
     assert got["seen_not_audited"] == []
 
 
+@lab.needs_excel
 def test_phones_access_points_and_hosts_are_counted_on_the_page_and_named_in_the_workbook(switches):
     lldp = ("------------------------------------------------\nLocal Intf: Gi1/0/9\nChassis id: 0011.2233.4455\nPort id: eth0\n"
             "System Name: print-01\n\nSystem Capabilities: S\nEnabled Capabilities: S\nManagement Addresses:\n    IP: 10.77.0.9\n\n")
@@ -279,7 +283,7 @@ def test_a_saved_copy_has_its_origin_and_date_in_the_workbook(switches, monkeypa
     got = run_again(monkeypatch, base)
     copy = [r for r in lab.sheet(got, "Sources") if r["Link"] == lab.SSH_PAGE][0]
     assert copy["Checked"] == "yes, on a saved copy" and copy["Saved copy"] == "from an earlier run"
-    assert copy["Copy saved on"].startswith("2026-12-23") and copy["Copy age in days"] == 0
+    assert copy["Copy saved on"].startswith("2026-12-23") and int(copy["Copy age in days"]) == 0
 
 
 def run_again(monkeypatch, argv):
@@ -301,6 +305,7 @@ def test_text_that_starts_like_a_formula_stays_text(switches):
     assert {c.value for c in cells} >= {FORMULA, "=1+1"} and all(c.data_type == "s" for c in cells)
 
 
+@lab.needs_excel
 def test_without_the_excel_package_csv_files_have_the_same_rows(switches, monkeypatch):
     files = {"lab-sw-01": switch("lab-sw-01", **{CDP: near("=1+1")})}
     book = switches(files, ssh("lab-sw-01", reasoning=FORMULA))
@@ -318,6 +323,7 @@ def test_without_the_excel_package_csv_files_have_the_same_rows(switches, monkey
     assert all(f'href="{Path(p).name}"' in page(got) for p in got["report"]["csv"])
 
 
+@lab.needs_excel
 def test_a_workbook_open_in_excel_does_not_lose_the_run(switches, monkeypatch):
     got = switches({"lab-sw-01": switch("lab-sw-01")})
     book, real = Path(got["report"]["xlsx"]), Path.write_bytes
@@ -339,6 +345,7 @@ def test_a_workbook_open_in_excel_does_not_lose_the_run(switches, monkeypatch):
 
 
 # ---------- where the files go ----------
+@lab.needs_excel
 def test_every_report_file_is_in_the_skills_own_folder(two_vpns):
     folder = Path(two_vpns["report"]["html"]).parent
     assert folder.parent.name == "network-pqc-readiness"

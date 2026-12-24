@@ -73,7 +73,9 @@ where 35 to 37 are ML-KEM and numbers from 1024 up are for private use.
   ([Fortinet](https://docs.fortinet.com/document/fortigate/7.6.0/new-features/980825/enhanced-https-management-security-with-post-quantum-tls-algorithms-7-6-5)).
   So `configured` is always rejected. When the running release supports it, answer `unconfirmed`, give
   the vendor's page in `reasoning`, and say what settles it: a capture of a login to the admin page,
-  where the Server Hello names the group. When it does not support it, answer `not configured`.
+  where the Server Hello names the group. When it does not support it, answer `not configured`, with a line of
+  `show-full-configuration-system-global.txt` as proof. With only `show.txt` saved the script accepts `unconfirmed`
+  alone: say in `reasoning` that the release is older than the first that supports it.
 
 ## The other uses
 

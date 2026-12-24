@@ -86,7 +86,8 @@ lists every VPN with the answer it has now. Then go on as above. Never edit the 
 
 ## When a vendor page is blocked
 
-www.cisco.com refuses scripts, and a firewall may block the rest. The audit goes on.
+Some networks can't open a vendor's site from a script: a firewall blocks it, or the vendor does (www.cisco.com
+at times). The audit goes on.
 
 - **The script can't open it, you can.** Read it with your web tool and quote it as usual, with its
   real address. Never leave a page out, or swap in a weaker one, because the script was refused.

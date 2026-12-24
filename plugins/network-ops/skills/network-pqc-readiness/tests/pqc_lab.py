@@ -7,6 +7,7 @@
 import copy
 import csv
 import datetime as dt
+import importlib.util
 import json
 import shutil
 import sys
@@ -153,6 +154,9 @@ def audit(monkeypatch, capsys, repo, *findings, releases=(), leave_out=(), argv=
 def reasons(got, device, use):
     """The reasons one device and use was rejected for, as one text."""
     return " | ".join(r["reason"] for r in got["rejected"] if (r["device"], r["use"]) == (device, use))
+
+
+needs_excel = pytest.mark.skipif(importlib.util.find_spec("openpyxl") is None, reason="needs the Excel package openpyxl")
 
 
 def sheet(got, name="Findings"):

@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 import pqc_lab as lab
-from test_pqc_vpn import (A, B, BRANCH, CFG, FW, HQ, IN_USE, OFF, PAGE, audit, cisco, end, forti, fw_end, live,  # noqa: F401
+from test_pqc_vpn import (A, B, BRANCH, CFG, FW, HQ, IN_USE, OFF, P1, PAGE, audit, cisco, end, forti, fw_end, live,  # noqa: F401
                           make, nothing, sup, two_routers)
 
 DOC = "https://www.cisco.com/example/made-up-ikev2-commands.html"
@@ -22,6 +22,9 @@ PROPOSAL = "crypto ikev2 proposal name Opens the IKEv2 proposal."
 PQC = "pqc {mlkem512 | mlkem768 | mlkem1024} [optional] Adds ML-KEM to the proposal."
 IKE_SHOW = "show crypto ikev2 sa detail Shows what the first key exchange negotiated."
 IPSEC_SHOW = "show crypto ipsec sa detail Shows what the data tunnel negotiated."
+FRAG = "crypto ikev2 fragmentation mtu 1400 Splits large IKEv2 messages into packets of at most 1400 bytes."
+FRAG_ON, FRAG_OFF = "crypto ikev2 fragmentation mtu 1400", "no crypto ikev2 fragmentation"
+FRAG_SHOW = "show running-config | include ikev2 fragmentation"
 PPK = "ppk manual id name key hex key [required] Adds a post-quantum pre-shared key."
 ADDED = "ML-KEM for IKEv2 was added in release 26.1.1 for this made-up router."
 
@@ -70,19 +73,25 @@ def submit(plan, ask):
     return run
 
 
+def fragmentation(device, command=FRAG_SHOW, expect="No line comes back: it is off, and the action turns it on."):
+    return {"device": device, "check": "fragmentation", "do": "Check that IKEv2 fragmentation is on.", "commands": [command],
+            "expect": expect}
+
+
 def turn_on():
-    """A good plan that turns ML-KEM on at both routers."""
+    """A good plan that turns ML-KEM on at both routers, and IKEv2 fragmentation first: neither saved config has it."""
     def each(fn):
         return [fn(HQ), fn(BRANCH)]
-    on = ["configure terminal", "crypto ikev2 proposal PROP", "pqc mlkem768 optional", "end"]
-    off = ["configure terminal", "crypto ikev2 proposal PROP", "no pqc", "end"]
+    on = ["configure terminal", FRAG_ON, "crypto ikev2 proposal PROP", "pqc mlkem768 optional", "end"]
+    off = ["configure terminal", FRAG_OFF, "crypto ikev2 proposal PROP", "no pqc", "end"]
     return {
         "method": "post-quantum", "outage": "The VPN drops for about a minute when it is set up again.",
         "pre_check": each(lambda d: {"device": d, "check": "out_of_band", "do": "Log in through the console server and stay in."})
         + each(lambda d: {"device": d, "do": "Save the VPN's state today.", "commands": ["show crypto ikev2 sa detail"],
-                          "expect": "One session, READY, with no ML-KEM.", "sources": src(IKE_SHOW)}),
-        "action": [{"device": d, "do": "Add ML-KEM as optional, so the VPN comes up while one end has it.", "commands": on,
-                    "sources": src(ENTER, PROPOSAL, PQC)} for d in (BRANCH, HQ)],
+                          "expect": "One session, READY, with no ML-KEM.", "sources": src(IKE_SHOW)})
+        + each(fragmentation),
+        "action": [{"device": d, "do": "Add ML-KEM as optional, so the VPN comes up while one end has it.", "commands": list(on),
+                    "sources": src(ENTER, FRAG, PROPOSAL, PQC)} for d in (BRANCH, HQ)],
         "post_check": each(lambda d: {"device": d, "check": "negotiated", "do": "Read what the new session negotiated.",
                                       "commands": ["show crypto ikev2 sa detail"], "expect": "PQC Key Exchange: ML-KEM-768"})
         + each(lambda d: {"device": d, "check": "after_rekey", "do": "Look again after the data tunnel has rekeyed.",
@@ -90,7 +99,7 @@ def turn_on():
                           "sources": src(IPSEC_SHOW)}),
         "rollback": [{"device": HQ, "check": "not_back", "do": "If the VPN is not up after five minutes, undo both ends from the "
                       "console."}]
-        + [{"device": d, "undoes": [n], "do": "Take ML-KEM out of the proposal.", "commands": off}
+        + [{"device": d, "undoes": [n], "do": "Take ML-KEM out of the proposal.", "commands": list(off)}
            for d, n in ((HQ, 2), (BRANCH, 1))]}
 
 
@@ -98,6 +107,7 @@ def stopgap():
     """A good plan that adds a post-quantum pre-shared key at both routers."""
     doc = turn_on()
     doc["method"] = "stopgap"
+    doc["pre_check"] = [s for s in doc["pre_check"] if s.get("check") != "fragmentation"]
     for s in doc["action"]:
         s.update(do="Add the key to the keyring.", sources=src(ENTER, PPK), commands=[
             "configure terminal", "crypto ikev2 keyring RING", "peer FAR", "ppk manual id P1 key hex <NEW-KEY>", "end"])
@@ -110,7 +120,7 @@ def stopgap():
 def ready(make, audit):  # noqa: F811
     """Two routers without ML-KEM whose release supports it, audited."""
     repo = make(**two_routers(pq=False))
-    (repo / "hq" / HQ / CFG).write_text(cisco(HQ, A, [(10, B, "10.9.0.1")], pq=False)[CFG], encoding="utf-8")
+    (repo / "hq" / HQ / CFG).write_text(lab.whole(CFG, cisco(HQ, A, [(10, B, "10.9.0.1")], pq=False)[CFG]), encoding="utf-8")
     audit(repo, end(HQ, f"Tunnel10 to {B}", **OFF), end(BRANCH, f"Tunnel10 to {A}", **OFF))
     return repo
 
@@ -184,15 +194,15 @@ def test_the_plan_has_the_four_sections_in_order_for_both_ends(ready, submit):
 
 def test_commands_not_on_a_vendor_page_are_marked_unverified_by_the_script(ready, submit):
     _, got = submit(ready)
-    assert {u["command"] for u in got["unverified"]} == {"end", "no pqc"}
+    assert {u["command"] for u in got["unverified"]} == {"end", "no pqc", FRAG_SHOW, FRAG_OFF}
     page = page_of(got)
-    assert page.count(">Unverified</i>") == len(got["unverified"]) == 6 and "6 commands marked Unverified" in page
+    assert page.count(">Unverified</i>") == len(got["unverified"]) == 10 and "10 commands marked Unverified" in page
     assert DOC in page and "Enters global configuration mode" in page
 
 
 def test_the_model_cannot_call_a_command_verified(ready, submit):
     def claim(doc):
-        doc["action"][0].update(commands=["crypto made up", "pqc mlkem768 forever"], verified=True)
+        doc["action"][0].update(commands=[FRAG_ON, "crypto made up", "pqc mlkem768 forever"], verified=True)
     _, got = submit(ready, change=claim)
     assert {"crypto made up", "pqc mlkem768 forever"} <= {u["command"] for u in got["unverified"]}
 
@@ -216,7 +226,7 @@ def test_a_blocked_page_marks_its_commands_and_a_saved_page_clears_them(ready, s
     saved = ready.parent / "network-pqc-readiness" / "vendor-pages" / "from-browser" / "x.html"
     saved.write_text(f"<!DOCTYPE html>\n<!-- saved from url=({len(DOC):04d}){DOC} -->\n{body}", encoding="utf-8")
     _, got = submit(ready)
-    assert {u["command"] for u in got["unverified"]} == {"end", "no pqc"}
+    assert {u["command"] for u in got["unverified"]} == {"end", "no pqc", FRAG_SHOW, FRAG_OFF}
     assert "a page supplied by the engineer" in page_of(got)
 
 
@@ -253,7 +263,7 @@ def edit(section, n, **fields):
     (edit("post_check", 0, commands=["show running-config"]), "live output"),
     (edit("post_check", 2, commands=["show crypto ikev2 sa detail"]), "also needs show crypto ipsec sa detail"),
     (edit("post_check", 0, expect=""), "expect"),
-    (edit("action", 0, commands=["crypto ikev2 proposal PROP"]), "standardized ML-KEM"),
+    (edit("action", 0, commands=[FRAG_ON, "crypto ikev2 proposal PROP"]), "standardized ML-KEM"),
     (edit("action", 0, do="Run `reload` now."), "put a command in commands"),
     (edit("action", 0, device="other-rtr"), "device is not one of"),
     (lambda d: d.update(method="stopgap"), "method"), (lambda d: d.update(item="vpn-000000"), "is for item"),
@@ -453,10 +463,14 @@ def mixed(make, audit):  # noqa: F811
 FILTERED = r"diagnose vpn ike gateway list | grep 'name:\|addr:\|status:\|PQC-KEM'"
 
 
-def fortigate(doc, group="ml-kem-768", proof=FILTERED, both=True):
-    """The good plan with the branch replaced by a FortiGate that needs the change."""
-    doc["action"] = [{"device": FW, "do": "Add ML-KEM to both phases.", "commands": [
-        "config vpn ipsec phase1-interface", 'edit "to-hq"', f"set addke1 {group}", "end"]
+FW_FRAG = r"show full-configuration vpn ipsec phase1-interface | grep 'edit\|fragmentation'"
+
+
+def fortigate(doc, group="ml-kem-768", proof=FILTERED, both=True, first=()):
+    """The good plan with the branch replaced by a FortiGate that needs the change. first: more lines for its phase 1."""
+    doc["action"] = [{"device": HQ, "do": "Turn IKEv2 fragmentation on. ML-KEM is set there already.", "commands": [FRAG_ON]},
+                     {"device": FW, "do": "Add ML-KEM to both phases.", "commands": [
+        "config vpn ipsec phase1-interface", 'edit "to-hq"', *first, f"set addke1 {group}", "end"]
         + ["config vpn ipsec phase2-interface", 'edit "to-hq-p2"', "set addke1 ml-kem-768", "end"] * both}]
     for section in ("pre_check", "post_check"):
         for s in doc[section]:
@@ -464,8 +478,9 @@ def fortigate(doc, group="ml-kem-768", proof=FILTERED, both=True):
                 s["device"] = FW
                 s.pop("sources", None)
                 if s.get("commands"):
-                    s["commands"] = [proof]
-    doc["rollback"] = [doc["rollback"][0], {"device": FW, "undoes": [1], "do": "Take ML-KEM out.", "commands": ["unset addke1"]}]
+                    s["commands"] = [FW_FRAG if s.get("check") == "fragmentation" else proof]
+    doc["rollback"] = [doc["rollback"][0], {"device": FW, "undoes": [2], "do": "Take ML-KEM out.", "commands": ["unset addke1"]},
+                       {"device": HQ, "undoes": [1], "do": "Turn fragmentation off again.", "commands": [FRAG_OFF]}]
 
 
 def test_a_fortigate_end_is_proved_by_the_filtered_command_only(mixed, submit):
@@ -491,30 +506,233 @@ def test_a_cisco_data_tunnel_with_its_own_group_needs_its_own_line(make, audit, 
     assert submit(repo, change=lambda d: d["action"][0]["commands"].append("set pfs"))[0] == 0
 
 
-# ---------- a use with one end ----------
-def test_ssh_on_one_device_gets_a_plan_with_the_same_parts(tmp_path, monkeypatch, capsys, plan):
-    lab.serve(monkeypatch)
-    repo = lab.network(tmp_path, {lab.HW: lab.hardware("26.1.1")}, only=())
-    yes = {"answer": "yes", "sources": [lab.source(lab.ONLY_26_1, lab.SSH_PAGE)]}
-    pair = {"device": lab.HW, "first_release": "26.1.1", "sources": [lab.source(
-        "The Cisco C8999 Secure Router is supported starting with Cisco IOS XE 26.1.1.", lab.NOTES)]}
-    code, got = lab.audit(monkeypatch, capsys, repo, lab.ssh(lab.HW, support=lab.support("26.1.1", running=yes)), releases=[pair])
+# ---------- IKEv2 fragmentation before ML-KEM ----------
+def frag_state(first, device):
+    end_, = [e for m in first["methods"] if m["method"] == "post-quantum" for e in m["ends"] if e["device"] == device]
+    return end_["ikev2_fragmentation"]
+
+
+def test_the_first_pass_says_where_the_saved_config_has_no_fragmentation_line(ready, ask):
+    path = ready / "hq" / BRANCH / CFG
+    path.write_text(path.read_text(encoding="utf-8").removesuffix("end\n") + f"{FRAG_ON}\nend\n", encoding="utf-8")
+    got = ask(ready)
+    off, on = frag_state(got, HQ), frag_state(got, BRANCH)
+    assert off["state"] == "off" and "off by default" in off["why"] and off["turn_on"] == FRAG_ON
+    assert on["state"] == "on" and FRAG_ON in on["why"]
+    said = [r for r in got["must_have"] if FRAG_ON in r]
+    assert len(said) == 1 and HQ in said[0] and BRANCH not in said[0] and FRAG_OFF in said[0]
+    assert any("\"fragmentation\"" in r and HQ in r and BRANCH in r for r in got["must_have"])
+
+
+def test_a_config_that_may_be_cut_short_leaves_fragmentation_not_known(ready, ask, submit):
+    path = ready / "hq" / HQ / CFG
+    path.write_text(path.read_text(encoding="utf-8").removesuffix("end\n"), encoding="utf-8")
+    assert frag_state(ask(ready), HQ)["state"] == "not known"
+
+    def no_change_there(doc):
+        for s in doc["action"] + doc["rollback"]:
+            if s["device"] == HQ and "commands" in s:
+                s["commands"] = [c for c in s["commands"] if "fragmentation" not in c]
+    code, got = submit(ready, change=no_change_there)
     assert code == 0, got
-    item, = [i["key"] for i in plan(repo)[1]["items"] if i["item"].startswith("SSH on")]
-    first = plan(repo, "--item", item)[1]
-    table = "Server ip ssh server algorithm kex mlkem768nistp256-sha256"
-    doc = {"item": item, "method": "post-quantum", "outage": "None. Open sessions stay up.",
-           "pre_check": [{"device": lab.HW, "check": "out_of_band", "do": "Log in on the console and stay in."}],
-           "action": [{"device": lab.HW, "do": "Offer ML-KEM first.", "sources": [lab.source(table, lab.SSH_PAGE)],
-                       "commands": ["ip ssh server algorithm kex mlkem768nistp256-sha256"]}],
-           "post_check": [{"device": lab.HW, "check": "negotiated", "do": "From your computer, open a new session.",
-                           "commands": ["ssh -v branch-rtr-01"], "expect": "kex: algorithm: mlkem768nistp256-sha256"}],
-           "rollback": [{"device": lab.HW, "check": "not_back", "undoes": [1], "do": "On the console, go back to the default list.",
-                         "commands": ["default ip ssh server algorithm kex"]}]}
-    path = Path(first["plan_file"])
-    path.write_text(json.dumps(doc), encoding="utf-8")
-    code, got, _ = plan(repo, "--item", item, "--written")
-    assert code == 0 and [u["command"] for u in got["unverified"]] == ["ssh -v branch-rtr-01", "default ip ssh server algorithm kex"]
-    doc["post_check"][0]["commands"] = ["show ip ssh"]
-    path.write_text(json.dumps(doc), encoding="utf-8")
-    assert "not what is configured" in why(plan(repo, "--item", item, "--written")[1])
+
+
+def without(section, n, line):
+    return lambda d: d[section][n]["commands"].remove(line)
+
+
+def later(doc):
+    """HQ turns fragmentation on in a step after its ML-KEM step."""
+    doc["action"][1]["commands"].remove(FRAG_ON)
+    doc["action"].append({"device": HQ, "do": "Turn it on.", "commands": [FRAG_ON]})
+    doc["rollback"][1]["undoes"] = [2, 3]
+
+
+@pytest.mark.parametrize("change, reason", [
+    (without("action", 1, FRAG_ON), f"IKEv2 fragmentation is off in the saved config of {HQ}"),
+    (without("rollback", 1, FRAG_OFF), "nothing takes back the IKEv2 fragmentation"),
+    (later, "before or with ML-KEM"),
+    (lambda d: d["action"][0]["commands"].append(FRAG_OFF), "turns IKEv2 fragmentation off"),
+    (lambda d: d["pre_check"].pop(), f"no step for {BRANCH} with check \"fragmentation\""),
+    (edit("pre_check", 5, commands=["show crypto ikev2 sa detail"]), "a command that shows the setting"),
+    (edit("pre_check", 5, expect=""), "expect")])
+def test_ml_kem_without_working_fragmentation_is_rejected(ready, submit, change, reason):
+    code, got = submit(ready, change=change)
+    assert code == 1 and reason in why(got)
+
+
+def test_the_page_says_why_fragmentation_matters_and_where_it_is_off(ready, submit):
+    _, got = submit(ready)
+    text = words(page_of(got))
+    assert "too big for one packet" in text and f"It is off today on {BRANCH} and {HQ}" in text
+    assert text.index("too big for one packet") < text.index("Pre-check")
+
+
+def test_a_pre_shared_key_plan_asks_for_no_fragmentation(one_cannot, ask, submit):
+    repo = one_cannot()
+    first = ask(repo)
+    assert "fragmentation" not in json.dumps([first["methods"], first["must_have"]])
+    code, got = submit(repo, stopgap())
+    assert code == 0 and "too big for one packet" not in words(page_of(got))
+
+
+def test_a_fortigate_has_fragmentation_on_unless_a_line_turns_it_off(mixed, ask, submit):
+    state = frag_state(ask(mixed), FW)
+    assert state["state"] == "on" and "on by default" in state["why"]
+    path = mixed / "hq" / FW / P1
+    keep = "        set ppk disable\n"
+    path.write_text(path.read_text(encoding="utf-8").replace(keep, keep + "        set fragmentation disable\n"), encoding="utf-8")
+    state = frag_state(ask(mixed), FW)
+    assert state["state"] == "off" and state["turn_on"] == "set fragmentation enable"
+    code, got = submit(mixed, change=fortigate)
+    assert code == 1 and f"off in the saved config of {FW}" in why(got)
+
+    def turned_on(doc):
+        fortigate(doc, first=["set fragmentation enable"])
+        doc["rollback"][1]["commands"].append("set fragmentation disable")
+    code, got = submit(mixed, change=turned_on)
+    assert code == 0, got
+
+
+def test_another_vpn_of_the_fortigate_does_not_decide_its_fragmentation(make, audit, plan):  # noqa: F811
+    fw = forti(B, {"to-hq": (A, "10.9.0.2", "10.9.0.1"), "to-lab": ("192.0.2.77", "10.7.0.2", "10.7.0.1")}, one="none", two="none")
+    head, tail = fw[P1].split('    edit "to-lab"\n')
+    fw[P1] = head + '    edit "to-lab"\n        set fragmentation disable\n' + tail
+    repo = make(hq_rtr=cisco(HQ, A, [(10, B, "10.9.0.1")]), fw_01=fw)
+    off = ("not configured", "not configured")
+    audit(repo, end(HQ, f"Tunnel10 to {B}"), fw_end(f"to-hq to {A}", "none", "none", off),
+          fw_end("to-lab to 192.0.2.77", "none", "none", off))
+    item, = [i["key"] for i in plan(repo)[1]["items"] if i["item"].startswith("VPN ") and HQ in i["item"]]
+    assert frag_state(plan(repo, "--item", item)[1], FW)["state"] == "on"
+
+
+# ---------- a use with one end ----------
+OLD_KEX = lab.KEX.partition(":")[2].split(",")
+NEW_KEX = "mlkem768nistp256-sha256"
+SET_KEX = "ip ssh server algorithm kex"
+
+
+def clients(device=lab.HW):
+    return {"device": device, "check": "clients", "do": "List every program that logs in: jump hosts, monitoring, backup jobs and "
+            "network-snapshot. Log in to a spare device with each one, using the new method.", "expect": "Each one logs in."}
+
+
+@pytest.fixture
+def one_end(monkeypatch, capsys, plan):
+    """Audit a repo, pick its one item of this use and return submit(doc, change). submit.first is the first pass."""
+    def start(repo, title, finding, pair):
+        lab.serve(monkeypatch)
+        code, got = lab.audit(monkeypatch, capsys, repo, finding, releases=[pair])
+        assert code == 0, got
+        item, = [i["key"] for i in plan(repo)[1]["items"] if i["item"].startswith(f"{title} on")]
+        first = plan(repo, "--item", item)[1]
+
+        def submit(doc, change=None):
+            doc = {"item": item, "method": "post-quantum", **copy.deepcopy(doc)}
+            if change:
+                change(doc)
+            Path(first["plan_file"]).write_text(json.dumps(doc), encoding="utf-8")
+            return plan(repo, "--item", item, "--written")[:2]
+        submit.first = first
+        return submit
+    return start
+
+
+ROUTER = {"device": lab.HW, "first_release": "26.1.1", "sources": [lab.source(
+    "The Cisco C8999 Secure Router is supported starting with Cisco IOS XE 26.1.1.", lab.NOTES)]}
+
+
+@pytest.fixture
+def ssh(one_end, tmp_path):
+    yes = {"answer": "yes", "sources": [lab.source(lab.ONLY_26_1, lab.SSH_PAGE)]}
+    return one_end(lab.network(tmp_path, {lab.HW: lab.hardware("26.1.1")}, only=()), "SSH",
+                   lab.ssh(lab.HW, support=lab.support("26.1.1", running=yes)), ROUTER)
+
+
+def ssh_plan(*names):
+    """A good plan for SSH that offers ML-KEM beside every older method."""
+    table = f"Server {SET_KEX} {NEW_KEX}"
+    return {"outage": "None. Open sessions stay up.",
+            "pre_check": [{"device": lab.HW, "check": "out_of_band", "do": "Log in on the console and stay in."}, clients()],
+            "action": [{"device": lab.HW, "do": "Offer ML-KEM first, beside the older methods.",
+                        "sources": [lab.source(table, lab.SSH_PAGE)],
+                        "commands": [f"{SET_KEX} {' '.join(names or [NEW_KEX, *OLD_KEX])}"]}],
+            "post_check": [{"device": lab.HW, "check": "negotiated", "do": "From your computer, open a new session.",
+                            "commands": ["ssh -v branch-rtr-01"], "expect": f"kex: algorithm: {NEW_KEX}"}],
+            "rollback": [{"device": lab.HW, "check": "not_back", "undoes": [1],
+                          "do": "On the console, go back to the default list.",
+                          "commands": [f"default {SET_KEX}"]}]}
+
+
+def test_ssh_on_one_device_gets_a_plan_with_the_same_parts(ssh):
+    code, got = ssh(ssh_plan())
+    assert code == 0, got
+    assert {"ssh -v branch-rtr-01", f"default {SET_KEX}"} <= {u["command"] for u in got["unverified"]}
+    code, got = ssh(ssh_plan(), change=edit("post_check", 0, commands=["show ip ssh"]))
+    assert "not what is configured" in why(got)
+
+
+def test_a_plan_for_ssh_needs_a_check_of_every_client_first(ssh):
+    rule, = [r for r in ssh.first["must_have"] if "\"clients\"" in r]
+    assert "network-snapshot" in rule and "jump hosts" in rule
+    code, got = ssh(ssh_plan(), change=drop("pre_check", "clients"))
+    assert code == 1 and "no step for branch-rtr-01 with check \"clients\"" in why(got)
+    code, got = ssh(ssh_plan(), change=edit("pre_check", 1, expect=""))
+    assert code == 1 and "expect" in why(got)
+    text = words(page_of(ssh(ssh_plan())[1]))
+    assert "Your clients and tools." in text and "Remove the older ones in a later change" in text
+
+
+def test_a_plan_that_removes_every_older_ssh_method_is_rejected(ssh):
+    assert ssh.first["methods"][0]["ends"][0]["ssh_methods_today"] == OLD_KEX
+    for names in ([NEW_KEX], [NEW_KEX, "mlkem1024nistp384-sha384"]):
+        code, got = ssh(ssh_plan(*names))
+        assert code == 1 and "removes every older SSH method" in why(got) and "later change" in why(got)
+    one_by_one = {"device": lab.HW, "do": "Take the older ones out.", "commands": [f"no {SET_KEX} {x}" for x in OLD_KEX]}
+
+    def then_remove(doc):
+        doc["action"].append(one_by_one)
+        doc["rollback"][0]["undoes"] = [1, 2]
+    code, got = ssh(ssh_plan(), change=then_remove)
+    assert code == 1 and "action step 2: it removes every older SSH method" in why(got)
+
+
+def test_a_plan_that_drops_one_ssh_method_in_use_today_names_it(ssh):
+    code, got = ssh(ssh_plan(NEW_KEX, *OLD_KEX[:-1]))
+    assert code == 1 and f"leaves out {OLD_KEX[-1]}" in why(got) and "every older" not in why(got)
+
+
+SSH_CONFIG = "show-full-configuration-system-ssh-config.txt"
+
+
+@pytest.mark.parametrize("line, bad", [
+    ("set ssh-kex-algo mlkem768x25519-sha256", True), ("set ssh-kex-algo mlkem768x25519-sha256 {}", False),
+    ("append ssh-kex-algo mlkem768x25519-sha256", False), ("unselect ssh-kex-algo {}", True), ("unset ssh-kex-algo", False)])
+def test_a_fortigate_keeps_its_older_ssh_methods_too(make, monkeypatch, one_end, line, bad):  # noqa: F811
+    monkeypatch.setitem(lab.PAGES, PAGE, "made-up-fortios-notes.html")
+    old = "diffie-hellman-group14-sha256 curve25519-sha256@libssh.org"
+    files = forti(B, {})
+    files[SSH_CONFIG] = f"config system ssh-config\n    set ssh-kex-algo {old}\nend\n"
+    said = [lab.source("SSH access to the FortiGate supports ML-KEM key exchange starting with FortiOS 8.0.0.", PAGE)]
+    finding = lab.ssh(FW, evidence=[{"file": SSH_CONFIG, "text": f"set ssh-kex-algo {old}"}],
+                      support={**sup(FW), "running": {"answer": "yes", "sources": said}})
+    submit = one_end(make(fw_01=files), "SSH", finding, {"device": FW, "first_release": "nothing found", "pages_checked": [PAGE]})
+    assert submit.first["methods"][0]["ends"][0]["ssh_methods_today"] == old.split()
+    doc = json.loads(json.dumps(ssh_plan()).replace(lab.HW, FW))
+    doc["action"][0].update(commands=["config system ssh-config", line.format(old), "end"], sources=[])
+    code, got = submit(doc)
+    assert ("every older SSH method" in why(got)) if bad else code == 0, got
+
+
+def test_a_plan_for_web_admin_needs_a_check_of_every_client_first(one_end, tmp_path):
+    files = lab.hardware("26.1.1")
+    files[CFG] += "ip http secure-server\n"
+    yes = {"answer": "yes", "sources": [lab.source("PQC is not enabled by default and must be explicitly enabled.", lab.SSH_PAGE)]}
+    web = {**lab.ssh(lab.HW, support=lab.support("26.1.1", running=yes)), "use": "web_admin",
+           "evidence": [{"file": CFG, "text": "ip http secure-server"}]}
+    submit = one_end(lab.network(tmp_path, {lab.HW: files}, only=()), "Web admin", web, ROUTER)
+    doc = {**ssh_plan(), "action": [{"device": lab.HW, "do": "Offer ML-KEM.", "commands": ["made up command"]}]}
+    code, got = submit(doc)
+    assert code == 0 and "Remove the older ones in a later change" in words(page_of(got)), got
+    code, got = submit(doc, change=drop("pre_check", "clients"))
+    assert code == 1 and "with check \"clients\"" in why(got)

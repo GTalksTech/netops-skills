@@ -27,6 +27,12 @@
 #                    each file has to be saved before "not in use" can hold
 #   for vpn, live_commands are device state: network-snapshot keeps them out of git and
 #   scripts/vpnproof.py reads them, with their age
+#   change_plan:     what a change plan has to look at before the change, for what the change can break:
+#     fragmentation: IKEv2 fragmentation, which ML-KEM needs. where: the saved file that shows it, or "vpn" for
+#                    the VPN's own lines. is_on, is_off: how a line reads that sets it. missing: what no line means.
+#                    turn_on, turn_off, check_with: the commands
+#     ssh_list:      the older SSH methods a plan may not remove. saved: [{file, regex}] with what the device
+#                    offers now. command: a line that changes the list, with its verb and names
 name: Cisco IOS XE
 os: IOS XE
 notes: references/cisco-ios-xe.md
@@ -44,6 +50,23 @@ virtual_images:
 saved_keys:
   - {file: show-running-config-view-full.txt, reader: ios_certificates}
   - {file: show-ip-ssh.txt, reader: ios_host_keys}
+change_plan:
+  # https://www.cisco.com/c/en/us/td/docs/routers/ios-xe/security-vpn/security-vpn/m-pqc-ikev2.html and
+  # https://www.cisco.com/c/en/us/td/docs/IIOT/routers/IR8140/software/b_ir8100-config-guide/m-post-quantum-cryptography.html
+  # (read 2026-12-24 with a web tool) say to set it to 1400 bytes. Neither shows its "no" form or a command that
+  # shows the setting, so a plan marks those two unverified
+  fragmentation:
+    where: show-running-config-view-full.txt
+    is_on: '^crypto ikev2 fragmentation( mtu \d+)?$'
+    is_off: '^no crypto ikev2 fragmentation\b'
+    missing: 'off'
+    turn_on: crypto ikev2 fragmentation mtu 1400
+    turn_off: no crypto ikev2 fragmentation
+    check_with: show running-config | include ikev2 fragmentation
+  # the command replaces the list: https://www.cisco.com/c/en/us/td/docs/routers/ios-xe/security-vpn/security-vpn/pqc-for-ssh.html
+  ssh_list:
+    saved: [{file: show-ip-ssh.txt, regex: '^KEX Algorithms:\s*(.+)$'}]
+    command: '^(?P<verb>no )?ip ssh server algorithm kex(?P<names>( \S+)*)$'
 uses:
   vpn:
     commands: [show running-config view full]

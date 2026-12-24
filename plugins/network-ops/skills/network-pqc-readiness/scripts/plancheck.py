@@ -1,9 +1,11 @@
 # ============================================================
 # Script:       plancheck.py
 # Purpose:      Check the plan file the model wrote (format: references/plan-file.md). It has to cover
-#               every end, prove the negotiation from live output, undo every action, hold no key and stay
-#               short. Each command is looked for in the vendor quotes given with it; one that is not there
-#               is marked unverified here, never by the model.
+#               every end, check first what the change can break (IKEv2 fragmentation for a VPN, the
+#               clients and tools that log in for SSH and web admin), prove the negotiation from live
+#               output, undo every action, hold no key and stay short. Each command is looked for in the
+#               vendor quotes given with it; one that is not there is marked unverified here, never by
+#               the model.
 # Usage:        plan, problems = plancheck.check(doc, head, methods, ends, devices, platforms, vendor)
 # Author:       G Talks Tech
 # Notes:        vendor(device) gives a findings._Vendor, so a quote is checked as a finding's quote is:
@@ -19,10 +21,12 @@ from devicefacts.mask import mask
 from vpnproof import hide_keys
 
 SECTIONS = {"pre_check": "Pre-check", "action": "Action", "post_check": "Post-check", "rollback": "Rollback"}
-OOB, UPGRADE, NEGOTIATED, REKEY, NOT_BACK = CHECKS = ("out_of_band", "upgrade", "negotiated", "after_rekey", "not_back")
-BELONGS = {OOB: "pre_check", UPGRADE: "action", NEGOTIATED: "post_check", REKEY: "post_check", NOT_BACK: "rollback"}
-MAX_TEXT, MAX_COMMAND = 220, 150            # characters
-MAX_LINES = 84                             # printed lines: two A4 or Letter pages in Chromium, header included
+OOB, UPGRADE, NEGOTIATED, REKEY, NOT_BACK = ("out_of_band", "upgrade", "negotiated", "after_rekey", "not_back")
+FRAGMENTATION, CLIENTS = "fragmentation", "clients"
+BELONGS = {OOB: "pre_check", FRAGMENTATION: "pre_check", CLIENTS: "pre_check", UPGRADE: "action",
+           NEGOTIATED: "post_check", REKEY: "post_check", NOT_BACK: "rollback"}
+MAX_TEXT, MAX_COMMAND = 220, 250            # characters. A list of every SSH method fills more than 200
+MAX_LINES = 86                             # printed lines: two A4 or Letter pages in Chromium, header included
 LIMIT_TEXT = (f"about two printed pages: {MAX_LINES} lines, counting every command, sentence and source. A sentence has at "
               f"most {MAX_TEXT} characters")
 SECRETS = ("<NEW-KEY>", "<OLD-KEY>", "<PASSWORD>")
@@ -33,6 +37,28 @@ _INTERFACE = re.compile(r"[A-Za-z-]+\d+(?:/\d+)*")
 _SAID = re.compile(r"\b(?:key|password|passphrase|secret|psk|ppk)\s*(?:is|to|:|=)\s*[\"']?([^\s\"',;]+)", re.I)
 _APPLIES = re.compile(r"network-push|\bclaude\b|\bAI (?:agent|assistant|model)\b|\b(?:I|we) (?:can|will|could) (?:apply|push|run|do)\b"
                       r"|\bI'll\b|\blet me\b", re.I)
+
+# uses where a change can lock out whoever logs in, and what logs in there besides an engineer's own computer
+TOOLS = {"ssh": "jump hosts, monitoring, backup jobs and network-snapshot", "web_admin": "jump hosts, monitoring and scripts"}
+ON, OFF, NOT_KNOWN = "on", "off", "not known"
+_NEW_SSH = re.compile(r"mlkem|sntrup|kyber", re.I)
+# A platform file says these in change_plan (platforms/cisco_ios.yaml explains the keys). For a platform whose
+# file does not have it: FortiOS has fragmentation on by default, in each phase 1 entry, and its show output hides
+# defaults (https://community.fortinet.com/fortigate-3/technical-tip-ikev1-and-ikev2-fragmentation-101671, read
+# 2026-12-24 with a web tool). append and unselect edit a FortiOS list in place (unverified).
+CHANGE_PLAN = {"fortinet": {
+    "fragmentation": {"where": "vpn", "is_on": r"^(set fragmentation enable|unset fragmentation)$",
+                      "is_off": r"^set fragmentation disable$",
+                      "missing": ON, "turn_on": "set fragmentation enable", "turn_off": "set fragmentation disable",
+                      "check_with": r"show full-configuration vpn ipsec phase1-interface | grep 'edit\|fragmentation'"},
+    "ssh_list": {"saved": [{"file": f"show-full-configuration-system-{x}.txt", "regex": r"^set ssh-kex-algo (.+)$"}
+                           for x in ("ssh-config", "global")],
+                 "command": r"^(?P<verb>set|append|select|unselect|unset) ssh-kex-algo(?P<names>( \S+)*)$"}}}
+
+
+def change_facts(device_type, platform):
+    """What a plan has to check first on this platform: {fragmentation, ssh_list}. Empty: nothing is known."""
+    return platform.get("change_plan") or CHANGE_PLAN.get(device_type, {})
 
 
 def _shown_commands(platform):
@@ -49,13 +75,49 @@ def proof_commands(platform, use):
     return [cfg["supplied"]] if cfg.get("supplied") else list(cfg.get("live_commands") or [])
 
 
-def must_have(use, names):
-    both = " and ".join(names)
-    rows = [f"pre_check: a step with check \"{OOB}\" for {both}",
+def _first_steps(use, ends, ml_kem):
+    """The parts of a plan that check, before the change, what it can break."""
+    if use in TOOLS:
+        return [f"pre_check: a step with check \"{CLIENTS}\" for {' and '.join(e['device'] for e in ends)}: name every client and "
+                f"tool that logs in ({TOOLS[use]}), test each one with the new method, and say in expect what shows that it "
+                "works"] + ([
+                    "action: put the new method first and keep every method in ssh_methods_today. Removing the older ones is a "
+                    "separate later change"] if use == "ssh" else [])
+    if use != "vpn" or not ml_kem or all(e["set"]["post-quantum"] for e in ends):
+        return []
+    both = " and ".join(e["device"] for e in ends)
+    rows = [f"pre_check: when the plan adds ML-KEM, a step with check \"{FRAGMENTATION}\" for {both}, with a command that "
+            "shows the IKEv2 fragmentation setting (check_with) and what to expect"]
+    return rows + [f"action: turn IKEv2 fragmentation on at {e['device']} before or with ML-KEM: {f['turn_on']}. {f['why']} Its "
+                   f"rollback step needs: {f['turn_off']}" for e in ends for f in [e["ikev2_fragmentation"]] if f["state"] == OFF]
+
+
+def must_have(use, ends, ml_kem):
+    """What the plan has to hold, for the first pass. ml_kem: whether ML-KEM is one of the methods to pick from."""
+    both = " and ".join(sorted(e["device"] for e in ends))
+    rows = [f"pre_check: a step with check \"{OOB}\" for {both}", *_first_steps(use, ends, ml_kem),
             f"post_check: a step with check \"{NEGOTIATED}\" for {both}, with a command that shows live output"]
     if use == "vpn":
         rows.append(f"post_check: a step with check \"{REKEY}\"")
     return rows + [f"rollback: a step with check \"{NOT_BACK}\", and for each action a step whose undoes names it"]
+
+
+# ---------- which SSH methods are left ----------
+def _ssh_after(commands, rx, offered):
+    """The SSH methods offered after these commands, or None when that is not known (the default list)."""
+    now = offered
+    for c in commands:
+        m = re.search(rx, " ".join(c.split()), re.I)
+        if not m:
+            continue
+        verb, names = (m["verb"] or "set").strip().lower(), m["names"].split()
+        if not names:
+            now = None
+        elif verb in ("set", "select"):
+            now = names
+        elif now is not None:
+            now = now + names if verb == "append" else [x for x in now if x not in names]
+    return now
 
 
 # ---------- secrets ----------
@@ -118,8 +180,10 @@ class _Check:
     def __init__(self, head, method, ends, devices, platforms, vendor):
         self.use, self.method, self.ends = head["use"], method, {e["device"]: e for e in ends}
         self.platform = {n: platforms[devices[n]["platform"]] for n in self.ends}
+        self.facts = {n: change_facts(devices[n]["platform"], p) for n, p in self.platform.items()}
         self.names = set(self.ends) | {e["tunnel"] for e in ends if e["tunnel"]}
         self.vendor, self.problems, self.sources = vendor, [], {}
+        self.on_first = {}                  # {device: its saved IKEv2 fragmentation}, for each one ML-KEM needs it on
 
     def bad(self, where, why):
         self.problems.append(f"{where}: {why}")
@@ -173,7 +237,8 @@ class _Check:
         v = v if isinstance(v, dict) else {}
         device, check = v.get("device"), v.get("check")
         out = {"device": device, "check": check, "do": self.text(v.get("do"), where), "commands": [],
-               "expect": self.text(v.get("expect"), f"{where}, expect", required=section == "post_check"), "undoes": []}
+               "expect": self.text(v.get("expect"), f"{where}, expect", required=section == "post_check" or check in (
+                   FRAGMENTATION, CLIENTS)), "undoes": []}
         if device not in self.ends:
             self.bad(where, f"device is not one of: {', '.join(self.ends)}")
             return out
@@ -224,8 +289,66 @@ class _Check:
         for n, e in self.ends.items():
             if not e["set"][self.method] and n not in changed:
                 self.bad("action", f"no step for {n}, which does not have this set up yet")
+        if self.use in TOOLS:
+            self._need(steps, CLIENTS, names, "the engineer's clients and tools can use the new method")
+        self._ssh_methods(steps)
+        self._fragmentation(steps)
         self._proof(steps)
         self._undone(steps)
+
+    def _sets(self, step, rx):
+        """Whether a step has a command that reads like rx."""
+        return any(re.search(rx, " ".join(c.split()), re.I) for c in step["commands"])
+
+    def _fragmentation(self, steps):
+        """ML-KEM makes IKEv2 messages too big for one packet: each end is checked first, and turned on where it is off."""
+        for n, e in self.ends.items() if self.use == "vpn" else ():
+            pq, saved = self.platform[n]["uses"][self.use].get("pq_lines"), e["ikev2_fragmentation"]
+            mine = [(i, s) for i, s in enumerate(steps["action"], 1) if s["device"] == n]
+            adds = [i for i, s in mine if pq and self._sets(s, pq)]
+            if not adds and (self.method == "stopgap" or not steps["action"]):
+                continue
+            self.on_first[n] = saved["state"]
+            self._need(steps, FRAGMENTATION, [n], "ML-KEM needs IKEv2 fragmentation, so look at it before the change")
+            for i, s in enumerate(steps["pre_check"], 1):
+                if s["device"] == n and s["check"] == FRAGMENTATION and not self._sets(s, "fragment"):
+                    self.bad(f"pre_check step {i}", f"it needs a command that shows the setting: {saved['check_with']}")
+            if not (rx := self.facts[n].get("fragmentation")):
+                continue
+            for i, s in mine:
+                if self._sets(s, rx["is_off"]):
+                    self.bad(f"action step {i}", "it turns IKEv2 fragmentation off, and ML-KEM needs it")
+            on = next((i for i, s in mine if self._sets(s, rx["is_on"])), None)
+            if saved["state"] != OFF:
+                continue
+            if on is None:
+                self.bad("action", f"IKEv2 fragmentation is off in the saved config of {n}, and ML-KEM needs it. "
+                                   f"Add: {rx['turn_on']}")
+            elif adds and on > adds[0]:
+                self.bad(f"action step {on}", f"turn IKEv2 fragmentation on at {n} before or with ML-KEM (action step {adds[0]})")
+            if on and not any(on in s["undoes"] and self._sets(s, rx["is_off"]) for s in steps["rollback"]):
+                self.bad("rollback", f"nothing takes back the IKEv2 fragmentation of action step {on}. Add: {rx['turn_off']}")
+
+    def _ssh_methods(self, steps):
+        """The new SSH method goes beside the older ones, so nobody who logs in today is locked out."""
+        for n, e in self.ends.items():
+            rx = self.facts[n].get("ssh_list")
+            if self.use != "ssh" or not rx:
+                continue
+            today = now = e["ssh_methods_today"]
+            for i, s in enumerate(steps["action"], 1):
+                if s["device"] != n or not self._sets(s, rx["command"]):
+                    continue
+                now = _ssh_after(s["commands"], rx["command"], now)
+                if now is None:
+                    continue
+                if all(_NEW_SSH.search(x) for x in now):
+                    self.bad(f"action step {i}", "it removes every older SSH method, so a client or tool that can't use the "
+                                                 "new one is locked out. Put the new one first and keep the older ones. "
+                                                 "Removing them is a separate later change")
+                elif gone := [x for x in today or [] if x not in now]:
+                    self.bad(f"action step {i}", f"it leaves out {', '.join(gone)}, which the device offers today. Keep it in "
+                                                 "this change, after the new method. Removing it is a separate later change")
 
     def _proof(self, steps):
         for n, platform in self.platform.items():
@@ -403,4 +526,5 @@ def check(doc, head, methods, ends, devices, platforms, vendor):
                                  for rows in steps.values() for s in rows])
     return {"method": doc["method"], "outage": outage, "steps": steps, "upgrades": ups, "sources": sources,
             "unverified": unverified, "ends": list(c.ends),
+            "fragmentation": bool(c.on_first), "fragmentation_off": [n for n in c.on_first if c.on_first[n] == OFF],
             "key": head["use"] == "vpn" or bool(re.search(r"<(NEW|OLD)-KEY>|\b(shared|secret|new) key\b", words))}, []

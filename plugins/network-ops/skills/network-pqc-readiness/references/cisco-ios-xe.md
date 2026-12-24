@@ -220,6 +220,16 @@ Then, for what they leave open:
 - `pqc ... optional` lets a peer without ML-KEM in; without `optional` the VPN fails until both ends have it
   ([Cisco, post-quantum IKEv2](https://www.cisco.com/c/en/us/td/docs/routers/ios-xe/security-vpn/security-vpn/m-pqc-ikev2.html)).
   The page does not say how to remove a `pqc` line.
+- ML-KEM needs IKEv2 fragmentation, which is off when the saved config has no line for it. Turn it on at both ends with
+  `crypto ikev2 fragmentation mtu 1400`, the size Cisco recommends (same page, and
+  [the IR8100 guide](https://www.cisco.com/c/en/us/td/docs/IIOT/routers/IR8140/software/b_ir8100-config-guide/m-post-quantum-cryptography.html)).
+  It is one setting for the whole router. `no crypto ikev2 fragmentation` takes it out *(unverified)*. Check it with
+  `show running-config | include ikev2 fragmentation` *(unverified)*. Do not judge by the line `Fragmentation not configured.` in
+  `show crypto ikev2 sa detail`: Cisco's own sample prints it beside a config that has the setting.
+- SSH: `ip ssh server algorithm kex` replaces the whole list. With only `mlkem` names on it, a client without
+  ML-KEM can't log in ([Cisco, post-quantum SSH](https://www.cisco.com/c/en/us/td/docs/routers/ios-xe/security-vpn/security-vpn/pqc-for-ssh.html)).
+  The order on the line is the order of choice, so put the `mlkem` name first, then every name `show ip ssh`
+  prints today.
 - Stopgap: "`required` means the tunnel won't come up without PPK." The proof is a line `Quantum-safe Encryption using
   Manual PPK` in `show crypto ikev2 sa detailed`
   ([Cisco blog](https://blogs.cisco.com/developer/post-quantum-key-exchange-on-cisco-routers-ipsec-series-part-9)).

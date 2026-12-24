@@ -258,4 +258,4 @@ for a host key. Never read a certificate block yourself, and never copy its type
 workbook shows the same list. A `problem` says why one could not be read. Mention it, and carry on.
 
 Answer the `certificates` use from that list. `evidence` is the saved line at `line`. `post_quantum` is
-`configured` only when every `type` is post-quantum (a name that starts with `ML-DSA`).
+`configured` only when every `type` is post-quantum (a name that starts with `ML-DSA` or `SLH-DSA`).

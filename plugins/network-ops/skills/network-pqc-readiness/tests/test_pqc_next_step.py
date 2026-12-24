@@ -55,8 +55,11 @@ def test_an_ikev1_vpn_is_never_told_to_move_to_plain_ikev2(make, audit):  # noqa
     code, got = audit(make(fw_01=fw), answer)
     assert code == 0, got
     f, = vpns(got)
-    assert f["when"] == NOW and "agree on a new one with the owner of " + C in f["next_step"]
+    assert f["when"] == NOW and "agree on a new key with the owner of " + C in f["next_step"]
     assert "IKEv2 on its own would be weaker" in f["next_step"] and "older IKEv1" in got["vpns"][0]["why"]
+    # the key only holds when the rest is strong too, so those settings come before it
+    settings, key = f["next_step"].index("main mode, AES-256 and SHA-256 or better"), f["next_step"].index("agree on a new key")
+    assert settings < key and "aggressive mode" in f["next_step"] and len(f["next_step"].split()) < 110
 
 
 def test_settings_that_do_not_match_are_said_before_the_change(make, audit):  # noqa: F811

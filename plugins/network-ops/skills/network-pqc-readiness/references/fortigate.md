@@ -43,7 +43,13 @@ where 35 to 37 are ML-KEM and numbers from 1024 up are for private use.
   those in phase 2 answer `data_tunnel`. Phase 2 with `set pfs disable` is `not configured`.
 - When phase 1 has ML-KEM at both ends and phase 2 does not, a recording stays protected: the phase 2 keys are made
   from phase 1. Say in `reasoning` that only the fresh exchange at each rekey is missing, not that the data is exposed.
-- `set ike-version 1` can't carry these.
+- `set ike-version 1` can't carry these. Its shared key goes into the encryption keys, so a strong one holds against a quantum
+  computer, but only when the encryption, PRF and authentication are quantum secure too
+  ([RFC 8784, section 1](https://www.rfc-editor.org/rfc/rfc8784.html)). Say in `reasoning` whether phase 1 has main mode and
+  AES-256 with SHA-256 or better: `set mode` *(unverified)* and `set proposal`, read in the full file. In aggressive mode the
+  key can be guessed offline ([CERT/CC](https://kb.cert.org/vuls/api/857035/)). IKEv1 is deprecated
+  ([RFC 9395](https://www.rfc-editor.org/rfc/rfc9395.html)), but never write in `how` that IKEv2 alone is enough: it needs ML-KEM
+  or a PPK with it.
 - `set childless-ike` matters in two cases. The first data tunnel is made during the login (IKE_AUTH), which carries no
   key exchange of its own ([RFC 7296, 1.2](https://www.rfc-editor.org/rfc/rfc7296.html)). With `enable` it is not made
   there but afterwards, in an exchange that can carry ML-KEM
@@ -100,6 +106,10 @@ where 35 to 37 are ML-KEM and numbers from 1024 up are for private use.
 | Log and login servers | `set enc-algorithm` in `log syslogd setting` and `log fortianalyzer setting`; `set transport-protocol tls` in `user radius`; `set secure` in `user ldap`; `user tacacs+` |
 | Certificates and host keys | `vpn certificate local` in `show.txt`; `set admin-server-cert` and `set ssh-hsk-algo` in the full files |
 
+- A WPA2 shared passphrase is `not needed`. Say in `reasoning` to keep it long and random, and never to go back from WPA3 to
+  WPA2: WPA3 gives "increased protections from password guessing"
+  ([Wi-Fi Alliance](https://www.wi-fi.org/discover-wi-fi/security)). A WPA3 passphrase (SAE) and Enhanced Open (OWE) have to
+  change.
 - `set pqc-policy` on a RADIUS or LDAP server only allows post-quantum and names no group, and its default
   is on. With `disable`, answer `not configured`. Everything else that uses TLS is `unconfirmed` when the
   running release supports post-quantum for it: no saved line names the group.

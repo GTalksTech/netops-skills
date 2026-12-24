@@ -9,7 +9,7 @@ break-glass local account.
   accounting, so every command the skills run is logged centrally.
 - **RADIUS otherwise:** return a read-only role for the account (Cisco privilege level, Juniper
   class, Arista role, Aruba read-only role). RADIUS can't authorize per command, so the role is the
-  limit.
+  limit. Extreme EXOS is the exception: it can ask RADIUS about each command (below).
 - **Local, with no AAA (home lab, small sites):** a local read-only user per device, as below.
   STIG-bound networks allow one local account (break-glass), so there the account has to come
   from AAA.
@@ -108,14 +108,117 @@ on login and put it back on logout; the skill turns that off and refuses instead
 read-only tool should not write config. FortiGates with VDOMs on are refused for the same reason
 (reading the setting needs `config global`); VDOM support isn't built yet.
 
+**Extreme EXOS** (lab-tested): the built-in `user` level is not enough. It can't run
+`show configuration`, so the config is reported as rejected and not saved. `admin` can change
+everything. To read the config and change nothing, let the switch ask your RADIUS server about each
+command:
+
+1. On the RADIUS server, answer the login of `netops-ro` with `Service-Type = Administrative-User` and
+   `Extreme-CLI-Authorization = Enabled` (vendor 1916, attribute 201). **Without the second one the account
+   is a full admin.**
+2. The switch then sends the first two words of every command in `Extreme-Shell-Command` (attribute
+   202). Accept `show ...` and `disable clipaging` (paging, for that session only). Reject the rest.
+3. On the switch, as an admin:
+
+```
+configure radius mgmt-access primary server <radius-server> 1812 client-ip <switch-address> vr VR-Mgmt
+configure radius mgmt-access primary shared-secret <secret>
+enable radius mgmt-access
+```
+
+Check it before you trust it: log in as `netops-ro` and try `create vlan TEST`. It has to be refused. This
+was tested with the small server in `bench/extreme/` in the repo, not with FreeRADIUS or ISE.
+
+EXOS signs its SSH host key with SHA-1 by default, and current versions of Paramiko, the SSH library under
+Netmiko, refuse that ("no acceptable host key"). Fix it once on the switch, as an admin:
+
+```
+configure ssh2 key algorithm rsa-sha2-256
+disable ssh2
+enable ssh2
+```
+
+`disable ssh2` ends SSH access until the next line, so do this from the console.
+
+**Arista EOS** (lab-tested on cEOS-lab 4.36.4M): make a show-only role. **None of the built-in roles is
+read-only.** In our test:
+
+- `network-operator` at privilege 15 could `write memory`, `copy`, `delete`, `clear` and stop a running
+  agent, and could write files over SFTP. At privilege 1 it can't read the running config, and `enable`
+  lifts it to 15 unless you set an enable password.
+- `network-operator-hardened` could enter config mode, save the config and write files over SFTP.
+
+As an admin:
+
+```
+role netops-ro
+   10 deny command .*[|>].*
+   20 permit mode exec command (show|terminal) .*
+   30 permit mode exec command (enable|exit|logout|quit)
+   40 deny command .*
+!
+username netops-ro privilege 15 role netops-ro secret <password>
+aaa authorization exec default local
+aaa authorization commands all default local
+```
+
+- **Without the last line the role does nothing, and the account is a full admin.**
+- That line applies to every account. One with no role becomes a `network-operator` and can't configure
+  the switch. Give your admins `role network-admin` first, and keep a console session open.
+- Privilege 15 is what lets the account read the config. The role is what stops it from changing anything.
+- With AAA on a server, TACACS+ can answer the command checks. With RADIUS, return the role name to the
+  switch (`shell:roles=netops-ro`). Neither was tested here.
+
+Check it before you trust it: log in as `netops-ro` and try `write memory` and `configure`. Both have to say
+"Authorization denied". In our test the role also refused `copy`, `delete`, `clear`, `bash`, SCP, SFTP and
+output sent to a file, over SSH, and `write memory`, `copy` and `configure` over eAPI. `reload` was not
+proven: the virtual switch has none.
+
+**Check Point Gaia** (lab-tested on R82 take 779): make a role. **The built-in `monitorRole` is not
+enough: with it the saved config is not complete, and in our test it was not strictly read-only.** An account with
+that role:
+
+- got a `show configuration` with the LLDP and update settings missing. The only sign was "I/O error" text in
+  the middle of the config
+- could not read the cluster state or the installed packages
+
+Run this in Gaia's normal shell as an admin, on each gateway:
+
+```
+add user netops-ro uid 0 homedir /home/netops-ro
+set user netops-ro password
+set user netops-ro shell /etc/cli.sh
+add rba role netops-ro domain-type System readonly-features configuration,version,asset,interface,vpnt,route,lldp,vrrp,cluster_ha,arp,neighbor,ospf,bgp,sysenv,system,ntp,clock-date,syslog,installer,license,security-gateway,securexl
+add rba user netops-ro roles netops-ro
+add rba user netops-ro access-mechanisms CLI
+save config
+```
+
+- **User ID 0 is needed.** With any other, Gaia can't open some of its own files, and the config comes back with
+  lines missing. The skills reject a config with that error text instead of saving it. The role is what limits
+  the account.
+- Because the ID is 0, a hole in Gaia's shell would give away the whole gateway. Allow SSH to the gateway
+  only from the machine that runs the skills.
+- Gaia warns that `configuration` is as powerful as an admin role. That is because the config shows password hashes.
+- **One gap is left:** the role can clear cluster counters, because Gaia files three reset commands under "show":
+  `show cluster failover reset`, `show cluster statistics sync reset` and `... transport reset`. We saw the first one
+  work. None of them is in any command list here.
+
+Check it before you trust it: log in as `netops-ro` and try `set hostname x`, `lock database override` and
+`expert`. Each has to say "Invalid command". In our test the role also refused `save config`, `reboot`,
+`halt`, `backup`, `installer`, `fw`, `cpstop`, changing its own password, output sent to a file, SCP, SFTP
+and SSH tunnels.
+
+Keep the shell at `/etc/cli.sh`. With `/bin/bash` the account logs in to expert mode, which the
+skills never use, and every command is reported as rejected. LLDP is off by default on Gaia, so
+`show lldp peers` is empty until an admin turns it on.
+
 **Untested vendors**, built-in read-only roles:
 - Cisco NX-OS: role `network-operator`.
-- Arista EOS: role `network-operator`.
 - Juniper Junos: login class `read-only`.
 - HPE Aruba AOS-CX: group `operators`.
 - Palo Alto PAN-OS: admin role "Superuser (read-only)".
 - Huawei VRP: a level 1 (monitoring) user; `display` commands are available in user view.
-- Extreme EXOS: a user-level (non-admin) account.
 - Dell OS10: role `netoperator`.
 - HPE ArubaOS-Switch: the operator account.
 - Nokia SR OS: a user profile that allows `show` only.

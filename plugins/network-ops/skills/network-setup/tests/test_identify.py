@@ -60,6 +60,8 @@ FTD = ("-----[ ftd-01 ]-----\nModel : Cisco Firepower Threat Defense for VMware 
     # https://documentation.extremenetworks.com/PDFs/EXOS/EXOS_Quick_Guide.pdf
     ("Switch : 800190-00-02 0000G-00001 Rev 2.0 BootROM: 1.0.5.5 IMG: 12.5.2.6\n"
      "Image : ExtremeXOS version 12.5.2.6 v1252b6 by release-manager\n", "extreme_exos"),
+    # lab: evals/lab-check/recordings/checkpoint_gaia-R82.json, show version all
+    ("Product version Check Point Gaia R82\nOS build 779\nOS edition 64-bit\n", "checkpoint_gaia"),
     # ntc: extreme_exos/show_version/extreme_exos_show_version_5320_stack.raw
     ("Image   : Extreme Networks Switch Engine version 32.7.1.9 32.7.1.9-patch1-68 by release-manager\n", "extreme_exos"),
     # ntc: huawei_vrp/display_version/huawei_vrp_display_version5.raw
@@ -139,6 +141,7 @@ def test_platform_from_what_a_neighbor_advertised(platform, description, expecte
     ("[/]\nA:admin@pe-01#", "nokia_sros", "pe-01"),
     ("* X450-01.12 #", "extreme_exos", "X450-01"),
     ("<HUAWEI-01>", "huawei_vrp", "HUAWEI-01"),
+    ("cp-gw-01> ", "checkpoint_gaia", "cp-gw-01"),
     ("asa-01/pri/act>", "cisco_asa", "asa-01"),
     ("\x1b[24;1H\x1b[2KHP-2530# ", "hp_procurve", "HP-2530"),
     ("$(reboot)#", None, None),

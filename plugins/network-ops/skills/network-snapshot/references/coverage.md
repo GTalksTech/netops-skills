@@ -3,6 +3,9 @@
 ## Contents
 - Cisco IOS / IOS-XE
 - Fortinet FortiGate
+- Check Point Gaia
+- Extreme EXOS
+- Arista EOS
 - Other platforms
 - REST API collectors (FMC, FortiGate IPS log)
 - What no snapshot can see
@@ -50,9 +53,74 @@ policy routes, FortiGuard status, VRRP, managed FortiSwitches and FortiAPs.
 So FortiGate host data is its ARP table only, and FortiGate links show up through its neighbors'
 CDP/LLDP and ARP tables, not its own.
 
+## Check Point Gaia (lab-tested)
+
+**The security policy is not in the snapshot.** Rules, objects, NAT and VPN communities live on the
+management server, and no snapshot reads that server. Say so whenever a Check Point gateway is in the
+run, so nobody thinks it was saved.
+
+**Committed:** the Gaia OS configuration (`show configuration`), version, installed packages and
+hotfixes, hardware, interfaces, bonds, VPN tunnel interfaces, routes (IPv6 too when it is on), LLDP, OSPF and
+BGP neighbors, VRRP and cluster state. A scheduled job's command line is hidden whole, because it can hold a
+password, so a change to it does not show in the diff.
+
+**Device state:** ARP, IPv6 neighbors (when IPv6 is on), route counts, OSPF interfaces and database, BGP peer
+detail. The host table does not read them yet.
+
+**Not collected:** the routes of VSX Virtual Systems other than the one the login lands in, whether the config is
+saved (Gaia only tells its built-in roles), IS-IS and RIP neighbors, multicast, and anything that needs expert
+mode or a command that does not start with `show`, such as `cpstat`.
+
+**Left out of the saved config:** the limits of a scheduled snapshot when nobody set them. What R82
+prints there changes on every run.
+
+Needs an account with user ID 0 and a read-only role: see network-setup's
+[accounts.md](../../network-setup/references/accounts.md). Any other account gets a config with
+lines missing and "I/O error" text in it, which is rejected, not saved. An account that logs in to expert mode gets every command
+rejected too: set its shell to `/etc/cli.sh`. Proven on R82 take 779 in a VM, where `show syslog logs` fails for
+every account. It had no cluster, no Jumbo Hotfix, no installed license, no sensors or optics and no time server
+that answers, so those answers were read only in their empty form. Sources: `docs/health-check-research/checkpoint.md` in the repo.
+
+## Extreme EXOS (lab-tested)
+
+**Committed:** config, switch and version, ports, VLANs, link aggregates, spanning tree, LLDP
+neighbors, virtual routers and the routes of each one, OSPF and BGP neighbors, VRRP.
+
+**Not collected:** device state (ARP, MAC table), so the host table reads nothing from it. OSPF and
+BGP neighbors are VR-Default's only: EXOS shows another virtual router's after `vr NAME`, which is not
+a `show` command, so it is never sent.
+
+Needs an account that may run `show configuration`. The built-in `user` level may not: see the plugin
+README. Proven on Extreme's virtual switch, 33.6.1.14, which can't stack and has no real fans, power
+supplies, temperature sensors or optics. It had no MLAG peer, and its time server did not answer, so
+those two answers were read only in their empty form.
+
+## Arista EOS (lab-tested)
+
+**Committed:** running and startup config, version, inventory, VRFs, interfaces (brief for every VRF, full
+`show ip interface`, status, trunks), VLANs, port-channels, MLAG, spanning tree, LLDP neighbors, routes in
+every VRF (IPv4, and IPv6 when configured), OSPF interfaces and neighbors, BGP sessions in every VRF and
+address family.
+
+**Device state:** ARP and IPv6 neighbors per VRF, MAC address table, LACP partners, full `show interfaces`,
+BGP and OSPF neighbor detail, OSPF database. The host table reads ARP, MAC, trunks and LLDP, and takes the
+switch's own addresses from its config.
+
+**Not collected:** VXLAN and EVPN tables (EVPN sessions are), IS-IS, multicast, ACLs, DHCP snooping, 802.1X.
+
+**Can stay readable in the saved config:** a password inside a script or command you typed yourself, such as
+an `event-handler` action or a `daemon` line. The CloudVision key of TerminAttr and a password in a URL are
+hidden.
+
+Needs an account with a show-only role at privilege 15: see network-setup's
+[accounts.md](../../network-setup/references/accounts.md). A switch whose `prompt`
+setting has a space in it is not read. Proven on Arista's virtual switch, cEOS-lab 4.36.4M, which has no
+real fans, power supplies, temperature sensors or optics. It had no MLAG peer, no port shut down by an error
+and a time server that did not answer, so those answers were read only in their empty form.
+
 ## Other platforms (untested)
 
-The NX-OS, Arista, Junos, AOS-CX, PAN-OS, Huawei, Extreme, Dell, ArubaOS-Switch, Nokia and ASA
+The NX-OS, Junos, AOS-CX, PAN-OS, Huawei, Dell, ArubaOS-Switch, Nokia and ASA
 profiles collect config and stable structure only: no device state, and the host table reads
 nothing from them yet.
 

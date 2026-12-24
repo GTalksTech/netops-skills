@@ -1,26 +1,66 @@
 # Arista EOS
-status: untested          # written from Arista docs; not yet run on a device. Fixes welcome.
+status: lab-tested        # Arista cEOS-lab 4.36.4M, 2026-12-22 (snapshot and health check)
+# That image has no real fans, power supplies, temperature sensors or optics, and the lab had no MLAG pair,
+# no port shut down by an error and no time server that answers. It proves nothing about those.
 netmiko_device_type: arista_eos
+# 'sw1#', 'sw1>', 'sw1(s1)#', 'sw1(vrf:BLUE)#', 'sw1[09:41:07]#'. Netmiko looks for 'sw1#' anywhere, and a
+# login banner can hold it: a long config was cut short there with no error. A 'prompt' setting that
+# puts a space in the prompt is not read: every command then times out.
+prompt: '\n[A-Za-z0-9][\w.:@~-]*(?:[\[(][^\n\])]*[\])])*[#>] ?$'
 invalid_markers: ["% Invalid input", "% Incomplete command", "% Authorization denied", "% Ambiguous command", "% Unavailable command"]
+no_data_markers: ["% LLDP is not enabled", "BGP is disabled for VRF default", "! IPv6 routing not enabled"]
+privilege: {cmd: show privilege, regex: 'privilege level is (\d+)'}   # 15 even for a show-only role: the role is the limit
+vrfs: {cmd: show vrf, regex: '^ *(?!default )(\S+) +(?:<not set> +|\S+:\S+ +)?(?i:ipv[46])[ ,]'}
 uptime:
   cmd: show version
   regex: 'Uptime:\s*(.+)'
 commands:
-  - cmd: show running-config
+  - cmd: show running-config            # needs privilege 15 and a show-only role: see the README's account steps
+  - cmd: show startup-config            # compared with running to spot unsaved changes
+    redact: true
   - cmd: show version
   - cmd: show inventory
-  - cmd: show ip interface brief
+  - cmd: show vrf
+  - cmd: show ip interface brief        # every VRF
+  - cmd: show ip interface              # secondary IPs, proxy ARP, MTU
   - cmd: show interfaces status
+  - cmd: show interfaces trunk
   - cmd: show vlan brief
-  - cmd: show port-channel summary
+  - cmd: show port-channel dense        # every port-channel, its protocol and member flags
   - cmd: show mlag
-  - cmd: show spanning-tree summary
+  - cmd: show spanning-tree             # root, port roles and states
   - cmd: show lldp neighbors detail
   - cmd: show ip route vrf all
+    timeout: 300
+  - cmd: show ipv6 route vrf all
+    when: '^ipv6 unicast-routing'
+    timeout: 300
   - cmd: show ip ospf neighbor vrf all
-  - cmd: show ip bgp summary vrf all
+  - cmd: show ip ospf interface brief vrf all
+  - cmd: show ip bgp summary vrf all    # IPv4 unicast
+  - cmd: show bgp summary vrf all       # every address family, EVPN included
+state_commands:                        # run by default (--no-state skips); never committed or diffed
+  - cmd: show ip arp
+    timeout: 300
+  - cmd: show ip arp vrf {vrf}          # one VRF at a time, so the host table knows which it is
+    timeout: 300
+  - cmd: show ipv6 neighbors
+    when: '^ipv6 unicast-routing'
+  - cmd: show ipv6 neighbors vrf {vrf}
+    when: '^ipv6 unicast-routing'
+  - cmd: show mac address-table
+    timeout: 300
+  - cmd: show lacp peer
+    when: 'channel-group \d+ mode (active|passive)'
+  - cmd: show interfaces                # MAC, MTU, speed (also a health command)
+  - cmd: show ip bgp neighbors vrf all
+    when: '^router bgp '
+    timeout: 300
+  - cmd: show ip ospf neighbor detail vrf all
+    when: '^router ospf '
+  - cmd: show ip ospf database vrf all
+    when: '^router ospf '
 health_commands:                       # run only with --health; never committed or diffed
-  - cmd: show version detail
   - cmd: show reload cause
   - cmd: show system environment all
   - cmd: show interfaces transceiver detail   # detail prints the optic's alarm/warning thresholds
@@ -30,7 +70,7 @@ health_commands:                       # run only with --health; never committed
   - cmd: show interfaces
   - cmd: show interfaces status errdisabled
   - cmd: show spanning-tree detail
-  - cmd: show spanning-tree inconsistentports
+  - cmd: show spanning-tree blockedports
   - cmd: show mlag detail
   - cmd: show mlag config-sanity
   - cmd: show vrrp brief
@@ -42,18 +82,22 @@ health_commands:                       # run only with --health; never committed
   - cmd: show logging
   - cmd: show clock
 strip:
-  - '^! Command: show running-config'
+  - '^! Command: show (running|startup)-config'
   - '^! device:'
   - '^! Startup-config last modified at'
   - '^Uptime:'
-  - 'Free memory:'
-  - '^\s*Age \(s\):'
-  - 'Time To Live:'
-  - 'Last changed:'
+  - '^Free memory:'
+  - '^\s+Discovered .* ago; Last changed .* ago$'          # show lldp neighbors detail
 mask:
-  - pattern: '\b\d{1,2}:\d{2}:\d{2}\b'
-    replace: '--:--:--'
-  - pattern: '\b\d+[ywd]\d+[dhw]\b'
-    replace: '--'
+  # No mask for clocks in general: it would also hide part of a MAC address and the times in a config.
+  # show lldp neighbors detail: seconds since the last LLDP packet
+  - pattern: '^(\s+Neighbor .+, age) \d+ seconds?$'
+    replace: '\1 --'
+  # show ip ospf neighbor: the dead time, between the state and the neighbor's address
+  - pattern: ' +\d+:\d{2}:\d{2} +(?=\d+\.\d+\.\d+\.\d+ +\S+$)'
+    replace: ' -- '
+  # show ip bgp summary: message counters, queues and up/down time. Version, AS, state and prefixes stay
+  - pattern: '^([ m] *\S.*? 4 +[\d.]+) +\d+ +\d+ +\d+ +\d+ +\S+ +(?=[A-Z])'
+    replace: '\1 (counters) '
 sort_blocks:
   show lldp neighbors detail: '^Interface'

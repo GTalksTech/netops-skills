@@ -28,3 +28,8 @@ is network state, never a backup.
 Existing snapshot repos keep the old values in earlier commits. The tool does not rewrite history:
 the first redacted run says in its report that older commits still hold secrets, and the README
 explains starting a fresh repo or rewriting history, and rotating anything exposed.
+
+Lab check recordings (`evals/lab-check`, issue #82) go further: the engine runs on every command's
+output, not only the marked ones, because the files are public and hold logs and state a snapshot
+never commits. A few ordinary words are hidden with them (`key <hidden> : 2048 bits`). That is
+accepted there, since a recording is replayed, not read for findings.

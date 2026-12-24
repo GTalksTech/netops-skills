@@ -13,7 +13,7 @@ SNAPSHOT_PROFILES = Path(__file__).resolve().parents[2] / "network-snapshot" / "
 
 def test_every_profile_goes_by_its_own_name():
     names = {p.stem for p in SNAPSHOT_PROFILES.glob("*.yaml")}
-    assert len(names) == 13 and set(platforms.PROFILES) == names
+    assert len(names) == 14 and set(platforms.PROFILES) == names
     assert {n: platforms.from_name(n) for n in names} == {n: n for n in names}
 
 
@@ -27,7 +27,8 @@ def test_every_profile_goes_by_its_own_name():
     ("aruba cx", "aruba_aoscx"), ("AOS-CX", "aruba_aoscx"), ("HP ProCurve", "hp_procurve"), ("AOS-S", "hp_procurve"),
     ("junos", "juniper_junos"), ("Juniper", "juniper_junos"), ("arista", "arista_eos"), ("EOS 4.30.1F", "arista_eos"),
     ("Dell OS10", "dell_os10"), ("dell os 10", "dell_os10"), ("Extreme EXOS", "extreme_exos"),
-    ("Huawei VRP", "huawei_vrp"), ("Nokia SR OS", "nokia_sros"), ("SR-OS", "nokia_sros"),
+    ("Huawei VRP", "huawei_vrp"), ("Check Point", "checkpoint_gaia"), ("Check Point Gaia R82", "checkpoint_gaia"),
+    ("Nokia SR OS", "nokia_sros"), ("SR-OS", "nokia_sros"),
 ])
 def test_what_people_write_finds_its_profile(text, profile):
     assert platforms.from_name(text) == profile

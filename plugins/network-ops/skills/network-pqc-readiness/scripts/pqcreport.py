@@ -266,9 +266,10 @@ def _output(rep):
 
 
 def _collect(rep):
-    """How many uses on which device wait for output that is not saved, and what it is where one thing settles them all."""
+    """Which uses on which device wait for output that is not saved, the ones that matter most by name, and what it is where
+    one thing settles them all."""
     rows = rep["to_collect"]
-    return " ".join(f"{r['device']}: {r['uses'][0] if len(r['uses']) == 1 else say._n(len(r['uses']), 'use')}"
+    return " ".join(f"{r['device']}: {say.names(r['uses'], 2, 'more uses')}"
                     + (f", settled by {r['settle_with'][0]}" if len(r["settle_with"]) == 1 else ".") for r in rows[:MAX_COLLECT]) + (f" {len(rows) - MAX_COLLECT} more devices are in the workbook." if
                                                      len(rows) > MAX_COLLECT else "") if rows else NONE
 

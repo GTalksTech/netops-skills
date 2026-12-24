@@ -8,7 +8,7 @@ import sys
 import pytest
 
 import pqc_lab as lab
-from test_pqc_vpn import A, B, BRANCH, C, HQ, OFF, audit, cisco, end, make, page_of, two_routers, vpns  # noqa: F401
+from test_pqc_vpn import A, B, BRANCH, C, HQ, OFF, audit, cisco, end, make, page_of, sup, two_routers, vpns  # noqa: F401
 
 SPOKES = {"spoke-1": "203.0.113.1", "spoke-2": "203.0.113.2", "spoke-10": "203.0.113.10"}
 KEXES = "KEX Algorithms:curve25519-sha256,ecdh-sha2-nistp256"
@@ -48,6 +48,22 @@ def test_a_vpn_whose_settings_do_not_match_stays_its_own_item(make, audit):  # n
     alone, = [i for i in todo if len(i["keys"]) == 1]
     assert "spoke-2" in alone["what"] and alone["check_first"]
     assert not next(i for i in todo if len(i["keys"]) == 2)["check_first"]
+
+
+def test_turning_on_ml_kem_comes_before_a_pre_shared_key_that_waits_for_it(make, audit):  # noqa: F811
+    gap = {"stopgap": sup(HQ)}
+    odd = [end(HQ, f"Tunnel1 to {SPOKES['spoke-1']}", can="no", **OFF, **gap), end("spoke-1", f"Tunnel10 to {A}", can="no", **OFF, **gap)]
+    code, got = audit(star(make), *odd, *[a for a in answers()[2:]])
+    assert code == 0, got
+    first, second = [i for i in got["top_five"] if "VPN" in i["what"]]
+    assert first["next_step"].startswith("Turn on ML-KEM") and "spoke-10" in first["what"]
+    assert second["next_step"].startswith("Add a post-quantum pre-shared key") and "spoke-1 " in second["what"]
+
+
+def test_a_placeholder_for_a_new_key_is_shown_and_a_real_one_is_not(make, audit):  # noqa: F811
+    how = "In keyring `RING` add `ppk manual id P1 key <NEW-KEY>`, never key Planted4711Secret here."
+    _, got = audit(star(make), *[{**a, "how": how} for a in answers()])
+    assert "key <NEW-KEY>`" in got["top_five"][0]["how"][0]["how"] and "Planted4711" not in json.dumps(got) + page_of(got)
 
 
 # ---------- a pre-shared key in place of ML-KEM ----------
@@ -133,3 +149,10 @@ def test_what_the_last_pass_prints_leaves_each_finding_to_the_file(make, audit, 
     got = json.loads(capsys.readouterr().out)
     assert got["status"] == "done" and "findings" not in got and "certificates" not in got and "vpns" in got
     assert re.search(r"\.json$", got["report"]["json"]) and json.loads(open(got["report"]["json"], encoding="utf-8").read())["findings"]
+
+
+def test_what_waits_for_output_names_the_uses_that_matter_most(make, audit):  # noqa: F811
+    _, got = audit(make(**switches(1)))
+    row, = got["to_collect"]
+    text = re.sub(r"<[^>]+>", "", page_of(got))
+    assert row["uses"][:2] == ["VPN", "SSH"] and f"sw-00: VPN, SSH and {len(row['uses']) - 2} more uses" in text

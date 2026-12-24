@@ -294,3 +294,26 @@ What the runs showed:
 - The graders read the report and `answers.json`. Nobody grades the wording of the reply: read `reply.md` yourself.
 - The tests in `../network-pqc-readiness/` prove the graders with answers written from the keys. They say nothing
   about how a model will do.
+
+ROUND 3, 2026-12-24 (UTC), the company of 40 devices, score of 52, skill at commit 6d41f92, three runs at a time:
+
+| | Pair 1 | Pair 2 | Pair 3 | Check 2 |
+|---|---|---|---|---|
+| Skill | 51 | 51 | 51 | **pass**: three wins |
+| Plain question | 47, 1 wrong | 50 | 45, 1 wrong | |
+| Skill, without the point known to help it (of 51) | 50 | 50 | 50 | still three wins |
+| Plain question, without it | 49 | 49 | 47 | |
+
+- The win is narrow. In pair 2 it is one point. The plain question stays strong: it found all 17 VPNs and the mismatch at Camden each time.
+- What the plain question missed: which first release the FortiGates need for VPN or the web admin page (two runs each lacked one or
+  both), that several shared-key uses need no change (two runs), and that the unread devices have to be collected again (two runs).
+  Two runs told the reader that the older routers have to be replaced to get ML-KEM. Cisco plans it for them in 27.1.1.
+- What the skill missed, three times: that the missing output of irving-fw-01 is its SSH settings. The page only gave the number of uses.
+- One mark decides a lot. The data center link stood third in the skill's list, after three branches. The key says "in the first group
+  of work" is right and "comes after the branches" is wrong. The marker called it right, because it was in the group "Do these first". Marked
+  wrong, the skill has 48 and loses pair 2. So a second marker, new to it and with other letters, marked everything again: the same 312 marks,
+  and the same closest call.
+- The skill's reply is 743 to 917 words, against 1519 to 1751. With the page it is 2935 to 3315.
+- Three things were fixed after this round and not scored again: a lasting fix now stands before a stopgap, which puts the data center link
+  first; missing output names the uses that matter most; and the placeholder for a new key is no longer hidden. The saved answers of the three skill runs
+  give the same findings and verdict with the changed script.

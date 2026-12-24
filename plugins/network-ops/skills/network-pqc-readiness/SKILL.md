@@ -143,7 +143,7 @@ comes before everything, and never repeat what the file holds.
 
 Then, short:
 
-- **What could not be checked:** `to_collect` by device, with the reason (a config that was cut short, a file that
+- **What could not be checked:** `to_collect` by device, naming VPN, SSH and web admin where they are among its `uses`, with the reason (a config that was cut short, a file that
   is missing), `not_covered` and `uses_not_covered`. Of `missing_output`, `refused` is a command the device or a guard
   turned down: give its `why` and the `permission` that fixes it. `not_run` never got an answer: give its `why`.
 - **What it rests on:** if an item has `source_not_opened`, say that the script could not open the vendor's page, that you

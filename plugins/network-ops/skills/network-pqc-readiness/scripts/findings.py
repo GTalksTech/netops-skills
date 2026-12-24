@@ -404,9 +404,17 @@ def _crosses(device, use, c, problems):
 
 
 # ---------- how to fix it ----------
+def _with_placeholder(text):
+    """The words with secrets hidden, and <NEW-KEY> kept: it says where the engineer types a key of their own."""
+    said, shown = _text(text).split(" "), _clean(text).split(" ")
+    if len(said) == len(shown):
+        shown = [a if re.fullmatch(r"\W*<NEW-KEY>\W*", a) else b for a, b in zip(said, shown)]
+    return " ".join(shown)
+
+
 def _how(f, problems, needed):
     """The model's own words on which setting to change. needed: this answer can't do without them."""
-    how = _clean(f.get("how")) or None
+    how = _with_placeholder(f.get("how")) or None
     if how and len(how) > MAX_HOW:
         problems.append(f"how is {len(how)} characters long: keep it to {MAX_HOW}. The change plan holds the full steps")
     if needed and not how:

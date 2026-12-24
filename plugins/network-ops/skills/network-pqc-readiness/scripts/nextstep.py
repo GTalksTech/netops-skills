@@ -17,6 +17,7 @@ from vpnproof import PHASES
 NOW, UPGRADE, WAIT, PROVE, LOOK, ASK, COLLECT = WHEN = (
     "You can do this now", "Upgrade first", "Wait for the vendor", "Check that it works", "Look it up first", "Ask the vendor",
     "Collect output first")
+UNTIL = "it protects the data until ML-KEM is there"
 PPK = "a post-quantum pre-shared key (PPK)"
 
 
@@ -118,8 +119,8 @@ def _stopgap(ends, held):
     where = "at both ends" if len(ends) == 2 else f"at {ends[0]['device']} and at the far end"
     if late:
         return UPGRADE, " ".join(f"Upgrade {d} to release {r} or later." for d, r in late) + \
-            f" Then add {PPK} {where}: it protects the data until ML-KEM is there. Later: {held}"
-    return NOW, f"Add {PPK} {where} now: the running release supports it, and it protects the data until ML-KEM is there. Later: {held}"
+            f" Then add {PPK} {where}: {UNTIL}. Later: {held}"
+    return NOW, f"Add {PPK} {where} now: the running release supports it, and {UNTIL}. Later: {held}"
 
 
 def _far(vpn):
@@ -161,6 +162,11 @@ def _vpn(f):
     how = f"run the filtered command (under Proof) on {names(by)}, then audit again" if by else \
         "take a new snapshot while the VPN is up, then audit again"
     return PROVE, f"It is set up. Prove that it is in use: {how}."
+
+
+def is_stopgap(text):
+    """Whether a next step is the pre-shared key that waits for ML-KEM: a new secret at both ends, replaced later."""
+    return UNTIL in text
 
 
 def of(f):

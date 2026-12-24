@@ -158,7 +158,8 @@ You never rank. In the report's JSON `findings` is in order, and each has `rank`
 4. Everything inside the network.
 5. Certificates and host keys, as their own list.
 
-Within a step, what can be done today comes before what needs an upgrade or the vendor.
+Within a step, what can be done today comes before what needs an upgrade or the vendor, and turning on ML-KEM comes before
+a pre-shared key that only bridges the time until ML-KEM is there.
 
 `rank` is null when there is nothing to do: confirmed in use, no change needed or not in use. The top-level
 `privacy` has `not_answered` (VPNs nobody answered for) and `saved_lines` (what was added to the inventory).

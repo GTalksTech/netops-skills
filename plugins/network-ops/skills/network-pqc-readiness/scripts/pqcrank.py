@@ -26,7 +26,7 @@
 #               - "Confirmed in use", "No change needed" and "not in use" leave nothing to do: no rank.
 #               Within a step: the engineer's yes (also for a use nobody is asked about), then not sure, then no
 #               answer; what is known to cross, then what may; how far it is protected (URGENCY); what can be
-#               done today before what needs an upgrade or the vendor (nextstep.WHEN); the order of
+#               done today before what needs an upgrade or the vendor (nextstep.WHEN); a lasting fix before a stopgap; the order of
 #               settings/uses.yaml; the two ends or the device; the name. None of it depends on the order in the
 #               findings file.
 # ============================================================
@@ -108,8 +108,8 @@ def rank(findings, uses):
     for f in findings:
         step, why, tie = _place(f)
         which = f["vpn"]["id"] if f.get("vpn") else f["device"]
-        when = nextstep.of(f)[0]
-        soon = nextstep.WHEN.index(when) if when else 0
+        when, text = nextstep.of(f)
+        soon = (nextstep.WHEN.index(when) if when else 0, nextstep.is_stopgap(text))
         placed.append(((step or len(STEPS) + 1, tie, soon, order.index(f["use"]), which, f["name"] or ""), step, why, f))
     placed.sort(key=lambda p: p[0])
     return [{**f, "rank": n if step else None, "rank_step": step, "rank_reason": why}

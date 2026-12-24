@@ -143,7 +143,8 @@ comes before everything, and never repeat what the file holds.
    that it works": they are set up and lack only proof, a quick check.
 4. **How to fix each?** With each item its `check_first`, then `next_step`, then `how` with the setting itself. A VPN
    needs a way in to the far end that does not use it, a change window and a way back, and afterwards the command that
-   shows what a live session uses. Then `after_those` in a line each, grouped by use, with the release each needs.
+   shows what a live session uses. Then `after_those` in a line each, grouped by use, with the release each needs and its
+   `check_first` where it has one: an upgrade can cut off SSL VPN users. Give the link in it too.
    - Never suggest new hardware when `planned` was not checked or names a release.
    - For exact steps with rollback, offer a change plan by its key.
 

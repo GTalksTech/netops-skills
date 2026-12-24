@@ -15,11 +15,13 @@
 #                 first finding. So are VPNs with the same step on the same platform: twelve branches that need one
 #                 setting are one job, and would hide every other job in the top five. A VPN whose two ends do not
 #                 match is its own item, because it has to be checked first.
+#               - An upgrade can take SSL VPN away from a FortiGate: check_first says so, whole once for each device.
 #               - A device whose model never ran its release comes first, as one item: nothing else about it
 #                 counts until that is right.
 # ============================================================
 import re
 
+import beforeupgrade
 import findings as fd
 import nextstep
 import pqcrank
@@ -188,6 +190,16 @@ def _mismatch(f):
     return f"The saved settings of the two ends do not match, so this VPN may not come up again after a change: {why}" if why else None
 
 
+def check_first(found, said):
+    """What has to be checked before the step of these findings, or None: settings that do not match, and what an upgrade
+    can take away. said: the devices whose upgrade was warned about already, which get one short line. Adds to it."""
+    rows = {r["device"]: r for f in found for r in f.get("before_upgrade") or []}
+    new, known = ([r for n, r in rows.items() if (n in said) == old] for old in (False, True))
+    said.update(rows)
+    parts = nextstep.sentence(_mismatch(found[0])), beforeupgrade.text(new), beforeupgrade.again(known)
+    return " ".join(p for p in parts if p) or None
+
+
 def _hows(found):
     """[{device, how}]: which setting to change, in the model's words, once for each different text."""
     out = {}
@@ -213,7 +225,7 @@ def top_items(findings, wrong_pairs, titles):
     """Everything worth doing except certificates, in order: [{what, status, when, next_step, how, check_first,
     why, source_not_opened, keys, findings}]. findings holds the findings an item is about. All missing output is one item, in the place of the
     first finding that needs it."""
-    items, groups = [], {}
+    items, groups, said = [], {}, set()
     if wrong_pairs:
         where = names([w["device"] for w in wrong_pairs])
         one = len(wrong_pairs) == 1
@@ -239,7 +251,7 @@ def top_items(findings, wrong_pairs, titles):
                       "next_step": (f"{_n(len(found), 'use')} of encryption could not be settled without it. The audit can ask for "
                                     "the read-only commands and network-snapshot runs them." if len(found) > 1 or not rows else
                                     found[0]["next_step"]) if collect else _step(found),
-                      "how": [] if collect else _hows(found), "check_first": _mismatch(found[0]),
+                      "how": [] if collect else _hows(found), "check_first": check_first(found, said),
                       "source_not_opened": any(nextstep.unopened(f) for f in found),
                       "why": "It is not known yet whether anything there has to change." if collect else
                       _why(found),

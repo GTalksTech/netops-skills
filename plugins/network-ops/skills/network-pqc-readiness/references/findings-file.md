@@ -190,7 +190,7 @@ What the second pass prints also has:
 |---|---|
 | `vpns` | Each VPN: `vpn` (its two ends), `today` (`Yes`, `Set up, not proven`, `Partly`, `No` or `Not known`) and `why`. |
 | `findings`, `certificates` | Not printed: they are in the `json` file of `report`. |
-| `top_five`, `after_those` | What to do, in order: `what`, `when`, `next_step`, `how` (`{"device", "how"}`), `check_first`, `why`, `source_not_opened`, `status` and the `keys` of its findings. The same step for the same use on several devices, or for several VPNs on one platform, is one item, and all missing output is one item. `more_to_do` counts `after_those`. Certificates and host keys are in neither. |
+| `top_five`, `after_those` | What to do, in order: `what`, `when`, `next_step`, `how` (`{"device", "how"}`), `check_first`, `why`, `source_not_opened`, `status` and the `keys` of its findings. `check_first` says when the two ends of a VPN do not match, and when an upgrade can take SSL VPN away from a FortiGate: in full at the first item for that device, short at the next. The same step for the same use on several devices, or for several VPNs on one platform, is one item, and all missing output is one item. `more_to_do` counts `after_those`. Certificates and host keys are in neither. |
 | `to_collect` | Each device with uses that wait for output: `uses` and `settle_with`. |
 
 ## support: three parts

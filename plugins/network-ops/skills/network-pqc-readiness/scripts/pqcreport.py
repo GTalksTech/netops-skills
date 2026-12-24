@@ -12,7 +12,7 @@
 #               workbook, and each list that is cut says by how much.
 #               Every value is escaped: device names, saved lines and vendor text are not ours. The page
 #               loads nothing and runs nothing.
-#               _link and _copy_text are used by planpage.py too.
+#               _link, _with_links and _copy_text are used by planpage.py too.
 # ============================================================
 import json
 import re
@@ -63,6 +63,13 @@ MAX_VPNS, MAX_AFTER, MAX_CHECKS, MAX_COLLECT, MAX_HOW = 40, 8, 5, 6, 4      # ro
 # ---------- proof and sources (folded) ----------
 def _link(url):
     return f'<a href="{escape(url)}">{escape(url)}</a>'
+
+
+def _with_links(shown, rows):
+    """Escaped text with the vendor pages of these beforeupgrade.py rows as links."""
+    for url in {r["facts"]["page"] for r in rows}:
+        shown = shown.replace(escape(url), _link(url))
+    return shown
 
 
 def _copy_text(copy):
@@ -132,6 +139,12 @@ def _code(text):
     return re.sub(r"`([^`]+)`", r"<code>\1</code>", escape(text))
 
 
+def _check_first(i):
+    """What to check first, with the vendor's page as a link."""
+    rows = [r for f in i["findings"] for r in f.get("before_upgrade") or []]
+    return f"<strong>Check first:</strong> {_with_links(_code(i['check_first']), rows)}" if i["check_first"] else ""
+
+
 def _when(i):
     """When it can be done, and the status the workbook gives it."""
     kind = "now" if i["when"] == nextstep.NOW else "change" if i["when"] in (nextstep.UPGRADE, nextstep.WAIT) else "confirm"
@@ -177,7 +190,7 @@ def _first(rep, items, book):
         if len(keys) > 1:
             plan += f" <span class=key>for {escape(found[0]['device'])}, the other {len(keys) - 1} in the {book}</span>"
         out.append(f"<li><span class=n>{n}</span><div><span class=what>{escape(i['what'])}</span>" + _when(i) + plan
-                   + (f"<p><strong>Check first:</strong> {_code(i['check_first'])}</p>" if i["check_first"] else "")
+                   + (f"<p>{_check_first(i)}</p>" if i["check_first"] else "")
                    + f"<p><strong>Do:</strong> {_code(i['next_step'])}</p>" + _how(i)
                    + f"<p class=small>Why here: {escape(_without(i['why'], said))}"
                    + "</p>" + _fold(f"Proof and sources{of}", fold) + "</div></li>")
@@ -202,7 +215,8 @@ def _checks(rep):
 def _after(rep, items, book):
     """Everything after the top five, one row each, and what nobody has to touch."""
     titles, rest = rep["use_titles"], items[say.TOP:]
-    out = "".join(f"<tr><td>{escape(i['what'])}</td><td>{escape(i['when'] or '')}</td><td>{escape(i['next_step'])}"
+    out = "".join(f"<tr><td>{escape(i['what'])}</td><td>{escape(i['when'] or '')}</td><td>"
+                  + (f"{_check_first(i)} <strong>Do:</strong> " if i["check_first"] else "") + escape(i["next_step"])
                   + "".join(f" {_code(h['how'])}" for h in i["how"][:1]) + "</td></tr>" for i in rest[:MAX_AFTER])
     more = len(rest) - MAX_AFTER
     out = "<h2>After those</h2>" + (f"<table class=after><tr><th>What</th><th>When</th><th>Do</th></tr>{out}</table>" if out else

@@ -14,6 +14,7 @@ import modelcalls_lab as lab
 from modelcalls_lab import NO_COND, SDWAN, SNMP, WEBUI, WEBUI_2, CONFIG
 
 import advisories  # noqa: E402  (on the path through modelcalls_lab)
+import coverage  # noqa: E402
 import evidence  # noqa: E402
 import modelcalls  # noqa: E402
 import vulnscan  # noqa: E402
@@ -191,6 +192,51 @@ def test_other_show_commands_are_answered_from_their_saved_output_only(tmp_path)
     assert evidence.run("show running-config | count http", f, CONFIG)["status"] == "not supported"
     assert evidence.run("show running-config | include (a+)+b", f, CONFIG)["status"] == "not supported"
     assert evidence.run("copy running-config tftp:", f, CONFIG)["status"] == "not supported"
+
+
+def test_a_command_that_printed_nothing_has_no_lines(tmp_path):
+    f = folder(tmp_path, **{"show-snmp-user.txt": "(no output)\n"})     # what network-snapshot saves then
+    for cmd in ("show snmp user", "show snmp user | exclude Group"):
+        got = evidence.run(cmd, f, CONFIG)
+        assert (got["status"], got["matched"], got["lines"]) == ("ran", 0, [])
+
+
+def test_output_from_before_the_device_refused_the_command_is_no_evidence(tmp_path):
+    f = folder(tmp_path, **{"show-snmp-user.txt": "User name: monitor\n"})
+    got = evidence.run("show snmp user", f, CONFIG, refused={"show-snmp-user.txt"})
+    assert (got["status"], got["matched"], got["lines"]) == ("no saved output", 0, [])
+    assert "refused 'show snmp user' in the last snapshot" in got["note"]
+    assert evidence.run("show snmp user", f, CONFIG, refused={"show-udp.txt"})["status"] == "ran"
+
+
+def test_refused_commands_are_read_from_the_last_snapshot_unless_run_since(tmp_path):
+    snap = tmp_path / ".snapshot"
+    snap.mkdir()
+    assert coverage.refused_commands(tmp_path) == {}
+    (snap / "last-report.json").write_text(json.dumps(
+        {"taken": "2026-12-01T10:00:00", "unsupported_commands": {"rtr-01": ["show snmp user", "show vtp status"]}}),
+        encoding="utf-8")
+    both = {"rtr-01": ["show snmp user", "show vtp status"]}
+    assert coverage.refused_commands(tmp_path) == both
+    asked = {"taken": "2026-12-01T09:00:00", "saved": {"rtr-01": [{"command": "show snmp user", "file": "x"}]}}
+    (snap / "last-asked-report.json").write_text(json.dumps(asked), encoding="utf-8")
+    assert coverage.refused_commands(tmp_path) == both      # run before the snapshot, not since
+    asked["taken"] = "2026-12-01T11:00:00"
+    (snap / "last-asked-report.json").write_text(json.dumps(asked), encoding="utf-8")
+    assert coverage.refused_commands(tmp_path) == {"rtr-01": ["show vtp status"]}
+
+
+def test_a_scan_does_not_judge_on_a_refused_commands_old_file(tmp_path):
+    repo, out = lab.network(tmp_path)
+    old = next(repo.glob("*/rtr-01")) / "show-snmp-user.txt"
+    old.write_text("User name: monitor\n", encoding="utf-8")
+    s = modelcalls.Session(repo, out, {"rtr-01": ["show snmp user"]})
+    hit = {"record": {"id": SNMP, "advisory": {"id": "a", "revision": "1", "condition": {"text": "x"}, "check_commands": [
+        {"command": "show snmp user"}]}}, "matched_by": "version"}
+    dev = {"name": "rtr-01", "site": old.parent.parent.name, "version": "17.16"}
+    seen = [x.request(hit, dev, {"config": {"file": CONFIG, "parser": "ios"}})[0]["evidence"][0]["status"]
+            for x in (s, modelcalls.Session(repo, out))]
+    assert seen == ["no saved output", "ran"]
 
 
 def test_a_filter_pattern_is_read_as_ios_reads_it(tmp_path):

@@ -189,6 +189,8 @@ device's `release`, copied. Look up each use on its own: support for one never p
 
 - An answer needs `sources`: one or more `{"url", "quote"}`. When two pages disagree, give both and
   add each page's own date as `page_date`.
+- When two vendor pages disagree, such as a blog that plans a release and an older slide that says "never", go by the newer
+  one and say so in `how` with both dates: the engineer may be about to buy a new device.
 - `planned` is only for what is not out yet. When `first_release` is out already, it is `nothing found` or something later.
 - `nothing found` needs `pages_checked`: the addresses you read. For `planned`, one of them must be on the
   site where the vendor announces what is coming (`announced_on`). The platform's notes say how to search it.

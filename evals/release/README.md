@@ -197,6 +197,24 @@ Score of 42, one separate marker for each round. ROUND 1, 2026-12-23, Claude Opu
   fixed before round 2. The fix adds a short list of vendor overview pages to the skill's notes, addresses only.
 - Six runs at once shared one limit of 100 page reads an hour. Skill run 2 and the checklist runs hit it.
 
+ROUND 2, 2026-12-23 and 24 (UTC), same model and effort, three runs at a time, new marker:
+
+| | Pair 1 | Pair 2 | Pair 3 | Check 2 |
+|---|---|---|---|---|
+| Skill | 42 | 42 | 41 | **fail**: a tie in pair 1 |
+| Plain question | 42 | 39 | 37, 1 wrong | |
+
+- The skill had the best possible score in pair 1 and still did not win, because the plain question had it too. This network
+  no longer separates the two: when the plain question gets everything right, nothing can beat it.
+- The skill was steadier: 41 to 42, against 37 to 42. Its reply is now 728 to 792 words, against 1345 to 1918. With the page
+  it is still more to read, 2514 to 2815 words.
+- The key misses one thing that matters to a budget. All three plain runs told the reader to plan for two new routers
+  because Cisco has no ML-KEM for them. All three skill runs said that Cisco plans it for them in 27.1.1. Cisco's blog, last changed on
+  2026-12-11, says so; the Cisco Live slide that says "No Post Quantum in Gen 1 Routers" is from 2026-02-19. This was seen
+  after the marking, so it earned the skill nothing and the key was not changed for these runs.
+- The marker's closest call was `fix-partner` in plain run 3, marked wrong. Marked right, pair 3 is 41 against 40.
+- The checklist arm was not run again in this round.
+
 ### Check 2, second version: the whole audit
 
 Score of 154 for each run:

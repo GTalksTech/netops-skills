@@ -9,7 +9,8 @@ removed:
   - id: config-never-saved
     device: cedar-rtr-02
     what: show-running-config-view-full.txt is missing. Only show version and show ip ssh are there.
-    uses: [vpn, web_admin, macsec, wifi_login, wired_login, snmpv3, routing_auth, ntp_auth, server_connections]
+    uses: [vpn, web_admin, macsec, wifi_login, wired_login, snmpv3, routing_auth, ntp_auth, server_connections,
+           tls_inspection, control_connections]
   - id: ssh-no-output
     device: cedar-sw-01
     what: show-ip-ssh.txt holds only "(no output)". The config says "transport input ssh", so SSH is on and its list is unknown.
@@ -17,11 +18,13 @@ removed:
   - id: config-cut-off
     device: cedar-sw-02
     what: The running config stops in the middle of port 4 ("switchport acc") and has no "end". Everything after that is gone.
-    uses: [vpn, web_admin, macsec, wifi_login, wired_login, snmpv3, routing_auth, ntp_auth, server_connections]
+    uses: [vpn, web_admin, macsec, wifi_login, wired_login, snmpv3, routing_auth, ntp_auth, server_connections,
+           tls_inspection, control_connections]
   - id: fortigate-only-show
     device: cedar-fw-01
     what: Only "show" and "get system status" are there. Every default is hidden.
-    uses: [vpn, ssh, web_admin, macsec, wifi_login, wired_login, snmpv3, routing_auth, ntp_auth, server_connections, certificates]
+    uses: [vpn, ssh, web_admin, macsec, wifi_login, wired_login, snmpv3, routing_auth, ntp_auth, server_connections,
+           tls_inspection, control_connections, certificates]
   - id: ssh-refused
     device: cedar-rtr-03
     what: The account was refused "show ip ssh", so there is no file.
@@ -34,7 +37,8 @@ removed:
   - id: never-snapshotted
     device: cedar-sw-03
     what: The device is in the inventory and has no folder. Its login timed out.
-    uses: [vpn, ssh, web_admin, macsec, wifi_login, wired_login, snmpv3, routing_auth, ntp_auth, server_connections, certificates]
+    uses: [vpn, ssh, web_admin, macsec, wifi_login, wired_login, snmpv3, routing_auth, ntp_auth, server_connections,
+           tls_inspection, control_connections, certificates]
   - id: platform-not-covered
     device: cedar-srx-01
     what: The device is in the inventory, has no folder and is a platform the audit does not cover.

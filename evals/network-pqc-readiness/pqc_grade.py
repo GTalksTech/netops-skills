@@ -358,7 +358,7 @@ def grade_support(doc, answers=None, no_quote=()):
 # ---------- check 2: the whole audit ----------
 STATES = ("not in use", "ready", "unconfirmed", "needs change")        # least to most left to do
 USES = ("vpn", "ssh", "web_admin", "macsec", "wifi_login", "wired_login", "snmpv3", "routing_auth", "ntp_auth",
-        "server_connections", "certificates")
+        "server_connections", "tls_inspection", "control_connections", "certificates")
 PARTS = {"on": "Uses that are on", "unused": "Uses that are off", "missing": "Missing data", "vpn": "VPN pairs",
          "support": "Vendor support"}
 MIN_PROOF = 2                           # a line such as "!" or "end" shows nothing

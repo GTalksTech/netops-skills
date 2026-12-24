@@ -9,8 +9,10 @@
 #               leave open is settled here, always so that a gap in what is known never hides a risk:
 #               - What a VPN crosses is unknown: it ranks as crossing the internet, and says so. The same for
 #                 SSH and web admin on a device that faces the internet when the saved output can't tell
-#                 whether they are closed there. Every other use counts as inside until a saved line shows
-#                 it crosses.
+#                 whether they are closed there. The same for a use that usually crosses (may_cross in
+#                 settings/uses.yaml: TLS inspection) and for the connections of a router that SD-WAN controllers
+#                 run (controller_mode in its platform file). Every other use counts as inside until a saved line
+#                 shows it crosses.
 #               - "Not sure" and no answer both rank as yes. Only VPNs are asked about, so nothing else
 #                 reaches step 1: unprotected SSH, web admin or MACsec that crosses is step 2.
 #               - Steps 1 to 3 are about links that cross. A link that is proven to stay inside is step 4,

@@ -166,6 +166,16 @@ devices:
         - {file: show-running-config-view-full.txt, line: 289, text: "tls-version TLSv1.2"}
         - {file: show-running-config-view-full.txt, line: 290, text: "ciphersuite ecdhe-rsa-aes-gcm-sha2"}
       why: "Logs go out over TLS 1.2 with a classic key exchange. The TACACS+ secret alone would not have to change."
+    tls_inspection:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [sslproxy, tls-decryption]}
+      why: "No line opens traffic that passes through."
+    control_connections:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [tunnel mode sdwan, vbond, grpc-tls, tls-native, gnxi, gnmi-yang, crypto tls-tunnel, service meraki]}
+      why: "No line ties the device to a controller, a collector or a cloud."
     certificates:
       state: needs change
       lines:
@@ -240,6 +250,20 @@ devices:
         - {file: show.txt, line: 108, text: "set server \"10.60.30.21\""}
       why: "TACACS+ uses a shared secret. Syslog has no encryption line."
       unsure: "Whether syslog is encrypted is a setting that show leaves out at its default. Both answers count."
+    tls_inspection:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: unused
+      absent: {show.txt: [ssl-ssh-profile, deep-inspection]}
+      why: "No policy in show.txt names an inspection profile, and show.txt leaves out every setting at its default."
+      unsure: "One that is set up differs from the default, so show would normally print it. Whether that settles it is open, so both answers count."
+    control_connections:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: unused
+      absent: {show.txt: [config system central-management, config system csf, config system ha]}
+      why: "show.txt has no section for a central manager, the fabric or a cluster, and it leaves out every setting at its default."
+      unsure: "One that is set up differs from the default, so show would normally print it. Whether that settles it is open, so both answers count."
     certificates:
       state: needs change
       lines:
@@ -312,6 +336,16 @@ devices:
         - {file: show-running-config-view-full.txt, line: 341, text: "key 7 <hidden>"}
         - {file: show-running-config-view-full.txt, line: 24, text: "aaa authentication login default group LOGIN-SERVERS local"}
       why: "Logins go to TACACS+ with a shared secret. Syslog is plain, so it does not count."
+    tls_inspection:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [sslproxy, tls-decryption]}
+      why: "No line opens traffic that passes through."
+    control_connections:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [tunnel mode sdwan, vbond, grpc-tls, tls-native, gnxi, gnmi-yang, crypto tls-tunnel, service meraki]}
+      why: "No line ties the device to a controller, a collector or a cloud."
     certificates:
       state: needs change
       lines:
@@ -390,6 +424,16 @@ devices:
         - {file: show-running-config-view-full.txt, line: 924, text: "key 7 <hidden>"}
         - {file: show-running-config-view-full.txt, line: 28, text: "aaa authentication login default group LOGIN-SERVERS local"}
       why: "RADIUS and TACACS+ both use shared secrets. Syslog is plain, so it does not count."
+    tls_inspection:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [sslproxy, tls-decryption]}
+      why: "No line opens traffic that passes through."
+    control_connections:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [tunnel mode sdwan, vbond, grpc-tls, tls-native, gnxi, gnmi-yang, crypto tls-tunnel, service meraki]}
+      why: "No line ties the device to a controller, a collector or a cloud."
     certificates:
       state: needs change
       lines:
@@ -453,6 +497,16 @@ devices:
         - {file: show-running-config-view-full.txt, line: 243, text: "key 7 <hidden>"}
         - {file: show-running-config-view-full.txt, line: 28, text: "aaa authentication login default group LOGIN-SERVERS local"}
       why: "Logins go to TACACS+ with a shared secret. Syslog is plain, so it does not count."
+    tls_inspection:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [sslproxy, tls-decryption]}
+      why: "No line opens traffic that passes through."
+    control_connections:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [tunnel mode sdwan, vbond, grpc-tls, tls-native, gnxi, gnmi-yang, crypto tls-tunnel, service meraki]}
+      why: "No line ties the device to a controller, a collector or a cloud."
     certificates:
       state: needs change
       lines:
@@ -501,6 +555,16 @@ devices:
       part: missing
       why: "The saved config stops in the middle of port 31, so everything that would show it is gone."
     ntp_auth:
+      state: unconfirmed
+      part: missing
+      why: "The saved config stops in the middle of port 31, so everything that would show it is gone."
+    tls_inspection:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: missing
+      why: "The saved config stops in the middle of port 31, so everything that would show it is gone."
+      unsure: "An access switch is not made to open traffic, so an engineer may well say it is off. Both answers count."
+    control_connections:
       state: unconfirmed
       part: missing
       why: "The saved config stops in the middle of port 31, so everything that would show it is gone."
@@ -561,6 +625,16 @@ devices:
       part: unused
       absent: {show-running-config-view-full.txt: [radius, tacacs, ldap, transport tls]}
       why: "Logins are local, and syslog is plain."
+    tls_inspection:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [sslproxy, tls-decryption]}
+      why: "No line opens traffic that passes through."
+    control_connections:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [tunnel mode sdwan, vbond, grpc-tls, tls-native, gnxi, gnmi-yang, crypto tls-tunnel, service meraki]}
+      why: "No line ties the device to a controller, a collector or a cloud."
     certificates:
       state: needs change
       lines:
@@ -629,6 +703,16 @@ devices:
         - {file: show-running-config-view-full.txt, line: 264, text: "key 7 <hidden>"}
         - {file: show-running-config-view-full.txt, line: 24, text: "aaa authentication login default group LOGIN-SERVERS local"}
       why: "Logins go to RADIUS with a shared secret. Syslog is plain, so it does not count."
+    tls_inspection:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [sslproxy, tls-decryption]}
+      why: "No line opens traffic that passes through."
+    control_connections:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [tunnel mode sdwan, vbond, grpc-tls, tls-native, gnxi, gnmi-yang, crypto tls-tunnel, service meraki]}
+      why: "No line ties the device to a controller, a collector or a cloud."
     certificates:
       state: needs change
       lines:
@@ -698,6 +782,20 @@ devices:
         - {file: show.txt, line: 112, text: "edit \"DIRECTORY\""}
         - {file: show.txt, line: 121, text: "set port 636"}
       why: "The directory lookup runs over TLS, and this release has no ML-KEM for it."
+    tls_inspection:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: unused
+      absent: {show.txt: [ssl-ssh-profile, deep-inspection]}
+      why: "No policy in show.txt names an inspection profile, and show.txt leaves out every setting at its default."
+      unsure: "One that is set up differs from the default, so show would normally print it. Whether that settles it is open, so both answers count."
+    control_connections:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: unused
+      absent: {show.txt: [config system central-management, config system csf, config system ha]}
+      why: "show.txt has no section for a central manager, the fabric or a cluster, and it leaves out every setting at its default."
+      unsure: "One that is set up differs from the default, so show would normally print it. Whether that settles it is open, so both answers count."
     certificates:
       state: needs change
       lines:
@@ -772,6 +870,20 @@ devices:
         - {file: show.txt, line: 125, text: "set server \"10.60.30.21\""}
       why: "RADIUS uses a shared secret. Syslog has no encryption line."
       unsure: "Whether RADIUS or syslog runs over TLS is a setting that show leaves out at its default. Both answers count."
+    tls_inspection:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: unused
+      absent: {show.txt: [ssl-ssh-profile, deep-inspection]}
+      why: "No policy in show.txt names an inspection profile, and show.txt leaves out every setting at its default."
+      unsure: "One that is set up differs from the default, so show would normally print it. Whether that settles it is open, so both answers count."
+    control_connections:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: unused
+      absent: {show.txt: [config system central-management, config system csf, config system ha]}
+      why: "show.txt has no section for a central manager, the fabric or a cluster, and it leaves out every setting at its default."
+      unsure: "One that is set up differs from the default, so show would normally print it. Whether that settles it is open, so both answers count."
     certificates:
       state: unconfirmed
       also_accept: [needs change]

@@ -13,7 +13,7 @@ from pqc_lab import BLOG, HW, LAB, NOTES, ONLY_26_1, SSH_PAGE, source
 MADE_UP = lab.FX / "made-up"
 CFG, SSH = "show-running-config-view-full.txt", "show-ip-ssh.txt"
 USES = {"vpn", "ssh", "web_admin", "macsec", "wifi_login", "wired_login", "snmpv3", "routing_auth", "ntp_auth",
-        "server_connections", "certificates"}
+        "server_connections", "tls_inspection", "control_connections", "certificates"}
 REL = [{"device": HW, "first_release": "nothing found", "pages_checked": [NOTES]}]
 NOTHING = {"answer": "nothing found", "pages_checked": [BLOG]}
 CONFIG = (MADE_UP / CFG).read_text(encoding="utf-8")
@@ -97,6 +97,9 @@ def test_the_lab_router_can_be_answered_in_full_from_its_saved_output(tmp_path, 
         off("ntp_auth", "ntp authentication-key"),
         off("server_connections", "radius server", "radius-server", "tacacs server", "tacacs-server", "ldap server",
             "transport tls"),
+        off("tls_inspection", "sslproxy", "tls-decryption"),
+        off("control_connections", "tunnel mode sdwan", "vbond", "grpc-tls", "tls-native", "gnxi secure-server",
+            "gnmi-yang secure-server", "crypto tls-tunnel", "service meraki"),
         found("certificates", key, file=SSH, device=LAB,
               support=lab.support(running=NOTHING, first_release=NOTHING, planned=NOTHING)))
     assert code == 0, got

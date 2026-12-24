@@ -14,6 +14,8 @@ Cisco's pages, every time.
 - When a use needs output that is not saved, answer `unconfirmed` and put the exact show command from
   this file in `settled_by`.
 - When one device has several of a use that differ, write one finding for each, with a `name`.
+- A device with `controller_mode` in the first pass is run by SD-WAN controllers: see Control connections. A line missing
+  from its config proves nothing for VPN, TLS inspection and Control connections.
 
 ## VPN
 
@@ -191,6 +193,46 @@ One finding per kind of server that is in the config.
 - "Has to change" means `not configured`, with `support` looked up for TLS on that connection.
 - Search words for `not in use`: `radius server`, `radius-server`, `tacacs server`, `tacacs-server`,
   `ldap server`, `transport tls`.
+
+## TLS inspection
+
+A router opens TLS traffic only with the SSL/TLS proxy of its security features (UTD).
+
+- Search words: `sslproxy`, `tls-decryption` *(both unverified)*. Neither in a complete config: `not in use`.
+- One of them there: read the block. ` no enable` under `sslproxy` means it is off *(unverified)*: `unconfirmed`, settled by
+  `show sslproxy status` ([Cisco, SSL/TLS proxy](https://www.cisco.com/c/en/us/td/docs/routers/sd-routing/1715x/sd-routing-cisco-ssl-proxy-1715x.pdf)).
+  Otherwise it is `found` and `not configured`, with `support` looked up for the SSL/TLS proxy, not for HTTPS to the router.
+- No saved line names its key exchange, so `configured` is always rejected.
+- `utd` without a decryption policy looks at traffic without opening it *(unverified)* and does not count.
+
+## Control connections
+
+One finding per kind that is in the config, each with a `name`. All of them agree keys with TLS or DTLS (for
+SD-WAN and Meraki *(unverified)*), so none is `not needed`.
+
+| Config | `name` |
+|---|---|
+| `tunnel mode sdwan` under a tunnel interface, `sdwan` or `vbond ...`, or `Router operating mode: Controller-Managed` in `show-version.txt` ([Cisco, controller mode](https://www.cisco.com/c/en/us/td/docs/routers/sdwan/26x-later/onboarding/sdwan-onboarding-guide/device-install-upgrade-17-2-later/verifying-controller-autonomous-modes.html), [control connections](https://www.cisco.com/c/en/us/support/docs/routers/xe-sd-wan-routers/218137-configure-basic-parameters-to-form-contr.html)) | SD-WAN controllers and data tunnels |
+| `protocol grpc-tls profile ...` under `telemetry` ([Cisco, telemetry](https://www.cisco.com/c/en/us/td/docs/wireless/controller/9800/17-17/config-guide/b_wl_17_17_cg/streaming-telemetry-on-Cisco-Catalyst-9800-series-wireless-controller.html)), or `protocol tls-native`, which Catalyst Center sets up *(unverified)* | Telemetry |
+| `gnxi secure-server` ([Cisco, gNMI](https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/prog/configuration/26x/26x-programmability-cg/gnmi.html)), on older releases `gnmi-yang secure-server` *(unverified)* | gNMI |
+| `crypto tls-tunnel ...` or `service meraki` *(unverified)* | Meraki cloud management |
+
+- `protocol grpc-tcp` and `gnxi server` are not encrypted and do not count: mention them in `reasoning`. NETCONF belongs to SSH and
+  RESTCONF to Web admin.
+- Search words for `not in use`: `tunnel mode sdwan`, `vbond`, `grpc-tls`, `tls-native`, `gnxi secure-server`, `gnmi-yang
+  secure-server`, `crypto tls-tunnel`, `service meraki`.
+- **SD-WAN data tunnels belong here, not under VPN.** They use IPsec without IKE: each router makes its keys and the
+  controllers pass them on over the control connections *(unverified)*. So there is no key exchange between two routers to
+  judge, and what protects the control connections protects the tunnels' keys. Look up `support` for SD-WAN, and say which of the
+  two a vendor sentence is about. A tunnel with `tunnel protection ipsec profile` on the same router is a VPN as usual.
+- **Controller mode:** the controllers hand the router its config. Cisco's page above shows that `show sdwan running-config` leaves
+  lines out that `show running-config` has. The other way round is likely too *(unverified)*. So Control connections is `found`, never `not in use`. VPN and TLS
+  inspection are `found` when a line shows them. Otherwise they are `unconfirmed` with `show sdwan running-config` in `commands`:
+  say in `reasoning` that the saved config can't show it. When `show-sdwan-running-config.txt` is saved, `not in use` can hold, and the
+  script looks for your search words in both files.
+- These routers count as crossing the internet until a line shows otherwise. Give `crosses` with the WAN interface's lines, such as
+  `color mpls` or `color biz-internet` under `tunnel-interface`, or its description. A private MPLS line is a carrier: `yes`.
+- No saved line names the key exchange, so `configured` is always rejected.
 
 ## Certificates and host keys
 

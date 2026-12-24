@@ -1,6 +1,6 @@
 ---
 name: network-pqc-readiness
-description: Read-only audit of how ready a network is for post-quantum encryption (PQC, ML-KEM, "harvest now, decrypt later"), from network-snapshot files. Finds where routers, switches and firewalls use encryption, checks the vendor's own pages for the exact model and release, and says in plain words what is affected, what to fix first and how. Use when someone asks if their network is post-quantum or quantum ready, which devices support ML-KEM, or where to start with PQC. Today it covers Cisco IOS XE and FortiGate: VPN, SSH, web admin, MACsec, Wi-Fi and wired logins, SNMPv3, routing and NTP authentication, log and login servers, and certificates.
+description: Read-only audit of how ready a network is for post-quantum encryption (PQC, ML-KEM, "harvest now, decrypt later"), from network-snapshot files. Finds where routers, switches and firewalls use encryption, checks the vendor's own pages for the exact model and release, and says in plain words what is affected, what to fix first and how. Use when someone asks if their network is post-quantum or quantum ready, which devices support ML-KEM, or where to start with PQC. Today it covers Cisco IOS XE and FortiGate, for VPN, SSH, web admin, MACsec, Wi-Fi and wired logins, SNMPv3, routing and NTP authentication, log and login servers, TLS inspection, control connections (SD-WAN, FortiManager, HA), and certificates.
 ---
 
 # Network post-quantum readiness
@@ -41,7 +41,7 @@ user its `message`. When it names `/network-ops:network-setup`, start that skill
 1. **First pass.** The first run asks where to keep its data: its own folder beside the snapshot repo
    and outside git. Then it prints `"status": "judge"` with a short list of the devices, the uses to answer for,
    the files to look in and the age of the snapshot. The whole record of each device (`vpns`, `management`,
-   `certificates`, `supply`) is in the file `first_pass` names. Tell the user how old the snapshot is. If it is
+   `certificates`, `by_script`, `controller_mode`, `supply`) is in the file `first_pass` names. Tell the user how old the snapshot is. If it is
    days old, suggest a new one with network-snapshot before you go on. When no device is covered it prints
    `"status": "done"` at once: go to [Tell the user](#tell-the-user).
 2. **Your answers.** Read `findings_format`, then the `notes` of each platform listed. Read the saved

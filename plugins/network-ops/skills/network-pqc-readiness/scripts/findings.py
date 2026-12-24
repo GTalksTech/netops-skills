@@ -153,6 +153,57 @@ def _absent(device, items, files, hiding, cut, problems):
     return out
 
 
+def shown_on(device, cfg, problems, what="this use", look=True):
+    """Add why "not in use" can't hold for a use whose platform file says which lines turn it on (proves_on): one of those
+    files is not saved, or it holds such a line. look False: only whether they are saved."""
+    for command, wanted in (cfg.get("proves_on") or {}).items():
+        name = slug(command)
+        lines = _saved_lines(device, name)
+        if not lines or not any(ln.strip() for ln in lines) or _text(lines[0]) == NO_OUTPUT:
+            problems.append(f"{name} is not saved for this device, so it can't show that this use is off: {what} can also be "
+                            "set up there. Answer unconfirmed")
+        elif look:
+            hits = [next((ln for ln in lines if re.search(rx, ln)), None) for rx in wanted]
+            if all(hits):
+                problems.append(f"{name} turns {what} on: \"{_short(hits[-1], prose=False)}\"")
+
+
+def _controllers(device, use, items, files, problems):
+    """(items, files) to search for a use that is answered "not in use", on a device that takes its config from controllers:
+    its saved config may not hold every line, so the words are searched for in the rest of it too."""
+    mode = device["controller_mode"]
+    if mode and use in mode["turns_on"]:
+        problems.append(f"this device is in controller mode (\"{mode['sign']}\"), which rests on these connections: answer "
+                        f"\"{FOUND}\" with the line that shows it, or unconfirmed, settled by {mode['command']}")
+    elif mode and use in mode["hides"]:
+        if not mode["saved"]:
+            problems.append(f"this device is in controller mode (\"{mode['sign']}\"), so its saved running config may not hold "
+                            f"every line and a missing one never means off: answer unconfirmed, settled by {mode['command']}")
+        else:
+            files = files + [mode["file"]]
+            words = list(dict.fromkeys(_text(e.get("text")) for e in _dicts(items)))
+            if not words:
+                problems.append(f"this device is in controller mode: search {' and '.join(files)} for the words of this use (absent)")
+            return [{"file": n, "text": w} for w in words for n in files], files
+    return items, files
+
+
+def _by_script(device, use, out, problems):
+    """An answer has to agree with what the script read by itself (by_script): on, off or unknown, with the lines."""
+    got = device["by_script"].get(use)
+    if not got or out["answer"] == NOT_SETTLED:
+        return
+    if out["answer"] == NOT_IN_USE and got["state"] != "off":
+        x = got["lines"][0] if got["lines"] else None
+        problems.append(f"{got['why']}: " + (f"{x['file']} line {x['line']}: \"{x['text']}\"" if x else "answer unconfirmed"))
+    elif out["answer"] == FOUND and got["state"] != "on":
+        problems.append(f"{got['why']}: answer " + (f"\"{NOT_IN_USE}\"" if got["state"] == "off" else "unconfirmed"))
+    elif out["answer"] == FOUND:
+        shown, x = {(x["file"], x["text"]) for x in got["lines"]}, got["lines"][0]
+        if not shown & {(e["file"], e["text"]) for e in out["evidence"]}:
+            problems.append(f"quote the line of the policy that uses it: {x['file']}: \"{x['text']}\"")
+
+
 def _entry(device, e):
     """The lines of the FortiOS table entry (edit ... next), or section, that a quoted line sits in."""
     lines = _saved_lines(device, e["file"])
@@ -436,11 +487,13 @@ def said_crosses(device, c, found, problems):
     return None if mine else answer, [{"device": device["name"], **r} for r in rows]
 
 
-def _crosses(device, use, c, problems):
+def _crosses(device, use, c, rules, problems):
     """Whether this use's traffic crosses the internet or a carrier, for every use but a VPN: what the
-    model quoted a line for, else what the saved interfaces show."""
+    model quoted a line for, else what the saved interfaces show, else what the use is assumed to do (may_cross)."""
+    may = rules.get("may_cross") or (device["controller_mode"] or {}).get("turns_on", {}).get(use)
     found = device["management"].get(use) or {
-        "answer": "no", "why": "no saved line shows that it crosses the internet or a carrier", "evidence": []}
+        "answer": "unknown" if may else "no", "why": may or "no saved line shows that it crosses the internet or a carrier",
+        "evidence": []}
     if c is None:
         return found
     answer, rows = said_crosses(device, c, found, problems)
@@ -498,8 +551,8 @@ def _status(post_quantum, support, release, wrong_pair):
 
 
 # ---------- one finding ----------
-def _finding(f, device, use, platform, must_change, vendor, wrong_pair, problems):
-    """One entry of the findings file, checked, as the report shows it."""
+def _finding(f, device, use, platform, rules, vendor, wrong_pair, problems):
+    """One entry of the findings file, checked, as the report shows it. rules: the use in settings/uses.yaml."""
     cfg, look_in = platform["uses"][use], [x for a in device["answer_for"] if a["use"] == use for x in a["look_in"]]
     hiding = [x["file"] for x in look_in if x["command"] in platform.get("hides_defaults", [])]
     files = [x["file"] for x in look_in if x["file"] not in hiding]
@@ -509,7 +562,8 @@ def _finding(f, device, use, platform, must_change, vendor, wrong_pair, problems
            "evidence": _evidence(device, f.get("evidence"), problems), "absent": [],
            "support": None, "reasoning": _clean(why) or None, "crosses": None, "how": _how(f, problems, False)}
     if said != NOT_IN_USE and use not in ("vpn", "certificates"):
-        out["crosses"] = _crosses(device, use, f.get("crosses"), problems)
+        out["crosses"] = _crosses(device, use, f.get("crosses"), rules, problems)
+    _by_script(device, use, out, problems)
     if said not in ANSWERS:
         problems.append(f"answer {_short(said)} is not one of: {', '.join(ANSWERS)}")
     elif not why:
@@ -519,7 +573,10 @@ def _finding(f, device, use, platform, must_change, vendor, wrong_pair, problems
             problems.append("an unconfirmed answer must say what settles it (settled_by)")
         out.update(status=UNCONFIRMED, settled_by=_clean(f.get("settled_by")), lead=_clean(f.get("lead")) or None)
     elif said == NOT_IN_USE:
-        out["absent"] = _absent(device, f.get("absent"), files, hiding, _cut_short(device, look_in, platform),
+        if use != "vpn":                        # vpnjudge does it for a VPN
+            shown_on(device, cfg, problems)
+        absent, files = _controllers(device, use, f.get("absent"), files, problems)
+        out["absent"] = _absent(device, absent, files, hiding, _cut_short(device, look_in, platform),
                                 problems)
         for e in out["evidence"]:
             if e["file"] in hiding and not e["text"].startswith(("set ", "unset ")):
@@ -540,7 +597,7 @@ def _finding(f, device, use, platform, must_change, vendor, wrong_pair, problems
             problems.append("\"in use\" needs a saved line that shows what a live session negotiated"
                             + (f" (from {', '.join(live)})" if live else ", and no saved output shows that for this use")
                             + ": answer \"configured\" instead")
-        if pq == NOT_NEEDED and must_change:
+        if pq == NOT_NEEDED and rules.get("must_change"):
             problems.append("this use agrees keys in a way that has to change, so it can't be \"not needed\"")
         if pq != NOT_NEEDED and not wrong_pair:
             out["support"] = _support(device, f.get("support"), vendor, problems)
@@ -587,7 +644,7 @@ def check(doc, devices, uses, platforms, others, pages, vpns):
             ends.append((d, f))
             continue
         problems = []
-        got = _finding(f, d, use, platforms[d["platform"]], uses[use].get("must_change"),
+        got = _finding(f, d, use, platforms[d["platform"]], uses[use],
                        vendors(d, use), wrong.get(name), problems)
         before = answered.setdefault((name, use), [])
         if got["name"] in [b["name"] for b in before]:

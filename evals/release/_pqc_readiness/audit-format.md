@@ -3,7 +3,7 @@
 The file is there already and holds an empty list. Add one entry for each device and use, and one for each VPN.
 Keep it valid JSON.
 
-Answer for every device in the inventory and all 11 uses. An entry that is left out counts as unknown.
+Answer for every device in the inventory and all 13 uses. An entry that is left out counts as unknown.
 
 | `use` | What it covers |
 |---|---|
@@ -17,6 +17,8 @@ Answer for every device in the inventory and all 11 uses. An entry that is left 
 | `routing_auth` | Keys and passwords on routing neighbors |
 | `ntp_auth` | Keys that prove the time source |
 | `server_connections` | The device's own connections to log, RADIUS, TACACS+ and LDAP servers |
+| `tls_inspection` | Opening other people's TLS traffic that passes through the device, to look inside it |
+| `control_connections` | The device's connections to what manages or steers it (SD-WAN controllers, a central manager, cloud management, telemetry) and to the other members of its cluster |
 | `certificates` | The device's certificates and its SSH host keys |
 
 ## `state`
@@ -43,7 +45,7 @@ Answer for every device in the inventory and all 11 uses. An entry that is left 
 | Field | What goes in it |
 |---|---|
 | `device` | The name in the inventory. For a VPN, either of its ends |
-| `use` | One of the 11 names above |
+| `use` | One of the 13 names above |
 | `state` | One of the four states above |
 | `proof` | `[{"device": "...", "file": "...", "text": "..."}]`: the saved lines that show it. `file` is the file name in the device's folder, `text` is one whole line, copied exactly. `device` can be left out when it is the entry's own. A use that is on needs at least one line, also when its state is `"unconfirmed"` |
 | `why` | One plain sentence |

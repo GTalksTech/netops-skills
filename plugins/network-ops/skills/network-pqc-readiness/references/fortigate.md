@@ -110,6 +110,9 @@ where 35 to 37 are ML-KEM and numbers from 1024 up are for private use.
 | Log and login servers | `set enc-algorithm` in `log syslogd setting` and `log fortianalyzer setting`; `set transport-protocol tls` in `user radius`; `set secure` in `user ldap`; `user tacacs+` |
 | Certificates and host keys | `vpn certificate local` in `show.txt`; `set admin-server-cert` and `set ssh-hsk-algo` in the full files |
 
+| TLS inspection | `set ssl-ssh-profile` of an enabled `firewall policy`: see below |
+| Control connections | `system central-management`, `system csf` and `system ha`: see below |
+
 - A WPA2 shared passphrase is `not needed`. Say in `reasoning` to keep it long and random, and never to go back from WPA3 to
   WPA2: WPA3 gives "increased protections from password guessing"
   ([Wi-Fi Alliance](https://www.wi-fi.org/discover-wi-fi/security)). A WPA3 passphrase (SAE) and Enhanced Open (OWE) have to
@@ -118,6 +121,55 @@ where 35 to 37 are ML-KEM and numbers from 1024 up are for private use.
   is on. With `disable`, answer `not configured`. Everything else that uses TLS is `unconfirmed` when the
   running release supports post-quantum for it: no saved line names the group.
 - `system ntp` with `set authentication disable` is proof that NTP authentication is not in use.
+
+## TLS inspection
+
+The device's `by_script` has what the script read: `state` (`on`, `off` or `unknown`), `why` and the `lines` that show it.
+Your answer has to agree with it.
+
+- It is in use when an enabled policy uses a profile that opens traffic, by `set ssl-ssh-profile` or by its `set profile-group`. In
+  the profile, `set status deep-inspection` under `config https` and the other protocols opens it, and so does `set inspect-all
+  deep-inspection` under `config ssl`
+  ([Fortinet, CLI reference](https://docs.fortinet.com/document/fortigate/7.6.5/cli-reference/116695140/config-firewall-ssl-ssh-profile)).
+- Every FortiGate has the built-in profiles `deep-inspection`, `certificate-inspection` and `no-inspection`
+  *(unverified)*. The last two open nothing.
+  A profile that no enabled policy uses is not in use, whatever it says.
+- `on`: `found`, one finding for the whole device. Quote a line from `lines`. With an unsupported release: `not configured`.
+- FortiOS has no setting for the key exchange here: a release that supports it offers it by itself. So `configured` is always rejected.
+  When the running release supports it, answer `unconfirmed`, settled by `diagnose ips ssl status`, which the engineer runs: it counts
+  sessions by group, such as `x25519mlkem768`
+  ([Fortinet](https://docs.fortinet.com/document/fortigate/7.6.0/new-features/90507)). That page is about flow mode. Flow-based and
+  proxy-based inspection got support in different releases
+  ([Fortinet, hardening](https://community.fortinet.com/fortigate-3/hardening-the-fortigate-to-cnsa-1-0-and-2-0-for-the-post-quantum-cryptography-pqc-transition-231950)),
+  so read `set inspection-mode` of the policy *(unverified)* first and quote a sentence about that mode.
+- `off`: `not in use`. Quote a policy line, such as `set ssl-ssh-profile "certificate-inspection"`, or `absent` with `set
+  ssl-ssh-profile` in the full policy file.
+- `unknown`: `unconfirmed`, with the command that `why` names in `commands`.
+- It counts as crossing the internet until you quote a line that shows it does not, such as the `set dstintf` of a policy that
+  only leads to an inside network. With several such policies, every one of them has to stay inside.
+- A virtual server that ends TLS itself (`set ssl-mode` in `firewall vip`, *(unverified)*) is not read by the script: when you see one in
+  `show.txt`, mention it in `reasoning`.
+
+## Control connections
+
+One finding per kind, each with a `name`. Log servers, FortiAnalyzer included, stay under "Connections to log and login servers".
+
+| Where | On | `post_quantum` |
+|---|---|---|
+| `system central-management`: FortiManager | `set type fortimanager` | TLS ([Fortinet, hardening](https://community.fortinet.com/fortigate-3/hardening-the-fortigate-to-cnsa-1-0-and-2-0-for-the-post-quantum-cryptography-pqc-transition-231950)): has to change |
+| The same: FortiGate Cloud | `set type fortiguard`: "Central management of this FortiGate using FortiCloud." The default is `none` ([Fortinet, CLI reference](https://docs.fortinet.com/document/fortigate/7.4.2/cli-reference/67620)) | TLS *(unverified)*: has to change |
+| `system csf`: the Security Fabric | `set status enable` | TLS *(unverified)*: has to change |
+| `system ha`: the cluster | `set mode a-p` or `a-a` | see below |
+
+- **High availability:** members recognize each other by `set password`, a key they share. With no `set encryption enable`, nothing
+  is agreed by public keys: `not needed`, quoting `set mode` and `set password` (or `set authentication`). Say in `reasoning` that the heartbeat is not
+  encrypted then. With `set encryption enable` it runs in an IPsec tunnel between the members
+  ([Fortinet, HA heartbeat](https://docs.fortinet.com/document/fortigate/6.0.0/Handbook/644870/ha-heartbeat)). That page does not say how
+  its keys are made, so answer `unconfirmed`, settled by Fortinet support, unless a Fortinet page you read says that they come from
+  the password: then `not needed`, with the page in `reasoning`.
+- No saved line names the key exchange of the TLS ones. When the running release supports post-quantum there, answer `unconfirmed`.
+- `not in use` needs all three full files, with `set type none`, `set status disable` and `set mode standalone`. Quote those lines. `show.txt`
+  can show that one is on, never that it is off.
 
 ## Live proof
 

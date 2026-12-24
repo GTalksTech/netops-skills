@@ -37,6 +37,7 @@
 #               vpnprivacy.py how long a VPN's data must stay private, pqcrank.py the order,
 #               beforeupgrade.py what an upgrade can take away, pqcfolder.py the data folder,
 #               pqcsummary.py the verdict and what to do next,
+#               tlsinspection.py whether a FortiGate opens TLS traffic,
 #               seenneighbors.py neighbors outside the inventory, pqcreport.py the page and the other
 #               report files, pqcworkbook.py the workbook,
 #               changeplan.py, plancheck.py and planpage.py the change plan for one finding.
@@ -76,7 +77,8 @@ import snapshotrepo  # noqa: E402  (after pluginlib, which puts it on the path)
 
 FORMAT = HERE.parent / "references" / "findings-file.md"
 HOW = ("Read findings_format and each platform's notes. devices is a short list: first_pass has the whole record of each, under "
-       "devices, with its VPN ends, management, certificates and live output. Read that a few devices at a time. For every device "
+       "devices, with its VPN ends, management, certificates, live output, by_script (what the script read by itself: an answer has "
+       "to agree with it) and controller_mode. Read that a few devices at a time. For every device "
        "answer every use in its platform's look_in from the saved files in its folder, and every device with check_release true its model and release. Write them all to "
        "findings_file, replacing any older one, then run the same command with --judged added.")
 HOW_AGAIN = ("Nothing was reported. Correct each rejected answer in the findings file from the saved output or the "

@@ -150,7 +150,7 @@ class Vpns:
                             "first_exchange and data_tunnel. When you could not read a vendor page, that goes in support "
                             f"(\"{fd.NOTHING}\" with pages_not_read), and never hides what the config shows")
         if said != fd.FOUND:
-            out = {**fd._finding(f, device, "vpn", platform, True, vendor, wrong, problems), "end": end, "phases": None,
+            out = {**fd._finding(f, device, "vpn", platform, uses["vpn"], vendor, wrong, problems), "end": end, "phases": None,
                    "stopgap": None}
             return {**out, "lead": " ".join(x for x in (default, out["lead"]) if x) or None}
         if f.get("post_quantum") is not None:
@@ -216,16 +216,7 @@ class Vpns:
         mine = self.net.of(device["name"])
         if mine:
             problems.append("the saved config has a VPN, so it is in use: " + "; ".join(e["name"] for e in mine))
-        for command, wanted in (cfg.get("proves_on") or {}).items():
-            name = fd.slug(command)
-            lines = fd._saved_lines(device, name)
-            if not lines or not any(ln.strip() for ln in lines) or fd._text(lines[0]) == fd.NO_OUTPUT:
-                problems.append(f"{name} is not saved for this device, so it can't show that this use is off: a VPN can also be "
-                                "set up there. Answer unconfirmed")
-            elif not mine:
-                hits = [next((ln for ln in lines if re.search(rx, ln)), None) for rx in wanted]
-                if all(hits):
-                    problems.append(f"{name} turns a VPN on: \"{fd._short(hits[-1], prose=False)}\"")
+        fd.shown_on(device, cfg, problems, "a VPN", look=not mine)
 
     # ---------- the far end ----------
     def _state_pair(self, device, f, got, reject):

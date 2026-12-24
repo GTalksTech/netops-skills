@@ -119,7 +119,7 @@ def test_a_fortigate_answers_for_every_use_from_its_own_notes(network, monkeypat
     assert (d["platform"], d["model"], d["release"]) == ("fortinet", "FortiGate-VM64", "8.0.1")
     uses = [a["use"] for a in d["answer_for"]]
     assert set(uses) >= {"vpn", "ssh", "web_admin", "macsec", "wifi_login", "wired_login", "snmpv3", "routing_auth",
-                         "ntp_auth", "server_connections", "certificates"}
+                         "ntp_auth", "server_connections", "tls_inspection", "control_connections", "certificates"}
     assert got["uses_not_covered"]["FortiGate (FortiOS)"] == [] and got["not_covered"] == []
     look = {x["command"]: x["saved"] for a in d["answer_for"] if a["use"] == "vpn" for x in a["look_in"]}
     assert look["show full-configuration vpn ipsec phase1-interface"] is True

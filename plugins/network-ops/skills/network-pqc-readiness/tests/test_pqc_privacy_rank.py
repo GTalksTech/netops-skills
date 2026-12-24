@@ -156,7 +156,7 @@ def test_not_sure_ranks_as_yes(make, skill):  # noqa: F811
     skill.go(repo, "--judged", "--private-not-sure", n, "--private-no", "rest")
     got = by_vpn(skill.go(repo, "--judged", "--save-privacy"))
     assert got[HQ_BRANCH]["rank_step"] == 1 and "Nobody is sure" in got[HQ_BRANCH]["rank_reason"]
-    assert [f["rank_step"] for i, f in got.items() if i != HQ_BRANCH] == [3]
+    assert [f["rank_step"] for i, f in got.items() if i != HQ_BRANCH] == [2]
     assert "not sure" in saved(repo).values()
 
 
@@ -261,8 +261,8 @@ def test_the_ranking_follows_the_five_steps_and_two_runs_agree(make, skill):  # 
     got = skill(repo, *found)
     tests = {(HQ, "vpn"), (THIRD, "vpn"), (HQ, "ssh"), (FW, "ssh"), (THIRD, "ssh"), (HQ, "certificates")}
     assert [r for r in ranked(got) if r[1:3] in tests] == [
-        (1, HQ, "vpn", f"Tunnel10 to {C}"), (2, THIRD, "vpn", "Tunnel5 to 10.1.1.2"), (3, FW, "ssh", None), (3, HQ, "ssh", None),
-        (3, HQ, "vpn", "Tunnel20 to 192.0.2.10"), (4, THIRD, "ssh", None), (4, THIRD, "vpn", "Tunnel30 to 10.1.1.3"),
+        (1, HQ, "vpn", f"Tunnel10 to {C}"), (2, FW, "ssh", None), (2, HQ, "ssh", None), (2, HQ, "vpn", "Tunnel20 to 192.0.2.10"),
+        (3, THIRD, "vpn", "Tunnel5 to 10.1.1.2"), (4, THIRD, "ssh", None), (4, THIRD, "vpn", "Tunnel30 to 10.1.1.3"),
         (5, HQ, "certificates", None)]
     ranks = [f["rank"] for f in got["findings"]]
     n = len(ranked(got))
@@ -271,7 +271,7 @@ def test_the_ranking_follows_the_five_steps_and_two_runs_agree(make, skill):  # 
     why = {(f["device"], f["name"]): f["rank_reason"] for f in got["findings"]}
     assert "What it crosses is not known" in why[THIRD, "Tunnel5 to 10.1.1.2"] and "stays inside" in why[THIRD, "Tunnel30 to 10.1.1.3"]
     page = vpn.page_of(got)
-    assert page.index(f"Tunnel10 to {C}") < page.index("Tunnel5 to 10.1.1.2") < page.index("<h2>After those</h2>")
+    assert page.index(f"Tunnel10 to {C}") < page.index("Tunnel20 to 192.0.2.10") < page.index("Tunnel5 to 10.1.1.2")
     # certificates never fill the top five, and the workbook has every finding in the same order
     assert not any("ertificates" in i["what"] for i in got["top_five"])
     assert [int(r["Order"]) if r["Order"] else None for r in lab.sheet(got)] == ranks
@@ -292,7 +292,7 @@ def test_ml_kem_in_only_the_first_key_exchange_is_not_ranked_as_exposed(make, sk
     skill(repo, end(HQ, f"Tunnel10 to {B}"), end(BRANCH, f"Tunnel10 to {A}", two="not configured", ipsec="set pfs group21"))
     f = by_vpn(skill.go(repo, "--judged", "--skip-privacy"))[HQ_BRANCH]
     # the data tunnel's keys are made from the first key exchange (RFC 9370, section 2.2.2)
-    assert f["rank_step"] == 2 and "stays protected" in f["rank_reason"] and f["when"] == "You can do this now"
+    assert f["rank_step"] == 3 and "stays protected" in f["rank_reason"] and f["when"] == "You can do this now"
     row, = skill.go(repo, "--judged", "--skip-privacy")["vpns"]
     assert row["today"] == "Partly" and BRANCH in row["why"]
 
@@ -324,16 +324,34 @@ def test_a_confirmed_vpn_has_no_rank_and_an_unread_one_ranks_as_unprotected(make
     assert open_one["rank_step"] == 1 and "not settled" in open_one["rank_reason"]
 
 
+def test_unprotected_ssh_ranks_above_what_only_lacks_proof(make, skill):  # noqa: F811
+    """Three routers face the internet: one has a VPN with ML-KEM, one ML-KEM for SSH, and one SSH without it."""
+    on = "KEX Algorithms:mlkem768x25519-sha256,ecdh-sha2-nistp256"
+    routers = {n: {**cisco(n, f"9.9.9.{i}", [(10, "8.8.4.4", "10.9.0.1")] if n == HQ else []), "show-ip-ssh.txt": text + "\n"}
+               for i, (n, text) in enumerate(((HQ, on), (BRANCH, on), (THIRD, lab.KEX)), 1)}
+    ssh = [{"device": n, "use": "ssh", "answer": "found", "reasoning": "Read.", "support": vpn.sup(n), "post_quantum": said,
+            "evidence": [{"file": "show-ip-ssh.txt", "text": text}]}
+           for n, said, text in ((HQ, "configured", on), (BRANCH, "configured", on), (THIRD, "not configured", lab.KEX))]
+    repo = make(**{n.replace("-", "_"): f for n, f in routers.items()})
+    skill(repo, end(HQ, "Tunnel10 to 8.8.4.4"), *ssh)
+    got = skill.go(repo, "--judged", "--skip-privacy")
+    tests = {(THIRD, "ssh"), (BRANCH, "ssh"), (HQ, "ssh"), (HQ, "vpn")}
+    assert [r[:3] for r in ranked(got) if r[1:3] in tests] == [(2, THIRD, "ssh"), (3, BRANCH, "ssh"), (3, HQ, "ssh"), (3, HQ, "vpn")]
+    assert next(i["when"] for i in got["top_five"] if "Tunnel10 to 8.8.4.4" in i["what"]) == "Check that it works"
+    steps = {(r["Devices"], r["Use of encryption"]): r["Ranking step"] for r in lab.sheet(got)}
+    assert steps[HQ, "VPN"] == "3. Links set up for post-quantum encryption, but not completely or not proven"
+
+
 def test_any_use_ranks_as_crossing_when_a_saved_line_says_so(make, skill):  # noqa: F811
     hq = cisco(HQ, A, [])
     hq[CFG] = hq[CFG].replace("interface GigabitEthernet1\n", "interface GigabitEthernet1\n description MPLS carrier circuit\n")
     repo = make(hq_rtr=hq)
     macsec = {"device": HQ, "use": "macsec", "answer": "unconfirmed", "reasoning": "Not read.", "settled_by": "Read it."}
     step = {f["use"]: f["rank_step"] for f in skill(repo, macsec)["findings"]}
-    assert step["macsec"] == 4
+    assert step["macsec"] == 4 and step["vpn"] == 2          # not even known whether it has a VPN: it may be an unprotected one
     says = {"answer": "yes", "evidence": [{"file": CFG, "text": "description MPLS carrier circuit"}]}
     f = next(f for f in skill(repo, {**macsec, "crosses": says})["findings"] if f["use"] == "macsec")
-    assert f["rank_step"] == 3 and f["crosses"]["evidence"][0]["text"] == "description MPLS carrier circuit"
+    assert f["rank_step"] == 2 and f["crosses"]["evidence"][0]["text"] == "description MPLS carrier circuit"
     skill.go(repo)
     path = Path(skill.first["findings_file"])           # a line that is not saved proves nothing
     path.write_text(path.read_text(encoding="utf-8").replace("MPLS carrier", "made up"), encoding="utf-8")
@@ -344,4 +362,4 @@ def test_ssh_on_a_router_that_faces_the_internet_ranks_as_crossing(make, skill):
     repo = make(hq_rtr=cisco(HQ, "9.9.9.1", []))
     ssh = {"device": HQ, "use": "ssh", "answer": "unconfirmed", "reasoning": "Not read.", "settled_by": "show ip ssh"}
     f = next(f for f in skill(repo, ssh)["findings"] if f["use"] == "ssh")
-    assert f["rank_step"] == 3 and "GigabitEthernet1 faces the internet" in f["rank_reason"]
+    assert f["rank_step"] == 2 and "GigabitEthernet1 faces the internet" in f["rank_reason"]

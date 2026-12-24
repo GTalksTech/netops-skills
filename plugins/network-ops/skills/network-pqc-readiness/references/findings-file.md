@@ -157,10 +157,13 @@ You never rank. In the report's JSON `findings` is in order, and each has `rank`
 (1 to 5) and `rank_reason` in plain words:
 
 1. Unprotected links that cross the internet or a carrier, with data that must stay private for more than 5 years.
-2. Links set up for post-quantum encryption, but not completely or not confirmed. A VPN with ML-KEM in the first key
+2. Other unprotected links that cross the internet or a carrier: VPNs whose data does not have to stay private that long,
+   SSH and web admin. A post-quantum pre-shared key that is optional (`ppk` without `required`, `set ppk allow`) and known
+   at only one end leaves a VPN unprotected, in step 1 or 2: a far end without the key can still connect.
+3. Links set up for post-quantum encryption, but not completely or not proven. A VPN with ML-KEM in the first key
    exchange at both ends and not in the data tunnel is here: the data tunnel's keys are made from the first exchange. So is
-   one with a post-quantum pre-shared key in place of ML-KEM.
-3. Other unprotected links that cross the internet or a carrier.
+   one with a post-quantum pre-shared key in place of ML-KEM that both ends have, that the known end demands, or that live
+   output shows in use. What lacks only proof has `Check that it works` in `when`.
 4. Everything inside the network.
 5. Certificates and host keys, as their own list.
 

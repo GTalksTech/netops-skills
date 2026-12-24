@@ -57,7 +57,7 @@ SAFELY = ("Before you change a VPN: have a way in to the far end that does not u
           "to go back. Afterwards, check on a live session that ML-KEM or the PPK is really in use")
 FINE = "They rest on keys or passwords that both ends already share, and a quantum computer does not break those this way"
 NONE = "None."
-MAX_VPNS, MAX_AFTER, MAX_COLLECT, MAX_HOW = 40, 8, 6, 4             # rows of each list on the page: the workbook has the rest
+MAX_VPNS, MAX_AFTER, MAX_CHECKS, MAX_COLLECT, MAX_HOW = 40, 8, 5, 6, 4      # rows of each list on the page: the workbook has the rest
 
 
 # ---------- proof and sources (folded) ----------
@@ -209,11 +209,21 @@ def _after(rep, items, book):
                                    "<p>Nothing else is left in what was checked.</p>")
     out += f"<p class=small>{more} more {'thing' if more == 1 else 'things'} to do {'is' if more == 1 else 'are'} not listed here: the " \
            f"{book} has them all, in order.</p>" if more > 0 else ""
-    out += _certificates(rep, book)
+    out += _checks_left(rest[MAX_AFTER:], book) + _certificates(rep, book)
     fine = [f for f in rep["findings"] if f["status"] == findings.NO_CHANGE]
     out += "<h2>Leave these alone</h2>" + _line("No change needed", fine, titles, FINE if fine else "")
     out += _line("Confirmed in use", [f for f in rep["findings"] if f["status"] == findings.CONFIRMED], titles)
     return out + _fold("Not in use", _line("Not in use", [f for f in rep["findings"] if f["answer"] == findings.NOT_IN_USE], titles))
+
+
+def _checks_left(cut, book):
+    """What is set up and needs only a check ranks after what has no protection. Those the page has no row for are named
+    here, so a quick check is never lost at the end of a long list."""
+    found = [i["what"] for i in cut if i["when"] == nextstep.PROVE and i["findings"][0]["rank_step"] == pqcrank.SET_UP]
+    more = len(found) - MAX_CHECKS
+    said = "; ".join(found[:MAX_CHECKS]) + (f"; and {more} more in the {book}" if more > 0 else "")
+    return (f"<p class=line><strong>{escape(nextstep.PROVE)}:</strong> these come later in the list, because they are set up already "
+            f"and need only a check on a live session: {escape(said)}.</p>") if found else ""
 
 
 def _line(label, found, titles, why=""):

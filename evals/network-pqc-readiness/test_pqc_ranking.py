@@ -1,11 +1,12 @@
 # The release eval "pqc-ranking" (issue #119): the five-step order, on a small network that has something in
 # every step. No model: the skill's own command ranks (pqcrank.py), so this runs with the other tests.
 #
-# The expected steps are reasoned from the spec (issue #98, "Ranking"), not from the script's output:
+# The expected steps are reasoned from the spec (issue #98, "Ranking") with the order issue #133 gave steps 2 and 3, not from the
+# script's output:
 #   1  unprotected, crosses the internet, private for more than 5 years: the VPN to Tulsa (yes) and the one to
 #      Mesa. Mesa's answer is "not sure", and the spec says that ranks as yes
-#   2  configured but not confirmed: the VPN to Provo has ML-KEM at this end, and nothing shows it was used
-#   3  other unprotected links that cross the internet: the VPN to Ogden, whose data need not stay private
+#   2  other unprotected links that cross the internet: the VPN to Ogden, whose data need not stay private
+#   3  set up but not proven: the VPN to Provo has ML-KEM at this end, and nothing shows it was used
 #   4  inside the network: SSH on a switch with private addresses only
 #   5  certificates and host keys, on their own list
 # SNMPv3 needs no change, so it has no place. The spec says nothing about the order inside a step.
@@ -23,7 +24,7 @@ CFG = "show-running-config-view-full.txt"
 HUB, SWITCH = "boise-rtr-01", "boise-sw-01"
 FAR = {"Tulsa": (1, "203.0.113.1", "yes"), "Mesa": (2, "203.0.113.2", "not sure"), "Provo": (3, "203.0.113.3", "yes"),
        "Ogden": (4, "203.0.113.4", "no")}
-EXPECTED = {1: {"Tunnel1", "Tunnel2"}, 2: {"Tunnel3"}, 3: {"Tunnel4"}, 4: {"ssh"}, 5: {"certificates"}}
+EXPECTED = {1: {"Tunnel1", "Tunnel2"}, 2: {"Tunnel4"}, 3: {"Tunnel3"}, 4: {"ssh"}, 5: {"certificates"}}
 
 
 def files():

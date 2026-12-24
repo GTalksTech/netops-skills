@@ -8,7 +8,7 @@ import sys
 import pytest
 
 import pqc_lab as lab
-from test_pqc_vpn import A, B, BRANCH, C, HQ, OFF, audit, cisco, end, make, page_of, sup, two_routers, vpns  # noqa: F401
+from test_pqc_vpn import A, B, BRANCH, C, HQ, OFF, THIRD, audit, cisco, end, make, page_of, sup, two_routers, vpns  # noqa: F401
 
 SPOKES = {"spoke-1": "203.0.113.1", "spoke-2": "203.0.113.2", "spoke-10": "203.0.113.10"}
 KEXES = "KEX Algorithms:curve25519-sha256,ecdh-sha2-nistp256"
@@ -74,7 +74,7 @@ def test_a_vpn_with_a_ppk_at_both_ends_is_set_up_and_not_proven(make, audit):  #
     assert code == 0, got
     row, (f,) = got["vpns"][0], vpns(got)
     assert row["today"] == "Set up, not proven" and "pre-shared key (PPK) is set" in row["why"]
-    assert f["rank_step"] == 2 and f["when"] == "Check that it works" and "Later: Turn on ML-KEM" in f["next_step"]
+    assert f["rank_step"] == 3 and f["when"] == "Check that it works" and "Later: Turn on ML-KEM" in f["next_step"]
     assert "1 has it set up but not proven in use" in got["verdict"] and "to change" not in got["verdict"]
 
 
@@ -91,8 +91,50 @@ def test_a_partner_that_may_connect_without_the_ppk_is_said_so(make, audit, requ
     if not required:
         router = {k: v.replace(" required\n", "\n") for k, v in router.items()}
     _, got = audit(make(hq_rtr=router), end(HQ, f"Tunnel10 to {C}", **OFF))
-    row = got["vpns"][0]
-    assert row["today"] == "Set up, not proven" and ("without it can still connect" in row["why"]) is not required
+    row, (f,) = got["vpns"][0], vpns(got)
+    assert (row["today"], f["rank_step"]) == (("Set up, not proven", 3) if required else ("No", 1))
+    assert all(("without it can still connect" in said) is not required for said in (row["why"], f["rank_reason"]))
+
+
+def optional(router):
+    return {k: v.replace(" required\n", "\n") for k, v in router.items()}
+
+
+@pytest.mark.parametrize("ppk, today, step", [(True, "Set up, not proven", 3), (False, "No", 1)])
+def test_an_optional_ppk_counts_only_when_both_ends_have_it(make, audit, ppk, today, step):  # noqa: F811
+    hq, far = (optional(cisco(HQ, A, [(10, B, "10.9.0.1")], pq=False, ppk=True)),
+               optional(cisco(BRANCH, B, [(10, A, "10.9.0.2")], pq=False, ppk=ppk)))
+    _, got = audit(make(hq_rtr=hq, branch_rtr=far), end(HQ, f"Tunnel10 to {B}", **OFF), end(BRANCH, f"Tunnel10 to {A}", **OFF))
+    row, (f,) = got["vpns"][0], vpns(got)
+    assert (row["today"], f["rank_step"]) == (today, step)
+    assert all(("without it can still connect" in said) is not ppk for said in (row["why"], f["rank_reason"]))
+
+
+def test_a_far_end_outside_this_run_counts_when_its_saved_config_has_the_ppk(make, audit):  # noqa: F811
+    repo = make(hq_rtr=optional(cisco(HQ, A, [(10, B, "10.9.0.1")], pq=False, ppk=True)),
+                branch_rtr=optional(cisco(BRANCH, B, [(10, A, "10.9.0.2")], pq=False, ppk=True)))
+    _, got = audit(repo, end(HQ, f"Tunnel10 to {B}", **OFF), argv=["--device", HQ])
+    row, (f,) = got["vpns"][0], vpns(got)
+    assert (row["today"], f["rank_step"]) == ("Set up, not proven", 3) and f"is set at {BRANCH} and {HQ}" in row["why"].replace(
+        f"{HQ} and {BRANCH}", f"{BRANCH} and {HQ}")
+
+
+# ---------- what is set up and lacks only proof ----------
+def test_a_check_far_down_the_list_is_still_named_on_the_page(make, audit):  # noqa: F811
+    """Fourteen unprotected VPNs come before the one that is set up, so it is past the last row of the page's tables."""
+    far = {f"spoke-{n}": f"203.0.113.{n}" for n in range(1, 15)}
+    hub = cisco(HQ, A, [(n, ip, f"10.8.{n}.1") for n, ip in enumerate(far.values(), 1)], pq=False)
+    odd, said = {"settings_match": {"answer": "no", "why": "one end offers group 14 only"}}, []
+    for n, (name, ip) in enumerate(far.items(), 1):
+        said += [end(HQ, f"Tunnel{n} to {ip}", **OFF, **odd), end(name, f"Tunnel10 to {A}", **OFF, **odd)]
+    repo = make(hq_rtr=hub, third_rtr=cisco(THIRD, C, [(5, "192.0.2.31", "10.6.0.1")]), **{
+        name.replace("-", "_"): cisco(name, ip, [(10, A, f"10.8.{n}.2")], pq=False) for n, (name, ip) in enumerate(far.items(), 1)})
+    code, got = audit(repo, *said, end(THIRD, "Tunnel5 to 192.0.2.31"))
+    assert code == 0, got
+    what = [i["what"] for i in got["top_five"] + got["after_those"]]
+    at = next(n for n, w in enumerate(what) if THIRD in w and "VPN" in w)
+    page = re.sub(r"<[^>]+>", "", page_of(got))
+    assert at >= 13 and "Check that it works: " in page and what[at] in page.split("Check that it works: ")[-1]
 
 
 # ---------- output that fits, answers that repeat ----------

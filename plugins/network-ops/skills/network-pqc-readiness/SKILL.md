@@ -139,6 +139,8 @@ comes before everything, and never repeat what the file holds.
    findings rest on shared keys), and that certificates and host keys come last, because a recording does not expose them.
 3. **What to do first?** `top_five`, in order: `what`, `when` and `why` in short. An item about the inventory comes
    first when a model is listed on a release it never ran: nothing else about that device counts until it is corrected.
+   Links with no protection come before links that are set up. So also name the VPNs in `after_those` with `when` "Check
+   that it works": they are set up and lack only proof, a quick check.
 4. **How to fix each?** With each item its `check_first`, then `next_step`, then `how` with the setting itself. A VPN
    needs a way in to the far end that does not use it, a change window and a way back, and afterwards the command that
    shows what a live session uses. Then `after_those` in a line each, grouped by use, with the release each needs.

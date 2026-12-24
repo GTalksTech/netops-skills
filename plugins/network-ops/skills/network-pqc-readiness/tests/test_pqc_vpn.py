@@ -743,7 +743,7 @@ def test_ml_kem_in_the_first_exchange_only_is_partly_protected(supply, audit):
     repo = supply(status_file(ipsec="no"))
     f, row, got = on_fw(audit, repo)
     assert row["today"] == "Partly" and "not in the data tunnel" in row["why"]
-    assert f["rank_step"] == 2 and "stays protected" in f["rank_reason"] and f["vpn"]["protected"] == "unknown"
+    assert f["rank_step"] == 3 and "stays protected" in f["rank_reason"] and f["vpn"]["protected"] == "unknown"
     assert "only the fresh exchange at each rekey is missing" in f["settled_by"]
     assert "rekey" in f["next_step"] and "fell back" not in json.dumps(got) and "up without" not in json.dumps(got)
     code, got = audit(repo, claim())
@@ -766,7 +766,7 @@ def test_live_ml_kem_against_an_old_snapshot_of_the_far_end_asks_for_a_new_one(m
 
 def test_a_cisco_session_with_ml_kem_in_the_first_exchange_only_is_partly_protected(make, audit):
     _, got = audit(make(live(two=None), **two_routers()), end(HQ, f"Tunnel10 to {B}"), end(BRANCH, f"Tunnel10 to {A}"))
-    assert got["vpns"][0]["today"] == "Partly" and vpns(got)[0]["rank_step"] == 2
+    assert got["vpns"][0]["today"] == "Partly" and vpns(got)[0]["rank_step"] == 3
 
 
 @pytest.mark.parametrize("ipsec", ["yes", "no"])
@@ -780,7 +780,7 @@ def test_no_ml_kem_in_the_first_exchange_is_unprotected(supply, audit, ipsec, pp
 def test_live_output_decides_when_only_the_first_exchange_is_set_up(supply, audit):
     pq = ("configured", "not configured")
     f, row, _ = on_fw(audit, supply(status_file("yes", "no"), two="none"), two="none", pq=pq)
-    assert row["today"] == "Partly" and FW in row["why"] and f["rank_step"] == 2
+    assert row["today"] == "Partly" and FW in row["why"] and f["rank_step"] == 3
 
 
 def test_an_old_session_is_unprotected_when_only_the_first_exchange_is_set_up(supply, audit):
@@ -799,9 +799,9 @@ def keyed(supply, audit, ppk):
 
 
 @pytest.mark.parametrize("ppk, today, step, why, then", [
-    ("yes", "Partly", 2, "pre-shared key (PPK) in use", "is in use, and it protects the data"),
+    ("yes", "Partly", 3, "pre-shared key (PPK) in use", "is in use, and it protects the data"),
     ("no", "No", 1, "a session without the post-quantum pre-shared key (PPK)", "live output shows a session without it"),
-    (None, "Set up, not proven", 2, "No saved output shows a session that uses it", "Check on a live session that it does")])
+    (None, "No", 1, "a far end without it can still connect", "Check on a live session that it does")])
 def test_live_output_says_whether_the_pre_shared_key_is_used(supply, audit, ppk, today, step, why, then):
     f, row, _ = keyed(supply, audit, ppk)
     assert (row["today"], f["rank_step"]) == (today, step) and why in row["why"] and then in f["next_step"]
@@ -810,7 +810,7 @@ def test_live_output_says_whether_the_pre_shared_key_is_used(supply, audit, ppk,
 
 def test_a_pre_shared_key_protects_a_vpn_whose_ml_kem_was_not_used(supply, audit):
     f, row, _ = on_fw(audit, supply(status_file("no", "no", "yes")))
-    assert row["today"] == "Partly" and f["rank_step"] == 2 and "why it does not use ML-KEM" in f["next_step"]
+    assert row["today"] == "Partly" and f["rank_step"] == 3 and "why it does not use ML-KEM" in f["next_step"]
     assert "post-quantum pre-shared key (PPK) instead" in f["settled_by"]
 
 

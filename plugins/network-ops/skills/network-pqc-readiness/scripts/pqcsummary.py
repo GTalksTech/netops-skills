@@ -50,9 +50,8 @@ def devices(f):
 
 # ---------- the VPNs ----------
 def _keyed(vpn):
-    ends = names([e["device"] for e in vpn["ends"] if e["judged"]])
-    return f"A post-quantum pre-shared key (PPK) is set at {ends}, in place of ML-KEM. No saved output shows a session that uses it" + (
-        ", and a far end without it can still connect" if nextstep.keyed(vpn) == "optional" else "")
+    ends = names([e["device"] for e in vpn["ends"] if e["pre_shared_key"]["state"] in ("required", "optional")])
+    return f"A post-quantum pre-shared key (PPK) is set at {ends}, in place of ML-KEM. No saved output shows a session that uses it"
 
 
 def vpn_table(findings):
@@ -80,6 +79,9 @@ def vpn_table(findings):
             pqcrank.OPEN: ("Not known", "The saved output does not settle it")}.get(has) or ("No", (
                 f"{names(having)} offers ML-KEM and {names(without)} does not, so they use the old method" if having else
                 "Neither end has ML-KEM" if len(without) == 2 else f"{names(without)} has no ML-KEM"))
+        if has == pqcrank.OPTIONAL:
+            why += (f". The post-quantum pre-shared key (PPK) at {pqcrank.optional_key(vpn)} is optional, so a far end without it can "
+                    "still connect")
         if has in (pqcrank.NONE, pqcrank.PART) and nextstep.keyed(vpn):
             why += ". Live output shows a session without the post-quantum pre-shared key (PPK) that is set"
         if has not in (None, pqcrank.SET) and any(e["ike_version"] == 1 for e in vpn["ends"]):

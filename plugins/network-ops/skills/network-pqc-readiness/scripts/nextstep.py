@@ -9,7 +9,10 @@
 #               text, so an engineer never reads "wait" where a stopgap works now.
 #               - IKEv1: "when used with strong preshared keys, is not vulnerable to quantum attacks", because the key
 #                 goes into the encryption keys (RFC 8784, section 1). In IKEv2 it does not. So a strong new key comes
-#                 first, and IKEv2 only together with post-quantum.
+#                 first, and IKEv2 only together with post-quantum. The same section asks for quantum-secure encryption,
+#                 PRF and authentication too, and the RFC warns of keys under 256 bits, so those settings are checked first.
+#                 In aggressive mode the key can be guessed offline (https://kb.cert.org/vuls/api/857035/, which finds a weak
+#                 key unsafe in main mode too). IKEv1 itself is deprecated (RFC 9395). Stored copies read 2026-12-24.
 # ============================================================
 import findings as fd
 from vpnproof import PHASES, first_is_old, first_only
@@ -19,6 +22,10 @@ NOW, UPGRADE, WAIT, PROVE, LOOK, ASK, COLLECT = WHEN = (
     "Collect output first")
 UNTIL = "it protects the data until ML-KEM is there"
 PPK = "a post-quantum pre-shared key (PPK)"
+NOTHING = "Nothing to do."
+# "no change needed" is about quantum computers only: it must not read as a reason to pick the older WPA2
+KEEP_WPA3 = ("Nothing to do for post-quantum. Keep the WPA2 passphrase long and random, and never go back from WPA3 to WPA2: "
+             "WPA2 is easier to break today.")
 
 
 def names(items, show=3, what="more"):
@@ -140,9 +147,11 @@ def _vpn(f):
     far = vpn["far_end"]
     if off and any(e["ike_version"] == 1 for e in ends):
         who = f" with the owner of {far['address']}" if far and far["state"] == "outside" else ""
-        return NOW, (f"This VPN uses IKEv1, which can't carry ML-KEM. If it logs in with a shared key, agree on a new one{who} now, long and "
-                     "random: IKEv1 mixes that key into the encryption, so a strong one holds against a quantum computer. Then move both "
-                     "ends to IKEv2 together with ML-KEM or " + PPK + ". IKEv2 on its own would be weaker than what you have.")
+        return NOW, ("This VPN uses IKEv1, which can't carry ML-KEM. If it logs in with a shared key, first check that both ends use main mode, "
+                     "AES-256 and SHA-256 or better: in aggressive mode the key can be guessed from a recorded login. Then agree on a new "
+                     f"key{who} now, long and random: IKEv1 mixes it into the encryption, so with those settings a strong one holds against "
+                     f"a quantum computer. After that, move both ends to IKEv2 together with ML-KEM or {PPK}. IKEv2 on its own would be "
+                     "weaker against a quantum computer.")
     key = vpn.get("live_pre_shared_key")
     if off and (key == "yes" or keyed(vpn)):
         judged = [e for e in ends if e["phases"] and e["support"]]
@@ -186,7 +195,7 @@ def of(f):
     """(when, text) for one finding. when is None when there is nothing to do."""
     status = f["status"]
     if status in (None, fd.CONFIRMED, fd.NO_CHANGE):
-        return None, "Nothing to do."
+        return None, KEEP_WPA3 if f["use"] == "wifi_login" and status == fd.NO_CHANGE else NOTHING
     if fd.FIX_PAIR in (f["settled_by"] or ""):
         return COLLECT, fd.FIX_PAIR
     if f.get("vpn"):

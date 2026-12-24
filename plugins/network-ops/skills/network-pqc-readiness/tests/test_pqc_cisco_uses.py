@@ -2,6 +2,7 @@
 # certificates decoded by the script, VPNs listed. Seam: the skill's own command (pqc_lab.command).
 # Offline, pinned clock. fixtures/made-up is a device written by hand; its certificates were generated
 # for it, and the types, sizes and dates expected here were read from them with openssl.
+import base64
 from pathlib import Path
 
 import pytest
@@ -199,6 +200,20 @@ def test_a_config_that_was_cut_short_never_shows_that_a_use_is_off(tmp_path, aud
     assert [r["use"] for r in got["rejected"] if "cut short" in r["reason"]] == ["ntp_auth"]
 
 
+def test_a_wpa2_passphrase_that_can_stay_is_no_reason_to_leave_wpa3(tmp_path, audit, first_pass):
+    """'It does not have to change' read alone sounds like a reason to go back to WPA2."""
+    config = CONFIG.replace("\nend\n", "\nwlan STAFF 1 STAFF\n security wpa akm psk\nend\n")
+    repo = made_up(tmp_path, config)
+    for_the_model = first_pass(repo)["uses"]["wifi_login"]["what"]
+    code, got = audit(repo, fine("wifi_login", "security wpa akm psk"), releases=REL)
+    assert code == 0, got
+    f, = [f for f in got["findings"] if f["use"] == "wifi_login"]
+    assert f["status"] == "No change needed" and f["when"] is None
+    row, = [r for r in lab.sheet(got) if r["Use of encryption"] == "Wi-Fi logins"]
+    for said in (f["next_step"], row["What to do next"], for_the_model):
+        assert "long and random" in said and "never go back from WPA3 to WPA2" in said
+
+
 # ---------- certificates ----------
 def test_a_host_key_the_device_does_not_have_is_not_listed(tmp_path, first_pass):
     none = "SSH Enabled - version 2.0\nIOS Keys in SECSH format(ssh-ec, base64 encoded): NONE\n"
@@ -291,6 +306,21 @@ def test_the_decoder_takes_pem_chains_and_post_quantum_keys():
     assert len(cut) == 1 and "cut short" in cut[0]["problem"]
     assert "not a certificate" in pqccerts.decode(b"-----BEGIN CERTIFICATE-----\n<hidden>\n-----END CERTIFICATE-----")[0][
         "problem"]
+
+
+@pytest.mark.parametrize("number, name", [
+    (18, "ML-DSA-65"), (20, "SLH-DSA-SHA2-128s"), (25, "SLH-DSA-SHA2-256f"), (26, "SLH-DSA-SHAKE-128s"), (31, "SLH-DSA-SHAKE-256f"),
+    (35, "SLH-DSA-SHA2-128s (pre-hash)"), (40, "SLH-DSA-SHA2-256f (pre-hash)"), (41, "SLH-DSA-SHAKE-128s (pre-hash)"),
+    (46, "SLH-DSA-SHAKE-256f (pre-hash)"), (47, "unknown key type 2.16.840.1.101.3.4.3.47")])
+def test_a_certificate_with_a_post_quantum_key_is_named_by_its_identifier(number, name):
+    """The numbers are the ones on NIST's list, under 2.16.840.1.101.3.4.3. The certificate is the made-up ML-DSA-65 one
+    with the last byte of its identifier changed: decoding reads the identifier and checks no signature."""
+    pytest.importorskip("cryptography")
+    pem = (MADE_UP / "chain.pem").read_text(encoding="ascii").split("-----BEGIN CERTIFICATE-----")[-1].split("-----END")[0]
+    der, nist = base64.b64decode(pem), bytes.fromhex("6086480165030403")
+    assert der.count(nist + bytes([18])) >= 2           # the key's, and the signature's twice
+    row, = lab.readiness.pqcdevices.pqccerts.decode(der.replace(nist + bytes([18]), nist + bytes([number])))
+    assert (row["type"], row["size"], row["expires"], row["problem"]) == (name, None, "2036-01-01", None)
 
 
 # ---------- the notes ----------

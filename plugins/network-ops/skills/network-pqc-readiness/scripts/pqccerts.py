@@ -27,9 +27,15 @@ NO_PACKAGE = "not decoded: the Python package cryptography is not installed (pip
 CUT_SHORT = "not decoded: the saved certificate is cut short"
 BROKEN = "not decoded: the saved text is not a certificate that can be read"
 EMPTY = dict.fromkeys(("type", "size", "expires", "subject", "problem"))
-# key algorithm identifiers from NIST's list, for a cryptography version that can't load the key itself
-ML_DSA = {"2.16.840.1.101.3.4.3.17": "ML-DSA-44", "2.16.840.1.101.3.4.3.18": "ML-DSA-65",
-          "2.16.840.1.101.3.4.3.19": "ML-DSA-87"}
+# Key algorithm identifiers from NIST's list, for a cryptography version that can't load the key itself:
+# https://csrc.nist.gov/projects/computer-security-objects-register/algorithm-registration (stored copy read 2026-12-24).
+# ML-DSA (FIPS 204) is 17 to 19 and SLH-DSA (FIPS 205) 20 to 31, both in the list's order. 35 to 46 are the pre-hash forms of
+# SLH-DSA, which a certificate's key may use too (RFC 9909, section 5).
+_NIST = "2.16.840.1.101.3.4.3."
+_SLH_DSA = [f"SLH-DSA-{kind}-{size}" for kind in ("SHA2", "SHAKE") for size in ("128s", "128f", "192s", "192f", "256s", "256f")]
+POST_QUANTUM = {f"{_NIST}{n}": name for first, names in (
+    (17, ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"]), (20, _SLH_DSA), (35, [f"{s} (pre-hash)" for s in _SLH_DSA]))
+    for n, name in enumerate(names, first)}
 # an END line, the next BEGIN line or the end of the data closes a block; only the first leaves group 2 filled
 _PEM = re.compile(rb"-----BEGIN (?:TRUSTED |X509 )?CERTIFICATE-----(.*?)"
                   rb"(-----END [A-Z0-9 ]+-----|(?=-----BEGIN )|\Z)", re.S)
@@ -45,8 +51,8 @@ def _key(key):
 
 def _cert_key(cert):
     oid = getattr(cert, "public_key_algorithm_oid", None)
-    if oid is not None and oid.dotted_string in ML_DSA:
-        return {"type": ML_DSA[oid.dotted_string], "size": None}
+    if oid is not None and oid.dotted_string in POST_QUANTUM:
+        return {"type": POST_QUANTUM[oid.dotted_string], "size": None}
     try:
         return _key(cert.public_key())
     except Exception:           # a key type this version can't load: the rest of the certificate still counts

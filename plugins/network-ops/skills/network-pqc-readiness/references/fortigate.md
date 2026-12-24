@@ -136,6 +136,13 @@ diagnose vpn ike gateway list | grep 'name:\|addr:\|status:\|PQC-KEM\|PPK:'
 ## Change plan
 
 - ML-KEM goes in both phases: `set addke1` in phase 1 for the first key exchange, and in phase 2 for the data tunnel.
+- ML-KEM needs IKEv2 fragmentation. It is on by default in each phase 1 entry, and `show` hides defaults, so only `set
+  fragmentation disable` means off
+  ([Fortinet, IKE fragmentation](https://community.fortinet.com/fortigate-3/technical-tip-ikev1-and-ikev2-fragmentation-101671)).
+  Turn it on with `set fragmentation enable` in the same phase 1 entry. Both peers have to support it. Check it with
+  `show full-configuration vpn ipsec phase1-interface | grep 'edit\|fragmentation'` *(unverified)*.
+- SSH: `set ssh-kex-algo` replaces the whole list *(unverified)*. Put the `mlkem` name first and keep every name that is there
+  today.
 - Stopgap: `set ppk require` demands the key. The proof is `PPK: yes` in the gateway list
   ([Fortinet, PPK configuration](https://community.fortinet.com/t5/FortiGate/Technical-Tip-VPN-IPsec-tunnel-with-PPK-configuration/ta-p/225370),
   read as a stored copy). The live proof command keeps that line, so give that command, with its filter, in the plan.

@@ -36,6 +36,23 @@ older_methods:
   FrodoKEM: '^set addke[1-7] .*(?<!\S)(frodo-l[135]|108[3-5])(?!\S)'
   BIKE: '^set addke[1-7] .*(?<!\S)(bike-l[135]|1089|109[01])(?!\S)'
   HQC: '^set addke[1-7] .*(?<!\S)(hqc(128|192|256)|109[2-4])(?!\S)'
+change_plan:            # its keys are explained in cisco_ios.yaml
+  # On by default in each phase 1 entry, and FortiOS show output hides defaults:
+  # https://community.fortinet.com/fortigate-3/technical-tip-ikev1-and-ikev2-fragmentation-101671 (read 2026-12-24
+  # with a web tool). append and unselect edit a FortiOS list in place (unverified)
+  fragmentation:
+    where: vpn
+    is_on: '^(set fragmentation enable|unset fragmentation)$'
+    is_off: '^set fragmentation disable$'
+    missing: 'on'
+    turn_on: set fragmentation enable
+    turn_off: set fragmentation disable
+    check_with: show full-configuration vpn ipsec phase1-interface | grep 'edit\|fragmentation'
+  ssh_list:
+    saved:
+      - {file: show-full-configuration-system-ssh-config.txt, regex: '^set ssh-kex-algo (.+)$'}
+      - {file: show-full-configuration-system-global.txt, regex: '^set ssh-kex-algo (.+)$'}
+    command: '^(?P<verb>set|append|select|unselect|unset) ssh-kex-algo(?P<names>( \S+)*)$'
 uses:
   vpn:
     commands:

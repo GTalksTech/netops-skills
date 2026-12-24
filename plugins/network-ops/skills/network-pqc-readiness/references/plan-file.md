@@ -114,7 +114,7 @@ platform allows an optional setting, use it until both ends have it, and say tha
 - With no quote, leave `sources` out. The plan then says "Unverified" beside the command. Never leave a
   step out for that, and never write a quote from memory.
 - A command whose full output prints keys needs its filter. On FortiGate, only the filtered command in
-  `prove_with` passes. For the stopgap its filter may also keep `PPK:`.
+  `prove_with` passes.
 
 ## Keys
 

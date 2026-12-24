@@ -178,7 +178,7 @@ def _own_lines(device, saved, facts):
 
 def _fragmentation(device, saved, platform):
     """What the saved config says about IKEv2 fragmentation for one end: {state, why} and the commands for it."""
-    facts = plancheck.change_facts(device["platform"], platform).get("fragmentation")
+    facts = plancheck.change_facts(platform).get("fragmentation")
     if not facts:
         return {"state": plancheck.NOT_KNOWN, "why": "This skill does not know how this platform shows it.", "turn_on": None,
                 "turn_off": None, "check_with": "the vendor's command that shows IKEv2 fragmentation"}
@@ -196,7 +196,7 @@ def _fragmentation(device, saved, platform):
 
 def _ssh_today(device, platform):
     """The SSH key exchange methods the device offers now, in order. None: the saved output does not show them."""
-    for row in plancheck.change_facts(device["platform"], platform).get("ssh_list", {}).get("saved", []):
+    for row in plancheck.change_facts(platform).get("ssh_list", {}).get("saved", []):
         for ln in fd._saved_lines(device, row["file"]) or []:
             if m := re.search(row["regex"], ln.strip()):
                 return re.split(r"[,\s]+", m.group(1).strip())

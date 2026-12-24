@@ -42,23 +42,11 @@ _APPLIES = re.compile(r"network-push|\bclaude\b|\bAI (?:agent|assistant|model)\b
 TOOLS = {"ssh": "jump hosts, monitoring, backup jobs and network-snapshot", "web_admin": "jump hosts, monitoring and scripts"}
 ON, OFF, NOT_KNOWN = "on", "off", "not known"
 _NEW_SSH = re.compile(r"mlkem|sntrup|kyber", re.I)
-# A platform file says these in change_plan (platforms/cisco_ios.yaml explains the keys). For a platform whose
-# file does not have it: FortiOS has fragmentation on by default, in each phase 1 entry, and its show output hides
-# defaults (https://community.fortinet.com/fortigate-3/technical-tip-ikev1-and-ikev2-fragmentation-101671, read
-# 2026-12-24 with a web tool). append and unselect edit a FortiOS list in place (unverified).
-CHANGE_PLAN = {"fortinet": {
-    "fragmentation": {"where": "vpn", "is_on": r"^(set fragmentation enable|unset fragmentation)$",
-                      "is_off": r"^set fragmentation disable$",
-                      "missing": ON, "turn_on": "set fragmentation enable", "turn_off": "set fragmentation disable",
-                      "check_with": r"show full-configuration vpn ipsec phase1-interface | grep 'edit\|fragmentation'"},
-    "ssh_list": {"saved": [{"file": f"show-full-configuration-system-{x}.txt", "regex": r"^set ssh-kex-algo (.+)$"}
-                           for x in ("ssh-config", "global")],
-                 "command": r"^(?P<verb>set|append|select|unselect|unset) ssh-kex-algo(?P<names>( \S+)*)$"}}}
 
 
-def change_facts(device_type, platform):
+def change_facts(platform):
     """What a plan has to check first on this platform: {fragmentation, ssh_list}. Empty: nothing is known."""
-    return platform.get("change_plan") or CHANGE_PLAN.get(device_type, {})
+    return platform.get("change_plan") or {}
 
 
 def _shown_commands(platform):
@@ -180,7 +168,7 @@ class _Check:
     def __init__(self, head, method, ends, devices, platforms, vendor):
         self.use, self.method, self.ends = head["use"], method, {e["device"]: e for e in ends}
         self.platform = {n: platforms[devices[n]["platform"]] for n in self.ends}
-        self.facts = {n: change_facts(devices[n]["platform"], p) for n, p in self.platform.items()}
+        self.facts = {n: change_facts(p) for n, p in self.platform.items()}
         self.names = set(self.ends) | {e["tunnel"] for e in ends if e["tunnel"]}
         self.vendor, self.problems, self.sources = vendor, [], {}
         self.on_first = {}                  # {device: its saved IKEv2 fragmentation}, for each one ML-KEM needs it on
@@ -227,9 +215,8 @@ class _Check:
         base, keeps = _shown_commands(self.platform[device])
         if base and re.match(re.escape(base).replace(r"\ ", r"\s+"), line):
             m = re.search(r"\| grep '([^']+)'$", line)
-            if not m or not set(m.group(1).split("\\|")) <= keeps | {"PPK:"}:
-                return self.bad(where, f"without its filter this command prints session keys. Keep only {', '.join(sorted(keeps))} "
-                                       "and PPK:")
+            if not m or not set(m.group(1).split("\\|")) <= keeps:
+                return self.bad(where, f"without its filter this command prints session keys. Keep only {', '.join(sorted(keeps))}")
         return line
 
     def step(self, v, section, n):

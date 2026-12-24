@@ -108,7 +108,8 @@ network until you quote a line, so give one for MACsec on a carrier line or a lo
 
 The script finds the VPN ends in the saved configs and joins the two ends into one finding. You answer
 for each end in this run. Each device's `vpns` in the first pass has the `name` to copy, `far_ends`,
-what the script read for both key exchanges, and what `live` output shows. In this example `support` and
+what the script read for both key exchanges, and what `live` output shows. `live_pre_shared_key` is `yes` or `no` when live output shows whether
+the session uses a post-quantum pre-shared key. In this example `support` and
 `stopgap` are cut short: both are full three-part answers.
 
 ```json

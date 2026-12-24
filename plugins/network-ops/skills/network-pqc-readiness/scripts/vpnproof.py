@@ -3,8 +3,10 @@
 # Purpose:      What a live VPN negotiated: the status output network-snapshot keeps as device state
 #               (Cisco) and the filtered output an engineer supplies (FortiGate), with its age, a check
 #               that it holds no key, and which method each of the two key exchanges used.
-# Usage:        files, supply = vpnproof.live_files(device, vpn_settings, repo, folder, now)
+# Usage:        files, supply = vpnproof.live_files(device, vpn_settings, repo, folder, now, tunnel_names)
 #               vpnproof.negotiated(end, remotes, files)   # {phase: {method, rows}}
+#               vpnproof.first_only(live)                  # ML-KEM in the first key exchange, none in the data tunnel
+#               vpnproof.pre_shared_key(end, remotes, files)       # whether the live sessions use a PPK
 # Author:       G Talks Tech
 # Notes:        Reads files only. Formats, all read with a web tool on 2026-12-23:
 #               Cisco 'show crypto ikev2 sa detail' and 'show crypto ipsec sa detail':
@@ -13,6 +15,7 @@
 #               (their samples show SPIs, which are names, and no key).
 #               FortiGate 'diagnose vpn ike gateway list', whose full output prints SK_ei, SK_er and more:
 #               https://docs.fortinet.com/document/fortigate/8.0.0/new-features/316673
+#               That page prints "PPK:" twice, once for the gateway and once after the status of each session.
 # ============================================================
 import datetime as dt
 import re
@@ -58,23 +61,33 @@ def _row(path, command, taken, now, supplied):
             "supplied": supplied, "why_not": why}
 
 
-# What the filtered FortiGate command prints, and nothing else: a line of any other shape may be a key.
+# What the filtered FortiGate command prints, and nothing else: a line of any other shape may be a key. A name of
+# other characters, such as spaces, is checked against the saved config.
 _FGT_LINE = re.compile(
-    r"name: [\w.-]{1,35}|addr: \S{2,60} -> \S{2,60}|created: \d+s ago|status: [a-z]{4,12}(?: [\d-]+s ago(?: = \d+ms)?)?|"
-    r"PQC-KEM \((?:IKE|all IPsec)\): (?:yes|no)|\S{1,64}(?: \([\w-]{1,32}\))? [#$](?: diagnose vpn ike gateway list \| grep '[^']{1,80}')?")
+    r"name: (?![0-9A-Fa-f]{16,}$)[\w.-]{1,35}|addr: \S{2,60} -> \S{2,60}|created: \d+s ago|"
+    r"status: [a-z]{4,12}(?: [\d-]+s ago(?: = \d+ms)?)?|(?:PPK|PQC-KEM \((?:IKE|all IPsec)\)): (?:yes|no)|"
+    r"\S{1,64}(?: \([\w-]{1,32}\))? [#$](?: diagnose vpn ike gateway list \| grep '[^']{1,80}')?")
 
 
-def _unfiltered(path):
-    """The numbers of the lines the filtered command never prints."""
+def _is_tunnel(name, tunnel):
+    """Whether a live session's name is this tunnel's: FortiOS adds a number for each dial-up peer."""
+    return bool(re.fullmatch(re.escape(tunnel) + r"(_\d+)?", name))
+
+
+def _unfiltered(path, tunnels):
+    """The numbers of the lines the filtered command never prints. tunnels: the names the saved config has."""
+    def fine(ln):
+        key, _, value = ln.partition(": ")
+        return _FGT_LINE.fullmatch(ln) or key == "name" and any(_is_tunnel(value, t) for t in tunnels)
     lines = path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
     return [n for n, ln in enumerate(lines, 1) if ln.strip() and
-            (_LONG_HEX.search(ln) or not _FGT_LINE.fullmatch(ln.strip()))]
+            (_LONG_HEX.search(ln) or not fine(ln.strip()))]
 
 
-def live_files(device, cfg, repo, folder, now):
+def live_files(device, cfg, repo, folder, now, tunnels=()):
     """({file name: {command, path, taken, supplied, why_not}}, supply): the live output of one device. A
-    file with why_not is never read. supply: the command an engineer runs where network-snapshot may
-    not, {command, save_as, saved, problem}, or None."""
+    file with why_not is never read. tunnels: the device's tunnel names in the saved config. supply: the
+    command an engineer runs where network-snapshot may not, {command, save_as, saved, problem}, or None."""
     out, supply = {}, None
     state = state_dir(repo, device["site"], device["name"])
     for cmd in cfg.get("live_commands") or []:
@@ -88,12 +101,12 @@ def live_files(device, cfg, repo, folder, now):
                   "problem": None}
         if path.is_file():
             row = out[path.name] = _row(path, cfg["supplied"], dt.datetime.fromtimestamp(path.stat().st_mtime), now, True)
-            bad = _unfiltered(path)
+            bad = _unfiltered(path, tunnels)
             if bad:
                 supply["problem"] = row["why_not"] = (
                     f"{path} has {len(bad)} line(s) the filtered command never prints (the first is line {bad[0]}), and they "
                     "may hold session keys. Nothing was read from it. Delete the file, run the filtered command and save "
-                    "only its output")
+                    "only its output. A tunnel that is new since the last snapshot needs a new snapshot first")
     return out, supply
 
 
@@ -161,27 +174,60 @@ def _cisco(end, remotes, files):
             "data_tunnel": [r for r in _ipsec(files) if mine(r, True)]}
 
 
-def _fortinet(end, remotes, files):
-    """PQC-KEM says only yes or no. It means ML-KEM when the tunnel's config names no other method."""
-    out = {p: [] for p in PHASES}
+def _gateways(end, remotes, files):
+    """The FortiGate's sessions of this VPN that are up: [{remote, ppk, kem: {phase: (yes or no, (file, line))}}]."""
+    out = []
     labels = {"PQC-KEM (IKE)": "first_exchange", "PQC-KEM (all IPsec)": "data_tunnel"}
     for name, lines in _lines(files, ""):
-        mine = up = False
-        remote = None
+        cur = {}
         for n, ln in enumerate(lines, 1):
             key, _, value = ln.strip().partition(": ")
             if key == "name":
-                mine, up, remote = bool(re.fullmatch(re.escape(end["tunnel"]) + r"(_\d+)?", value)), False, None
+                cur = {"mine": _is_tunnel(value, end["tunnel"]), "remote": None, "ppk": None, "kem": {}}
+                gateway = cur
+            elif not cur:
+                continue
             elif key == "addr":
-                remote = value.split(" -> ")[-1].rsplit(":", 1)[0]
-            elif key == "status":
-                up = value.startswith("established")
-            elif key in labels and mine and up and (remotes is None or not end["dynamic"] or remote in remotes):
-                phase = labels[key]
-                sure = value == "yes" and end["phases"][phase]["only_standard"]
-                if value == "no" or sure:
-                    out[phase].append({"local": None, "remote": remote, "method": ML_KEM if sure else OLDER, "at": (name, n)})
+                cur["remote"] = value.split(" -> ")[-1].rsplit(":", 1)[0]
+            elif key == "status":                   # a session: what it does not print itself is as its gateway says
+                cur = {**gateway, "kem": {}}
+                if cur["mine"] and value.startswith("established") and (
+                        remotes is None or not end["dynamic"] or cur["remote"] in remotes):
+                    out.append(cur)
+            elif key == "PPK":
+                cur["ppk"] = value
+            elif key in labels:
+                cur["kem"][labels[key]] = (value, (name, n))
     return out
+
+
+def _fortinet(end, remotes, files):
+    """PQC-KEM says only yes or no. It means ML-KEM when the tunnel's config names no other method."""
+    out = {p: [] for p in PHASES}
+    for s in _gateways(end, remotes, files):
+        for phase, (value, at) in s["kem"].items():
+            sure = value == "yes" and end["phases"][phase]["only_standard"]
+            if value == "no" or sure:
+                out[phase].append({"local": None, "remote": s["remote"], "method": ML_KEM if sure else OLDER, "at": at})
+    return out
+
+
+def pre_shared_key(end, remotes, files):
+    """Whether live output shows this VPN using a post-quantum pre-shared key (PPK): "yes", "no" when one session
+    does not, or None when nothing says so. Read on the FortiGate only."""
+    said = {s["ppk"] for s in _gateways(end, remotes, files)} - {None} if end["platform"] == "fortinet" else set()
+    return "no" if "no" in said else "yes" if said else None
+
+
+def first_is_old(live):
+    """Live output shows the first key exchange without ML-KEM. live: {phase: {method}}."""
+    return "first_exchange" in live and live["first_exchange"]["method"] == OLDER
+
+
+def first_only(live):
+    """Live output shows ML-KEM in the first key exchange and none in the data tunnel. The keys of the data tunnel are
+    made from SK_d, which each extra key exchange updates (RFC 9370, section 2.2.2), so a recording stays protected."""
+    return {p: v["method"] == OLDER for p, v in live.items()} == {"first_exchange": False, "data_tunnel": True}
 
 
 READERS = {"cisco_ios": _cisco, "fortinet": _fortinet}

@@ -12,7 +12,7 @@
 #                 first, and IKEv2 only together with post-quantum.
 # ============================================================
 import findings as fd
-from vpnproof import PHASES
+from vpnproof import PHASES, first_is_old, first_only
 
 NOW, UPGRADE, WAIT, PROVE, LOOK, ASK, COLLECT = WHEN = (
     "You can do this now", "Upgrade first", "Wait for the vendor", "Check that it works", "Look it up first", "Ask the vendor",
@@ -143,9 +143,16 @@ def _vpn(f):
         return NOW, (f"This VPN uses IKEv1, which can't carry ML-KEM. If it logs in with a shared key, agree on a new one{who} now, long and "
                      "random: IKEv1 mixes that key into the encryption, so a strong one holds against a quantum computer. Then move both "
                      "ends to IKEv2 together with ML-KEM or " + PPK + ". IKEv2 on its own would be weaker than what you have.")
-    if off and keyed(vpn):
+    key = vpn.get("live_pre_shared_key")
+    if off and (key == "yes" or keyed(vpn)):
         judged = [e for e in ends if e["phases"] and e["support"]]
-        later = f" Later: {_direct(judged, True)[1]}" if judged else ""
+        when, text = _direct(judged, True) if judged else (PROVE, "")
+        if key == "yes":
+            return when, f"{PPK[0].upper() + PPK[1:]} is in use, and it protects the data for now. {text}".strip()
+        later = f" Later: {text}" if text else ""
+        if key == "no":
+            return PROVE, (f"{PPK[0].upper() + PPK[1:]} is set at {names([e['device'] for e in ends])}, and live output shows a session "
+                           f"without it. Check that both ends have the same key and name for it, and that both demand it.{later}")
         return PROVE, (f"{PPK[0].upper() + PPK[1:]} is set at {names([e['device'] for e in ends])}, and it protects the data when a "
                        f"session uses it. Check on a live session that it does.{later}")
     if off and any(e["support"] for e in ends):
@@ -155,6 +162,12 @@ def _vpn(f):
         return when, " ".join(x for x in (text, _far(vpn) if far else "") if x)
     if vpn["protected"] == "no":
         return PROVE, "Find out why it fell back: live output shows this VPN up without ML-KEM."
+    if first_only(vpn["live"]):
+        return PROVE, ("Read the live status again after the next rekey of the data tunnel: until then its keys come from the first "
+                       "key exchange, which has ML-KEM. If it still shows none, compare the data tunnel settings of both ends.")
+    if key == "yes" and first_is_old(vpn["live"]):
+        return PROVE, ("Find out why it does not use ML-KEM: live output shows a post-quantum pre-shared key (PPK) in use instead. That "
+                       "key protects the data in the meantime.")
     if f["status"] == fd.UNCONFIRMED:
         own = " ".join(sentence(e["settled_by"]) for e in ends if e["status"] == fd.UNCONFIRMED)
         return COLLECT if own else PROVE, " ".join(x for x in (own, _far(vpn)) if x) if far else own or sentence(f["settled_by"])

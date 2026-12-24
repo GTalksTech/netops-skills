@@ -43,8 +43,18 @@ where 35 to 37 are ML-KEM and numbers from 1024 up are for private use.
   those in phase 2 answer `data_tunnel`. Phase 2 with `set pfs disable` is `not configured`.
 - When phase 1 has ML-KEM at both ends and phase 2 does not, a recording stays protected: the phase 2 keys are made
   from phase 1. Say in `reasoning` that only the fresh exchange at each rekey is missing, not that the data is exposed.
-- `set ike-version 1` can't carry these. `set childless-ike` is worth quoting: whether the first data
-  tunnel is protected without it is not settled.
+- `set ike-version 1` can't carry these.
+- `set childless-ike` matters in two cases. The first data tunnel is made during the login (IKE_AUTH), which carries no
+  key exchange of its own ([RFC 7296, 1.2](https://www.rfc-editor.org/rfc/rfc7296.html)). With `enable` it is not made
+  there but afterwards, in an exchange that can carry ML-KEM
+  ([RFC 9370, 2.2.5.1](https://www.rfc-editor.org/rfc/rfc9370.html), with RFC 6023):
+  - Phase 1 has no ML-KEM and only phase 2 has it. Without `childless-ike` the first data tunnel "will offer no
+    resistance against the quantum threats" until its first rekey. The same section also has the peers rekey IKE first.
+    The better fix is ML-KEM in phase 1, and the report ranks this VPN as unprotected either way.
+  - The engineer's policy asks for a separate ML-KEM exchange for every data tunnel, the first one included.
+  - With ML-KEM in phase 1 it is not needed to protect a recording: the first data tunnel's keys come from SK_d, which that
+    exchange has already updated (RFC 9370, 2.2.2). Don't call a VPN exposed because `childless-ike` is off.
+  - *(Unverified)*: that FortiOS follows the RFC here. Fortinet's pages that were read do not explain the setting.
 - Stopgap: Fortinet's name for a post-quantum pre-shared key is also PPK: `set ppk`, `set ppk-identity` and
   `set ppk-secret` in phase 1. `allow` lets a peer without it in, `require`
   does not (see Change plan). It came to FortiOS long before ML-KEM, so look up its own first release: search
@@ -103,16 +113,23 @@ output prints session keys (`SK_ei`, `SK_er` and more)
 it filtered. Give them the `command` in the device's `supply`, word for word:
 
 ```
-diagnose vpn ike gateway list | grep 'name:\|addr:\|status:\|PQC-KEM'
+diagnose vpn ike gateway list | grep 'name:\|addr:\|status:\|PQC-KEM\|PPK:'
 ```
 
 - *(Unverified)*: the filter follows [Fortinet's grep article](https://community.fortinet.com/fortigate-3/technical-tip-the-usage-of-grep-filter-command-on-the-fortigate-cli-96797),
   but this exact command was not run on a FortiGate. Tell the engineer to look at the output before they
   save it: a line with `SK_` or `key` in it must not be there.
-- They save the output as `save_as`. The script refuses a file with any other line in it, reads nothing
-  from it and says to delete it. Never ask for the unfiltered output.
+- They save the output as `save_as`, with or without the prompt line. The script refuses a file with any other line in
+  it, reads nothing from it and says to delete it. Never ask for the unfiltered output. A tunnel name with a space or
+  another special character is read only when the saved config has that tunnel: after adding one, take a new snapshot.
 - `PQC-KEM (IKE): yes` answers `first_exchange`, `PQC-KEM (all IPsec): yes` answers `data_tunnel`. A yes
   names no group, so it counts only when the saved config names no older method for that tunnel.
+- `PQC-KEM (IKE): yes` with `PQC-KEM (all IPsec): no` is partly protected, not a fallback. The first data tunnel's keys are
+  made from the first key exchange (RFC 9370, 2.2.2), so only the fresh ML-KEM exchange at each rekey is missing. Answer
+  `in use` for `first_exchange`, and `data_tunnel` from the config.
+- `PQC-KEM (IKE): no` is unprotected, unless `PPK: yes` shows that the session uses a post-quantum pre-shared key. That key
+  protects the data, not the first key exchange. `live_pre_shared_key` in `vpns` holds what the script read. `PPK: no` next
+  to `PQC-KEM (IKE): yes` is fine: ML-KEM needs no such key.
 - The report marks these lines as supplied by the engineer. Without the file the best answer is
   `configured`.
 
@@ -121,7 +138,7 @@ diagnose vpn ike gateway list | grep 'name:\|addr:\|status:\|PQC-KEM'
 - ML-KEM goes in both phases: `set addke1` in phase 1 for the first key exchange, and in phase 2 for the data tunnel.
 - Stopgap: `set ppk require` demands the key. The proof is `PPK: yes` in the gateway list
   ([Fortinet, PPK configuration](https://community.fortinet.com/t5/FortiGate/Technical-Tip-VPN-IPsec-tunnel-with-PPK-configuration/ta-p/225370),
-  read as a stored copy). Filter it: add `\|PPK:` inside the quotes of the live proof command.
+  read as a stored copy). The live proof command keeps that line, so give that command, with its filter, in the plan.
 
 ## Finding Fortinet's support pages
 

@@ -49,8 +49,8 @@ uses:
     # so the engineer runs it, filtered: the full output prints session keys (SK_ei and more). Labels from
     # https://docs.fortinet.com/document/fortigate/8.0.0/new-features/316673, the filter's form from
     # https://community.fortinet.com/fortigate-3/technical-tip-the-usage-of-grep-filter-command-on-the-fortigate-cli-96797
-    # (both read 2026-12-23 with a web tool). The two together were not run on a FortiGate
-    supplied: diagnose vpn ike gateway list | grep 'name:\|addr:\|status:\|PQC-KEM'
+    # (both read 2026-12-23 with a web tool). The two together were not run on a FortiGate. PPK: is the pre-shared key
+    supplied: diagnose vpn ike gateway list | grep 'name:\|addr:\|status:\|PQC-KEM\|PPK:'
     proves_on:
       show full-configuration vpn ipsec phase1-interface: ['^\s*edit ']
       show full-configuration vpn ipsec phase1: ['^\s*edit ']

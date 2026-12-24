@@ -169,6 +169,238 @@ def page_of(got):
     return Path(got["report"]["html"]).read_text(encoding="utf-8")
 
 
+# ---------- which Cisco lines count, and which IKEv2 policy is this VPN's ----------
+def phases(got, device=HQ):
+    """{tunnel: (first exchange, data tunnel)} as the script read them from the saved config."""
+    return {v["tunnel"]: tuple(v[p]["state"] for p in ("first_exchange", "data_tunnel")) for v in got[device]["vpns"]}
+
+
+@pytest.mark.parametrize("pfs, pq, state", [
+    ("set pfs group19 pqc mlkem1024", True, ("on", "on")),
+    ("set pfs group19 pqc mlkem1024", False, ("off", "on")),        # its own ML-KEM, whatever the first exchange has
+    ("set pfs group19", True, ("on", "off")),
+    ("set pfs", True, ("on", "on")),
+    ("set pfs", False, ("off", "off"))])
+def test_a_data_tunnel_line_that_names_ml_kem_counts(make, first, pfs, pq, state):
+    assert phases(first(make(hq_rtr=cisco(HQ, A, [(10, B, "10.9.0.1")], pq=pq, pfs=pfs)))) == {"Tunnel10": state}
+
+
+def test_a_data_tunnel_with_its_own_ml_kem_is_configured_by_that_line(make, audit):
+    line = "set pfs group19 pqc mlkem1024"
+    repo = make(**two_routers(pfs=line))
+    code, got = audit(repo, end(HQ, f"Tunnel10 to {B}"), end(BRANCH, f"Tunnel10 to {A}", ipsec="set ikev2-profile IKEP"))
+    assert code == 1 and line in lab.reasons(got, BRANCH, "vpn")
+    code, got = audit(repo, end(HQ, f"Tunnel10 to {B}"), end(BRANCH, f"Tunnel10 to {A}", ipsec=line))
+    assert [f["status"] for f in vpns(got)] == ["Configured, not confirmed"]
+
+
+BY_VRF = ("match fvrf INET", "match fvrf WAN")
+BY_ADDRESS = (f"match address local {A}", f"match address local {C}")
+
+
+def two_policies(one, two, nics=("vrf forwarding INET", "vrf forwarding WAN"), tunnels=("tunnel vrf INET", "tunnel vrf WAN"),
+                 addresses=(f"ip address {A} 255.255.255.0", f"ip address {C} 255.255.255.0"),
+                 sources=("GigabitEthernet1", "GigabitEthernet2"), pq=(True, False)):
+    """A router with Tunnel10 out of GigabitEthernet1 and Tunnel20 out of GigabitEthernet2, and two IKEv2 policies:
+    WITH and WITHOUT name a proposal with and without ML-KEM. one, two: the match lines of each policy."""
+    def block(header, *lines):
+        return "\n ".join([header, *[ln for ln in lines if ln]]) + "\n"
+    text = f"hostname {HQ}\n" + "".join(
+        block(f"crypto ikev2 proposal {n}", "encryption aes-cbc-256", "group 21", "pqc mlkem768" if kem else "")
+        for n, kem in zip(("P1", "P2"), pq))
+    text += block("crypto ikev2 policy WITH", *one.split("; "), "proposal P1")
+    text += block("crypto ikev2 policy WITHOUT", *two.split("; "), "proposal P2")
+    text += block("crypto ikev2 profile IKEP", "match fvrf any", "match identity remote address 0.0.0.0")
+    text += block("crypto ipsec profile IPS", "set pfs", "set ikev2-profile IKEP")
+    for n in (0, 1):
+        text += block(f"interface GigabitEthernet{n + 1}", nics[n], *addresses[n].split("; "))
+    for n, far in ((0, B), (1, "203.0.113.77")):
+        text += block(f"interface Tunnel{n + 1}0", f"ip address 10.9.{n}.1 255.255.255.252",
+                      f"tunnel source {sources[n]}" if sources[n] else "", f"tunnel destination {far}", tunnels[n],
+                      "tunnel protection ipsec profile IPS")
+    return {CFG: text, "show-version.txt": "Cisco IOS XE Software, Version 26.1.1\n"}
+
+
+GLOBAL = {"nics": ("", ""), "tunnels": ("", "")}
+SPLIT = {"Tunnel10": ("on", "on"), "Tunnel20": ("off", "off")}
+OPEN = ("unknown", "unknown")
+
+
+@pytest.mark.parametrize("one, two, more", [
+    (*BY_VRF, {}),
+    (*BY_ADDRESS, GLOBAL),
+    (*BY_ADDRESS, {**GLOBAL, "sources": (A, C)}),
+    ("; ".join((BY_VRF[0], BY_ADDRESS[0])), "; ".join((BY_VRF[1], BY_ADDRESS[1])), {}),
+    (f"match address local 192.0.2.200; {BY_ADDRESS[0]}", BY_ADDRESS[1], GLOBAL),           # any one of the addresses
+    (f"match fvrf any; {BY_ADDRESS[0]}", f"match fvrf any; {BY_ADDRESS[1]}", {}),
+    ("match fvrf INET", "", {"nics": ("vrf forwarding INET", ""), "tunnels": ("tunnel vrf INET", "")}),     # none = global
+    # the primary address is the tunnel's own, whichever line comes first
+    (*BY_ADDRESS, {**GLOBAL, "addresses": (f"ip address {C} 255.255.255.0 secondary; ip address {A} 255.255.255.0",
+                                           f"ip address {C} 255.255.255.0")})])
+def test_each_vpn_is_judged_by_the_ikev2_policy_that_fits_its_tunnel(make, first, one, two, more):
+    assert phases(first(make(hq_rtr=two_policies(one, two, **more)))) == SPLIT
+
+
+@pytest.mark.parametrize("one, two, more, state", [
+    ("", "", GLOBAL, OPEN),                                                     # both fit equally
+    ("match fvrf any", "match fvrf INET", {}, OPEN),                            # two that overlap, whichever is more exact
+    (*BY_ADDRESS, {**GLOBAL, "addresses": ("ip address dhcp", f"ip address {C} 255.255.255.0")}, OPEN),
+    (*BY_ADDRESS, {**GLOBAL, "sources": ("GigabitEthernet9", C)}, OPEN),        # an interface the config does not have
+    (*BY_ADDRESS, {**GLOBAL, "sources": ("", C)}, OPEN),
+    (*BY_ADDRESS, {**GLOBAL, "tunnels": ("tunnel mode ipsec ipv6", "")}, OPEN),  # its own address is the IPv6 one
+    (*BY_VRF, {"tunnels": ("", "tunnel vrf WAN")}, OPEN),                       # the source interface is in another VRF
+    (*BY_VRF, {"tunnels": ("tunnel vrf LAB", "tunnel vrf WAN"), "nics": ("vrf forwarding LAB", "vrf forwarding WAN")}, OPEN),
+    ("match fvrf INET; match something new", BY_VRF[1], {}, OPEN),              # a rule the script does not know
+    # every policy has ML-KEM, and still none is known to be this tunnel's
+    (*BY_VRF, {"pq": (True, True), "tunnels": ("tunnel vrf LAB", "tunnel vrf WAN"),
+               "nics": ("vrf forwarding LAB", "vrf forwarding WAN")}, OPEN),
+    ("", "", {"pq": (True, True)}, OPEN),                                       # no match fvrf means the global VRF only
+    ("", "", {**GLOBAL, "pq": (True, True)}, ("on", "on")),
+    ("", "", {**GLOBAL, "pq": (False, False)}, ("off", "off"))])
+def test_a_vpn_no_ikev2_policy_is_tied_to_stays_unknown(make, first, one, two, more, state):
+    assert phases(first(make(hq_rtr=two_policies(one, two, **more))))["Tunnel10"] == state
+
+
+def test_a_vpn_of_an_unknown_policy_is_never_called_configured(make, audit):
+    repo = make(hq_rtr=two_policies("", "", **GLOBAL))
+    code, got = audit(repo, *[end(HQ, f"Tunnel{n} to {far}", ike="pqc mlkem768") for n, far in ((10, B), (20, "203.0.113.77"))])
+    assert code == 1 and "does not settle which one this VPN uses" in lab.reasons(got, HQ, "vpn")
+
+
+@pytest.mark.parametrize("source", ["", " tunnel source dynamic\n"])
+def test_a_tunnel_without_a_fixed_source_is_in_the_global_vrf_when_no_vpn_line_names_one(make, first, source):
+    files = cisco(HQ, A, [(1, None, "10.9.0.1")], extra="interface GigabitEthernet0\n vrf forwarding MGMT\n")
+    files[CFG] = files[CFG].replace("interface Tunnel1", "interface Virtual-Template1 type tunnel").replace(
+        " tunnel source GigabitEthernet1\n", source)
+    assert phases(first(make(hq_rtr=files))) == {"Virtual-Template1": ("on", "on")}
+
+
+def test_a_template_without_a_source_is_unknown_when_the_vpn_lines_name_a_vrf(make, first):
+    files = cisco(HQ, A, [(1, None, "10.9.0.1")])
+    files[CFG] = files[CFG].replace(" tunnel source GigabitEthernet1\n", "").replace(
+        " match identity remote", " match fvrf any\n match identity remote")
+    assert phases(first(make(hq_rtr=files))) == {"Tunnel1": OPEN}
+
+
+@pytest.mark.parametrize("applied, state", [("crypto map CM", ("on", "on")), ("crypto map CM redundancy HA1", OPEN)])
+def test_a_crypto_map_is_judged_by_the_vrf_and_address_of_its_interface(make, first, applied, state):
+    files = two_policies(*[f"{v}; {a}" for v, a in zip(BY_VRF, BY_ADDRESS)])
+    files[CFG] = files[CFG].replace("interface GigabitEthernet1\n", f"interface GigabitEthernet1\n {applied}\n")
+    files[CFG] += "crypto map CM 10 ipsec-isakmp\n set peer 192.0.2.77\n set pfs\n set ikev2-profile IKEP\n"
+    assert phases(first(make(hq_rtr=files)))["CM 10 on GigabitEthernet1"] == state
+
+
+# ---------- ML-KEM that a release may turn on by itself ----------
+CMDS = "https://www.cisco.com/example/made-up-ikev2-commands.html"
+BY_DEFAULT = "In this made-up release every proposal has mlkem768 optional by default."
+
+
+def by_default(quote=BY_DEFAULT, **more):
+    return {"device": HQ, "use": "vpn", "name": f"Tunnel10 to {B}", "answer": "unconfirmed",
+            "reasoning": "No pqc line is saved, and Cisco writes that this release has it on by default.",
+            "settled_by": "show crypto ikev2 proposal",
+            "on_by_default": {"release": "26.1.1", "sources": [lab.source(quote, CMDS)]}, **more}
+
+
+@pytest.fixture
+def commands_page(monkeypatch):
+    monkeypatch.setitem(lab.PAGES, CMDS, "made-up-ikev2-commands.html")
+
+
+def test_a_quoted_default_leaves_a_missing_line_unconfirmed(make, audit, commands_page):
+    repo = make(**sizes(False, False))
+    code, got = audit(repo, by_default(), end(BRANCH, f"Tunnel10 to {A}", **OFF))
+    assert code == 0, got
+    f, = vpns(got)
+    assert f["status"] == "Unconfirmed" and "show crypto ikev2 proposal" in f["settled_by"]
+    assert BY_DEFAULT in f["lead"] and CMDS in f["lead"] and BY_DEFAULT in page_of(got)
+
+
+@pytest.mark.parametrize("change, why", [
+    ({"on_by_default": None}, "both key exchanges are set up"),
+    ({"on_by_default": {"release": "26.1.1", "sources": []}}, "no vendor quote"),
+    ({"on_by_default": {"release": "26.2.1", "sources": [lab.source(BY_DEFAULT, CMDS)]}}, "this device runs 26.1.1"),
+    ({"on_by_default": by_default("Every proposal has mlkem768 optional by default.")["on_by_default"]}, "is not on"),
+    ({"on_by_default": by_default("ML-KEM for IKEv2 was added in release 26.1.1 for this made-up router.")["on_by_default"]},
+     "says that it is on by default"),
+    ({"settled_by": "Ask the vendor."}, "settled_by has to name show crypto ikev2 proposal")])
+def test_a_missing_line_is_not_configured_without_a_good_quote(make, audit, commands_page, change, why):
+    repo = make(hq_rtr=cisco(HQ, A, [(10, B, "10.9.0.1")], pq=False))
+    code, got = audit(repo, by_default(**change))
+    assert code == 1 and why in lab.reasons(got, HQ, "vpn")
+    code, got = audit(repo, end(HQ, f"Tunnel10 to {B}", **OFF))
+    assert code == 0 and vpns(got)[0]["vpn"]["ends"][0]["status"] == "Supported, not configured"
+
+
+@pytest.mark.parametrize("old, new", [
+    (" group 21\n", " group 21\n pqc mlkem768\n"), (" group 21\n", " group 21\n no pqc mlkem768 optional\n"),
+    (" set ikev2-profile IKEP\n", "")])
+def test_a_default_says_nothing_where_the_config_settles_it(make, audit, commands_page, old, new):
+    files = cisco(HQ, A, [(10, B, "10.9.0.1")], pq=False)
+    files[CFG] = files[CFG].replace(old, new)
+    code, got = audit(make(hq_rtr=files), by_default())
+    assert code == 1 and "a default does not change that" in lab.reasons(got, HQ, "vpn")
+
+
+# ---------- two ends with no ML-KEM size in common ----------
+def sizes(hq, branch):
+    return {"hq_rtr": cisco(HQ, A, [(10, B, "10.9.0.1")], pq=hq), "branch_rtr": cisco(BRANCH, B, [(10, A, "10.9.0.2")], pq=branch)}
+
+
+NONE_SHARED = "no ML-KEM size in common, so they can't agree on one"
+
+
+def test_two_ends_with_no_ml_kem_size_in_common_do_not_match(make, audit):
+    one, two = "pqc mlkem768", "pqc mlkem1024 optional"
+    _, got = audit(make(**sizes(one, two)), end(HQ, f"Tunnel10 to {B}", ike=one), end(BRANCH, f"Tunnel10 to {A}", ike=two))
+    f, = vpns(got)
+    why = f["vpn"]["mismatch"]
+    assert NONE_SHARED in why and "First key exchange (IKE)" in why and "Data tunnel" not in why     # set pfs names no size
+    assert f"{HQ} has only ML-KEM-768" in why and f"{BRANCH} has only ML-KEM-1024" in why
+    item, = [i for i in got["top_five"] + got["after_those"] if i["check_first"]]
+    assert why in item["check_first"] and why.split(".")[0] in page_of(got)
+
+
+def test_the_models_own_mismatch_is_kept_beside_the_sizes(make, audit):
+    one, two, said = "pqc mlkem768", "pqc mlkem1024", {"answer": "no", "why": "one end offers aes-gcm-256 only"}
+    _, got = audit(make(**sizes(one, two)), end(HQ, f"Tunnel10 to {B}", ike=one, settings_match=said),
+                   end(BRANCH, f"Tunnel10 to {A}", ike=two))
+    f, = vpns(got)
+    assert NONE_SHARED in f["vpn"]["mismatch"] and said["why"] in f["vpn"]["mismatch"]
+
+
+@pytest.mark.parametrize("one, two", [("pqc mlkem768", "pqc mlkem1024 mlkem768"), ("pqc mlkem768", "pqc mlkem768 optional")])
+def test_one_shared_size_is_enough(make, audit, one, two):
+    _, got = audit(make(**sizes(one, two)), end(HQ, f"Tunnel10 to {B}", ike=one), end(BRANCH, f"Tunnel10 to {A}", ike=two))
+    assert vpns(got)[0]["vpn"]["mismatch"] is None
+
+
+@pytest.mark.parametrize("first_, second, where", [
+    ("ml-kem-1024", "ml-kem-1024", ["First key exchange (IKE)"]), ("37", "37", ["First key exchange (IKE)"]),
+    ("36", "36", []), ("35 ml-kem-768", "ml-kem-512", [])])
+def test_the_sizes_of_a_fortigate_and_a_cisco_router_are_compared(make, audit, first_, second, where):
+    repo = make(hq_rtr=cisco(HQ, A, [(10, B, "10.9.0.1")], pq="pqc mlkem768"),
+                fw_01=forti(B, {"to-hq": (A, "10.9.0.2", "10.9.0.1")}, one=first_, two=second))
+    _, got = audit(repo, end(HQ, f"Tunnel10 to {B}", ike="pqc mlkem768"), fw_end(f"to-hq to {A}", one=first_, two=second))
+    why = vpns(got)[0]["vpn"]["mismatch"]
+    assert (why is not None) == bool(where) and all(w in why for w in where)
+
+
+def test_the_data_tunnels_sizes_are_compared_where_both_ends_name_them(make, audit):
+    pfs = "set pfs group19 pqc mlkem1024"
+    repo = make(hq_rtr=cisco(HQ, A, [(10, B, "10.9.0.1")], pfs=pfs), fw_01=forti(B, {"to-hq": (A, "10.9.0.2", "10.9.0.1")}))
+    _, got = audit(repo, end(HQ, f"Tunnel10 to {B}", ipsec=pfs), fw_end(f"to-hq to {A}"))
+    why = vpns(got)[0]["vpn"]["mismatch"]
+    assert "Data tunnel (IPsec)" in why and "First key exchange" not in why
+
+
+def test_live_ml_kem_is_newer_than_saved_sizes_that_differ(make, audit):
+    one, two = "pqc mlkem768", "pqc mlkem1024"
+    repo = make(**sizes(one, two), state={HQ: {IKE: ike_sa(A, B)}})
+    _, got = audit(repo, end(HQ, f"Tunnel10 to {B}", ike=one), end(BRANCH, f"Tunnel10 to {A}", ike=two))
+    assert vpns(got)[0]["vpn"]["mismatch"] is None
+
+
 # ---------- one finding with two ends ----------
 def test_two_inventory_devices_give_one_finding_with_the_weaker_ends_status(make, audit):
     repo = make(**two_routers(pq=False))

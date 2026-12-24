@@ -21,6 +21,8 @@
 #                    "in use". Empty = nothing saved can prove it
 #   for vpn also:
 #     pq_lines:      a line that names a standardized ML-KEM group, for a VPN the script can't read
+#     first_exchange_on: the ones of pq_lines that count for the first key exchange, where a line can be for the data
+#                    tunnel alone. Left out = all of them
 #     data_tunnel_on: in a change plan, the lines that give the data tunnel ML-KEM where it does not follow
 #                    the first key exchange
 #     proves_on:     {command: [regex]}: a saved line for each regex means a VPN is set up there, and
@@ -71,8 +73,10 @@ uses:
   vpn:
     commands: [show running-config view full]
     live_commands: [show crypto ikev2 sa detail, show crypto ipsec sa detail]
-    pq_lines: '^pqc .*\bmlkem(512|768|1024)\b'
-    data_tunnel_on: '(?m)^set pfs$'
+    # set pfs GROUP pqc MLKEM: the IR8140 page above, and the set pfs table of m-pqc-ikev2.html
+    pq_lines: '^pqc .*\bmlkem(512|768|1024)\b|^set pfs group\d+ pqc mlkem(512|768|1024)\b'
+    first_exchange_on: '^pqc .*\bmlkem(512|768|1024)\b'
+    data_tunnel_on: '(?m)^set pfs( group\d+ pqc mlkem(512|768|1024))?$'
     proves_on:
       show running-config view full: ['^\s+(tunnel protection ipsec|crypto map) |^crypto (gdoi group|ssl policy) ']
   ssh:

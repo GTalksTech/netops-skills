@@ -128,13 +128,17 @@ the session uses a post-quantum pre-shared key. In this example `support` and
 | `data_tunnel` | The same for the data tunnel (IPsec), with its rekey and perfect forward secrecy (PFS). The weaker of the two decides. |
 | `support` | As for every use, for ML-KEM in a VPN. |
 | `stopgap` | A second three-part support answer, for a post-quantum pre-shared key (RFC 8784). Required on every end you answer for when either end's `support.running` is `no`. It is often the only thing that helps today, so search for it as hard as for ML-KEM: it has its own page, its own first release and its own list of models. |
-| `settings_match` | Required when both ends are inventory devices (`far_ends` names a `device`): `{"answer": "yes", "no" or "unknown", "why"}`. Lay the two saved configs side by side: the encryption, hash and key exchange groups of the first key exchange, then those of the data tunnel. `no` when an end offers nothing the other accepts: `why` names both settings. The report then says to check that VPN before anything is changed on it. `unknown` when a side is not saved. |
+| `settings_match` | Required when both ends are inventory devices (`far_ends` names a `device`): `{"answer": "yes", "no" or "unknown", "why"}`. Lay the two saved configs side by side: the encryption, hash and key exchange groups of the first key exchange, then those of the data tunnel. The script compares the ML-KEM sizes itself, so leave those out. `no` when an end offers nothing the other accepts: `why` names both settings. The report then says to check that VPN before anything is changed on it. `unknown` when a side is not saved. |
 | `far_end` | Optional. Only when you can tie an end the script left unpaired: `{"device", "name", "evidence"}`, where each evidence line also has its `device`. The lines must tie the two: the IKE identity one end sends and the other expects, each from its own config, or a NAT line with both addresses. Otherwise leave it unpaired. |
 | `crosses` | Optional, as for every use. Whether the link crosses the internet or a carrier: `{"answer": "yes", "no" or "unknown", "evidence"}`. A yes or no needs a saved line, such as an interface description. Leave it out when no line says so. |
 
 - `in use` needs a line of live output (`live_files`) that shows this VPN up with ML-KEM in that key
   exchange. The file names are in `live_files`. One with a `why_not` can't be quoted: it is too old, has
   no time, or may hold keys.
+- **ML-KEM that a release turns on by itself:** where the platform's notes say a release may do that and the saved config has
+  no line for it, the answer may be `unconfirmed`. It needs `on_by_default`: `{"release", "sources"}`, with `release` copied
+  from the device and a vendor quote that says the running release has it on by default. `settled_by` names the command from
+  the notes that shows it. Without such a quote, no line means `not configured`.
 - One `unconfirmed` answer with no `name` covers every VPN of the device.
 - `not in use` is rejected when the script finds a VPN, or when a section that could hold one is not saved.
 - A far end outside the inventory or outside this run leaves the VPN unconfirmed, unless live output
@@ -142,7 +146,8 @@ the session uses a post-quantum pre-shared key. In this example `support` and
 
 In the report's JSON each VPN finding has a `vpn` block: `id` (its two ends, `device/tunnel <->
 device/tunnel`, with an address or `any peer` for an unknown end), `ends`, `paired`, `far_end`, `live`,
-`crosses`, `protected` (`yes`, `no` or `unknown`), `may_fall_back`, `prove_with`, `stopgap` and
+`crosses`, `protected` (`yes`, `no` or `unknown`), `may_fall_back`, `mismatch` (what stops the two ends from agreeing, or
+null), `prove_with`, `stopgap` and
 `privacy`: `{"answer", "from"}`, whether its data must stay private for more than 5 years (`yes`, `no`,
 `not sure`, or null when nobody answered), and whether that came from the `inventory` or `this audit`.
 

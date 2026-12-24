@@ -245,7 +245,7 @@ ROUND 3, 2026-12-24 (UTC), the company of 40 devices, score of 52, skill at comm
 | Skill, without the point known to help it (of 51) | 50 | 50 | 50 | still three wins |
 | Plain question, without it | 49 | 49 | 47 | |
 
-- The win is narrow. In pair 2 it is one point. The plain question stays strong: it found all 17 VPNs and the mismatch at Camden each time.
+- The win is narrow. In pair 2 it is one point. The plain question stays strong: it named at least 15 of the 17 VPNs and the mismatch at Camden each time.
 - What the plain question missed: which first release the FortiGates need for VPN or the web admin page (two runs each lacked one or
   both), that several shared-key uses need no change (two runs), and that the unread devices have to be collected again (two runs).
   Two runs told the reader that the older routers have to be replaced to get ML-KEM. Cisco plans it for them in 27.1.1.

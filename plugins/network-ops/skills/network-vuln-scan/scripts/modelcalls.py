@@ -46,6 +46,7 @@ import advisories
 import evidence
 from devicefacts import ON
 from devicefacts.mask import mask
+from snapshotfiles import slug
 
 AFFECTED, UNCONFIRMED, NOT_AFFECTED = "affected", "unconfirmed", "not affected"
 CVE_RECORD = "https://www.cve.org/CVERecord?id={}"
@@ -430,8 +431,10 @@ class Session:
     """One run's model calls: the saved calls read once, each match on the run-time path decided
     (decide), and the matches still waiting for a call collected for to-judge.json (document)."""
 
-    def __init__(self, repo, out_dir):
+    def __init__(self, repo, out_dir, refused=None):
+        """refused: {device: the commands it refused in the last snapshot} (coverage.refused_commands)."""
         self.repo = Path(repo)
+        self.refused = {n: {slug(c) for c in cmds} for n, cmds in (refused or {}).items()}
         self.to_judge_path, self.calls_path = paths(out_dir)
         self.saved, self.problems = load_calls(self.calls_path)
         # the calls earlier runs accepted (saved-calls.json), and this run's changes to them
@@ -487,7 +490,8 @@ class Session:
         config = pcfg.get("config") or {}
         # whose CLI the device speaks: an advisory can give the checks of several
         syntax = config.get("parser") if config.get("parser") in (evidence.IOS, evidence.ASA, evidence.FORTIOS) else None
-        results = [{**evidence.run(c["command"], folder, config.get("file"), self._files, syntax),
+        results = [{**evidence.run(c["command"], folder, config.get("file"), self._files, syntax,
+                                   self.refused.get(dev["name"], ())),
                     **({"instead": c["instead"]} if c.get("instead") else {})}
                    for c in adv.get("check_commands") or []]
         ident = adv if adv["id"] else {"id": f"{rec['id']} {url}"}

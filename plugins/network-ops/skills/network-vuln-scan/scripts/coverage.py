@@ -31,6 +31,7 @@ from snapshotfiles import READ_VERBS, check_command, slug  # network-snapshot's 
 HERE = Path(__file__).resolve().parent
 SETTINGS = HERE.parent / "settings"
 PROFILES = HERE.parent.parent / "network-snapshot" / "platforms"
+ASKED_REPORT = "last-asked-report.json"      # network-snapshot's report of commands run on request
 HISTORY = Path("history") / "coverage-gaps.json"
 STALE_DAYS = 7
 RUNS_KEPT = 50
@@ -69,6 +70,19 @@ def load_snapshot_report(repo):
     except (OSError, ValueError):
         return None
     return rep if isinstance(rep, dict) else None
+
+
+def refused_commands(repo):
+    """{device: the commands it refused in network-snapshot's last run}, without the ones that ran
+    since then on request (<repo>/.snapshot/last-asked-report.json)."""
+    snap = load_snapshot_report(repo) or {}
+    try:
+        asked = json.loads((Path(repo) / ".snapshot" / ASKED_REPORT).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        asked = {}
+    newer = isinstance(asked, dict) and str(asked.get("taken") or "") > str(snap.get("taken") or "")
+    ran = {n: {s.get("command") for s in v} for n, v in (asked.get("saved") or {}).items()} if newer else {}
+    return {n: [c for c in cmds if c not in ran.get(n, ())] for n, cmds in (snap.get("unsupported_commands") or {}).items()}
 
 
 def profile_commands(platform, profiles=None):

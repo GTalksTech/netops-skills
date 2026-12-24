@@ -16,7 +16,9 @@ FortiOS today) your `affected` call stands and your `not affected` call is held:
    - `status: ran` with `lines`: what the device prints, each with its `file` and `line`.
    - `status: ran` with no lines: the command prints nothing on this device.
    - `no saved output` or `not supported`: that command gives no evidence either way. `not
-     supported` also marks the advisory's ASA check on an IOS device.
+     supported` also marks the advisory's ASA check on an IOS device. A note that the device
+     refused the command in the last snapshot means its saved file is from an earlier one: do not
+     quote that file.
    - `instead`: the vendor gives those commands as a choice; one of them with `ran` is enough.
    - A filter such as `| include 500` matches anywhere on the line. Read which column matched: a
      status value of `2001500` is not UDP port 500.

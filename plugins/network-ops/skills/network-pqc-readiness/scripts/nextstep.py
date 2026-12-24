@@ -11,7 +11,7 @@
 #                 goes into the encryption keys (RFC 8784, section 1). In IKEv2 it does not. So a strong new key comes
 #                 first, and IKEv2 only together with post-quantum. The same section asks for quantum-secure encryption,
 #                 PRF and authentication too, and the RFC warns of keys under 256 bits, so those settings are checked first.
-#                 In aggressive mode the key can be guessed offline (https://kb.cert.org/vuls/api/857035/, which finds a weak
+#                 In aggressive mode the key can be guessed offline (https://kb.cert.org/vuls/id/857035, which finds a weak
 #                 key unsafe in main mode too). IKEv1 itself is deprecated (RFC 9395). Stored copies read 2026-12-24.
 # ============================================================
 import findings as fd

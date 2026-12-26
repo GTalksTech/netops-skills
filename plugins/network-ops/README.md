@@ -446,6 +446,9 @@ the key exchange. You don't need to know post-quantum encryption to use this ski
 network uses it, what is affected, what to do first, and how to fix it. Ask "is my network ready for
 post-quantum?".
 
+It also names GRE and IP-in-IP tunnels that have no encryption at all. One that crosses the internet comes
+first, because anyone on the path can read it today.
+
 It reads what network-snapshot saved and never logs in itself. Claude looks up each model and release on
 the vendor's own pages, and a script checks every quoted line and works out the result. You get one page
 (a table of your VPNs, what to do first with the settings to change, what can wait and what could not be
@@ -457,11 +460,14 @@ Limits:
 - Cisco IOS XE and FortiGate only. Every other platform is listed as not covered yet.
 - It may not find every use of encryption. VPN far ends and neighbors outside your inventory are listed
   as seen but not audited.
-- www.cisco.com refuses scripts, so the script can't check those quotes. The answer stays, marked as not
-  checked, with a link so you can compare it yourself. When Claude couldn't read a page either, the report
-  says which page to look it up on.
+- Some vendor pages refuse scripts (some on www.cisco.com do), so the script can't check those quotes. The
+  answer stays, marked as not checked, with a link so you can compare it yourself. When Claude couldn't read
+  a page either, the report says which page to look it up on.
 - Text in your saved files never proves that a VPN used post-quantum encryption, unless it is the output of
   a command that shows the live session. Until then the report says "set up, not proven".
+- Lab-tested on 11 virtual Cisco IOS XE devices and a FortiGate, with one live VPN from the FortiGate to a
+  Check Point firewall. Its change plan and rollback worked on that FortiGate. Not tested yet: a live Cisco VPN, a
+  VPN between two FortiGates, and Cisco hardware.
 
 Two optional packages: `pip install cryptography` to read certificates, and `pip install openpyxl` for the
 workbook (CSV files instead until then). The files go in the skill's own folder next to the snapshot repo,

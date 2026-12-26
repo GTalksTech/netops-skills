@@ -45,6 +45,7 @@ def test_a_gre_tunnel_over_the_internet_is_the_first_thing_to_do(run):
     assert row["between"] == f"{HQ} and {BRANCH}" and row["crosses"] == "yes" and "Tunnel0 has no IPsec" in row["why"]
     first = got["top_five"][0]
     assert first["what"] == f"Encrypt the tunnel between {HQ} and {BRANCH}" and "IPsec with IKEv2 on it now" in first["next_step"]
+    assert "license of each end allow IPsec" in first["check_first"]
     assert got["verdict"].startswith("Not ready yet. 1 tunnel that crosses the internet or a carrier has no encryption at all. ")
     text = words(got)
     assert "Not encrypted" in text and "No VPN was found" not in text and f"tunnel destination {B}" in text
@@ -141,3 +142,12 @@ def test_a_tunnel_with_no_encryption_is_in_the_csv_files_too(run, monkeypatch):
     monkeypatch.setattr(tablefile, "openpyxl", lambda: None)
     got = run(**both())
     assert "csv" in got["report"] and lab.sheet(got)[0]["Status"] == "Not encrypted"
+
+
+def test_the_page_names_a_device_whose_certificates_it_could_not_read():
+    import findings as fd
+    import pqcreport
+    open_ = {"use": "certificates", "status": fd.UNCONFIRMED}
+    rep = {"date": "2026-12-26", "certificates": [{"name": "self", "device": HQ, "expires": None}],
+           "findings": [{**open_, "device": HQ}, {**open_, "device": FW}]}
+    assert f"One is listed in the workbook. None could be read from {FW}.</p>" in pqcreport._certificates(rep, "workbook")

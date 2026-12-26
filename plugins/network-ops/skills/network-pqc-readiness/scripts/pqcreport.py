@@ -366,10 +366,12 @@ def _unchecked(rep, book):
 
 def _certificates(rep, book):
     rows = rep["certificates"]
+    none = [f["device"] for f in rep["findings"] if f["use"] == "certificates" and say.is_open(f) and f["device"] not in {c["device"] for c in rows}]
     old = [f"{c['name']} on {c['device']}" for c in rows if c["expires"] and c["expires"] < rep["date"]]
     return ("<p class=line><strong>Certificates and host keys come last:</strong> they prove who a device is, and a recording made "
             "today does not expose them. " + (f"{len(rows)} are listed in the {book}" if len(rows) > 1 else f"One is listed in the {book}"
-            if rows else "The saved output holds no certificate this audit could read, so none is listed") + (f", {len(old)} expired ({escape(say.names(old))})" if old else "") + ".</p>")
+            if rows else "The saved output holds no certificate this audit could read, so none is listed") + (f", {len(old)} expired ({escape(say.names(old))})" if old else "")
+            + (f". None could be read from {escape(say.names(none, 5))}" if rows and none else "") + ".</p>")
 
 
 def html(rep, items, book):

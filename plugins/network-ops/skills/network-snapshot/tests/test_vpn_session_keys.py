@@ -121,8 +121,9 @@ def test_keys_an_older_version_saved_are_hidden_and_the_report_says_where(lab, c
     for path in (old, asked):
         path.write_text(DETAILS, encoding="utf-8")
     keys = run(lab, capsys)["redaction"]["vpn_keys"]
-    assert keys["files"] == [".snapshot/health-prev/hq/fw-01/get-vpn-ipsec-tunnel-details.txt",
-                             "hq/fw-01/get-vpn-ipsec-tunnel-name-to-hq.txt"] and "earlier commits" in keys["warning"]
+    assert keys["files"] == [".snapshot/health-prev/hq/fw-01/get-vpn-ipsec-tunnel-details.txt"] and old.parent.exists()
+    assert keys["removed"] == ["hq/fw-01/get-vpn-ipsec-tunnel-name-to-hq.txt"] and not asked.exists()
+    assert "earlier commits" in keys["warning"]
     no_keys(lab)
     head = subprocess.run(["git", "-C", str(lab), "grep", "-c", K * 2, "HEAD"], capture_output=True, text=True).stdout
     assert head == "" and "vpn_keys" not in run(lab, capsys)["redaction"]

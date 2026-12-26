@@ -347,8 +347,8 @@ def rotate(state_dir, kind, d, name):
 
 # FortiGate output that holds live VPN keys. Up to 0.4.6 a health check saved it as printed.
 KEY_FILES = "get-vpn-ipsec-tunnel*.txt"
-KEYS_WARNING = ("These files were saved with live VPN encryption keys in clear. The keys are now hidden in them, but copies, "
-                "backups and earlier commits still hold them. FortiGate makes new keys on its own schedule. To replace them now, "
+KEYS_WARNING = ("An older version saved live VPN encryption keys in clear. They are now hidden in the files listed, and the ones "
+                "under removed are deleted, but copies, backups and earlier commits still hold them. FortiGate makes new keys on its own schedule. To replace them now, "
                 "reset the tunnel in a quiet moment.")
 
 
@@ -531,7 +531,9 @@ def run(args):
     # a health run has moved the last run's files by now: name each file where it is
     held_keys = [moved if (repo / (moved := f.replace(".snapshot/health/", ".snapshot/health-prev/", 1))).exists() else f
                  for f in held_keys]
-    redaction = {"on": True, **({"vpn_keys": {"files": held_keys, "warning": KEYS_WARNING}} if held_keys else {})}
+    redaction = {"on": True, **({"vpn_keys": {
+        "files": [f for f in held_keys if (repo / f).exists()], "removed": [f for f in held_keys if not (repo / f).exists()],
+        "warning": KEYS_WARNING}} if held_keys else {})}
     mark = repo / REDACTION_MARK
     if not mark.exists():
         had_history = git(repo, "rev-parse", "--verify", "-q", "HEAD", check=False).strip() != ""

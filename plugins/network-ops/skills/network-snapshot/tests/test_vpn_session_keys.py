@@ -36,6 +36,7 @@ DETAILS = f"""gateway
 
 @pytest.mark.parametrize("line, want", [
     (f"        enc:  aes-cb  {K * 4}", "        enc:  aes-cb  <hidden>"),
+    (f"        enc:  aes-gc  {K * 4}{K[:8]}", "        enc:  aes-gc  <hidden>"),        # the layout of FortiOS 8.0.1
     (f"  enc: des {K}", "  enc: des <hidden>"),
     (f"  auth: sha1 {K * 2}01234567\r", "  auth: sha1 <hidden>\r"),
     (f"  dec: spi=a1b2c3d4 esp=aes key=32 {K * 4}", "  dec: spi=a1b2c3d4 esp=aes key=32 <hidden>"),
@@ -47,7 +48,7 @@ def test_a_key_is_hidden_and_the_rest_of_the_line_stays(line, want):
 
 
 @pytest.mark.parametrize("line", [
-    "        spi: a1b2c3d4", f"  id/spi: 12 {K}/{K[::-1]}", "  auth: null", "  enc: aes-cb", "  lifetime/rekey: 43200/42890",
+    "        spi: a1b2c3d4", f"  id/spi: 12 {K}/{K[::-1]}", "        auth:   null", "  enc: aes-cb", "  lifetime/rekey: 43200/42890",
     "Internet  192.0.2.7  12  0050.56ab.cdef  ARPA  Vlan10", "  dec:pkts/bytes=10/840, enc:pkts/bytes=10/1520",
     "Key data: 30820122 300D0609 2A864886 F70D0101", f"serial number {K * 2}"])
 def test_other_values_stay(line):
@@ -120,7 +121,7 @@ def test_keys_an_older_version_saved_are_hidden_and_the_report_says_where(lab, c
     for path in (old, asked):
         path.write_text(DETAILS, encoding="utf-8")
     keys = run(lab, capsys)["redaction"]["vpn_keys"]
-    assert keys["files"] == [".snapshot/health/hq/fw-01/get-vpn-ipsec-tunnel-details.txt",
+    assert keys["files"] == [".snapshot/health-prev/hq/fw-01/get-vpn-ipsec-tunnel-details.txt",
                              "hq/fw-01/get-vpn-ipsec-tunnel-name-to-hq.txt"] and "earlier commits" in keys["warning"]
     no_keys(lab)
     head = subprocess.run(["git", "-C", str(lab), "grep", "-c", K * 2, "HEAD"], capture_output=True, text=True).stdout

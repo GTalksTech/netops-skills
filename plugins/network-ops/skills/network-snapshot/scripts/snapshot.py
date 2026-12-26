@@ -469,7 +469,7 @@ def run(args):
             else:
                 results[d["name"]] = (d, res)
 
-    held_keys = hide_saved_keys(repo)      # before this run moves or removes a file, so the report names each one
+    held_keys = hide_saved_keys(repo)      # before this run removes a file, so the report names each one
     reboots, recent, unsupported, health, cmd_errors = [], [], {}, {}, {}
     state, no_data, privilege, skipped, timing, removed = {}, {}, {}, {}, {}, {}
     for name, (d, res) in results.items():
@@ -528,6 +528,9 @@ def run(args):
 
     api = api_collectors.run(fmcs, fgts, repo, creds) if fmcs or fgts else None
 
+    # a health run has moved the last run's files by now: name each file where it is
+    held_keys = [moved if (repo / (moved := f.replace(".snapshot/health/", ".snapshot/health-prev/", 1))).exists() else f
+                 for f in held_keys]
     redaction = {"on": True, **({"vpn_keys": {"files": held_keys, "warning": KEYS_WARNING}} if held_keys else {})}
     mark = repo / REDACTION_MARK
     if not mark.exists():

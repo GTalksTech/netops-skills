@@ -83,7 +83,8 @@ What has to be there:
 - `post_check`, `fallback_off` for the device, when the plan adds ML-KEM and has a `far_end` step: see below.
 - `rollback`, `not_back`: what to do, and after how long, when the connection does not come back.
 - The page itself says to wait 15 seconds before a proof that follows a change. Leave that out of your sentences.
-- Whatever the engineer has to do gets its own step with its commands. `expect` never holds a next action.
+- Whatever the engineer has to do gets its own step with its commands. `expect` says what they see, and in one
+  short sentence what a wrong result means. It never holds the next change.
 - `rollback`, something for every action. Preparation belongs in `pre_check`, not in `action`.
 
 ### The far end, when this audit could not see it
@@ -98,6 +99,7 @@ commands, and the first check is the other side's yes:
   until your end follows. If it can't do both, both ends change in the same window.
 - The `fallback_off` step comes last in `post_check`, once both key exchanges are proved: the far end turns the older method off,
   if it still accepts it. Then its `commands` clear the VPN, make the data tunnel again and read the live proof.
+  The page itself says to go on only when the far end confirms it. When a command looks like a repeat, `do` says why it is there.
 - The `not_back` step says that the far end undoes its part too, and in which order.
 - Never write commands for the far end: nothing here shows what it runs.
 

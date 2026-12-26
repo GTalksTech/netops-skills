@@ -20,6 +20,8 @@ import inventoryedit
 import vpnfacts
 import yaml
 
+from findings import CONFIRMED
+
 FILE = "privacy-answers.json"
 FLAGS = {vpnfacts.YES: "--private-yes", vpnfacts.NO: "--private-no", vpnfacts.NOT_SURE: "--private-not-sure"}
 SKIP, CHANGE, SAVE, DONT_SAVE = "--skip-privacy", "--change-privacy", "--save-privacy", "--no-save-privacy"
@@ -133,8 +135,8 @@ class Privacy:
         if given or args.skip_privacy:
             self.done += [r["id"] for r in self.asked if r["id"] not in self.done]
         change = args.change_privacy and not (given or args.skip_privacy or args.save_privacy or args.no_save_privacy)
-        ask = [i for i, v in sorted(vpns.items()) if change or not (
-            i in self.answers or i in self.done or self._in_inventory(v))]
+        ask = [i for i, v in sorted(vpns.items()) if change or not (    # a protected VPN has no rank for the answer to change
+            named[i]["status"] == CONFIRMED or i in self.answers or i in self.done or self._in_inventory(v))]
         if ask:
             return self._question([(i, named[i]) for i in ask], change)
         question = self._save(vpns, args)

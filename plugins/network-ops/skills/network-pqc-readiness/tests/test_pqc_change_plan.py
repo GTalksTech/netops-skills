@@ -489,7 +489,7 @@ def test_a_proof_after_a_change_waits_and_is_copied_on_its_own(partner, submit):
     step = page_of(submit(partner[0], change=one_ended)[1]).split("Without the older method.")[1].split("</li>")[0]
     cleared, waited = step.split(escape(plancheck.WAIT))
     assert "clear crypto" in cleared and "show crypto" not in cleared and "show crypto ikev2 sa detail" in waited
-    assert step.count("<button") == 2
+    assert step.count("<button") == 2 and step.index("Stop here first.") < step.index("clear crypto")
 
 
 def test_only_the_first_proof_after_the_change_waits(ready, submit):

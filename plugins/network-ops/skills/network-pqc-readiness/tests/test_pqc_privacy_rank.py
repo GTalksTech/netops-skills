@@ -317,7 +317,8 @@ def test_a_vpn_that_fell_back_ranks_as_unprotected(make, skill):  # noqa: F811
 def test_a_confirmed_vpn_has_no_rank_and_an_unread_one_ranks_as_unprotected(make, skill):  # noqa: F811
     repo = make(vpn.live(), hq_rtr=cisco(HQ, A, [(10, B, "10.9.0.1")]), third_rtr=cisco(THIRD, C, [(5, "192.0.2.31", "10.6.0.1")]))
     unread = {"device": THIRD, "use": "vpn", "answer": "unconfirmed", "reasoning": "Not read.", "settled_by": "Read it."}
-    skill(repo, end(HQ, f"Tunnel10 to {B}", **vpn.IN_USE), unread)
+    asked = skill(repo, end(HQ, f"Tunnel10 to {B}", **vpn.IN_USE), unread)
+    assert [v["id"] for v in asked["vpns"]] == [f"{THIRD}/Tunnel5 <-> 192.0.2.31"]      # the protected one is not asked about
     got = by_vpn(skill.go(repo, "--judged", "--skip-privacy"))
     assert got[f"{HQ}/Tunnel10 <-> {B}"]["rank"] is None
     open_one = got[f"{THIRD}/Tunnel5 <-> 192.0.2.31"]

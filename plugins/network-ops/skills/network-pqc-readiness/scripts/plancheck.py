@@ -563,7 +563,7 @@ def _wrapped(text, width):
 
 
 def _step_lines(s):
-    return (_wrapped(s["do"] or "", 88) + sum(_wrapped(c["text"], 88) + bool(c["wait"]) for c in s["commands"]) + bool(s["commands"])
+    return (_wrapped(s["do"] or "", 88) + sum(_wrapped(c["text"], 88) + bool(c["wait"]) for c in s["commands"]) + bool(s["commands"]) + (s["check"] == FALLBACK_OFF)
             + _wrapped(s["expect"] or "", 80) + 0.5)
 
 

@@ -85,6 +85,7 @@ def test_all_missing_output_is_one_thing_to_do_and_listed_by_device(make, audit)
     collect = [i for i in got["top_five"] + got["after_those"] if i["when"] == "Settle this first"]
     assert len(collect) == 1 and collect[0]["what"] == f"Collect missing output from {BRANCH} and {HQ}"
     assert {r["device"] for r in got["to_collect"]} == {HQ, BRANCH} and all(r["settle_with"] for r in got["to_collect"])
+    assert all(len(r["uses_of"]) == len(r["settle_with"]) and {u for x in r["uses_of"] for u in x} == set(r["uses"]) for r in got["to_collect"])
 
 
 # ---------- a vendor page that nobody could read ----------

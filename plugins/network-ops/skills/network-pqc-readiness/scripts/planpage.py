@@ -35,6 +35,7 @@ KEEP_OLD = ("This plan adds the new method beside the older ones. Remove the old
 FAR = ("This audit could not check {}. Do not start until whoever runs it confirms that it can use the same method and agrees when to "
        "change. With the change at one end only, the VPN can go down. A VPN that stays up after the far end's change proves nothing yet: "
        "the old session can still be running.")
+FAR_IS_OFF = "Go on only when the far end confirms that the older method is off there, or that it was never on."
 MAX_QUOTE = 150         # characters of a quote on the page: a whole sample config is no reading matter
 COPY = """for(const b of document.querySelectorAll('button')){b.hidden=false;b.onclick=async()=>{
 const p=b.nextElementSibling,t=[...p.querySelectorAll('.c')].map(e=>e.textContent).join('\\n');
@@ -99,6 +100,8 @@ def _step(s, n, ends):
         if c["wait"] or not blocks:
             blocks.append([])
         blocks[-1].append(c)
+    if blocks and s["check"] == FALLBACK_OFF:
+        out += f"<p class=expect><strong>Stop here first.</strong> {escape(FAR_IS_OFF)}</p>"
     for b in blocks:
         out += (f"<p class=expect>{escape(b[0]['wait'])}</p>" if b[0]["wait"] else "") + (
             f"<div class=cmds><button type=button hidden>Copy</button><pre>{''.join(map(_command, b))}</pre></div>")

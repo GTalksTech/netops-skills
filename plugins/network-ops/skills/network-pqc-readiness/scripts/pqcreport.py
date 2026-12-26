@@ -338,7 +338,7 @@ def _unchecked(rep, book):
         ("Uses this skill can't judge yet", "Not covered yet: " + say.names([f"{rep['use_titles'][u]} on {p}" for p, u in uses], 5) + "."
          if uses else NONE, ""),
         ("Not settled yet", _collect(rep), _fold("Which uses, and what settles them", _list(
-            f"{escape(r['device'])}, {escape(', '.join(r['uses']))}: {escape(r['settle_with'][0]) if len(r['settle_with']) == 1 else _list(map(escape, r['settle_with']))}" for r in rep["to_collect"]))),
+            f"{escape(r['device'])}, {escape(', '.join(u))}: {escape(how)}" for r in rep["to_collect"] for u, how in zip(r["uses_of"], r["settle_with"])))),
         ("Commands that gave no output", output, _fold("Which commands", _list(output_rows))),
         ("VPN far ends it could not judge", f"{len(far)} could not be judged." if far else NONE, _fold("Which ones", _list(far))),
         ("Vendor pages with a problem", pages, _fold("Which pages, and what to do", _list(page_rows))),

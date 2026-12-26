@@ -217,14 +217,18 @@ def _hows(found):
 
 
 def to_collect(findings, titles):
-    """What saved output is missing, one row for each device: [{device, uses, settle_with}]. uses: in the
+    """What saved output is missing, one row for each device: [{device, uses, settle_with, uses_of}]. uses_of: the uses
+    each entry of settle_with is for. uses: in the
     order of settings/uses.yaml, so VPN, SSH and web admin are named first."""
     out = {}
     for f in findings:
         if f["rank"] and f["when"] == nextstep.COLLECT and f["next_step"] != fd.FIX_PAIR:
-            row = out.setdefault(f["device"], {"device": f["device"], "uses": [], "settle_with": []})
+            row = out.setdefault(f["device"], {"device": f["device"], "uses": [], "settle_with": [], "uses_of": []})
             for k, v in (("uses", titles[f["use"]]), ("settle_with", f["next_step"])):
                 row[k] += [v] if v not in row[k] else []
+            row["uses_of"] += [[] for _ in row["settle_with"][len(row["uses_of"]):]]
+            mine = row["uses_of"][row["settle_with"].index(f["next_step"])]
+            mine += [titles[f["use"]]] if titles[f["use"]] not in mine else []
             row["uses"].sort(key=list(titles.values()).index)
     return list(out.values())
 

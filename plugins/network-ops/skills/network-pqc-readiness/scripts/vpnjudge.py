@@ -437,6 +437,9 @@ class Vpns:
         worst = max(rows, key=lambda r: ORDER.index(r["status"] or fd.UNCONFIRMED))
         if far:
             lead = worst["lead"] if worst["status"] == fd.UNCONFIRMED else f"this end alone is \"{worst['status']}\""
+            if worst["status"] in (fd.SUPPORTED, fd.NOT_SUPPORTED):         # one end without it is enough: the VPN has none
+                return {"status": worst["status"], "lead": None, "settled_by": " ".join(
+                    x for x in (note, far["why"], "What the far end can do is not known.") if x)}
             own = f" This end: {worst['settled_by']}" if worst["status"] == fd.UNCONFIRMED and worst["settled_by"] else ""
             return {"status": fd.UNCONFIRMED, "lead": lead, "settled_by": " ".join(x for x in (
                 note, far["why"], "Settled by checking the far end, or by live output that shows ML-KEM in both key exchanges."

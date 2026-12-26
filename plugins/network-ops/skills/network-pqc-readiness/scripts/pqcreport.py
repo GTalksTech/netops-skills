@@ -150,7 +150,7 @@ def _check_first(i):
 
 def _when(i):
     """When it can be done, and the status the workbook gives it."""
-    kind = "now" if i["when"] == nextstep.NOW else "change" if i["when"] in (nextstep.UPGRADE, nextstep.WAIT) else "confirm"
+    kind = "now" if i["when"] == nextstep.NOW else "change" if i["when"] in (nextstep.UPGRADE, nextstep.WAIT, nextstep.FAR) else "confirm"
     return f"<span class=\"s {kind}\">{escape(i['when'])}</span>" if i["when"] else ""
 
 

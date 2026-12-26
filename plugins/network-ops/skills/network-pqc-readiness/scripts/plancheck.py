@@ -23,8 +23,9 @@ from vpnproof import hide_keys
 
 SECTIONS = {"pre_check": "Pre-check", "action": "Action", "post_check": "Post-check", "rollback": "Rollback"}
 OOB, UPGRADE, NEGOTIATED, REKEY, NOT_BACK = ("out_of_band", "upgrade", "negotiated", "after_rekey", "not_back")
-FRAGMENTATION, CLIENTS, REMOTE_USERS = "fragmentation", "clients", "remote_users"
-BELONGS = {OOB: "pre_check", FRAGMENTATION: "pre_check", CLIENTS: "pre_check", REMOTE_USERS: "pre_check", UPGRADE: "action",
+FRAGMENTATION, CLIENTS, REMOTE_USERS, FAR_END = "fragmentation", "clients", "remote_users", "far_end"
+BELONGS = {OOB: "pre_check", FRAGMENTATION: "pre_check", CLIENTS: "pre_check", REMOTE_USERS: "pre_check",
+           FAR_END: "pre_check", UPGRADE: "action",
            NEGOTIATED: "post_check", REKEY: "post_check", NOT_BACK: "rollback"}
 MAX_TEXT, MAX_COMMAND = 220, 250            # characters. A list of every SSH method fills more than 200
 MAX_LINES = 86                             # printed lines: two A4 or Letter pages in Chromium, header included
@@ -90,13 +91,19 @@ def _upgrade_steps(ends):
             for f in [e["before_upgrade"]["facts"]]]
 
 
-def must_have(use, ends, ml_kem):
-    """What the plan has to hold, for the first pass. ml_kem: whether ML-KEM is one of the methods to pick from."""
+def must_have(use, ends, ml_kem, far_end=None):
+    """What the plan has to hold, for the first pass. ml_kem: whether ML-KEM is one of the methods to pick from.
+    far_end: the address of a far end outside the inventory."""
     both = " and ".join(sorted(e["device"] for e in ends))
     rows = [f"pre_check: a step with check \"{OOB}\" for {both}", *_first_steps(use, ends, ml_kem), *_upgrade_steps(ends),
             f"post_check: a step with check \"{NEGOTIATED}\" for {both}, with a command that shows live output"]
     if use == "vpn":
         rows.append(f"post_check: a step with check \"{REKEY}\"")
+    if far_end:
+        rows.insert(0, f"pre_check: a step with check \"{FAR_END}\" for {both}: whoever runs the far end, {far_end}, confirms that it "
+                       "can use the same method, with the same group or key name in both key exchanges, and agrees when to change "
+                       "and who goes first. Say in expect what they have to answer before anything changes")
+        rows.append(f"rollback: say in the \"{NOT_BACK}\" step that the far end undoes its part too")
     return rows + [f"rollback: a step with check \"{NOT_BACK}\", and for each action a step whose undoes names it"]
 
 
@@ -177,6 +184,7 @@ def shown_by(command, quote, names=()):
 class _Check:
     def __init__(self, head, method, ends, devices, platforms, vendor):
         self.use, self.method, self.ends = head["use"], method, {e["device"]: e for e in ends}
+        self.far_end = head.get("far_end")
         self.platform = {n: platforms[devices[n]["platform"]] for n in self.ends}
         self.facts = {n: change_facts(p) for n, p in self.platform.items()}
         self.names = set(self.ends) | {e["tunnel"] for e in ends if e["tunnel"]}
@@ -235,7 +243,7 @@ class _Check:
         device, check = v.get("device"), v.get("check")
         out = {"device": device, "check": check, "do": self.text(v.get("do"), where), "commands": [],
                "expect": self.text(v.get("expect"), f"{where}, expect", required=section == "post_check" or check in (
-                   FRAGMENTATION, CLIENTS, REMOTE_USERS)), "undoes": []}
+                   FRAGMENTATION, CLIENTS, REMOTE_USERS, FAR_END)), "undoes": []}
         if device not in self.ends:
             self.bad(where, f"device is not one of: {', '.join(self.ends)}")
             return out
@@ -286,6 +294,9 @@ class _Check:
         for n, e in self.ends.items():
             if not e["set"][self.method] and n not in changed:
                 self.bad("action", f"no step for {n}, which does not have this set up yet")
+        if self.far_end:
+            self._need(steps, FAR_END, names, f"this audit could not check the far end, {self.far_end}, so whoever runs it has to "
+                                              "confirm that it can use the same method, and agree when to change")
         if self.use in TOOLS:
             self._need(steps, CLIENTS, names, "the engineer's clients and tools can use the new method")
         self._ssh_methods(steps)

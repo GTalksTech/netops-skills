@@ -118,12 +118,13 @@ def verdict(checked, covered, gaps):
             "; this audit may not have found every use.")
     keyed = [f for f in used if f.get("vpn") and f["status"] in TO_CHANGE and pqcrank.vpn_state(f) == pqcrank.KEYED]
     to_change = [f for f in used if f["status"] in TO_CHANGE and f not in keyed]        # keyed: set up another way, and not proven
+    bare = any(r["today"] == "No" for r in vpn_table(used))             # such as one that fell back to older encryption
     if to_change or keyed or any(f["status"] in TO_CONFIRM for f in used):
         rest = [f for f in used if not f.get("vpn")]                    # the VPNs have their own sentence
         change, confirm = (sum(f["status"] in s for f in rest) for s in (TO_CHANGE, TO_CONFIRM))
         left = [f"{change} still {'has' if change == 1 else 'have'} to change"] if change else []
         left += [f"{confirm} could not be confirmed"] if confirm else []
-        return (("Not ready yet. " if to_change else "Not proven ready yet, and nothing checked is known to need a change. ")
+        return (("Not ready yet. " if to_change or bare else "Not proven ready yet, and nothing checked is known to need a change. ")
                 + _vpns_in_short(checked)
                 + (f"Of the {_n(len(rest), 'other use' if len(rest) < len(used) else 'use')} of encryption checked {where}, "
                    f"{' and '.join(left) or 'none has to change'}. " if rest else "")

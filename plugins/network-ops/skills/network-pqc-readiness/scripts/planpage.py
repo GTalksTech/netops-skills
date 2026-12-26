@@ -12,12 +12,12 @@ from html import escape
 from pathlib import Path
 
 import beforeupgrade
-from plancheck import CLIENTS, FRAGMENTATION, NEGOTIATED, NOT_BACK, OOB, REKEY, REMOTE_USERS, SECTIONS, TOOLS, UPGRADE
+from plancheck import CLIENTS, FAR_END, FRAGMENTATION, NEGOTIATED, NOT_BACK, OOB, REKEY, REMOTE_USERS, SECTIONS, TOOLS, UPGRADE
 from pqcreport import _copy_text, _link, _with_links
 from vpnjudge import RFC
 
 LABELS = {OOB: "Out-of-band access", FRAGMENTATION: "IKEv2 fragmentation", CLIENTS: "Your clients and tools",
-          REMOTE_USERS: "Remote users", UPGRADE: "Upgrade", NEGOTIATED: "Proof", REKEY: "After the next rekey",
+          REMOTE_USERS: "Remote users", FAR_END: "The far end", UPGRADE: "Upgrade", NEGOTIATED: "Proof", REKEY: "After the next rekey",
           NOT_BACK: "If it does not come back"}
 KEY_WARNING = ("Never send a new key across the VPN it will protect. Agree on it another way, such as a phone call or a shared "
                "password vault, and never write it in this plan.")
@@ -30,6 +30,8 @@ FRAGMENTS = ("ML-KEM makes the key exchange too big for one packet. IKEv2 fragme
              "to come up.")
 KEEP_OLD = ("This plan adds the new method beside the older ones. Remove the older ones in a later change, after every client and "
             "tool has logged in with the new one: {}.")
+FAR = ("This audit could not check {}. Do not start until whoever runs it confirms that it can use the same method and agrees when to "
+       "change. With the change at one end only, the VPN can go down.")
 MAX_QUOTE = 150         # characters of a quote on the page: a whole sample config is no reading matter
 COPY = """for(const b of document.querySelectorAll('button')){b.hidden=false;b.onclick=async()=>{
 const p=b.nextElementSibling,t=[...p.querySelectorAll('.c')].map(e=>e.textContent).join('\\n');
@@ -110,6 +112,8 @@ def plan(head, p, use):
                                               "release could not be opened.") for u in p["upgrades"]]
     if rows := p["before_upgrade"]:
         first.append(f"<strong>Remote users:</strong> {_with_links(escape(beforeupgrade.text(rows)), rows)}")
+    if head["far_end"]:
+        first.insert(0, f"<strong>The far end:</strong> {escape(FAR.format(head['far_end']))}")
     first.append(f"<strong>Outage:</strong> {escape(p['outage'])}")
     if p["method"] == "stopgap":
         first.append(f"<strong>What it does not protect:</strong> {escape(STOPGAP)} <a href=\"{RFC}\">RFC 8784, section 6</a>")

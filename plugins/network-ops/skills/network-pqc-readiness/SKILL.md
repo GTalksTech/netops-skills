@@ -171,7 +171,7 @@ Only when the user picks one finding. Never write one for the whole list.
    `rejected` names each problem and what to cut: correct the file, never the facts.
    `"status": "stale"`: the saved output changed since the report. Run the audit again first.
 3. `"status": "done"`: give the user the `plan` path. Say how many commands are `unverified` and that those
-   are tested first. With `"planned": false` the page says what to settle first, or what would change that:
+   are tested first. When the far end is not in the inventory, say that its owner's yes comes before anything else. With `"planned": false` the page says what to settle first, or what would change that:
    pass its `rows` on, and never plan around it.
 
 Stop there. Never offer to make the change or suggest a skill that could. Never ask for a key.

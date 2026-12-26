@@ -127,12 +127,19 @@ def _ends(f, network):
     return out
 
 
+def _far_open(f):
+    """Whether it has to be settled first which device the far end is, or what it can do: this audit could find that out."""
+    far = (f.get("vpn") or {}).get("far_end")
+    return bool(far) and far["state"] != "outside"
+
+
 def _methods(f, ends):
-    """({method: its ends}, the methods worth settling). Nothing is planned while the finding is unconfirmed."""
+    """({method: its ends}, the methods worth settling). Nothing is planned while the finding is unconfirmed, or while it is
+    not known which device the far end is. For one outside the inventory, the plan makes its owner's yes the first check."""
     states = {m: [e["can"][m][0] for e in ends] for m in (DIRECT, STOPGAP)}
     cannot_now = any((e["support"] or {}).get("running", {}).get("answer") == "no" for e in ends)
     worth = [DIRECT] + ([STOPGAP] if f.get("vpn") and cannot_now else [])
-    if f["status"] == fd.UNCONFIRMED:
+    if f["status"] == fd.UNCONFIRMED or _far_open(f):
         return [], worth
     return ([m for m in worth if set(states[m]) <= {YES, UPGRADE}],
             [m for m in worth if UNKNOWN in states[m] and NO not in states[m]])
@@ -140,8 +147,8 @@ def _methods(f, ends):
 
 def _no_plan(f, ends, worth):
     """The page's content when nothing can be planned: what to settle first, or what would change it."""
-    if f["status"] == fd.UNCONFIRMED or worth:
-        rows = [f["settled_by"]] if f["status"] == fd.UNCONFIRMED else []
+    if f["status"] == fd.UNCONFIRMED or worth or _far_open(f):
+        rows = [f["settled_by"]] if f["status"] == fd.UNCONFIRMED or _far_open(f) else []
         rows += [f"{e['device']}: {e['can'][m][1]}" for m in worth for e in ends if e["can"][m][0] == UNKNOWN
                  and (e["can"][m][1] or "") not in " ".join(rows)]
         return {"kind": "settle first", "rows": [r for r in rows if r], "known": []}
@@ -284,6 +291,7 @@ def run(repo, inventory, folder, wanted, written, now):
         return {"status": "stale", "item": key(f), "changed": moved, "how": STALE}, 1
     methods, worth = _methods(f, ends)
     head = {"key": key(f), "title": title(f, rep["use_titles"]), "use": f["use"], "status": f["status"],
+            "far_end": ((f.get("vpn") or {}).get("far_end") or {}).get("address"),
             "date": now.date().isoformat(), "report_date": rep["date"], "warnings": _age_warnings(ends, rep, ages, now)}
     if unused := (f.get("vpn") or {}).get("no_policy"):
         head["warnings"].append(vpnpolicy.text([(e["device"], e["tunnel"]) for e in unused]))
@@ -317,7 +325,7 @@ def run(repo, inventory, folder, wanted, written, now):
                      **({"ssh_methods_today": e["ssh_methods_today"]} if f["use"] == "ssh" else {})} for e in ends]}
                     for m in methods],
                 "prove_with": {n: plancheck.proof_commands(platforms[covered[n]["platform"]], f["use"]) for n in sorted(names)},
-                "must_have": plancheck.must_have(f["use"], ends, DIRECT in methods), "length_limit": plancheck.LIMIT_TEXT,
+                "must_have": plancheck.must_have(f["use"], ends, DIRECT in methods, head["far_end"]), "length_limit": plancheck.LIMIT_TEXT,
                 "platforms": {p: {"notes": catalog.notes_path(platforms[p]), "vendor_domains": platforms[p]["vendor_domains"]}
                               for p in sorted(here)},
                 "folders": {n: covered[n]["folder"] for n in sorted(names)}, "vendor_pages": pages.saved(),

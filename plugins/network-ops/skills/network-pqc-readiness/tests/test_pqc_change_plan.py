@@ -393,11 +393,52 @@ def test_unconfirmed_support_is_settled_first_and_never_planned(one_cannot, ask)
     assert "Settle this first" in text and f"{BRANCH}: The vendor's pages checked do not say" in text and "Action" not in text
 
 
-def test_a_far_end_nobody_judged_is_settled_first(make, audit, ask):  # noqa: F811
+def one_ended(doc):
+    """The good plan for hq-rtr alone, with the check of a far end this audit can't see."""
+    for section in ("pre_check", "post_check"):
+        doc[section] = [s for s in doc[section] if s["device"] == HQ]
+    doc["pre_check"].insert(0, {"device": HQ, "check": "far_end", "do": f"Ask who runs {B} whether it can use ML-KEM too.",
+                                "expect": "They confirm ML-KEM-768 in both key exchanges, and the time and who goes first."})
+    doc["action"] = [s for s in doc["action"] if s["device"] == HQ]
+    doc["rollback"] = [doc["rollback"][0], {**doc["rollback"][1], "undoes": [1]}]
+
+
+@pytest.fixture
+def partner(make, audit):  # noqa: F811
+    """A VPN to a far end outside the inventory, such as a partner's firewall. This end can do ML-KEM and has it off."""
     repo = make(hq_rtr=cisco(HQ, A, [(10, B, "10.9.0.1")], pq=False))
-    audit(repo, end(HQ, f"Tunnel10 to {B}", **OFF))
+    return repo, audit(repo, end(HQ, f"Tunnel10 to {B}", **OFF))[1]
+
+
+def test_a_vpn_to_a_partner_gets_a_plan_that_starts_with_the_partner(partner, ask, submit):
+    repo, got = partner
+    assert got["verdict"].startswith("Not ready yet. Of 1 VPN, 1 has no post-quantum protection.")
+    f, = [x for x in got["findings"] if x["use"] == "vpn"]
+    assert f["status"] == "Supported, not configured" and f["when"] == "Agree it with the far end first"
+    assert f["next_step"].startswith(f"Ask who runs the far end, {B}, whether it can use ML-KEM too") and "live output" not in f["next_step"]
+    assert "at one end only, the VPN can go down" in f["next_step"]
+    first = ask(repo)
+    assert first["status"] == "write" and [m for m in first["must_have"] if '"far_end"' in m and B in m]
+    code, done = submit(repo, change=one_ended)
+    assert code == 0, done
+    text = words(page_of(done))
+    assert f"This audit could not check {B}. Do not start until whoever runs it confirms" in text
+
+
+def test_a_plan_without_the_far_ends_yes_is_rejected(partner, submit):
+    def forget(doc):
+        one_ended(doc)
+        doc["pre_check"].pop(0)
+    code, got = submit(partner[0], change=forget)
+    assert code == 1 and f'no step for {HQ} with check "far_end"' in why(got) and B in why(got)
+
+
+def test_a_far_end_this_audit_could_still_judge_is_settled_first(make, audit, ask):  # noqa: F811
+    repo = make(**two_routers(pq=False))
+    code, got = audit(repo, end(BRANCH, f"Tunnel10 to {A}", **OFF), argv=["--device", BRANCH])
+    assert code == 0, got
     got = ask(repo)
-    assert got["planned"] is False and f"The far end, {B}" in words(page_of(got))
+    assert got["planned"] is False and "Settle this first" in words(page_of(got)) and HQ in words(page_of(got))
 
 
 def test_when_nothing_can_be_planned_it_says_what_would_change_that(one_cannot, ask):

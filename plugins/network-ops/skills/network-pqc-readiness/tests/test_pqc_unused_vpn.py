@@ -86,4 +86,4 @@ def test_only_the_unused_one_of_two_vpns_is_named(make, audit):  # noqa: F811
 def test_a_change_plan_for_it_warns_too(make, audit, ask):  # noqa: F811
     repo, _ = run(make, audit, LAN)
     got = ask(repo)
-    assert [w for w in got["warnings"] if SAYS in w] and SAYS in words(plan_page(got))
+    assert got["status"] == "write" and [w for w in got["item"]["warnings"] if SAYS in w]

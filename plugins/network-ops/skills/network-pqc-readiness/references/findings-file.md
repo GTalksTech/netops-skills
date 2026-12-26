@@ -147,8 +147,9 @@ the session uses a post-quantum pre-shared key. In this example `support` and
   the notes that shows it. Without such a quote, no line means `not configured`.
 - One `unconfirmed` answer with no `name` covers every VPN of the device.
 - `not in use` is rejected when the script finds a VPN, or when a section that could hold one is not saved.
-- A far end outside the inventory or outside this run leaves the VPN unconfirmed, unless live output
-  proves both key exchanges. Answer for your end as usual.
+- A far end outside the inventory or outside this run leaves the VPN unconfirmed when your end has ML-KEM, unless live
+  output proves both key exchanges. When your end has none, no session can have it, so the VPN gets your end's status. Answer
+  for your end as usual.
 
 In the report's JSON each VPN finding has a `vpn` block: `id` (its two ends, `device/tunnel <->
 device/tunnel`, with an address or `any peer` for an unknown end), `ends`, `paired`, `far_end`, `live`,

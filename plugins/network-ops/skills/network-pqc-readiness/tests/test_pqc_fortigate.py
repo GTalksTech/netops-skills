@@ -102,10 +102,12 @@ def vpn(post_quantum, one, two, name=None, **kw):
 
 
 def end_of(got, tunnel="branch"):
-    """This end's own answer: the far end is unknown here, so the VPN itself stays unconfirmed."""
+    """This end's own answer. The far end is unknown here, so the VPN itself is only unconfirmed when this end has ML-KEM:
+    without it at one end, no session can have it."""
     row, = [f for f in got["findings"] if f["use"] == "vpn" and f["vpn"]["ends"][0]["tunnel"] == tunnel]
-    assert row["status"] == "Unconfirmed"
-    return row["vpn"]["ends"][0]
+    own = row["vpn"]["ends"][0]
+    assert row["status"] == (own["status"] if own["status"] in ("Supported, not configured", "Not supported here") else "Unconfirmed")
+    return own
 
 
 def off(use, **proof):

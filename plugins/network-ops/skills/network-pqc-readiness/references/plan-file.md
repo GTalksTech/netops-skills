@@ -56,13 +56,14 @@ of both ends in the order to do them.
 | `do` | One or two short sentences. No commands in it. |
 | `commands` | The exact lines to type, one per entry, with the real names from the saved config. |
 | `sources` | Vendor quotes that show those commands: see below. |
-| `expect` | What the engineer has to see. Required in `post_check`, and in a `fragmentation`, `clients` or `remote_users` step. |
+| `expect` | What the engineer has to see. Required in `post_check`, and in a `far_end`, `fragmentation`, `clients` or `remote_users` step. |
 | `check` | Marks a required step: see below. |
 | `undoes` | In `rollback`: the numbers of the action steps this one undoes, counted from 1, on the same device. |
 
 What has to be there:
 
 - `pre_check`, `out_of_band` for every device: a way in that does not use this connection, tested first.
+- `pre_check`, `far_end` for the device, when `must_have` asks for it: see below.
 - `pre_check`, `fragmentation` for every device, when the plan adds ML-KEM to an IPsec VPN: see below.
 - `pre_check`, `clients` for the device, for SSH and web admin: see below.
 - `pre_check`, `remote_users` for each device in `upgrades` whose `before_upgrade` is not empty: see below.
@@ -75,6 +76,19 @@ What has to be there:
 - `post_check`, `after_rekey` for a VPN: the same proof after the next rekey.
 - `rollback`, `not_back`: what to do, and after how long, when the connection does not come back.
 - `rollback`, something for every action. Preparation belongs in `pre_check`, not in `action`.
+
+### The far end, when this audit could not see it
+
+The far end can be a partner's firewall, or a make this skill does not cover. The plan then holds only your end's
+commands, and the first check is the other side's yes:
+
+- `do` says whom to ask and what: whether their device can use ML-KEM, with which group, in both key exchanges.
+- `expect` says what they have to answer before anything changes: the same group, IKEv2 fragmentation on, the time, and who
+  goes first.
+- Who goes first: if the far end can offer ML-KEM and still accept the older method, it changes first, so the VPN stays up
+  until your end follows. They turn the older method off after the proof. If it can't do both, both ends change in the same window.
+- The `not_back` step says that the far end undoes its part too, and in which order.
+- Never write commands for the far end: nothing here shows what it runs.
 
 ### IKEv2 fragmentation, for ML-KEM in a VPN
 

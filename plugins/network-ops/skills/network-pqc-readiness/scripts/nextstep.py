@@ -20,9 +20,9 @@ import re
 import findings as fd
 from vpnproof import PHASES, first_is_old, first_only
 
-NOW, UPGRADE, WAIT, PROVE, LOOK, ASK, COLLECT = WHEN = (
+NOW, UPGRADE, WAIT, PROVE, LOOK, ASK, COLLECT, FAR = WHEN = (
     "You can do this now", "Upgrade first", "Wait for the vendor", "Check that it works", "Look it up first", "Ask the vendor",
-    "Settle this first")
+    "Settle this first", "Agree it with the far end first")
 UNTIL = "it protects the data until ML-KEM is there"
 PPK = "a post-quantum pre-shared key (PPK)"
 NOTHING = "Nothing to do."
@@ -151,6 +151,17 @@ def _far(vpn):
     return who + ("" if far["state"] == "not judged" else ", or save live output that shows ML-KEM in use") + "."
 
 
+def _far_first(vpn):
+    """What to do about an unjudged far end before this end, which has no ML-KEM, gets it."""
+    far = vpn["far_end"]
+    return {"outside": f"Ask who runs the far end, {far['address']}, whether it can use ML-KEM too, and agree when to change",
+            "any": "Find out which far ends connect here, whether they can use ML-KEM too, and agree when to change",
+            "not judged": f"Run the audit for {far['address']} too",
+            "not paired": f"Find out which device the far end {far['address']} is, and whether it can use ML-KEM too",
+            "not read": "Find out what the far end is, and whether it can use ML-KEM too"}[far["state"]] + \
+        ". With ML-KEM on at one end only, the VPN can go down."
+
+
 def _vpn(f):
     vpn, ends = f["vpn"], _judged(f)
     off = any(p["post_quantum"] == fd.NOT_SET for e in ends if e["phases"] for p in e["phases"].values())
@@ -182,7 +193,9 @@ def _vpn(f):
         when, text = _direct([e for e in ends if e["phases"] and e["support"]], True)
         if when in (WAIT, LOOK, ASK):
             when, text = _stopgap(ends, text) or (when, text)
-        return when, " ".join(x for x in (text, _far(vpn) if far else "") if x)
+        if not far:
+            return when, text
+        return (FAR, f"{_far_first(vpn)} Then: {text}") if when == NOW else (when, f"{text} {_far_first(vpn)}".strip())
     if vpn["protected"] == "no":
         return PROVE, "Find out why it fell back: live output shows this VPN up without ML-KEM."
     if first_only(vpn["live"]):

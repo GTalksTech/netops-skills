@@ -62,7 +62,7 @@ from snapshotfiles import slug  # noqa: E402  (the file each command's output is
 from snapshotfiles import check_command  # noqa: E402
 # the read-only login every skill that reads a device uses
 from devicelogin import conn_params, connect, is_unsupported  # noqa: E402
-from devicefacts.mask import redact  # noqa: E402
+from devicefacts.mask import hide_session_keys, redact  # noqa: E402
 
 # a VRF name comes from device output, so it is untrusted text until it matches this
 VRF_NAME = re.compile(r"^[A-Za-z0-9_.:-]{1,32}$")
@@ -186,7 +186,7 @@ def collect_asked(dev, prof, password, commands):
         for cmd in commands:
             check_command(cmd)
             try:
-                out = conn.send_command(cmd, read_timeout=90)
+                out = hide_session_keys(conn.send_command(cmd, read_timeout=90))
             except Exception as e:
                 result["command_errors"].append(
                     {"cmd": cmd, "error": (str(e).strip().splitlines() or [type(e).__name__])[0]})
@@ -224,7 +224,7 @@ def collect(dev, prof, password, health=False, state=False, full=False):
         if cmd in cache:
             return cache[cmd]
         try:
-            out = conn.send_command(cmd, read_timeout=timeout)
+            out = hide_session_keys(conn.send_command(cmd, read_timeout=timeout))
         except Exception as e:
             result["command_errors"].append(
                 {"cmd": cmd, "error": (str(e).strip().splitlines() or [type(e).__name__])[0]})
@@ -345,6 +345,24 @@ def rotate(state_dir, kind, d, name):
     return cur, prev, ptaken.read_text().strip() if ptaken.exists() else None
 
 
+# FortiGate output that holds live VPN keys. Up to 0.4.6 a health check saved it as printed.
+KEY_FILES = "get-vpn-ipsec-tunnel*.txt"
+KEYS_WARNING = ("An older version saved live VPN encryption keys in clear. They are now hidden in the files listed, and the ones "
+                "under removed are deleted, but copies, backups and earlier commits still hold them. FortiGate makes new keys "
+                "on its own schedule. To replace them now, reset the tunnel in a quiet moment.")
+
+
+def hide_saved_keys(repo):
+    """Hide the VPN keys in files an earlier version saved. Returns the files that held some."""
+    found = []
+    for path in sorted(repo.rglob(KEY_FILES)):
+        text = path.read_bytes().decode("utf-8", errors="replace")
+        if (hidden := hide_session_keys(text)) != text:
+            path.write_bytes(hidden.encode("utf-8"))
+            found.append(path.relative_to(repo).as_posix())
+    return found
+
+
 def write_hosts(state_dir, devices):
     """Build the host table for this run's devices, keep the last one as hosts-prev.csv, and
     return {file, rows, devices, changes} (changes: hosts new and gone since last run)."""
@@ -451,6 +469,7 @@ def run(args):
             else:
                 results[d["name"]] = (d, res)
 
+    held_keys = hide_saved_keys(repo)      # before this run removes a file, so the report names each one
     reboots, recent, unsupported, health, cmd_errors = [], [], {}, {}, {}
     state, no_data, privilege, skipped, timing, removed = {}, {}, {}, {}, {}, {}
     for name, (d, res) in results.items():
@@ -509,7 +528,12 @@ def run(args):
 
     api = api_collectors.run(fmcs, fgts, repo, creds) if fmcs or fgts else None
 
-    redaction = {"on": True}
+    # a health run has moved the last run's files by now: name each file where it is
+    held_keys = [moved if (repo / (moved := f.replace(".snapshot/health/", ".snapshot/health-prev/", 1))).exists() else f
+                 for f in held_keys]
+    redaction = {"on": True, **({"vpn_keys": {
+        "files": [f for f in held_keys if (repo / f).exists()], "removed": [f for f in held_keys if not (repo / f).exists()],
+        "warning": KEYS_WARNING}} if held_keys else {})}
     mark = repo / REDACTION_MARK
     if not mark.exists():
         had_history = git(repo, "rev-parse", "--verify", "-q", "HEAD", check=False).strip() != ""

@@ -146,8 +146,9 @@ platform allows an optional setting, use it until both ends have it, and say tha
   rejection. A page that can't be opened never is.
 - A command counts as found when a quote shows its keywords in the same order. Your own names, addresses
   and placeholders may differ. One quote serves every step on the same platform, so give it once.
-- A line that only opens or closes a part of the config, such as `end`, gets no mark. A check command this skill supplies
-  is marked "from this skill". Neither needs a quote.
+- A line that sets nothing gets no mark: one that opens or closes a part of the config, such as `end`, or a plain ping. A
+  check command this skill supplies is marked "from this skill", and a rollback line that the report quotes from today's
+  config "from your saved config". None of them needs a quote.
 - With no quote, leave `sources` out. The plan then says "Unverified" beside the command. Never leave a
   step out for that, and never write a quote from memory.
 - A command whose full output prints keys needs its filter. On FortiGate, only the filtered command in
@@ -162,5 +163,5 @@ sending a key across the VPN.
 
 ## Length
 
-About two printed pages. The first pass gives the limit, and a rejection names the longest steps. Cut
+About two printed pages for one device, and one page more for a second device. The first pass gives the limit, and a rejection names the longest steps. Cut
 repeated checks first, then output nobody compares. Never cut a required step or its rollback.

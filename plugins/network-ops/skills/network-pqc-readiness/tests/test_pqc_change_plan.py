@@ -14,6 +14,7 @@ import pytest
 
 import pqc_lab as lab
 import plancheck
+import planpage
 from test_pqc_vpn import (A, B, BRANCH, CFG, FW, HQ, IN_USE, OFF, P1, PAGE, audit, cisco, end, forti, fw_end, live,  # noqa: F401
                           make, nothing, sup, two_routers)
 
@@ -244,6 +245,17 @@ def test_a_tunnel_with_a_post_quantum_word_in_its_name_is_still_just_a_name():
     assert not plancheck.shown_by("set addke1 ml-kem-768", "set addke1 none", {"pqc-cp"})
 
 
+def test_a_long_quote_is_cut_around_the_line_that_counts():
+    quote = "config vpn ipsec phase1-interface " + "set made up setting " * 12 + "set addke1 ml-kem-768 " + "set more of it " * 9
+    part = planpage._excerpt(quote, "set addke1 ml-kem-768")
+    assert "set addke1 ml-kem-768" in part and part.startswith("...") and part.endswith("...") and len(part) <= planpage.MAX_QUOTE + 6
+    assert planpage._excerpt("a short quote", "x") == "a short quote"
+
+
+def test_the_limit_is_two_pages_and_one_more_for_a_second_device():
+    assert [plancheck.limit(["end"] * n) for n in (1, 2)] == [86, 129]
+
+
 def test_a_blank_to_fill_in_is_named_at_the_top(ready, submit):
     _, got = submit(ready, change=lambda d: d["post_check"][0]["commands"].append("ping <FAR-END-HOST>"))
     assert "Fill in first: <FAR-END-HOST>" in words(page_of(got)).replace(" ,", ",")
@@ -296,7 +308,7 @@ def test_a_plan_with_a_required_part_missing_is_rejected(ready, submit, change, 
 
 def test_a_plan_that_is_too_long_says_what_to_cut(ready, submit):
     def pad(doc):
-        doc["action"][0]["commands"] = [f"show made up {n}" for n in range(90)]
+        doc["action"][0]["commands"] = [f"show made up {n}" for n in range(130)]
     code, got = submit(ready, change=pad)
     assert code == 1 and "the limit is" in why(got) and "Longest steps: action step 1" in why(got)
     assert "characters, and the limit" in why(submit(ready, change=edit("action", 0, do="word " * 80))[1])
@@ -374,7 +386,6 @@ def needs_upgrade(make, audit, monkeypatch):  # noqa: F811
 def with_upgrade(release="26.1.1", first=True, **target):
     def change(doc):
         doc["upgrades"] = {BRANCH: {"release": release, **target}}
-        doc["pre_check"].pop(2)                # the state of today at one end is enough: the plan has to fit two pages
         step = {"device": BRANCH, "check": "upgrade", "do": f"Upgrade to {release} by your usual steps."}
         doc["action"].insert(0 if first else 2, step)
         for s, n in zip(doc["rollback"][1:], (3, 2) if first else (2, 1)):
@@ -550,6 +561,9 @@ def test_a_fortigate_end_is_proved_by_the_filtered_command_only(mixed, submit):
     assert code == 0 and FILTERED not in {u["command"] for u in got["unverified"]}, got
     assert not {u["command"] for u in got["unverified"]} & {"end", 'edit "to-hq"'} and "from this skill" in page_of(got)
     assert "Never send a new key" not in page_of(got)               # this method needs no new key
+    code, got = submit(mixed, change=lambda d: (fortigate(d), d["rollback"][1].update(commands=["set addke1 none"])))
+    assert code == 0 and "set addke1 none" not in {u["command"] for u in got["unverified"]}, got
+    assert "from your saved config" in page_of(got)
     for proof in ("diagnose vpn ike gateway list", "diagnose vpn ike gateway list | grep 'SK_'"):
         code, got = submit(mixed, change=lambda d: fortigate(d, proof=proof))
         assert code == 1 and "prints session keys" in why(got)

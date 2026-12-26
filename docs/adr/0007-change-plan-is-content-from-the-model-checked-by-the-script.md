@@ -9,7 +9,7 @@ end can do on its running release or after an upgrade the plan names first. When
 settled, or no end can do it, the script writes a short page that says so and asks the model for
 nothing. Otherwise the model writes the steps to a file. The script rejects a plan without out-of-band
 access, proof from live output, a check after the next rekey or a rollback for every action, one that
-holds something like a real key, and one longer than about two pages. It looks for each command in the
+holds something like a real key, and one longer than about two pages for one device or three for two. It looks for each command in the
 vendor quotes given with it and marks the rest unverified in the plan. Two kinds of line are left out of that
 mark, because a page full of needless warnings hides the real ones: a line that only opens or closes a part of the config, and
 a check command this skill supplies, which the page names as its own.

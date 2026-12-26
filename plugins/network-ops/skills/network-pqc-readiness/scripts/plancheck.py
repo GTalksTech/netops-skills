@@ -12,6 +12,7 @@
 #               on the page itself, a copy an earlier run kept or a page saved from a browser.
 #               A problem never repeats text that looks like a secret.
 # ============================================================
+import math
 import re
 
 import beforeupgrade
@@ -28,9 +29,7 @@ BELONGS = {OOB: "pre_check", BACKUP: "pre_check", FRAGMENTATION: "pre_check", CL
            FAR_END: "pre_check", UPGRADE: "action",
            NEGOTIATED: "post_check", REKEY: "post_check", NOT_BACK: "rollback"}
 MAX_TEXT, MAX_COMMAND = 220, 250            # characters. A list of every SSH method fills more than 200
-MAX_LINES = 86                             # printed lines: two A4 or Letter pages in Chromium, header included
-LIMIT_TEXT = (f"about two printed pages: {MAX_LINES} lines, counting every command, sentence and source. A sentence has at "
-              f"most {MAX_TEXT} characters")
+MAX_LINES, MORE_LINES = 86, 43             # printed lines: two A4 or Letter pages in Chromium, header included, and one more
 SECRETS = ("<NEW-KEY>", "<OLD-KEY>", "<PASSWORD>")
 _PLACEHOLDER = re.compile(r"<[A-Z]+(?:-[A-Z]+)*>")
 _PQ_WORD = re.compile(r"kem|kyber|pqc|ppk|addke|ml-?dsa", re.I)
@@ -45,6 +44,17 @@ _APPLIES = re.compile(r"network-push|\bclaude\b|\bAI (?:agent|assistant|model)\b
 TOOLS = {"ssh": "jump hosts, monitoring, backup jobs and network-snapshot", "web_admin": "jump hosts, monitoring and scripts"}
 ON, OFF, NOT_KNOWN = "on", "off", "not known"
 _NEW_SSH = re.compile(r"mlkem|sntrup|kyber", re.I)
+
+
+def limit(ends):
+    """How many lines a plan may print: two pages for one device, and a page more for a second one."""
+    return MAX_LINES + MORE_LINES * (len(ends) - 1)
+
+
+def limit_text(ends):
+    n = limit(ends)
+    return (f"about {2 + (n - MAX_LINES) // MORE_LINES} printed pages: {n} lines, counting every command, sentence and source. A sentence "
+            f"has at most {MAX_TEXT} characters")
 
 
 def change_facts(platform):
@@ -481,17 +491,22 @@ class _Check:
         names = self.names | named          # the entries it edits, such as a phase 2 name the report does not hold
         for section, rows in steps.items():
             for n, s in enumerate(rows, 1):
+                last, saved = None, {r["text"] for r in self.ends[s["device"]]["evidence"]} if section == "rollback" else set()
                 known = list(self.sources.get(id(self.platform[s["device"]]), {}).values())
                 marked = []
                 for c in s["commands"]:
                     fits = sorted((x for x in known if shown_by(c, x["quote"], names)), key=lambda x: not x["checked"])
-                    src = fits[0] if fits else None
+                    src = next((x for x in fits if x is last and x["checked"] == fits[0]["checked"]), fits[0]) if fits else None
+                    last = src or last                      # one sample config shows the lines that follow each other
+                    if src and (not src.get("shows") or _PQ_WORD.search(c) and not _PQ_WORD.search(src["shows"])):
+                        src["shows"] = c
                     if src and src not in shown:
                         shown.append(src)
                     ok = bool(src and src["checked"])
                     own = not ok and self._own(c, s["device"])
-                    ok = ok or own or bool(re.match(self.facts[s["device"]].get("moves") or r"(?!)", c))
-                    marked.append({"text": c, "source": shown.index(src) + 1 if src else None, "verified": ok, "own": own})
+                    before = not ok and c in saved          # the rollback puts back what the device has today
+                    ok = ok or own or before or bool(re.match(self.facts[s["device"]].get("moves") or r"(?!)", c))
+                    marked.append({"text": c, "source": shown.index(src) + 1 if src else None, "verified": ok, "own": own, "before": before})
                     if not ok:
                         unverified.append({"device": s["device"], "step": f"{section} step {n}", "command": c, "why":
                                            "the vendor page could not be opened" if src else
@@ -516,14 +531,14 @@ def _step_lines(s):
             + _wrapped(s["expect"] or "", 80) + 0.5)
 
 
-def too_long(steps, sources):
+def too_long(steps, sources, most):
     """None, or why the plan is too long and what to cut, longest first."""
     size = {k: sum(map(_step_lines, rows)) for k, rows in steps.items()}
-    total = round(sum(size.values()) + 2 * len(sources))
-    if total <= MAX_LINES:
+    total = math.ceil(sum(size.values()) + 2 * len(sources))
+    if total <= most:
         return None
     longest = sorted(((_step_lines(s), k, n) for k, rows in steps.items() for n, s in enumerate(rows, 1)), reverse=True)[:3]
-    return (f"length: the plan prints as about {total} lines, and the limit is {MAX_LINES} (two pages). Cut {total - MAX_LINES} "
+    return (f"length: the plan prints as about {total} lines, and the limit is {most}. Cut {total - most} "
             "or more. Longest steps: " + ", ".join(f"{k} step {n} ({round(x)} lines)" for x, k, n in longest) + ". By section: "
             + ", ".join(f"{k} {round(v)}" for k, v in size.items()) + f", sources {2 * len(sources)}. Leave out commands that repeat "
             "another check, output nobody has to compare, and any step that is not needed for this change")
@@ -554,7 +569,7 @@ def check(doc, head, methods, ends, devices, platforms, vendor):
     c.supported(steps, methods)
     ups = c.upgrades(doc.get("upgrades"), steps)
     sources, unverified = c.mark(steps)
-    if long := too_long(steps, sources):
+    if long := too_long(steps, sources, limit(ends)):
         c.problems.append(long)
     if c.problems:
         return None, c.problems

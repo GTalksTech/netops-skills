@@ -325,7 +325,7 @@ def run(repo, inventory, folder, wanted, written, now):
                      **({"ssh_methods_today": e["ssh_methods_today"]} if f["use"] == "ssh" else {})} for e in ends]}
                     for m in methods],
                 "prove_with": {n: plancheck.proof_commands(platforms[covered[n]["platform"]], f["use"]) for n in sorted(names)},
-                "must_have": plancheck.must_have(f["use"], ends, DIRECT in methods, head["far_end"]), "length_limit": plancheck.LIMIT_TEXT,
+                "must_have": plancheck.must_have(f["use"], ends, DIRECT in methods, head["far_end"]), "length_limit": plancheck.limit_text(ends),
                 "platforms": {p: {"notes": catalog.notes_path(platforms[p]), "vendor_domains": platforms[p]["vendor_domains"]}
                               for p in sorted(here)},
                 "folders": {n: covered[n]["folder"] for n in sorted(names)}, "vendor_pages": pages.saved(),

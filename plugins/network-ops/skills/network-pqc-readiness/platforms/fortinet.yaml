@@ -53,7 +53,7 @@ older_methods:
   BIKE: '^set addke[1-7] .*(?<!\S)(bike-l[135]|1089|109[01])(?!\S)'
   HQC: '^set addke[1-7] .*(?<!\S)(hqc(128|192|256)|109[2-4])(?!\S)'
 change_plan:            # its keys are explained in cisco_ios.yaml
-  moves: '^(edit ("[^"]+"|\S+)|next|end)$'
+  moves: '^(edit ("[^"]+"|\S+)|next|end|execute ping \S+)$'
   # On by default in each phase 1 entry, and FortiOS show output hides defaults:
   # https://community.fortinet.com/fortigate-3/technical-tip-ikev1-and-ikev2-fragmentation-101671 (read 2026-12-24
   # with a web tool). append and unselect edit a FortiOS list in place (unverified)

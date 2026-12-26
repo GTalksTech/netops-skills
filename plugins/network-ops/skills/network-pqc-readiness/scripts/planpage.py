@@ -1,6 +1,6 @@
 # ============================================================
 # Script:       planpage.py
-# Purpose:      Write a checked change plan as one self-contained page, about two pages when printed:
+# Purpose:      Write a checked change plan as one self-contained page, two or three pages when printed:
 #               what to know first, then pre-check, action, post-check and rollback.
 # Author:       G Talks Tech
 # Notes:        Shows what plancheck.py and changeplan.py decided, and escapes every value. The page
@@ -79,7 +79,7 @@ def _box(rows):
 
 def _command(c):
     mark = f"<i>[{c['source']}]</i>" if c["source"] else ""
-    mark = mark or ("<i>from this skill</i>" if c["own"] else "")
+    mark = mark or ("<i>from this skill</i>" if c["own"] else "<i>from your saved config</i>" if c["before"] else "")
     return (f"<span><span class=c>{escape(c['text'])}</span>{mark}"
             + ("" if c["verified"] else "<i class=u>Unverified</i>") + "</span>")
 
@@ -96,8 +96,22 @@ def _step(s, n, ends):
     return out + (f"<p class=expect><strong>Expect:</strong> {escape(s['expect'])}</p>" if s["expect"] else "") + "</div></li>"
 
 
+def _excerpt(quote, command):
+    """The part of a long quote around the command it shows, so the reader sees the line that counts."""
+    if len(quote) <= MAX_QUOTE:
+        return quote
+    words, at = command.split(), -1
+    while words and at < 0:
+        at = quote.lower().find(" ".join(words).lower())
+        words.pop()
+    start = max(0, at - MAX_QUOTE // 3)
+    start = quote.rfind(" ", 0, start) + 1 if start else 0
+    part = quote[start:start + MAX_QUOTE]
+    return ("..." if start else "") + part + ("..." if start + MAX_QUOTE < len(quote) else "")
+
+
 def _source(s):
-    quote = s["quote"] if len(s["quote"]) <= MAX_QUOTE else s["quote"][:MAX_QUOTE - 3] + "..."
+    quote = _excerpt(s["quote"], s.get("shows") or "")
     how = "" if s["checked"] and not s["copy"] else f" Checked on {_copy_text(s['copy'])}. {' '.join(s['copy']['warnings'])}" \
         if s["checked"] else " Not checked: the page could not be opened."
     return f"<li>\"{escape(quote)}\" {_link(s['url'])}<strong>{escape(how.rstrip())}</strong></li>"

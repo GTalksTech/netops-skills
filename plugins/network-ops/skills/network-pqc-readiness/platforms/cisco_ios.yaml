@@ -42,7 +42,7 @@
 #     fragmentation: IKEv2 fragmentation, which ML-KEM needs. where: the saved file that shows it, or "vpn" for
 #                    the VPN's own lines. is_on, is_off: how a line reads that sets it. missing: what no line means.
 #                    turn_on, turn_off, check_with: the commands
-#     moves:         a line that only opens or closes a part of the config. It sets nothing, so a plan never marks it
+#     moves:         a line that sets nothing: it opens or closes a part of the config, or sends a ping. A plan never marks it
 #     ssh_list:      the older SSH methods a plan may not remove. saved: [{file, regex}] with what the device
 #                    offers now. command: a line that changes the list, with its verb and names
 name: Cisco IOS XE
@@ -82,7 +82,7 @@ controller_mode:
     this router is in controller mode (SD-WAN), where the saved running config may not hold every setting. What it does not
     show for VPN, TLS inspection and control connections could not be checked. show sdwan running-config shows the rest
 change_plan:
-  moves: '^(configure terminal|exit|end)$'
+  moves: '^(configure terminal|exit|end|ping \S+( source \S+)?)$'
   # https://www.cisco.com/c/en/us/td/docs/routers/ios-xe/security-vpn/security-vpn/m-pqc-ikev2.html and
   # https://www.cisco.com/c/en/us/td/docs/IIOT/routers/IR8140/software/b_ir8100-config-guide/m-post-quantum-cryptography.html
   # (read 2026-12-24 with a web tool) say to set it to 1400 bytes. Neither shows its "no" form or a command that

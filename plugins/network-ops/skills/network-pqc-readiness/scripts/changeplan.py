@@ -30,6 +30,7 @@ import pqcfolder
 import releases
 import vendorpages
 import vpnpairs
+import vpnpolicy
 from devicefacts.mask import mask
 from snapshotfiles import is_current, slug
 
@@ -284,6 +285,8 @@ def run(repo, inventory, folder, wanted, written, now):
     methods, worth = _methods(f, ends)
     head = {"key": key(f), "title": title(f, rep["use_titles"]), "use": f["use"], "status": f["status"],
             "date": now.date().isoformat(), "report_date": rep["date"], "warnings": _age_warnings(ends, rep, ages, now)}
+    if unused := (f.get("vpn") or {}).get("no_policy"):
+        head["warnings"].append(vpnpolicy.text([(e["device"], e["tunnel"]) for e in unused]))
     if not methods:
         body = _no_plan(f, ends, worth)
         path = planpage.write(folder / PLANS, head, planpage.no_plan(head, body))

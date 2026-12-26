@@ -403,6 +403,7 @@ class Vpns:
         return self._row(got, status, name, reject, vpn={
             "id": vid, "pair": sorted(e["id"] for e in ends) + ([peer] if peer else []),
             "mismatch": _no_common_size(ends, live) if edge else None,
+            "no_policy": [{"device": e["device"], "tunnel": e["tunnel"]} for e in ends if e["no_policy"] and not live],
             "known_as": self._known_as(ends, edge), "paired": paired, "far_end": far,
             "live": {p: {k: v[k] for k in ("method", "device")} for p, v in live.items()}, "live_pre_shared_key": key,
             "ends": [self._end_row(e, r) for e, r in zip(ends, results)],
@@ -418,7 +419,7 @@ class Vpns:
                "ppk": {"state": UNKNOWN, "line": None}, "peers": [], "names": []}
         row = self._row([got], self._status([got], far, None, False), got["name"], reject, vpn={
             "id": f"{device['name']}/{end['tunnel']} <-> unknown", "pair": [f"{device['name']}/{end['tunnel']}", "unknown"],
-            "known_as": [], "paired": None, "far_end": far, "live": {}, "live_pre_shared_key": None,
+            "known_as": [], "paired": None, "far_end": far, "no_policy": [], "live": {}, "live_pre_shared_key": None,
             "ends": [self._end_row(end, got)], "crosses": self._crosses([], [(device, f)], reject), "prove_with": [],
             "takes_any_peer": []})
         return row

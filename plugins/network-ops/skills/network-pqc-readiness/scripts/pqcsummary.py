@@ -25,6 +25,7 @@ import beforeupgrade
 import findings as fd
 import nextstep
 import pqcrank
+import vpnpolicy
 from nextstep import names
 
 TOP = 5
@@ -191,12 +192,13 @@ def _mismatch(f):
 
 
 def check_first(found, said):
-    """What has to be checked before the step of these findings, or None: settings that do not match, and what an upgrade
-    can take away. said: the devices whose upgrade was warned about already, which get one short line. Adds to it."""
+    """What has to be checked before the step of these findings, or None: a VPN that no firewall policy uses, settings
+    that do not match, and what an upgrade can take away. said: the devices whose upgrade was warned about already, which get one short line. Adds to it."""
     rows = {r["device"]: r for f in found for r in f.get("before_upgrade") or []}
     new, known = ([r for n, r in rows.items() if (n in said) == old] for old in (False, True))
     said.update(rows)
-    parts = nextstep.sentence(_mismatch(found[0])), beforeupgrade.text(new), beforeupgrade.again(known)
+    unused = [(e["device"], e["tunnel"]) for f in found for e in (f.get("vpn") or {}).get("no_policy") or []]
+    parts = vpnpolicy.text(unused), nextstep.sentence(_mismatch(found[0])), beforeupgrade.text(new), beforeupgrade.again(known)
     return " ".join(p for p in parts if p) or None
 
 

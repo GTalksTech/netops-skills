@@ -31,6 +31,7 @@ from pathlib import Path
 import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
 import devicefacts
 import topology
+import vpnpolicy
 from devicefacts.mask import mask
 from devicefacts.net import is_public
 from snapshotfiles import is_current, slug
@@ -66,10 +67,11 @@ def _phase(state, file=None, lines=(), why="", only_standard=True, fallback=Fals
 def _end(device, platform, tunnel, **more):
     """One end of a VPN. peers: far end addresses, names: far ends given as a host name, locals: this
     end's own outer addresses, dynamic: it takes any peer, outer: the interfaces its packets leave by, own:
-    the (file, line) pairs of its config, others: addresses that belong to the device's other VPNs."""
+    the (file, line) pairs of its config, others: addresses that belong to the device's other VPNs, no_policy: no firewall
+    policy uses it (vpnpolicy.py)."""
     e = {"device": device, "platform": platform, "tunnel": tunnel, "interface": None, "peers": [], "names": [],
          "locals": [], "dynamic": False, "outer": [], "own": set(), "others": set(), "inner": [], "remote_inner": None,
-         "ppk": {"state": UNKNOWN, "line": None}, **more}
+         "ppk": {"state": UNKNOWN, "line": None}, "no_policy": False, **more}
     far = ", ".join(e["peers"] + e["names"])
     return {**e, "id": f"{device}/{tunnel}", "name": f"{tunnel} to {far}" if far else f"{tunnel}, {ANY_PEER}"}
 
@@ -306,6 +308,7 @@ class _FortiGate:
         self.old = {k: re.compile(v, re.I) for k, v in platform["older_methods"].items()}
         self.show, self.folder = _read(folder, "show"), folder
         self.nics = {k: v for k, v in _entries(self.show, "system interface")}
+        self.policies = vpnpolicy.Policies(self.show)
 
     def _table(self, section):
         """(file, entries, whether defaults are hidden): the full output, else what 'show' holds."""
@@ -368,7 +371,8 @@ class _FortiGate:
                            phases={"first_exchange": first, "data_tunnel": second},
                            ppk={"state": state, "line": ppk and {"file": file, "line": ppk[0], "text": mask(ppk[1])}},
                            inner=[a for a in [_ip((_set(nic, "ip") or "").split(" ")[0])] if a],
-                           remote_inner=_ip((_set(nic, "remote-ip") or "").split(" ")[0]))
+                           remote_inner=_ip((_set(nic, "remote-ip") or "").split(" ")[0]),
+                           no_policy=self.policies.none_for(tunnel))
 
 
 READERS = {"cisco_ios": _Cisco, "fortinet": _FortiGate}

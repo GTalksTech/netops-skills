@@ -68,6 +68,7 @@ where 35 to 37 are ML-KEM and numbers from 1024 up are for private use.
   `set ppk-secret` in phase 1. `allow` lets a peer without it in, `require`
   does not (see Change plan). It came to FortiOS long before ML-KEM, so look up its own first release: search
   "post-quantum preshared key" with "RFC 8784".
+- A tunnel that no firewall policy uses does not come up. The script finds those and says so in `check_first`. Don't repeat it in `how`.
 - Agentless (SSL) VPN: `vpn ssl settings`. It is in use when `set status enable` and a
   `set source-interface` are there. `set status` is on by default, so read the full file. `set tls-groups`
   holds its key exchange groups. Some models lack this section. The script does not list it in `vpns`:

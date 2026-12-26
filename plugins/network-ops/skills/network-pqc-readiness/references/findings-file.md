@@ -153,7 +153,7 @@ the session uses a post-quantum pre-shared key. In this example `support` and
 In the report's JSON each VPN finding has a `vpn` block: `id` (its two ends, `device/tunnel <->
 device/tunnel`, with an address or `any peer` for an unknown end), `ends`, `paired`, `far_end`, `live`,
 `crosses`, `protected` (`yes`, `no` or `unknown`), `may_fall_back`, `mismatch` (what stops the two ends from agreeing, or
-null), `prove_with`, `stopgap` and
+null), `no_policy` (the FortiGate tunnels that no firewall policy uses, so they don't come up), `prove_with`, `stopgap` and
 `privacy`: `{"answer", "from"}`, whether its data must stay private for more than 5 years (`yes`, `no`,
 `not sure`, or null when nobody answered), and whether that came from the `inventory` or `this audit`.
 
@@ -196,7 +196,7 @@ What the second pass prints also has:
 |---|---|
 | `vpns` | Each VPN: `vpn` (its two ends), `today` (`Yes`, `Set up, not proven`, `Partly`, `No` or `Not known`) and `why`. |
 | `findings`, `certificates` | Not printed: they are in the `json` file of `report`. |
-| `top_five`, `after_those` | What to do, in order: `what`, `when`, `next_step`, `how` (`{"device", "how"}`), `check_first`, `why`, `source_not_opened`, `status` and the `keys` of its findings. `check_first` says when the two ends of a VPN do not match, and when an upgrade can take SSL VPN away from a FortiGate: in full at the first item for that device, short at the next. The same step for the same use on several devices, or for several VPNs on one platform, is one item, and all missing output is one item. `more_to_do` counts `after_those`. Certificates and host keys are in neither. |
+| `top_five`, `after_those` | What to do, in order: `what`, `when`, `next_step`, `how` (`{"device", "how"}`), `check_first`, `why`, `source_not_opened`, `status` and the `keys` of its findings. `check_first` says when no firewall policy uses a FortiGate VPN, when the two ends of a VPN do not match, and when an upgrade can take SSL VPN away from a FortiGate: in full at the first item for that device, short at the next. The same step for the same use on several devices, or for several VPNs on one platform, is one item, and all missing output is one item. `more_to_do` counts `after_those`. Certificates and host keys are in neither. |
 | `to_collect` | Each device with uses that wait for output: `uses` and `settle_with`. |
 
 ## support: three parts

@@ -51,6 +51,7 @@ def test_a_gre_tunnel_over_the_internet_is_the_first_thing_to_do(run):
     assert "Not encrypted" in text and "No VPN was found" not in text and f"tunnel destination {B}" in text
     row = lab.sheet(got)[0]
     assert (row["Status"], row["Devices"], row["Name"]) == ("Not encrypted", f"{HQ} and {BRANCH}", "Tunnel0") and "no IPsec" in row["Why it has this place"]
+    assert row["Check first"] == first["check_first"]
 
 
 @pytest.mark.parametrize("line", [" shutdown\n", " tunnel protection ipsec profile IPS\n", " tunnel mode sdwan\n"])

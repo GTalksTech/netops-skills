@@ -145,7 +145,7 @@ def _tunnel_rows(rep):
     """The tunnels with no encryption at all. They have no rank: nobody needs a quantum computer to read them."""
     return [{"Status": NOT_ENCRYPTED, "Use of encryption": "None: a tunnel with no IPsec", "Devices": t["between"],
              "Name": ", ".join(dict.fromkeys(x.split(" ", 1)[1] for x in t["tunnels"])), "What to do next": t["next_step"],
-             "Why it has this place": t["why"], "Proof": _lines(map(_line, t["lines"])),
+             "Check first": None if t["mapped"] else say.LICENSE, "Why it has this place": t["why"], "Proof": _lines(map(_line, t["lines"])),
              "Crosses the internet or a carrier": t["crosses"]} for t in rep["plain_tunnels"]]
 
 

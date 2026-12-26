@@ -109,6 +109,8 @@ def _vpns_in_short(checked):
 ENCRYPT = ("Put IPsec with IKEv2 on it now, at both ends. Do not wait for ML-KEM: turn that on too when both ends run a release that "
            "has it.")
 
+LICENSE = "Check that the model and the license of each end allow IPsec."
+
 
 def plain_tunnels(network, covered):
     """One row for each tunnel with no IPsec of its own and an end on a covered device: {between, tunnels, crosses, why,
@@ -144,7 +146,7 @@ def _encrypt(plain):
     return {"what": f"Encrypt the tunnel between {open_[0]['between']}" if not many else
             f"Encrypt {len(open_)} tunnels: {names(['between ' + t['between'] for t in open_])}", "status": None, "when": nextstep.NOW,
             "next_step": ENCRYPT.replace(" on it ", " on them ").replace("both ends", "both ends of each", 1) if many else ENCRYPT, "how": [],
-            "check_first": "Check that the model and the license of each end allow IPsec.", "source_not_opened": False,
+            "check_first": LICENSE, "source_not_opened": False,
             "why": f"{'They cross' if many else 'It crosses'} the internet or a carrier with no encryption at all. Anyone on the path can "
             "read the traffic today, so this comes before any quantum risk.", "keys": [], "findings": [],
             "lines": [r for t in open_ for r in t["lines"]]}

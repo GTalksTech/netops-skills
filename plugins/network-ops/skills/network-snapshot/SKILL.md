@@ -75,7 +75,8 @@ to `<repo>/.snapshot/last-report.json`.
 user said yes to that exact list (network-vuln-scan writes the file and starts it; never write one
 yourself). Every command is checked like a profile command (show, get or display, no pipe that
 writes) and a refused one is never sent. The output is saved and committed like a profile
-command's; its report goes to `.snapshot/last-asked-report.json`, not `last-report.json`.
+command's, except VPN status, which stays out of git with the device state. Its report goes to
+`.snapshot/last-asked-report.json`, not `last-report.json`.
 The next full snapshot removes that file again (`retired_files`) unless the command was added to
 the device's profile, so asked output never goes stale in the repo.
 

@@ -65,3 +65,25 @@ def test_a_plain_read_passes_the_read_only_rule(cmd):
 def test_anything_else_is_refused_by_the_read_only_rule(cmd):
     with pytest.raises(ValueError):
         snapshotfiles.check_command(cmd)
+
+
+def test_a_file_of_a_refused_command_is_not_current_until_it_runs_again(tmp_path):
+    import json
+    folder = tmp_path / "hq" / "fw-01"
+    folder.mkdir(parents=True)
+    file = folder / "show-version.txt"
+    assert not snapshotfiles.is_current(file)
+    file.write_text("old\n", encoding="utf-8")
+    assert snapshotfiles.is_current(file)               # no report: nothing says otherwise
+    state = tmp_path / ".snapshot"
+    state.mkdir()
+
+    def report(name, **doc):
+        (state / name).write_text(json.dumps(doc), encoding="utf-8")
+    report("last-report.json", taken="2026-12-23 08:00", unsupported_commands={"fw-01": ["show version"]})
+    assert not snapshotfiles.is_current(file)
+    asked = {"fw-01": [{"command": "show version", "file": "show-version.txt"}]}
+    report("last-asked-report.json", taken="2026-12-23T07:00:00", saved=asked)
+    assert not snapshotfiles.is_current(file)           # it ran before the refusal
+    report("last-asked-report.json", taken="2026-12-23T09:00:00", saved=asked)
+    assert snapshotfiles.is_current(file)

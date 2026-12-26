@@ -22,20 +22,33 @@ refused at privilege 5 unless the account is allowed it).
 **Device state (not diffed):** ARP globally and per VRF, IPv6 neighbors, MAC address table, DHCP
 server and snooping bindings, device-tracking (Catalyst 9000), 802.1X / MAB sessions, full
 `show interfaces` (MAC, MTU, speed), PoE, BGP neighbor detail, OSPF neighbor detail and LSDB,
-crypto sessions, NHRP, NAT translations, multicast routes and PIM neighbors, VXLAN peers,
-listening UDP ports.
+crypto sessions, the detailed IKEv2 and IPsec status where crypto is configured, NHRP, NAT
+translations, multicast routes and PIM neighbors, VXLAN peers, listening UDP ports.
 
 **Only with `--full`:** OSPF router LSAs, MPLS LDP neighbors, IKEv1 / IKEv2 / IPsec SAs and DMVPN.
-At privilege 5 the crypto SA commands were refused in the lab; they may need privilege 15.
+At privilege 5 the crypto SA commands were refused in the lab; they may need privilege 15. The
+detailed forms were not tried there.
 
 Commands for a feature the config does not use are skipped (`when:` in the profile), so a router
 does not run DHCP snooping and a switch without BGP does not run BGP detail.
 
 ## Fortinet FortiGate (lab-tested)
 
-**Committed:** the full configuration (`show`), system status, hardware, interfaces (physical
-and every logical interface), HA, DNS, NTP, routing table (all VRFs), IPv6 routes, OSPF and BGP,
-policy routes, FortiGuard status, VRRP, managed FortiSwitches and FortiAPs.
+**Committed:** the configuration (`show`, which leaves out settings at their default), and these sections with their
+defaults shown (`show full-configuration ...`, secret values hidden; not yet run on the lab FortiGate):
+- IPsec and SSL VPN, the SSL VPN web portals.
+- `system global`, `ssh-config`, `interface`, `snmp user`, `ntp`, `central-management`, `csf` (Security Fabric) and `ha`.
+- Routing: `ospf`, `ospf6`, `bgp`, `rip` and `isis`.
+- FortiAP profiles, Wi-Fi networks (`vap`) and the 802.1X policies of managed switches.
+- Log and login servers: syslog, FortiAnalyzer, RADIUS, LDAP and TACACS+.
+- Firewall policies, proxy policies, inspection profiles and profile groups. The policy table can be tens of thousands of lines.
+
+A model or release without a section rejects the command: it is in `unsupported_commands`, no file is written and the rest
+of the snapshot goes on. An account that may not read a section gets an error or nothing: see network-setup's
+`references/accounts.md` for the admin profile.
+
+Also committed: system status, hardware, interfaces (physical and every logical interface), HA, DNS,
+NTP, routing table (all VRFs), IPv6 routes, OSPF and BGP, policy routes, FortiGuard status, VRRP, managed FortiSwitches and FortiAPs.
 
 **Device state:** ARP, IPsec tunnel summary, OSPF database, transceivers (hardware only).
 **Only with `--full`:** the routing table database (every route, selected or not).

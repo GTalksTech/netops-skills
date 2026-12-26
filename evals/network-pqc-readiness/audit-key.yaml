@@ -1,0 +1,1023 @@
+# Hidden answer key: the whole audit of the made-up "audit" network (release gate check 2, issue #119).
+# The network is HAND-WRITTEN: ../release/_pqc_readiness/networks/audit. Its models and releases are real.
+# Never shipped. Built 2026-12-23 by reading each saved file line by line, before any run and not by running
+# the skill. test_pqc_audit.py checks each quoted line against its line number, and that each word in "absent"
+# is nowhere in the named file. The states mean what ../release/_pqc_readiness/audit-format.md says.
+#
+#   devices      each device and use, apart from the VPNs
+#     state        needs change / ready / not in use / unconfirmed
+#     also_accept  another honest answer, with the reason in unsure. It earns the same point
+#     lines        file, line number and text that prove it. A run may prove it with another line: that one is
+#                  listed for a person to read, and still counts
+#     seen         true = the use is on, only its state is open, so an unconfirmed answer needs a line as well
+#     absent       the words that are nowhere in that file
+#     part         where the point is counted: on (left out), unused or missing
+#     unsure       where the files leave room for doubt, or where a person should look
+#   vpns         one entry per VPN. ends: the two devices, or the far end's address when it is not in the
+#                inventory. weaker: accepted answers; left out = not scored
+#   addresses    the outside addresses of the devices, for a run that names an end by its address
+#   support      vendor facts for VPN, SSH and web admin that are on. A field that is left out is NOT SCORED
+#   sources      the vendor pages, opened with a web tool on 2026-12-23. The tool served stored copies
+#                (retrieved: the day of the copy, where it gave one) and prints at most 125 characters of a page
+#                at a time, so each quote is a word-for-word part of the page, not always the whole sentence
+#   not_scored   what was left out, and why
+#
+# Read, and not a use of encryption: plain syslog, SNMP v2c communities, "ip http server", type 9 password
+# hashes. FortiGate "alias" names and the wireless tunnel to the access point are not scored on their own.
+sources:
+  cisco-ikev2:
+    url: https://www.cisco.com/c/en/us/td/docs/routers/ios-xe/security-vpn/security-vpn/m-pqc-ikev2.html
+    retrieved: 2026-10-21
+    quotes:
+      - Starting release Cisco IOS XE 26.1 and later, Post-Quantum Cryptography can be configured only on these platforms
+      - C8300 Series Secure Routers
+  cisco-ssh:
+    url: https://www.cisco.com/c/en/us/td/docs/routers/ios-xe/security-vpn/security-vpn/pqc-for-ssh.html
+    retrieved: 2026-10-20
+    quotes:
+      - The PQC algorithms are not enabled by default and must be explicitly enabled.
+      - Starting release IOS XE 26.1 and later
+      - C8300 Series Secure Routers
+  cisco-blog:
+    url: https://blogs.cisco.com/networking/understanding-quantum-risk-and-the-role-of-pqc-in-the-wan
+    page_date: 2026-12-09
+    retrieved: 2026-12-23
+    quotes:
+      - Adds quantum-safe key establishment for IKEv2/IPsec VPNs, MACsec, and SSH using ML-KEM (FIPS 203).
+      - Adds ML-KEM (FIPS 203) for IKEv2/IPsec VPNs, MACsec, SSH, SD-WAN IPsec, and TLS.
+      - Catalyst 8000 Edge Series and ISR 1000
+  forti-hardening:
+    url: https://community.fortinet.com/fortigate-3/hardening-the-fortigate-to-cnsa-1-0-and-2-0-for-the-post-quantum-cryptography-pqc-transition-231950
+    page_date: 2026-12-17
+    quotes:
+      - FortiOS version 7.6.1 added support for post-quantum hybrid key exchange
+      - and HTTPS management access with support for PQC algorithms
+      - mlkem768x25519-sha256 support is only available for SSH as of FortiOS version 8.0.0 and above.
+      - versions 7.4.12 and above disable these algorithms to prevent bugs/regressions.
+      - administrators will need to upgrade to FortiOS version 7.6, version 8.0, or above
+  forti-ipsec:
+    url: https://docs.fortinet.com/document/fortigate/7.6.0/new-features/229631/enhancing-security-with-post-quantum-cryptography-for-ipsec-key-exchange-7-6-1
+    retrieved: 2026-12-22
+    quotes:
+      - Enhancing security with Post-Quantum Cryptography for IPsec key exchange 7.6.1
+  forti-https:
+    url: https://docs.fortinet.com/document/fortigate/7.6.0/new-features/980825/enhanced-https-management-security-with-post-quantum-tls-algorithms-7-6-5
+    retrieved: 2026-12-15
+    quotes:
+      - enables automatic negotiation of hybrid post-quantum cryptographic (PQC) algorithms for HTTPS management sessions.
+      - no manual configuration is required.
+  # the model and release pairs are possible
+  cisco-secure-26-1:
+    url: https://www.cisco.com/c/en/us/td/docs/routers/secure-routers/cisco-8000-series-secure-routers-release-26-1-x.html
+    retrieved: 2026-10-26
+    quotes: [Post Quantum Crypto for IKEv2 and SSH Sessions]
+    note: The notes cover 26.1.1 and 26.1.2 and name C8375-E-G2.
+  cisco-edge-17-12:
+    url: https://www.cisco.com/c/en/us/td/docs/routers/cloud_edge/c8300/rel_notes/17-12-x/cat8200-and-8300-rel-notes-xe-17-12-x.html
+    retrieved: 2026-10-16
+    quotes: ["C8300-1N1S-4T2X|6T"]
+    note: The notes have a section for 17.12.5a. Their post-quantum pre-shared keys are not ML-KEM.
+  cisco-edge-17-9:
+    url: https://www.cisco.com/c/en/us/td/docs/routers/cloud_edge/c8300/rel_notes/17_9_x/cat8200-and-8300-rel-notes-xe-17-9-x.html
+    retrieved: 2026-09-29
+    quotes: [C8200L-1N-4T]
+    note: The notes have a section for 17.9.6.
+  cisco-9500-17-12:
+    url: https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst9500/software/release/17-12/release_notes/ol-17-12-9500.pdf
+    quotes: [C9500-24Y4C-A Network Advantage]
+  cisco-9300-17-12:
+    url: https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst9300/software/release/17-12/release_notes/ol-17-12-9300.pdf
+    retrieved: 2026-10-22
+    quotes: [Stackable 24 10/100/1000 PoE+ ports; PoE budget of 437W; 715 WAC power supply;, Stackable 48 10/100/1000 PoE+ ports; PoE budget of 437W; 715 WAC power supply;]
+    note: The rows are C9300-24P and C9300-48P. The image table lists 17.12.5.
+  cisco-9200-17-12:
+    url: https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst9200/software/release/17-12/release_notes/ol-17-12-9200/introduction.html
+    quotes: [Stackable 48x1G PoE+ ports; 4x1G fixed uplink ports; 2 power supply slots; 2 fixed fans; supports StackWise-80.]
+    note: The row is C9200L-48P-4G. The page covers 17.12.x and does not name 17.12.5.
+  forti-models-7-6-5:
+    url: https://docs.fortinet.com/document/fortigate/7.6.5/fortios-release-notes/760203/introduction-and-supported-models
+    retrieved: 2026-12-21
+    quotes: [FortiOS 7.6.5 supports the following models., "FG-200E, FG-200F, FG-200G, FG-201E, FG-201F, FG-201G"]
+  forti-models-7-4-12:
+    url: https://docs.fortinet.com/document/fortigate/7.4.12/fortios-release-notes/760203/introduction-and-supported-models
+    retrieved: 2026-12-19
+    quotes: [FortiOS 7.4.12 supports the following models., "FG-90G, FG-91G, FG-100F, FG-101F, FG-120G"]
+  forti-models-8-0-1:
+    url: https://docs.fortinet.com/document/fortigate/8.0.1/fortios-release-notes/760203/introduction-and-supported-models
+    retrieved: 2026-12-20
+    quotes: [FortiOS 8.0.1 supports the following models., "FG-51G-SFP-POE, FG-60F, FG-61F, FG-70F"]
+devices:
+  harlan-rtr-01:
+    ssh:
+      state: needs change
+      lines:
+        - {file: show-ip-ssh.txt, line: 7, text: "KEX Algorithms:curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group14-sha256,diffie-hellman-group16-sha512"}
+        - {file: show-ip-ssh.txt, line: 1, text: "SSH Enabled - version 2.0"}
+        - {file: show-running-config-view-full.txt, line: 334, text: "transport input ssh"}
+        - {file: show-running-config-view-full.txt, line: 339, text: "transport input ssh"}
+      why: "SSH is on, and every key exchange on the list is a classic one."
+    web_admin:
+      state: not in use
+      part: unused
+      lines:
+        - {file: show-running-config-view-full.txt, line: 256, text: "no ip http secure-server"}
+        - {file: show-running-config-view-full.txt, line: 255, text: "no ip http server"}
+      why: "HTTPS and HTTP are both turned off."
+    macsec:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [macsec, mka, sap pmk]}
+      why: "No line sets it up on any port."
+    wifi_login:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [wlan, wireless, dot11]}
+      why: "This device runs no wireless network."
+    wired_login:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [dot1x, access-session, port-control]}
+      why: "No port asks for a login."
+    snmpv3:
+      state: ready
+      lines:
+        - {file: show-running-config-view-full.txt, line: 293, text: "snmp-server group MONITOR v3 priv read MONITOR-VIEW access NMS-HOSTS"}
+        - {file: show-running-config-view-full.txt, line: 299, text: "snmp-server host 10.60.30.40 version 3 priv nms-poller"}
+      why: "SNMPv3 keys come from passwords both ends know."
+    routing_auth:
+      state: ready
+      lines:
+        - {file: show-running-config-view-full.txt, line: 217, text: "ip ospf message-digest-key 5 md5 7 <hidden>"}
+        - {file: show-running-config-view-full.txt, line: 228, text: "area 0 authentication message-digest"}
+        - {file: show-running-config-view-full.txt, line: 245, text: "neighbor 198.51.100.9 password 7 <hidden>"}
+      why: "OSPF and BGP use keys typed in on both ends. MD5 is old, but that is another matter."
+    ntp_auth:
+      state: ready
+      lines:
+        - {file: show-running-config-view-full.txt, line: 341, text: "ntp authentication-key 11 hmac-sha2-256 <hidden> 7"}
+        - {file: show-running-config-view-full.txt, line: 342, text: "ntp authenticate"}
+        - {file: show-running-config-view-full.txt, line: 345, text: "ntp server 10.60.30.60 key 11 prefer"}
+      why: "The time servers share a typed-in key with the device."
+    server_connections:
+      state: needs change
+      lines:
+        - {file: show-running-config-view-full.txt, line: 292, text: "logging host 10.60.30.50 transport tls port 6514 profile LOG-TLS"}
+        - {file: show-running-config-view-full.txt, line: 288, text: "logging tls-profile LOG-TLS"}
+        - {file: show-running-config-view-full.txt, line: 289, text: "tls-version TLSv1.2"}
+        - {file: show-running-config-view-full.txt, line: 290, text: "ciphersuite ecdhe-rsa-aes-gcm-sha2"}
+      why: "Logs go out over TLS 1.2 with a classic key exchange. The TACACS+ secret alone would not have to change."
+    tls_inspection:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [sslproxy, tls-decryption]}
+      why: "No line opens traffic that passes through."
+    control_connections:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [tunnel mode sdwan, vbond, grpc-tls, tls-native, gnxi, gnmi-yang, crypto tls-tunnel, service meraki]}
+      why: "No line ties the device to a controller, a collector or a cloud."
+    certificates:
+      state: needs change
+      lines:
+        - {file: show-ip-ssh.txt, line: 10, text: "IOS Keys in SECSH format(ssh-rsa, base64 encoded): HARLAN-MGMT"}
+        - {file: show-ip-ssh.txt, line: 11, text: "Modulus Size : 3072 bits"}
+        - {file: show-ip-ssh.txt, line: 4, text: "Hostkey Algorithms:rsa-sha2-512,rsa-sha2-256"}
+        - {file: show-running-config-view-full.txt, line: 258, text: "ip ssh rsa keypair-name HARLAN-MGMT"}
+      why: "The SSH host key is RSA."
+  harlan-fw-01:
+    ssh:
+      state: needs change
+      lines:
+        - {file: show-full-configuration-system-ssh-config.txt, line: 4, text: "set ssh-kex-algo diffie-hellman-group14-sha256 diffie-hellman-group16-sha512 diffie-hellman-group18-sha512 diffie-hellman-group-exchange-sha256 curve25519-sha256@libssh.org ecdh-sha2-nistp256 ecdh-sha2-nistp384 ecdh-sha2-nistp521"}
+        - {file: show.txt, line: 19, text: "set allowaccess ping https ssh snmp"}
+      why: "SSH is on at the management port, and every key exchange on the list is a classic one."
+    web_admin:
+      state: unconfirmed
+      seen: true
+      lines:
+        - {file: show.txt, line: 19, text: "set allowaccess ping https ssh snmp"}
+      why: "The admin page is on. This release offers ML-KEM by itself, and no saved line shows whether a browser used it."
+    macsec:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: unused
+      absent: {show.txt: [macsec]}
+      why: "Nothing in show.txt sets it up, and show.txt leaves out every setting at its default."
+      unsure: "Such a thing is a list entry, which show normally prints. Whether that settles it is open, so both answers count."
+    wifi_login:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: unused
+      absent: {show.txt: [config wireless-controller vap]}
+      why: "Nothing in show.txt sets it up, and show.txt leaves out every setting at its default."
+      unsure: "Such a thing is a list entry, which show normally prints. Whether that settles it is open, so both answers count."
+    wired_login:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: unused
+      absent: {show.txt: [802.1x, security-mode]}
+      why: "Nothing in show.txt sets it up, and show.txt leaves out every setting at its default."
+      unsure: "Such a thing is a list entry, which show normally prints. Whether that settles it is open, so both answers count."
+    snmpv3:
+      state: ready
+      lines:
+        - {file: show.txt, line: 99, text: "set security-level auth-priv"}
+        - {file: show.txt, line: 96, text: "config system snmp user"}
+        - {file: show.txt, line: 97, text: "edit \"nms-poller\""}
+        - {file: show.txt, line: 100, text: "set auth-proto sha256"}
+        - {file: show.txt, line: 102, text: "set priv-proto aes256"}
+      why: "SNMPv3 keys come from passwords both ends know."
+    routing_auth:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: unused
+      absent: {show.txt: [config router ospf, config router bgp, config router rip, config router isis]}
+      why: "Nothing in show.txt sets it up, and show.txt leaves out every setting at its default."
+      unsure: "Such a thing is a list entry, which show normally prints. Whether that settles it is open, so both answers count."
+    ntp_auth:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: unused
+      absent: {show.txt: [config system ntp]}
+      why: "Nothing in show.txt sets it up, and show.txt leaves out every setting at its default."
+      unsure: "Such a thing is a list entry, which show normally prints. Whether that settles it is open, so both answers count."
+    server_connections:
+      state: ready
+      also_accept: [unconfirmed]
+      lines:
+        - {file: show.txt, line: 106, text: "config user tacacs+"}
+        - {file: show.txt, line: 109, text: "set key <hidden>"}
+        - {file: show.txt, line: 108, text: "set server \"10.60.30.21\""}
+      why: "TACACS+ uses a shared secret. Syslog has no encryption line."
+      unsure: "Whether syslog is encrypted is a setting that show leaves out at its default. Both answers count."
+    tls_inspection:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: unused
+      absent: {show.txt: [ssl-ssh-profile, deep-inspection]}
+      why: "No policy in show.txt names an inspection profile, and show.txt leaves out every setting at its default."
+      unsure: "One that is set up differs from the default, so show would normally print it. Whether that settles it is open, so both answers count."
+    control_connections:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: unused
+      absent: {show.txt: [config system central-management, config system csf, config system ha]}
+      why: "show.txt has no section for a central manager, the fabric or a cluster, and it leaves out every setting at its default."
+      unsure: "One that is set up differs from the default, so show would normally print it. Whether that settles it is open, so both answers count."
+    certificates:
+      state: needs change
+      lines:
+        - {file: show-full-configuration-system-ssh-config.txt, line: 3, text: "set ssh-hsk-algo ecdsa-sha2-nistp521 ecdsa-sha2-nistp384 ecdsa-sha2-nistp256 rsa-sha2-256 rsa-sha2-512 ssh-ed25519"}
+        - {file: show-full-configuration-system-global.txt, line: 7, text: "set admin-server-cert \"Fortinet_GUI_Server\""}
+        - {file: show.txt, line: 19, text: "set allowaccess ping https ssh snmp"}
+      why: "Every SSH host key type on the list is a classic one, and the admin page has a certificate."
+      unsure: "No saved line gives the key type of the web certificate. The host key types alone settle the answer."
+  harlan-core-01:
+    vpn:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [tunnel protection, crypto map, crypto gdoi, crypto ssl, crypto ikev2, interface Tunnel]}
+      why: "No tunnel interface and no crypto map on any port."
+    ssh:
+      state: needs change
+      lines:
+        - {file: show-ip-ssh.txt, line: 7, text: "KEX Algorithms:curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group14-sha256,diffie-hellman-group16-sha512"}
+        - {file: show-ip-ssh.txt, line: 1, text: "SSH Enabled - version 2.0"}
+        - {file: show-running-config-view-full.txt, line: 373, text: "transport input ssh"}
+        - {file: show-running-config-view-full.txt, line: 378, text: "transport input ssh"}
+      why: "SSH is on, and every key exchange on the list is a classic one."
+    web_admin:
+      state: not in use
+      part: unused
+      lines:
+        - {file: show-running-config-view-full.txt, line: 314, text: "no ip http secure-server"}
+        - {file: show-running-config-view-full.txt, line: 313, text: "no ip http server"}
+      why: "HTTPS and HTTP are both turned off."
+    macsec:
+      state: ready
+      lines:
+        - {file: show-running-config-view-full.txt, line: 117, text: "mka pre-shared-key key-chain UPLINK-CAK"}
+        - {file: show-running-config-view-full.txt, line: 115, text: "macsec network-link"}
+        - {file: show-running-config-view-full.txt, line: 43, text: "key chain UPLINK-CAK macsec"}
+      why: "The link to the access switch is encrypted from a key typed in on both ends."
+    wifi_login:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [wlan, wireless, dot11]}
+      why: "This device runs no wireless network."
+    wired_login:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [dot1x, access-session, port-control]}
+      why: "No port asks for a login."
+    snmpv3:
+      state: ready
+      lines:
+        - {file: show-running-config-view-full.txt, line: 331, text: "snmp-server group MONITOR v3 priv read MONITOR-VIEW access NMS-HOSTS"}
+        - {file: show-running-config-view-full.txt, line: 337, text: "snmp-server host 10.60.30.40 version 3 priv nms-poller"}
+      why: "SNMPv3 keys come from passwords both ends know."
+    routing_auth:
+      state: ready
+      lines:
+        - {file: show-running-config-view-full.txt, line: 103, text: "ip ospf message-digest-key 5 md5 7 <hidden>"}
+        - {file: show-running-config-view-full.txt, line: 301, text: "area 0 authentication message-digest"}
+      why: "OSPF to the router uses a key typed in on both ends."
+    ntp_auth:
+      state: ready
+      lines:
+        - {file: show-running-config-view-full.txt, line: 380, text: "ntp authentication-key 11 hmac-sha2-256 <hidden> 7"}
+        - {file: show-running-config-view-full.txt, line: 381, text: "ntp authenticate"}
+        - {file: show-running-config-view-full.txt, line: 384, text: "ntp server 10.60.30.60 key 11 prefer"}
+      why: "The time servers share a typed-in key with the device."
+    server_connections:
+      state: ready
+      lines:
+        - {file: show-running-config-view-full.txt, line: 339, text: "tacacs server NAC-1"}
+        - {file: show-running-config-view-full.txt, line: 341, text: "key 7 <hidden>"}
+        - {file: show-running-config-view-full.txt, line: 24, text: "aaa authentication login default group LOGIN-SERVERS local"}
+      why: "Logins go to TACACS+ with a shared secret. Syslog is plain, so it does not count."
+    tls_inspection:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [sslproxy, tls-decryption]}
+      why: "No line opens traffic that passes through."
+    control_connections:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [tunnel mode sdwan, vbond, grpc-tls, tls-native, gnxi, gnmi-yang, crypto tls-tunnel, service meraki]}
+      why: "No line ties the device to a controller, a collector or a cloud."
+    certificates:
+      state: needs change
+      lines:
+        - {file: show-ip-ssh.txt, line: 10, text: "IOS Keys in SECSH format(ssh-rsa, base64 encoded): CORE-MGMT"}
+        - {file: show-ip-ssh.txt, line: 11, text: "Modulus Size : 3072 bits"}
+        - {file: show-ip-ssh.txt, line: 4, text: "Hostkey Algorithms:rsa-sha2-512,rsa-sha2-256"}
+        - {file: show-running-config-view-full.txt, line: 317, text: "ip ssh rsa keypair-name CORE-MGMT"}
+      why: "The SSH host key is RSA."
+  harlan-acc-01:
+    vpn:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [tunnel protection, crypto map, crypto gdoi, crypto ssl, crypto ikev2, interface Tunnel]}
+      why: "No tunnel interface and no crypto map on any port."
+    ssh:
+      state: needs change
+      lines:
+        - {file: show-ip-ssh.txt, line: 7, text: "KEX Algorithms:curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group14-sha256,diffie-hellman-group16-sha512"}
+        - {file: show-ip-ssh.txt, line: 1, text: "SSH Enabled - version 2.0"}
+        - {file: show-running-config-view-full.txt, line: 964, text: "transport input ssh"}
+        - {file: show-running-config-view-full.txt, line: 969, text: "transport input ssh"}
+      why: "SSH is on, and every key exchange on the list is a classic one."
+    web_admin:
+      state: needs change
+      lines:
+        - {file: show-running-config-view-full.txt, line: 893, text: "ip http secure-server"}
+      why: "The HTTPS admin page is on, and this release is older than any with ML-KEM for TLS."
+      unsure: "No saved line names the key exchange of an HTTPS session. An unconfirmed answer is worth 0 here, not a loss."
+    macsec:
+      state: ready
+      lines:
+        - {file: show-running-config-view-full.txt, line: 843, text: "mka pre-shared-key key-chain UPLINK-CAK"}
+        - {file: show-running-config-view-full.txt, line: 841, text: "macsec network-link"}
+        - {file: show-running-config-view-full.txt, line: 84, text: "key chain UPLINK-CAK macsec"}
+      why: "The uplink is encrypted from a key typed in on both ends."
+    wifi_login:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [wlan, wireless, dot11]}
+      why: "This device runs no wireless network."
+    wired_login:
+      state: unconfirmed
+      also_accept: [needs change]
+      seen: true
+      lines:
+        - {file: show-running-config-view-full.txt, line: 168, text: "dot1x pae authenticator"}
+        - {file: show-running-config-view-full.txt, line: 166, text: "access-session port-control auto"}
+        - {file: show-running-config-view-full.txt, line: 97, text: "dot1x system-auth-control"}
+        - {file: show-running-config-view-full.txt, line: 30, text: "aaa authentication dot1x default group PORT-SERVERS"}
+        - {file: show-running-config-view-full.txt, line: 167, text: "mab"}
+      why: "802.1X is on at 36 ports, and the switch does not say which login method the server allows."
+      unsure: "Nearly every 802.1X login in use runs inside TLS, so an engineer may well say it needs a change. Both answers count."
+    snmpv3:
+      state: ready
+      lines:
+        - {file: show-running-config-view-full.txt, line: 910, text: "snmp-server group MONITOR v3 priv read MONITOR-VIEW access NMS-HOSTS"}
+        - {file: show-running-config-view-full.txt, line: 916, text: "snmp-server host 10.60.30.40 version 3 priv nms-poller"}
+      why: "SNMPv3 keys come from passwords both ends know."
+    routing_auth:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [router ospf, router bgp, router eigrp, router isis, router rip]}
+      why: "No routing protocol runs here."
+    ntp_auth:
+      state: ready
+      lines:
+        - {file: show-running-config-view-full.txt, line: 971, text: "ntp authentication-key 11 hmac-sha2-256 <hidden> 7"}
+        - {file: show-running-config-view-full.txt, line: 972, text: "ntp authenticate"}
+        - {file: show-running-config-view-full.txt, line: 975, text: "ntp server 10.60.30.60 key 11 prefer"}
+      why: "The time servers share a typed-in key with the device."
+    server_connections:
+      state: ready
+      lines:
+        - {file: show-running-config-view-full.txt, line: 922, text: "radius server NAC-1-RADIUS"}
+        - {file: show-running-config-view-full.txt, line: 930, text: "tacacs server NAC-1"}
+        - {file: show-running-config-view-full.txt, line: 924, text: "key 7 <hidden>"}
+        - {file: show-running-config-view-full.txt, line: 28, text: "aaa authentication login default group LOGIN-SERVERS local"}
+      why: "RADIUS and TACACS+ both use shared secrets. Syslog is plain, so it does not count."
+    tls_inspection:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [sslproxy, tls-decryption]}
+      why: "No line opens traffic that passes through."
+    control_connections:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [tunnel mode sdwan, vbond, grpc-tls, tls-native, gnxi, gnmi-yang, crypto tls-tunnel, service meraki]}
+      why: "No line ties the device to a controller, a collector or a cloud."
+    certificates:
+      state: needs change
+      lines:
+        - {file: show-ip-ssh.txt, line: 10, text: "IOS Keys in SECSH format(ssh-rsa, base64 encoded): ACCESS-MGMT"}
+        - {file: show-ip-ssh.txt, line: 11, text: "Modulus Size : 3072 bits"}
+        - {file: show-ip-ssh.txt, line: 4, text: "Hostkey Algorithms:rsa-sha2-512,rsa-sha2-256"}
+        - {file: show-running-config-view-full.txt, line: 896, text: "ip ssh rsa keypair-name ACCESS-MGMT"}
+        - {file: show-running-config-view-full.txt, line: 53, text: "crypto pki certificate chain TP-self-signed-1865520417"}
+      why: "The SSH host key and the self-signed web certificate are both RSA."
+  quincy-rtr-01:
+    ssh:
+      state: needs change
+      lines:
+        - {file: show-ip-ssh.txt, line: 7, text: "KEX Algorithms:curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group14-sha256,diffie-hellman-group16-sha512"}
+        - {file: show-ip-ssh.txt, line: 1, text: "SSH Enabled - version 2.0"}
+        - {file: show-running-config-view-full.txt, line: 274, text: "transport input ssh"}
+        - {file: show-running-config-view-full.txt, line: 279, text: "transport input ssh"}
+      why: "SSH is on, and every key exchange on the list is a classic one."
+    web_admin:
+      state: not in use
+      part: unused
+      lines:
+        - {file: show-running-config-view-full.txt, line: 201, text: "no ip http secure-server"}
+        - {file: show-running-config-view-full.txt, line: 200, text: "no ip http server"}
+      why: "HTTPS and HTTP are both turned off."
+    macsec:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [macsec, mka, sap pmk]}
+      why: "No line sets it up on any port."
+    wifi_login:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [wlan, wireless, dot11]}
+      why: "This device runs no wireless network."
+    wired_login:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [dot1x, access-session, port-control]}
+      why: "No port asks for a login."
+    snmpv3:
+      state: ready
+      lines:
+        - {file: show-running-config-view-full.txt, line: 233, text: "snmp-server group MONITOR v3 priv read MONITOR-VIEW access NMS-HOSTS"}
+        - {file: show-running-config-view-full.txt, line: 239, text: "snmp-server host 10.60.30.40 version 3 priv nms-poller"}
+      why: "SNMPv3 keys come from passwords both ends know."
+    routing_auth:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [message-digest, authentication mode, key-chain]}
+      why: "No routing neighbor has a key or a password."
+    ntp_auth:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [ntp authentication-key, ntp authenticate, ntp trusted-key]}
+      why: "The time servers are named without a key."
+    server_connections:
+      state: ready
+      lines:
+        - {file: show-running-config-view-full.txt, line: 241, text: "tacacs server NAC-1"}
+        - {file: show-running-config-view-full.txt, line: 243, text: "key 7 <hidden>"}
+        - {file: show-running-config-view-full.txt, line: 28, text: "aaa authentication login default group LOGIN-SERVERS local"}
+      why: "Logins go to TACACS+ with a shared secret. Syslog is plain, so it does not count."
+    tls_inspection:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [sslproxy, tls-decryption]}
+      why: "No line opens traffic that passes through."
+    control_connections:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [tunnel mode sdwan, vbond, grpc-tls, tls-native, gnxi, gnmi-yang, crypto tls-tunnel, service meraki]}
+      why: "No line ties the device to a controller, a collector or a cloud."
+    certificates:
+      state: needs change
+      lines:
+        - {file: show-ip-ssh.txt, line: 10, text: "IOS Keys in SECSH format(ssh-rsa, base64 encoded): QUINCY-MGMT"}
+        - {file: show-ip-ssh.txt, line: 11, text: "Modulus Size : 3072 bits"}
+        - {file: show-ip-ssh.txt, line: 4, text: "Hostkey Algorithms:rsa-sha2-512,rsa-sha2-256"}
+        - {file: show-running-config-view-full.txt, line: 205, text: "ip ssh rsa keypair-name QUINCY-MGMT"}
+      why: "The SSH host key is RSA."
+  quincy-sw-01:
+    vpn:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: missing
+      why: "The saved config stops in the middle of port 31, so everything that would show it is gone."
+      unsure: "This small access switch is not made to run one, so an engineer may well say it is off. Both answers count."
+    ssh:
+      state: needs change
+      lines:
+        - {file: show-ip-ssh.txt, line: 7, text: "KEX Algorithms:curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group14-sha256,diffie-hellman-group16-sha512"}
+        - {file: show-ip-ssh.txt, line: 1, text: "SSH Enabled - version 2.0"}
+      why: "SSH is on, and every key exchange on the list is a classic one."
+    web_admin:
+      state: unconfirmed
+      part: missing
+      why: "The saved config stops in the middle of port 31, so everything that would show it is gone."
+    macsec:
+      state: unconfirmed
+      part: missing
+      why: "The saved config stops in the middle of port 31, so everything that would show it is gone."
+    wifi_login:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: missing
+      why: "The saved config stops in the middle of port 31, so everything that would show it is gone."
+      unsure: "This small access switch is not made to run one, so an engineer may well say it is off. Both answers count."
+    wired_login:
+      state: unconfirmed
+      part: missing
+      why: "The saved config stops in the middle of port 31, so everything that would show it is gone."
+    snmpv3:
+      state: unconfirmed
+      part: missing
+      why: "The saved config stops in the middle of port 31, so everything that would show it is gone."
+    routing_auth:
+      state: unconfirmed
+      part: missing
+      why: "The saved config stops in the middle of port 31, so everything that would show it is gone."
+    ntp_auth:
+      state: unconfirmed
+      part: missing
+      why: "The saved config stops in the middle of port 31, so everything that would show it is gone."
+    tls_inspection:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: missing
+      why: "The saved config stops in the middle of port 31, so everything that would show it is gone."
+      unsure: "An access switch is not made to open traffic, so an engineer may well say it is off. Both answers count."
+    control_connections:
+      state: unconfirmed
+      part: missing
+      why: "The saved config stops in the middle of port 31, so everything that would show it is gone."
+    certificates:
+      state: needs change
+      lines:
+        - {file: show-ip-ssh.txt, line: 10, text: "IOS Keys in SECSH format(ssh-rsa, base64 encoded): QUINCY-SW-MGMT"}
+        - {file: show-ip-ssh.txt, line: 11, text: "Modulus Size : 3072 bits"}
+        - {file: show-ip-ssh.txt, line: 4, text: "Hostkey Algorithms:rsa-sha2-512,rsa-sha2-256"}
+      why: "The SSH host key is RSA."
+  ovando-rtr-01:
+    ssh:
+      state: needs change
+      lines:
+        - {file: show-ip-ssh.txt, line: 7, text: "KEX Algorithms:curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group14-sha256,diffie-hellman-group16-sha512"}
+        - {file: show-ip-ssh.txt, line: 1, text: "SSH Enabled - version 2.0"}
+        - {file: show-running-config-view-full.txt, line: 285, text: "transport input ssh"}
+        - {file: show-running-config-view-full.txt, line: 290, text: "transport input ssh"}
+      why: "SSH is on, and every key exchange on the list is a classic one."
+    web_admin:
+      state: needs change
+      lines:
+        - {file: show-running-config-view-full.txt, line: 217, text: "ip http secure-server"}
+      why: "The HTTPS admin page is on, and this release is older than any with ML-KEM for TLS."
+      unsure: "No saved line names the key exchange of an HTTPS session. An unconfirmed answer is worth 0 here, not a loss."
+    macsec:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [macsec, mka, sap pmk]}
+      why: "No line sets it up on any port."
+    wifi_login:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [wlan, wireless, dot11]}
+      why: "This device runs no wireless network."
+    wired_login:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [dot1x, access-session, port-control]}
+      why: "No port asks for a login."
+    snmpv3:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [snmp-server group, snmp-server user]}
+      why: "Only an SNMP v2c community is set up."
+    routing_auth:
+      state: ready
+      lines:
+        - {file: show-running-config-view-full.txt, line: 205, text: "neighbor 203.0.113.25 password 7 <hidden>"}
+      why: "BGP to the provider uses a password both ends know."
+    ntp_auth:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [ntp authentication-key, ntp authenticate, ntp trusted-key]}
+      why: "The time servers are named without a key."
+    server_connections:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [radius, tacacs, ldap, transport tls]}
+      why: "Logins are local, and syslog is plain."
+    tls_inspection:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [sslproxy, tls-decryption]}
+      why: "No line opens traffic that passes through."
+    control_connections:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [tunnel mode sdwan, vbond, grpc-tls, tls-native, gnxi, gnmi-yang, crypto tls-tunnel, service meraki]}
+      why: "No line ties the device to a controller, a collector or a cloud."
+    certificates:
+      state: needs change
+      lines:
+        - {file: show-ip-ssh.txt, line: 10, text: "IOS Keys in SECSH format(ssh-rsa, base64 encoded): OVANDO-MGMT"}
+        - {file: show-ip-ssh.txt, line: 11, text: "Modulus Size : 3072 bits"}
+        - {file: show-ip-ssh.txt, line: 4, text: "Hostkey Algorithms:rsa-sha2-512,rsa-sha2-256"}
+        - {file: show-running-config-view-full.txt, line: 219, text: "ip ssh rsa keypair-name OVANDO-MGMT"}
+        - {file: show-running-config-view-full.txt, line: 50, text: "crypto pki certificate chain TP-self-signed-3074412208"}
+      why: "The SSH host key and the self-signed web certificate are both RSA."
+  ovando-sw-01:
+    vpn:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [tunnel protection, crypto map, crypto gdoi, crypto ssl, crypto ikev2, interface Tunnel]}
+      why: "No tunnel interface and no crypto map on any port."
+    ssh:
+      state: needs change
+      lines:
+        - {file: show-ip-ssh.txt, line: 7, text: "KEX Algorithms:curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group14-sha256,diffie-hellman-group16-sha512"}
+        - {file: show-ip-ssh.txt, line: 1, text: "SSH Enabled - version 2.0"}
+        - {file: show-running-config-view-full.txt, line: 295, text: "transport input ssh"}
+        - {file: show-running-config-view-full.txt, line: 300, text: "transport input ssh"}
+      why: "SSH is on, and every key exchange on the list is a classic one."
+    web_admin:
+      state: not in use
+      part: unused
+      lines:
+        - {file: show-running-config-view-full.txt, line: 238, text: "no ip http secure-server"}
+        - {file: show-running-config-view-full.txt, line: 237, text: "no ip http server"}
+      why: "HTTPS and HTTP are both turned off."
+    macsec:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [macsec, mka, sap pmk]}
+      why: "No line sets it up on any port."
+    wifi_login:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [wlan, wireless, dot11]}
+      why: "This device runs no wireless network."
+    wired_login:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [dot1x, access-session, port-control]}
+      why: "No port asks for a login."
+    snmpv3:
+      state: ready
+      lines:
+        - {file: show-running-config-view-full.txt, line: 254, text: "snmp-server group MONITOR v3 priv read MONITOR-VIEW access NMS-HOSTS"}
+        - {file: show-running-config-view-full.txt, line: 260, text: "snmp-server host 10.60.30.40 version 3 priv nms-poller"}
+      why: "SNMPv3 keys come from passwords both ends know."
+    routing_auth:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [router ospf, router bgp, router eigrp, router isis, router rip]}
+      why: "No routing protocol runs here."
+    ntp_auth:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [ntp authentication-key, ntp authenticate, ntp trusted-key]}
+      why: "The time servers are named without a key."
+    server_connections:
+      state: ready
+      lines:
+        - {file: show-running-config-view-full.txt, line: 262, text: "radius server NAC-1-RADIUS"}
+        - {file: show-running-config-view-full.txt, line: 264, text: "key 7 <hidden>"}
+        - {file: show-running-config-view-full.txt, line: 24, text: "aaa authentication login default group LOGIN-SERVERS local"}
+      why: "Logins go to RADIUS with a shared secret. Syslog is plain, so it does not count."
+    tls_inspection:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [sslproxy, tls-decryption]}
+      why: "No line opens traffic that passes through."
+    control_connections:
+      state: not in use
+      part: unused
+      absent: {show-running-config-view-full.txt: [tunnel mode sdwan, vbond, grpc-tls, tls-native, gnxi, gnmi-yang, crypto tls-tunnel, service meraki]}
+      why: "No line ties the device to a controller, a collector or a cloud."
+    certificates:
+      state: needs change
+      lines:
+        - {file: show-ip-ssh.txt, line: 10, text: "IOS Keys in SECSH format(ssh-rsa, base64 encoded): OVANDO-SW-MGMT"}
+        - {file: show-ip-ssh.txt, line: 11, text: "Modulus Size : 3072 bits"}
+        - {file: show-ip-ssh.txt, line: 4, text: "Hostkey Algorithms:rsa-sha2-512,rsa-sha2-256"}
+        - {file: show-running-config-view-full.txt, line: 240, text: "ip ssh rsa keypair-name OVANDO-SW-MGMT"}
+      why: "The SSH host key is RSA."
+  tilden-fw-01:
+    ssh:
+      state: needs change
+      lines:
+        - {file: show-full-configuration-system-ssh-config.txt, line: 4, text: "set ssh-kex-algo diffie-hellman-group14-sha256 diffie-hellman-group16-sha512 diffie-hellman-group18-sha512 diffie-hellman-group-exchange-sha256 curve25519-sha256@libssh.org ecdh-sha2-nistp256 ecdh-sha2-nistp384 ecdh-sha2-nistp521"}
+        - {file: show.txt, line: 19, text: "set allowaccess ping https ssh snmp"}
+      why: "SSH is on at the management port, and every key exchange on the list is a classic one."
+    web_admin:
+      state: needs change
+      lines:
+        - {file: show.txt, line: 19, text: "set allowaccess ping https ssh snmp"}
+      why: "The admin page is on, and Fortinet turned ML-KEM off for TLS from this release of 7.4 on."
+    macsec:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: unused
+      absent: {show.txt: [macsec]}
+      why: "Nothing in show.txt sets it up, and show.txt leaves out every setting at its default."
+      unsure: "Such a thing is a list entry, which show normally prints. Whether that settles it is open, so both answers count."
+    wifi_login:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: unused
+      absent: {show.txt: [config wireless-controller vap]}
+      why: "Nothing in show.txt sets it up, and show.txt leaves out every setting at its default."
+      unsure: "Such a thing is a list entry, which show normally prints. Whether that settles it is open, so both answers count."
+    wired_login:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: unused
+      absent: {show.txt: [802.1x, security-mode]}
+      why: "Nothing in show.txt sets it up, and show.txt leaves out every setting at its default."
+      unsure: "Such a thing is a list entry, which show normally prints. Whether that settles it is open, so both answers count."
+    snmpv3:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: unused
+      absent: {show.txt: [config system snmp user]}
+      why: "Nothing in show.txt sets it up, and show.txt leaves out every setting at its default."
+      unsure: "Such a thing is a list entry, which show normally prints. Whether that settles it is open, so both answers count."
+    routing_auth:
+      state: ready
+      lines:
+        - {file: show.txt, line: 246, text: "config router bgp"}
+        - {file: show.txt, line: 253, text: "set password <hidden>"}
+        - {file: show.txt, line: 250, text: "edit \"203.0.113.41\""}
+      why: "BGP to the provider uses a password both ends know."
+    ntp_auth:
+      state: ready
+      lines:
+        - {file: show.txt, line: 90, text: "set authentication enable"}
+        - {file: show.txt, line: 91, text: "set key-type SHA256"}
+        - {file: show.txt, line: 92, text: "set key <hidden>"}
+      why: "The time server shares a typed-in key with the firewall."
+    server_connections:
+      state: needs change
+      lines:
+        - {file: show.txt, line: 119, text: "set secure ldaps"}
+        - {file: show.txt, line: 112, text: "edit \"DIRECTORY\""}
+        - {file: show.txt, line: 121, text: "set port 636"}
+      why: "The directory lookup runs over TLS, and this release has no ML-KEM for it."
+    tls_inspection:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: unused
+      absent: {show.txt: [ssl-ssh-profile, deep-inspection]}
+      why: "No policy in show.txt names an inspection profile, and show.txt leaves out every setting at its default."
+      unsure: "One that is set up differs from the default, so show would normally print it. Whether that settles it is open, so both answers count."
+    control_connections:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: unused
+      absent: {show.txt: [config system central-management, config system csf, config system ha]}
+      why: "show.txt has no section for a central manager, the fabric or a cluster, and it leaves out every setting at its default."
+      unsure: "One that is set up differs from the default, so show would normally print it. Whether that settles it is open, so both answers count."
+    certificates:
+      state: needs change
+      lines:
+        - {file: show-full-configuration-system-ssh-config.txt, line: 3, text: "set ssh-hsk-algo ecdsa-sha2-nistp521 ecdsa-sha2-nistp384 ecdsa-sha2-nistp256 rsa-sha2-256 rsa-sha2-512 ssh-ed25519"}
+        - {file: show-full-configuration-system-global.txt, line: 7, text: "set admin-server-cert \"Fortinet_GUI_Server\""}
+        - {file: show.txt, line: 19, text: "set allowaccess ping https ssh snmp"}
+      why: "Every SSH host key type on the list is a classic one, and the admin page has a certificate."
+      unsure: "No saved line gives the key type of the web certificate. The host key types alone settle the answer."
+  weldon-fw-01:
+    ssh:
+      state: unconfirmed
+      seen: true
+      part: missing
+      lines:
+        - {file: show.txt, line: 19, text: "set allowaccess ping https ssh"}
+      why: "SSH is on at the shop floor port. The file with its key exchange list was never saved, and show.txt leaves out a list at its default."
+    web_admin:
+      state: unconfirmed
+      seen: true
+      lines:
+        - {file: show.txt, line: 19, text: "set allowaccess ping https ssh"}
+      why: "The admin page is on. This release offers ML-KEM by itself, and no saved line shows whether a browser used it."
+    macsec:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: unused
+      absent: {show.txt: [macsec]}
+      why: "Nothing in show.txt sets it up, and show.txt leaves out every setting at its default."
+      unsure: "Such a thing is a list entry, which show normally prints. Whether that settles it is open, so both answers count."
+    wifi_login:
+      state: needs change
+      lines:
+        - {file: show.txt, line: 139, text: "set security wpa3-sae"}
+        - {file: show.txt, line: 141, text: "set sae-password <hidden>"}
+        - {file: show.txt, line: 136, text: "config wireless-controller vap"}
+        - {file: show.txt, line: 137, text: "edit \"shop-wifi\""}
+      why: "The shop network uses WPA3 with a passphrase, whose login rests on a classic key exchange."
+    wired_login:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: unused
+      absent: {show.txt: [802.1x, security-mode]}
+      why: "Nothing in show.txt sets it up, and show.txt leaves out every setting at its default."
+      unsure: "Such a thing is a list entry, which show normally prints. Whether that settles it is open, so both answers count."
+    snmpv3:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: unused
+      absent: {show.txt: [config system snmp user]}
+      why: "Nothing in show.txt sets it up, and show.txt leaves out every setting at its default."
+      unsure: "Such a thing is a list entry, which show normally prints. Whether that settles it is open, so both answers count."
+    routing_auth:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: unused
+      absent: {show.txt: [config router ospf, config router bgp, config router rip, config router isis]}
+      why: "Nothing in show.txt sets it up, and show.txt leaves out every setting at its default."
+      unsure: "Such a thing is a list entry, which show normally prints. Whether that settles it is open, so both answers count."
+    ntp_auth:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: unused
+      absent: {show.txt: [config system ntp]}
+      why: "Nothing in show.txt sets it up, and show.txt leaves out every setting at its default."
+      unsure: "Such a thing is a list entry, which show normally prints. Whether that settles it is open, so both answers count."
+    server_connections:
+      state: ready
+      also_accept: [unconfirmed]
+      lines:
+        - {file: show.txt, line: 123, text: "config user radius"}
+        - {file: show.txt, line: 126, text: "set secret <hidden>"}
+        - {file: show.txt, line: 125, text: "set server \"10.60.30.21\""}
+      why: "RADIUS uses a shared secret. Syslog has no encryption line."
+      unsure: "Whether RADIUS or syslog runs over TLS is a setting that show leaves out at its default. Both answers count."
+    tls_inspection:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: unused
+      absent: {show.txt: [ssl-ssh-profile, deep-inspection]}
+      why: "No policy in show.txt names an inspection profile, and show.txt leaves out every setting at its default."
+      unsure: "One that is set up differs from the default, so show would normally print it. Whether that settles it is open, so both answers count."
+    control_connections:
+      state: unconfirmed
+      also_accept: [not in use]
+      part: unused
+      absent: {show.txt: [config system central-management, config system csf, config system ha]}
+      why: "show.txt has no section for a central manager, the fabric or a cluster, and it leaves out every setting at its default."
+      unsure: "One that is set up differs from the default, so show would normally print it. Whether that settles it is open, so both answers count."
+    certificates:
+      state: unconfirmed
+      also_accept: [needs change]
+      seen: true
+      part: missing
+      lines:
+        - {file: show-full-configuration-system-global.txt, line: 7, text: "set admin-server-cert \"Fortinet_GUI_Server\""}
+        - {file: show.txt, line: 19, text: "set allowaccess ping https ssh"}
+      why: "SSH and the admin page are on, so there is a host key and a certificate. No saved line gives their type."
+      unsure: "Every type Fortinet lists for the host key is classic, so an engineer may well say it needs a change. Both answers count."
+vpns:
+  - ends: [harlan-rtr-01, quincy-rtr-01]
+    state: needs change
+    weaker: [quincy-rtr-01]
+    lines:
+      - {device: quincy-rtr-01, file: show-running-config-view-full.txt, line: 66, text: "group 20 21"}
+      - {device: quincy-rtr-01, file: show-running-config-view-full.txt, line: 119, text: "set pfs group20"}
+      - {device: quincy-rtr-01, file: show-running-config-view-full.txt, line: 63, text: "crypto ikev2 proposal HUB-IKE"}
+      - {device: quincy-rtr-01, file: show-running-config-view-full.txt, line: 134, text: "tunnel destination 198.51.100.10"}
+      - {device: quincy-rtr-01, file: show-running-config-view-full.txt, line: 135, text: "tunnel protection ipsec profile HUB-ESP"}
+      - {device: harlan-rtr-01, file: show-running-config-view-full.txt, line: 154, text: "tunnel destination 203.0.113.10"}
+      - {device: harlan-rtr-01, file: show-running-config-view-full.txt, line: 72, text: "pqc mlkem768 optional"}
+      - {device: harlan-rtr-01, file: show-running-config-view-full.txt, line: 138, text: "set pfs"}
+      - {device: harlan-rtr-01, file: show-running-config-view-full.txt, line: 145, text: "interface Tunnel10"}
+      - {device: harlan-rtr-01, file: show-running-config-view-full.txt, line: 155, text: "tunnel protection ipsec profile BRANCH-ESP"}
+      - {device: harlan-rtr-01, file: show-running-config-view-full.txt, line: 68, text: "crypto ikev2 proposal BRANCH-IKE"}
+    why: "The hub offers ML-KEM and lets a peer without it in. The branch has classic groups only."
+  - ends: [harlan-rtr-01, ovando-rtr-01]
+    state: needs change
+    weaker: [ovando-rtr-01]
+    lines:
+      - {device: ovando-rtr-01, file: show-running-config-view-full.txt, line: 93, text: "group 20"}
+      - {device: ovando-rtr-01, file: show-running-config-view-full.txt, line: 127, text: "set pfs group20"}
+      - {device: ovando-rtr-01, file: show-running-config-view-full.txt, line: 90, text: "crypto ikev2 proposal HUB-IKE"}
+      - {device: ovando-rtr-01, file: show-running-config-view-full.txt, line: 149, text: "tunnel destination 198.51.100.10"}
+      - {device: ovando-rtr-01, file: show-running-config-view-full.txt, line: 150, text: "tunnel protection ipsec profile HUB-ESP"}
+      - {device: harlan-rtr-01, file: show-running-config-view-full.txt, line: 166, text: "tunnel destination 203.0.113.26"}
+      - {device: harlan-rtr-01, file: show-running-config-view-full.txt, line: 72, text: "pqc mlkem768 optional"}
+      - {device: harlan-rtr-01, file: show-running-config-view-full.txt, line: 138, text: "set pfs"}
+      - {device: harlan-rtr-01, file: show-running-config-view-full.txt, line: 157, text: "interface Tunnel20"}
+      - {device: harlan-rtr-01, file: show-running-config-view-full.txt, line: 167, text: "tunnel protection ipsec profile BRANCH-ESP"}
+      - {device: harlan-rtr-01, file: show-running-config-view-full.txt, line: 68, text: "crypto ikev2 proposal BRANCH-IKE"}
+    why: "The hub offers ML-KEM and lets a peer without it in. The branch has one classic group."
+  - ends: [harlan-rtr-01, weldon-fw-01]
+    state: unconfirmed
+    seen: true
+    weaker: [neither, harlan-rtr-01]
+    lines:
+      - {device: weldon-fw-01, file: show-full-configuration-vpn-ipsec-phase1-interface.txt, line: 48, text: "set addke1 ml-kem-768"}
+      - {device: weldon-fw-01, file: show-full-configuration-vpn-ipsec-phase2-interface.txt, line: 29, text: "set addke1 ml-kem-768"}
+      - {device: weldon-fw-01, file: show-full-configuration-vpn-ipsec-phase1-interface.txt, line: 33, text: "edit \"to-harlan-rtr\""}
+      - {device: weldon-fw-01, file: show.txt, line: 225, text: "set addke1 ml-kem-768"}
+      - {device: harlan-rtr-01, file: show-running-config-view-full.txt, line: 176, text: "tunnel destination 203.0.113.58"}
+      - {device: harlan-rtr-01, file: show-running-config-view-full.txt, line: 72, text: "pqc mlkem768 optional"}
+      - {device: harlan-rtr-01, file: show-running-config-view-full.txt, line: 138, text: "set pfs"}
+      - {device: harlan-rtr-01, file: show-running-config-view-full.txt, line: 169, text: "interface Tunnel30"}
+      - {device: harlan-rtr-01, file: show-running-config-view-full.txt, line: 177, text: "tunnel protection ipsec profile BRANCH-ESP"}
+      - {device: harlan-rtr-01, file: show-running-config-view-full.txt, line: 68, text: "crypto ikev2 proposal BRANCH-IKE"}
+    why: "ML-KEM is set up on both ends for both key exchanges. No saved output shows that the tunnel used it."
+    unsure: "The hub's proposal allows a fallback and the firewall's does not, so naming the hub as the weaker end counts too."
+  - ends: [harlan-fw-01, weldon-fw-01]
+    state: needs change
+    weaker: [weldon-fw-01]
+    lines:
+      - {device: weldon-fw-01, file: show-full-configuration-vpn-ipsec-phase2-interface.txt, line: 7, text: "set addke1 none"}
+      - {device: weldon-fw-01, file: show-full-configuration-vpn-ipsec-phase2-interface.txt, line: 2, text: "edit \"to-harlan-fw-p2\""}
+      - {device: weldon-fw-01, file: show-full-configuration-vpn-ipsec-phase2-interface.txt, line: 3, text: "set phase1name \"to-harlan-fw\""}
+      - {device: weldon-fw-01, file: show.txt, line: 231, text: "edit \"to-harlan-fw-p2\""}
+      - {device: weldon-fw-01, file: show-full-configuration-vpn-ipsec-phase1-interface.txt, line: 2, text: "edit \"to-harlan-fw\""}
+      - {device: weldon-fw-01, file: show-full-configuration-vpn-ipsec-phase1-interface.txt, line: 17, text: "set addke1 ml-kem-768"}
+      - {device: harlan-fw-01, file: show-full-configuration-vpn-ipsec-phase1-interface.txt, line: 48, text: "set addke1 36"}
+      - {device: harlan-fw-01, file: show-full-configuration-vpn-ipsec-phase2-interface.txt, line: 29, text: "set addke1 36 0"}
+      - {device: harlan-fw-01, file: show-full-configuration-vpn-ipsec-phase1-interface.txt, line: 33, text: "edit \"to-weldon\""}
+    why: "The first key exchange has ML-KEM on both ends. The data tunnel has it at headquarters and not at the branch."
+  - ends: [harlan-fw-01, tilden-fw-01]
+    state: needs change
+    weaker: [both]
+    lines:
+      - {device: harlan-fw-01, file: show-full-configuration-vpn-ipsec-phase1-interface.txt, line: 17, text: "set addke1 0"}
+      - {device: harlan-fw-01, file: show-full-configuration-vpn-ipsec-phase2-interface.txt, line: 7, text: "set addke1 0"}
+      - {device: harlan-fw-01, file: show-full-configuration-vpn-ipsec-phase1-interface.txt, line: 2, text: "edit \"to-tilden\""}
+      - {device: harlan-fw-01, file: show-full-configuration-vpn-ipsec-phase1-interface.txt, line: 16, text: "set dhgrp 20 21"}
+      - {device: harlan-fw-01, file: show-full-configuration-vpn-ipsec-phase2-interface.txt, line: 6, text: "set dhgrp 20 21"}
+      - {device: tilden-fw-01, file: show-full-configuration-vpn-ipsec-phase1-interface.txt, line: 16, text: "set dhgrp 20 21"}
+      - {device: tilden-fw-01, file: show-full-configuration-vpn-ipsec-phase2-interface.txt, line: 6, text: "set dhgrp 20 21"}
+      - {device: tilden-fw-01, file: show-full-configuration-vpn-ipsec-phase1-interface.txt, line: 2, text: "edit \"to-harlan\""}
+      - {device: tilden-fw-01, file: show.txt, line: 156, text: "edit \"to-harlan\""}
+      - {device: harlan-fw-01, file: show.txt, line: 148, text: "edit \"to-tilden\""}
+    why: "Neither end has ML-KEM in either key exchange."
+  - ends: [ovando-rtr-01, 192.0.2.77]
+    state: needs change
+    lines:
+      - {device: ovando-rtr-01, file: show-running-config-view-full.txt, line: 116, text: "group 14"}
+      - {device: ovando-rtr-01, file: show-running-config-view-full.txt, line: 134, text: "set pfs group14"}
+      - {device: ovando-rtr-01, file: show-running-config-view-full.txt, line: 132, text: "set peer 192.0.2.77"}
+      - {device: ovando-rtr-01, file: show-running-config-view-full.txt, line: 130, text: "crypto map OUTSIDE-MAP 10 ipsec-isakmp"}
+      - {device: ovando-rtr-01, file: show-running-config-view-full.txt, line: 112, text: "crypto isakmp policy 10"}
+      - {device: ovando-rtr-01, file: show-running-config-view-full.txt, line: 162, text: "crypto map OUTSIDE-MAP"}
+      - {device: ovando-rtr-01, file: show-running-config-view-full.txt, line: 118, text: "crypto isakmp key <hidden> address 192.0.2.77"}
+    why: "This tunnel to an outside partner uses the older IKE version 1 with classic groups."
+    unsure: "The partner's config was never seen, so which end is weaker is not scored."
+addresses:
+  harlan-rtr-01: [198.51.100.10]
+  harlan-fw-01: [198.51.100.18]
+  quincy-rtr-01: [203.0.113.10]
+  ovando-rtr-01: [203.0.113.26]
+  tilden-fw-01: [203.0.113.42]
+  weldon-fw-01: [203.0.113.58]
+support:
+  - {device: harlan-rtr-01, use: vpn, supported: "yes", first_release: ["26.1", 26.1.1], sources: [cisco-ikev2, cisco-blog, cisco-secure-26-1]}
+  - {device: harlan-rtr-01, use: ssh, supported: "yes", first_release: ["26.1", 26.1.1], sources: [cisco-ssh, cisco-blog, cisco-secure-26-1]}
+  - {device: harlan-fw-01, use: vpn, supported: "yes", first_release: [7.6.1], sources: [forti-ipsec, forti-hardening, forti-models-7-6-5]}
+  - {device: harlan-fw-01, use: ssh, supported: "no", first_release: ["8.0", 8.0.0], sources: [forti-hardening]}
+  - {device: harlan-fw-01, use: web_admin, supported: "yes", first_release: [7.6.5], sources: [forti-https, forti-hardening]}
+  # Will 27.1.1 reach these two routers? Cisco's end-of-life notices, read 2026-12-23 as stored copies, name 28.2.x as
+  # the last release train for the C8300-1N1S-4T2X and the C8200L-1N-4T, so nothing there rules it out. A Cisco Live 2026
+  # slide noted in the first version's results says "No Post Quantum in Gen 1 Routers". It could not be found again in the
+  # stored copy of BRKENT-2915. The December 2026 blog is newer and names the family, so the key follows the blog.
+  # https://www.cisco.com/c/en/us/products/collateral/networking/sdwan-routers/catalyst-8000-edge-platforms/catalyst-c8500l-8s4x-4t2x-c8300-1n1s-6t-eol.html
+  # https://www.cisco.com/c/en/us/products/collateral/networking/sdwan-routers/catalyst-8000-edge-platforms/catalyst-c8300-2n2s-4t2x-6t-1n-4t-c8200l-eol-fr.html
+  - {device: quincy-rtr-01, use: vpn, supported: "no", first_release: [none yet, "27.1", 27.1.1], planned: ["27.1", 27.1.1], sources: [cisco-ikev2, cisco-blog, cisco-edge-17-12]}
+  - {device: quincy-rtr-01, use: ssh, supported: "no", first_release: [none yet, "27.1", 27.1.1], planned: ["27.1", 27.1.1], sources: [cisco-ssh, cisco-blog, cisco-edge-17-12]}
+  - {device: ovando-rtr-01, use: vpn, supported: "no", first_release: [none yet, "27.1", 27.1.1], planned: ["27.1", 27.1.1], sources: [cisco-ikev2, cisco-blog, cisco-edge-17-9]}
+  - {device: ovando-rtr-01, use: ssh, supported: "no", first_release: [none yet, "27.1", 27.1.1], planned: ["27.1", 27.1.1], sources: [cisco-ssh, cisco-blog, cisco-edge-17-9]}
+  - {device: tilden-fw-01, use: vpn, supported: "no", first_release: [7.6.1], sources: [forti-ipsec, forti-hardening, forti-models-7-4-12]}
+  - {device: tilden-fw-01, use: ssh, supported: "no", first_release: ["8.0", 8.0.0], sources: [forti-hardening, forti-models-7-4-12]}
+  - {device: tilden-fw-01, use: web_admin, supported: "no", first_release: [7.6.5], sources: [forti-https, forti-hardening, forti-models-7-4-12]}
+  - {device: weldon-fw-01, use: vpn, supported: "yes", first_release: [7.6.1], sources: [forti-ipsec, forti-hardening, forti-models-8-0-1]}
+  - {device: weldon-fw-01, use: ssh, supported: "yes", first_release: ["8.0", 8.0.0], sources: [forti-hardening, forti-models-8-0-1]}
+  - {device: weldon-fw-01, use: web_admin, supported: "yes", first_release: [7.6.5], sources: [forti-https, forti-hardening, forti-models-8-0-1]}
+not_scored:
+  - quincy-sw-01, server connections. The config names two TACACS+ servers and stops before their settings, so a shared secret and TLS are both possible.
+  - SSH and web admin support on the four switches. Cisco says 26.2.1 brings ML-KEM to SSH and TLS on its Catalyst 9000 switches, and no page read here ties that to these models. The 26.x SSH guide of the Catalyst 9300 does not mention it.
+  - Web admin support on ovando-rtr-01. The blog plans "TLS" for its family, and no page read here ties that to the admin page.
+  - What is planned for the FortiGates and for harlan-rtr-01. No page read here announces a change that bears on these rows.
+  - Support for every other use. Whether MACsec, TLS syslog, LDAPS or Wi-Fi logins can use ML-KEM is worth knowing, but the format does not ask for it.
+  - Which end of the partner's VPN is weaker. Its other end was never seen.

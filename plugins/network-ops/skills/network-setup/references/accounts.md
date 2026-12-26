@@ -52,6 +52,11 @@ users, so its output was empty). Hardware commands (`show environment all`,
 `show power inline`, `show platform resources`, transceivers, stacks, licenses) only answer on
 physical devices. On virtual ones they're listed as unsupported, which is expected.
 
+To prove that a VPN uses post-quantum encryption, network-pqc-readiness reads `show crypto ikev2 sa
+detail` and `show crypto ipsec sa detail` from the snapshot. The account may need more rights for these
+two. Which privilege level they need is not verified: the lab's privilege 5 account was refused the
+same commands without `detail`. Without them the audit still finishes, and lists the VPN as not confirmed.
+
 Before you add these lines to a device that already has `privilege` lines, save a copy of them
 (`show running-config | include ^privilege`, as an admin). Taking one line back out is not a clean
 undo. On IOS-XE 17.16, `no privilege exec level 5 show snmp user` left `show` at level 1, and

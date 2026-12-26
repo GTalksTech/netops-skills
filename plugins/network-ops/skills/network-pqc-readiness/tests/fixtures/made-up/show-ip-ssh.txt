@@ -1,0 +1,19 @@
+SSH Enabled - version 2.0
+Authentication methods:publickey,keyboard-interactive,password
+Authentication Publickey Algorithms:ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,ssh-ed25519,x509v3-ecdsa-sha2-nistp256,x509v3-ecdsa-sha2-nistp384,x509v3-ecdsa-sha2-nistp521,rsa-sha2-256,rsa-sha2-512,x509v3-rsa2048-sha256
+Hostkey Algorithms:ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,rsa-sha2-512,rsa-sha2-256
+Encryption Algorithms:chacha20-poly1305@openssh.com,aes128-gcm@openssh.com,aes256-gcm@openssh.com,aes128-gcm,aes256-gcm,aes128-ctr,aes192-ctr,aes256-ctr
+MAC Algorithms:hmac-sha2-256-etm@openssh.com,hmac-sha2-512-etm@openssh.com
+KEX Algorithms:curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group14-sha256,diffie-hellman-group16-sha512
+Authentication timeout: 120 secs; Authentication retries: 3
+Minimum expected Diffie Hellman key size : 2048 bits
+IOS Keys in SECSH format(ssh-rsa, base64 encoded): SSH-KEY
+Modulus Size : 3072 bits
+ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQC3ALhZf+FVUv/8NN8oE3M/ckq6nWS+eT5iECgU
+9RZBY7iq5QFHR8eVPANHkinUz2E/D0qGOSC/SIFh1tVYCochpGr8JY6e/e8qeP/3k+KslpA2pQ4g
+bDYFL9nN2W0GIEk5AC0Wkw9ddQ4NtJaoCqmoQHDLL/G2vXy7uFBdKo6fSBja3dnh+YP7hSa6Vu2Z
+MK25xYiMJJmWJYm/3JOX9e8vwkD6V1ou1whzsvBqcqiJTUvfwM3Bd0r09tN9vElSzO813zaiFuF5
+R2hQvt1vBpQmAMBYXsXvwyx6S0rwI4omQLCoSWgBaOhAjlzlnqy5xbnOe36Muae4o3IXb5poCsVd
+4VpTBiTBpl+ttGxYl0Q1/yarI89+lzYSyXutlpQK+ffQtqcOzFymVGIFozn+8Kv0sYgVmGC2ZhbQ
+NjOwTiENwgOXjL9KLd32Yf2waE8KsBPPV6vXkjHF2lVVJNmJ+JGtpPKc7Iuair3ghPzqbshJN6Ma
+fUqY/eNPdDl1HpvY6Ks=

@@ -1,0 +1,12 @@
+config vpn ipsec phase2-interface
+    edit "to-kelso-p2"
+        set phase1name "to-kelso"
+        set proposal aes256gcm
+        set pfs enable
+        set dhgrp 21
+        set addke1 36
+        set addke2 0
+        set replay enable
+        set keylifeseconds 43200
+    next
+end

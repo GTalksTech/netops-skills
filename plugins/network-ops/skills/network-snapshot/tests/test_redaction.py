@@ -75,6 +75,10 @@ SECRETS = [
     ("fortios", "        set psksecret ENC M2Ntf3RPh4ZWgWFpbXsxQy8x", f"        set psksecret ENC {H}"),
     ("fortios", "        set passwd ENC SH2abc", f"        set passwd ENC {H}"),
     ("fortios", '        set secret ENC 5b2Zpcm', f"        set secret ENC {H}"),
+    ("fortios", '        set access-token "two words"', f"        set access-token {H}"),
+    ("fortios", '        set auth-string "two words"', f"        set auth-string {H}"),
+    ("fortios", '        set key-string "two words"', f"        set key-string {H}"),
+    ("fortios", '        set md5-keys 4 "two words"', f"        set md5-keys {H}"),
     # Huawei VRP
     ("vrp", " local-user admin password irreversible-cipher $1a$abc$", f" local-user admin password irreversible-cipher {H}"),
     ("vrp", " snmp-agent community read cipher %^%#abc%^%#", f" snmp-agent community read cipher {H}"),
@@ -158,6 +162,19 @@ def test_a_secret_that_runs_over_several_lines_is_hidden_whole():
     assert "        set private-key <hidden>\n" in out
     assert "MIIDpublicPart" in out                       # a certificate is public
     assert out.endswith("    next\nend\n")
+
+
+@pytest.mark.parametrize("table", ["form-data", "http-headers"])
+def test_a_value_in_a_table_of_made_up_names_is_hidden_and_elsewhere_it_is_not(table):
+    cfg = (f'config {table}\n    edit 1\n        set value "Bearer abc123"\n    next\nend\n'
+           'config options\n    edit 1\n        set value "lab.example"\n    next\nend\n')
+    assert redact(cfg) == cfg.replace('"Bearer abc123"', H)
+
+
+def test_a_certificate_or_comment_over_several_lines_does_not_hide_the_settings_after_it():
+    cfg = ('config firewall policy\n    edit 1\n        set comments "said \\"hi\\"\nold password was\nchanged"\n'
+           '        set nat enable\n        set psksecret "a\\"\nb\\"\nc"\n        set status enable\n    next\nend\n')
+    assert redact(cfg) == cfg.replace("password was", f"password {H}").replace('"a\\"\nb\\"\nc"', H)
 
 
 def test_two_runs_with_rotated_secrets_commit_the_same_text():

@@ -1,0 +1,11 @@
+# wide area network inventory
+defaults: {username: netops-ro, device_type: cisco_ios}
+devices:
+  - {name: kelso-hub-01, host: 10.40.1.1, site: kelso}
+  - {name: kelso-hub-02, host: 10.40.2.1, site: kelso}
+  - {name: tacoma-edge-01, host: 10.42.1.1, site: tacoma}
+  - {name: yakima-edge-01, host: 10.42.2.1, site: yakima}
+  - {name: astoria-br-01, host: 10.42.3.1, site: astoria}
+  - {name: salem-edge-01, host: 10.42.4.1, site: salem}
+  - {name: bend-fw-01, host: 10.42.21.1, site: bend, device_type: fortinet}
+  - {name: medford-fw-01, host: 10.42.22.1, site: medford, device_type: fortinet}

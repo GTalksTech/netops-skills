@@ -13,10 +13,9 @@
 # Notes:        Writing keeps the inventory's comments and layout, and is checked by reading the
 #               file back: if anything but those tags would change, nothing is written.
 # ============================================================
-import os
 import re
 
-import yaml
+import inventoryedit
 
 ROLES = ("provider", "edge", "firewall", "core", "distribution", "access")
 CRITICALITY = ("essential", "support", "minimal")
@@ -79,9 +78,7 @@ def apply(inventory, device, values, write=False, allowed=None):
     for tag, val in values.items():
         if tag not in allowed or val not in allowed[tag]:
             raise TagError(f"{tag} must be one of {', '.join(allowed.get(tag, ()))}, not {val!r}")
-    with open(inventory, encoding="utf-8", newline="") as f:     # keep CRLF line endings as they are
-        text = f.read()
-    before = yaml.safe_load(text) or {}
+    text, before = inventoryedit.load(inventory)
     entries = [d for d in before.get("devices") or [] if isinstance(d, dict) and d.get("name") == device]
     if len(entries) != 1:
         raise TagError(f"{device!r} is {'not' if not entries else 'more than once'} in {inventory}")
@@ -94,13 +91,11 @@ def apply(inventory, device, values, write=False, allowed=None):
     for c in changes:
         new = _set_key(new, device, c["tag"], c["to"])
     want = {**before, "devices": [{**d, **values} if d is old else d for d in before.get("devices") or []]}
-    if (yaml.safe_load(new) or {}) != want:
+    try:
+        inventoryedit.replace(inventory, new, want)
+    except inventoryedit.EditError:
         raise TagError(f"could not edit {inventory} safely: add "
                        f"{', '.join(f'{t}: {v}' for t, v in values.items())} to {device} by hand")
-    tmp = inventory.with_name(inventory.name + ".tagging")
-    with open(tmp, "w", encoding="utf-8", newline="") as f:
-        f.write(new)
-    os.replace(tmp, inventory)
     out["written"] = True
     return out
 

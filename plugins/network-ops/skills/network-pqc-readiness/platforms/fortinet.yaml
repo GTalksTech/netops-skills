@@ -1,0 +1,228 @@
+# FortiGate (FortiOS) for the post-quantum readiness audit. The shared keys are explained in
+# cisco_ios.yaml. FortiOS needs these as well:
+#
+#   hides_defaults:  commands that leave out every setting at its default. A missing line there never
+#                    proves a use is off, and never proves post-quantum is not configured
+#   older_methods:   {name: regex}: pre-standard or non-ML-KEM methods. A line that names only these
+#                    never counts as post-quantum
+#   supplied:        in vpn: the filtered command an engineer runs, where network-snapshot may not
+#   in a use:
+#     pq_lines:      the lines that name a standardized ML-KEM group. "in use" and "configured" need
+#                    one. Empty = no saved output names the group for this use
+#     decides:       the lines that settle "not configured" even where defaults are hidden, because
+#                    the setting itself is printed
+#     defaults_in:   the commands that print that setting with its default. Left out = every command of
+#                    the use that is not in hides_defaults
+#     one_per_device: true = one setting for the whole device, so an ML-KEM line in any of the saved
+#                    files contradicts "not configured". Left out = only in the entry that was quoted
+#     on_by_itself:  why a release that supports it can't be called "not configured" for this use unless
+#                    a line of decides is quoted
+#
+#     entries:       {of, work_through}: two config tables. While the first has entries, "not in use" holds only when the
+#                    second is saved and has none
+#
+#   before_upgrade:  what an upgrade can take away, so the report and a change plan say to check it first
+#                    (scripts/beforeupgrade.py). It names no release: the warning sends the engineer to page and to the
+#                    release notes of the release they upgrade to
+#     what:          its name
+#     files:         the saved files that show it, best first. The first one that has the section decides
+#     section:       its config section
+#     listens, is_off: in use = a line that listens and none that is_off
+#     mode:          the mode of it that goes away: name, files and section as above. is_on: a line that turns it on.
+#                    shows_defaults: the file that prints defaults, the only one that can show that it is off
+#     risk:          what the newer releases do, one sentence without its full stop
+#     page:          the vendor's page about it
+#     check_with, command: the commands that show it, and how a command that shows it reads
+#
+# No virtual_images here on purpose. Fortinet's release notes list the FortiGate VMs (FG-VM64,
+# FG-VM64-KVM and others) as supported models, so a VM's model and release are checked like any other.
+#
+# Group names from Fortinet's CLI reference, vpn ipsec phase1-interface, read 2026-12-23: 8.0.0 prints
+# names, 7.6.4 prints numbers. 35 to 37 are ML-KEM in IANA's IKEv2 registry too. 1080 and up are in
+# its private use range.
+name: FortiGate (FortiOS)
+notes: references/fortigate.md
+vendor_domains: [fortinet.com]
+announced_on: [community.fortinet.com, www.fortinet.com/blog]
+release_built: {file: get-system-status.txt, regex: '^Version: .*,build\d+,(\d{6})\b', format: '%y%m%d'}
+ends_with: {show full-configuration: '^end$'}
+hides_defaults: [show]
+older_methods:
+  Kyber: '^set addke[1-7] .*(?<!\S)(kyber(512|768|1024)|108[0-2])(?!\S)|kyber'
+  FrodoKEM: '^set addke[1-7] .*(?<!\S)(frodo-l[135]|108[3-5])(?!\S)'
+  BIKE: '^set addke[1-7] .*(?<!\S)(bike-l[135]|1089|109[01])(?!\S)'
+  HQC: '^set addke[1-7] .*(?<!\S)(hqc(128|192|256)|109[2-4])(?!\S)'
+change_plan:            # its keys are explained in cisco_ios.yaml
+  moves: '^(edit ("[^"]+"|\S+)|next|end|execute ping \S+)$'
+  # On by default in each phase 1 entry, and FortiOS show output hides defaults:
+  # https://community.fortinet.com/fortigate-3/technical-tip-ikev1-and-ikev2-fragmentation-101671 (read 2026-12-24
+  # with a web tool). append and unselect edit a FortiOS list in place (unverified)
+  fragmentation:
+    where: vpn
+    is_on: '^(set fragmentation enable|unset fragmentation)$'
+    is_off: '^set fragmentation disable$'
+    missing: 'on'
+    turn_on: set fragmentation enable
+    turn_off: set fragmentation disable
+    check_with: show full-configuration vpn ipsec phase1-interface | grep 'edit\|fragmentation'
+  ssh_list:
+    saved:
+      - {file: show-full-configuration-system-ssh-config.txt, regex: '^set ssh-kex-algo (.+)$'}
+      - {file: show-full-configuration-system-global.txt, regex: '^set ssh-kex-algo (.+)$'}
+    command: '^(?P<verb>set|append|select|unselect|unset) ssh-kex-algo(?P<names>( \S+)*)$'
+# "Settings will not be upgraded from previous versions", and customers "must migrate their SSL VPN tunnel mode
+# configuration to IPsec VPN before upgrading":
+# https://docs.fortinet.com/document/fortigate/7.6.3/fortios-release-notes/173430/ssl-vpn-tunnel-mode-no-longer-supported
+# Web mode stays under the name Agentless VPN, and some small models lose both: the page below. Both pages read
+# 2026-12-24 with a web tool, as stored copies. tunnel-mode and its default (disable): Fortinet's CLI reference, vpn ssl web portal
+before_upgrade:
+  what: SSL VPN
+  files: [show-full-configuration-vpn-ssl-settings.txt, show.txt]
+  section: vpn ssl settings
+  listens: '^set source-interface (?!(""|'''')$)'
+  is_off: '^set status disable$'
+  mode:
+    name: tunnel mode
+    files: [show-full-configuration-vpn-ssl-web-portal.txt, show.txt]
+    shows_defaults: show-full-configuration-vpn-ssl-web-portal.txt
+    section: vpn ssl web portal
+    is_on: '^set (ipv6-)?tunnel-mode enable$'
+  risk: Newer FortiOS releases remove SSL VPN tunnel mode and do not convert its settings, and some models lose SSL VPN altogether
+  page: https://community.fortinet.com/fortigate-3/technical-tip-ssl-vpn-support-on-fortigate-models-189872
+  check_with: [show full-configuration vpn ssl settings, show full-configuration vpn ssl web portal]
+  command: '^show( full-configuration)? vpn ssl (settings|web portal)\b'
+uses:
+  vpn:
+    commands:
+      - show full-configuration vpn ipsec phase1-interface
+      - show full-configuration vpn ipsec phase2-interface
+      - show full-configuration vpn ipsec phase1
+      - show full-configuration vpn ipsec phase2
+      - show full-configuration vpn ssl settings
+      - show
+    live_commands: []       # the proof needs a diagnose command, which network-snapshot never runs
+    # so the engineer runs it, filtered: the full output prints session keys (SK_ei and more). Labels from
+    # https://docs.fortinet.com/document/fortigate/8.0.0/new-features/316673, the filter's form from
+    # https://community.fortinet.com/fortigate-3/technical-tip-the-usage-of-grep-filter-command-on-the-fortigate-cli-96797
+    # (both read 2026-12-23 with a web tool). The two together were not run on a FortiGate. PPK: is the pre-shared key
+    supplied: diagnose vpn ike gateway list | grep 'name:\|addr:\|status:\|PQC-KEM\|PPK:'
+    proves_on:
+      show full-configuration vpn ipsec phase1-interface: ['^\s*edit ']
+      show full-configuration vpn ipsec phase1: ['^\s*edit ']
+      show full-configuration vpn ssl settings: ['^\s*set status enable', '^\s*set source-interface (?!(""|'''')\s*$)\S']
+    pq_lines: '^set addke[1-7] .*(?<!\S)(ml-kem-(512|768|1024)|3[567])(?!\S)|^set tls-groups .*ML-KEM(512|768|1024)|^set tls-groups .*-MLKEM(768|1024)'
+    data_tunnel_on: '(?ms)^config vpn ipsec phase2(-interface)?$.*^set addke[1-7] [^\n]*(ml-kem-(512|768|1024)|(?<!\S)3[567](?!\S))'
+  ssh:
+    commands:
+      - show full-configuration system ssh-config
+      - show full-configuration system global
+      - show full-configuration system interface
+      - show
+    live_commands: []
+    pq_lines: '^set ssh-kex-algo .*(?<!\S)mlkem768x25519-sha256(?!\S)'
+    decides: '^set ssh-kex-algo '
+    defaults_in: [show full-configuration system ssh-config, show full-configuration system global]
+    one_per_device: true
+  web_admin:
+    commands: [show full-configuration system global, show full-configuration system interface, show]
+    live_commands: []
+    pq_lines:
+    on_by_itself: >-
+      FortiOS has no setting for the key exchange of admin HTTPS: a release that supports the
+      post-quantum group offers it without one, so no saved line shows that it is off
+  macsec:
+    commands: [show full-configuration wireless-controller wtp-profile, show]
+    live_commands: []
+    pq_lines:
+  wifi_login:
+    commands: [show full-configuration wireless-controller vap, show full-configuration wireless-controller wtp-profile, show]
+    # Every FortiGate can hold a network nobody uses (default-mesh on a FortiGate-VM 8.0.1, lab run 2026-12-26). Without an
+    # access point profile no radio sends it out.
+    entries: {of: show full-configuration wireless-controller vap, work_through: show full-configuration wireless-controller wtp-profile}
+    live_commands: []
+    pq_lines:
+  wired_login:
+    commands:
+      - show full-configuration system interface
+      - show full-configuration switch-controller security-policy 802-1X
+      - show
+    live_commands: []
+    pq_lines:
+    # each table can hold the use by itself: one that is not saved (the model lacks it, or the account can't see it) leaves
+    # "not in use" open. The same for routing_auth and server_connections
+    proves_on:
+      show full-configuration system interface: []
+      show full-configuration switch-controller security-policy 802-1X: []
+  snmpv3:
+    commands: [show full-configuration system snmp user, show]
+    live_commands: []
+  routing_auth:
+    commands:
+      - show full-configuration router ospf
+      - show full-configuration router ospf6
+      - show full-configuration router bgp
+      - show full-configuration router rip
+      - show full-configuration router isis
+      - show
+    live_commands: []
+    proves_on:
+      show full-configuration router ospf: []
+      show full-configuration router ospf6: []
+      show full-configuration router bgp: []
+      show full-configuration router rip: []
+      show full-configuration router isis: []
+  ntp_auth:
+    commands: [show full-configuration system ntp, get system ntp, show]
+    live_commands: []
+  server_connections:
+    commands:
+      - show full-configuration log syslogd setting
+      - show full-configuration log fortianalyzer setting
+      - show full-configuration user radius
+      - show full-configuration user ldap
+      - show full-configuration user tacacs+
+      - show
+    live_commands: []
+    pq_lines:
+    decides: '^set pqc-policy disable$'
+    on_by_itself: >-
+      no saved line names the key exchange group of these connections, and only "set pqc-policy disable"
+      shows that post-quantum is off
+    proves_on:
+      show full-configuration log syslogd setting: []
+      show full-configuration log fortianalyzer setting: []
+      show full-configuration user radius: []
+      show full-configuration user ldap: []
+      show full-configuration user tacacs+: []
+  # scripts/tlsinspection.py reads which enabled policy uses which profile, and an answer has to agree with it.
+  # What shows the key exchange of an inspected session is a diagnose command, which network-snapshot never runs:
+  # https://docs.fortinet.com/document/fortigate/7.6.0/new-features/90507 (read 2026-12-24 with a web tool)
+  tls_inspection:
+    commands:
+      - show full-configuration firewall policy
+      - show full-configuration firewall ssl-ssh-profile
+      - show full-configuration firewall profile-group
+      - show
+    live_commands: []
+    pq_lines:
+    defaults_in: []
+    on_by_itself: >-
+      deep inspection offers post-quantum key exchange without a setting on a release that supports it, so no saved
+      line shows that it is off
+  control_connections:
+    commands:
+      - show full-configuration system central-management
+      - show full-configuration system csf
+      - show full-configuration system ha
+      - show
+    live_commands: []
+    pq_lines:
+    defaults_in: []
+    on_by_itself: no saved line names the key exchange group of these connections
+    proves_on:
+      show full-configuration system central-management: ['^\s*set type (fortimanager|fortiguard)\s*$']
+      show full-configuration system csf: ['^\s{0,4}set status enable\s*$']
+      show full-configuration system ha: ['^\s*set mode (a-p|a-a)\s*$']
+  certificates:
+    commands: [show]
+    live_commands: []

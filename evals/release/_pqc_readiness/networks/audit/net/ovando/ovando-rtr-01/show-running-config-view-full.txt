@@ -1,0 +1,296 @@
+!
+version 17.9
+service timestamps debug datetime msec localtime show-timezone
+service timestamps log datetime msec localtime show-timezone
+service password-encryption
+platform qfp utilization monitor load 80
+!
+hostname ovando-rtr-01
+!
+boot-start-marker
+boot-end-marker
+!
+vrf definition Mgmt-intf
+ !
+ address-family ipv4
+ exit-address-family
+ !
+ address-family ipv6
+ exit-address-family
+!
+logging buffered 64000
+aaa new-model
+!
+aaa authentication login default local
+aaa authorization exec default local
+!
+aaa session-id common
+!
+clock timezone PST -8 0
+clock summer-time PDT recurring
+!
+no ip domain lookup
+ip domain name example.net
+ip dhcp excluded-address 10.62.20.1 10.62.20.20
+!
+ip dhcp pool OVANDO-STAFF
+ network 10.62.20.0 255.255.255.0
+ default-router 10.62.20.1
+ dns-server 10.60.30.53
+ lease 1
+!
+login on-failure log
+!
+crypto pki trustpoint TP-self-signed-3074412208
+ enrollment selfsigned
+ subject-name cn=IOS-Self-Signed-Certificate-3074412208
+ revocation-check none
+ rsakeypair TP-self-signed-3074412208
+!
+crypto pki certificate chain TP-self-signed-3074412208
+ certificate self-signed 01
+  308202DB 308201C3 A0030201 02020101 300D0609 2A864886 F70D0101 0B050030
+  31312F30 2D060355 04030C26 494F532D 53656C66 2D536967 6E65642D 43657274
+  69666963 6174652D 33303734 34313232 3038301E 170D3235 30333131 31343032
+  35315A17 0D333530 33313131 34303235 315A3031 312F302D 06035504 030C2649
+  4F532D53 656C662D 5369676E 65642D43 65727469 66696361 74652D33 30373434
+  31323230 38308201 22300D06 092A8648 86F70D01 01010500 0382010F 00308201
+  0A028201 0100D318 AC7EB576 6CC9F03F AB0A658F 675235A8 41D41252 77A09F59
+  48DB1A5B BDB16E86 20612C25 1ACCBCDA 2FE79B35 57D71B8E 4154BA70 053413E8
+  A75E6477 7DC267B4 2182C074 74DFD313 C8A67197 985EB110 0E78C25E 17EF601F
+  E6840C8D 5FC015C6 3FC3C3D4 D112BC61 A8E4CAAF 6CB91249 A1572676 6D4BDCB2
+  9F347B9A AB4D169A 57CA439E 7615ED93 1D3F4D18 F1F81A57 282AE59F 3E465207
+  AFC6044D CD4C10D4 FFCED446 71B34241 3CFD3A75 48094860 571AED81 23BD57DF
+  45D81A41 E7618A33 056CC0F5 80882C03 C7CCF2B3 79EEBA93 046F73EF 69000B78
+  EB195639 40C8E877 B887AAF4 75764567 317BC1BA B55CA16D 76388887 5B16F0DE
+  50E7831B 49070203 01000130 0D06092A 864886F7 0D01010B 05000382 01010035
+  D8F10B66 E0ECF072 2ECA7301 82FAC404 A46456AD FED7D6D2 B6623D93 52ADC976
+  6A7BC5CC 65BC843F EBCBD18B A0E242AF C040B65E 0C8F8106 3D92753A 5F3495FD
+  C96FB2ED 5F074372 AC7502BD 091F3E2F F56B4602 E2D5D3FF F0ECB3BC 245C88FA
+  3A533EC9 52D0E5EA 62C33640 D3E7C770 3D906253 6305CB17 D9224517 93F2C836
+  FBB748EA EB93A273 4802C4AE DF64422D 1454B364 2775DFE5 2A4CFF15 3C7B726D
+  B796F7B8 7F2350B0 790201D2 17A6ECC7 DD258DD1 71D6DD9B FFD7855F BFA73D53
+  71BA897A EB890FB9 1562ECFB 754A2C2F C7889F41 ECF3D1C1 0C1CB7D8 C8E48EFB
+  4ECC4C4B A812DC14 39FB0004 0B345BAC 6B99E7FB 9EFCD6BE 0C532685 33416E
+  	quit
+!
+license udi pid C8200L-1N-4T sn <removed>
+memory free low-watermark processor 69096
+!
+spanning-tree extend system-id
+!
+enable secret 9 <hidden>
+!
+username netops privilege 15 secret 9 <hidden>
+username netops-ro privilege 5 secret 9 <hidden>
+!
+redundancy
+ mode none
+!
+crypto ikev2 proposal HUB-IKE
+ encryption aes-cbc-256
+ integrity sha512
+ group 20
+!
+crypto ikev2 policy HUB-IKE
+ proposal HUB-IKE
+!
+crypto ikev2 keyring HUB-KEYS
+ peer HARLAN
+  address 198.51.100.10
+  pre-shared-key <hidden>
+ !
+!
+crypto ikev2 profile HUB-SITE
+ match identity remote address 198.51.100.10 255.255.255.255
+ identity local address 203.0.113.26
+ authentication remote pre-share
+ authentication local pre-share
+ keyring local HUB-KEYS
+ lifetime 28800
+!
+crypto isakmp policy 10
+ encryption aes 256
+ hash sha256
+ authentication pre-share
+ group 14
+ lifetime 28800
+crypto isakmp key <hidden> address 192.0.2.77
+!
+crypto ipsec transform-set ESP-GCM esp-gcm 256
+ mode tunnel
+crypto ipsec transform-set FREIGHT-ESP esp-aes 256 esp-sha256-hmac
+ mode tunnel
+!
+crypto ipsec profile HUB-ESP
+ set transform-set ESP-GCM
+ set pfs group20
+ set ikev2-profile HUB-SITE
+!
+crypto map OUTSIDE-MAP 10 ipsec-isakmp
+ description freight partner, order system
+ set peer 192.0.2.77
+ set transform-set FREIGHT-ESP
+ set pfs group14
+ match address FREIGHT-TRAFFIC
+!
+interface Loopback0
+ ip address 10.62.255.1 255.255.255.255
+!
+interface Tunnel20
+ description hub link to harlan-rtr-01
+ ip address 10.69.20.2 255.255.255.252
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ ip ospf network point-to-point
+ ip ospf cost 100
+ tunnel source GigabitEthernet0/0/0
+ tunnel mode ipsec ipv4
+ tunnel destination 198.51.100.10
+ tunnel protection ipsec profile HUB-ESP
+!
+interface GigabitEthernet0/0/0
+ description internet circuit
+ ip address 203.0.113.26 255.255.255.248
+ no ip redirects
+ no ip unreachables
+ no ip proxy-arp
+ ip nat outside
+ ip access-group OUTSIDE-IN in
+ negotiation auto
+ no cdp enable
+ crypto map OUTSIDE-MAP
+!
+interface GigabitEthernet0/0/1
+ description ovando-sw-01 Gi1/0/24
+ no ip address
+ negotiation auto
+!
+interface GigabitEthernet0/0/1.20
+ description staff
+ encapsulation dot1Q 20
+ ip address 10.62.20.1 255.255.255.0
+ ip nat inside
+!
+interface GigabitEthernet0/0/1.40
+ description management
+ encapsulation dot1Q 40
+ ip address 10.62.40.1 255.255.255.0
+!
+interface GigabitEthernet0/0/2
+ no ip address
+ shutdown
+ negotiation auto
+!
+interface GigabitEthernet0/0/3
+ no ip address
+ shutdown
+ negotiation auto
+!
+router ospf 60
+ router-id 10.62.255.1
+ area 10 stub
+ passive-interface default
+ no passive-interface Tunnel20
+ network 10.62.20.0 0.0.0.255 area 10
+ network 10.62.40.0 0.0.0.255 area 10
+ network 10.62.255.1 0.0.0.0 area 10
+ network 10.69.20.0 0.0.0.3 area 10
+!
+router bgp 65062
+ bgp router-id 10.62.255.1
+ bgp log-neighbor-changes
+ neighbor 203.0.113.25 remote-as 64497
+ neighbor 203.0.113.25 description provider B
+ neighbor 203.0.113.25 password 7 <hidden>
+ !
+ address-family ipv4
+  neighbor 203.0.113.25 activate
+  neighbor 203.0.113.25 prefix-list DEFAULT-ONLY in
+  neighbor 203.0.113.25 prefix-list NOTHING out
+ exit-address-family
+!
+ip forward-protocol nd
+no ip http server
+ip http access-class ipv4 ADMIN-HOSTS
+ip http authentication local
+ip http secure-server
+ip nat inside source list NAT-STAFF interface GigabitEthernet0/0/0 overload
+ip ssh rsa keypair-name OVANDO-MGMT
+ip ssh version 2
+!
+ip access-list standard ADMIN-HOSTS
+ 10 permit 10.60.30.0 0.0.0.255
+ 20 permit 10.60.31.16 0.0.0.15
+ 30 deny   any log
+!
+ip access-list standard NMS-HOSTS
+ 10 permit 10.60.30.40
+ 20 permit 10.60.30.41
+!
+ip access-list extended FREIGHT-TRAFFIC
+ 10 permit ip 10.62.20.0 0.0.0.255 172.29.8.0 0.0.0.255
+!
+ip access-list extended NAT-STAFF
+ 10 deny ip 10.62.20.0 0.0.0.255 10.0.0.0 0.255.255.255
+ 20 deny ip 10.62.20.0 0.0.0.255 172.29.8.0 0.0.0.255
+ 30 permit ip 10.62.20.0 0.0.0.255 any
+!
+ip access-list extended OUTSIDE-IN
+ 10 permit tcp host 203.0.113.25 host 203.0.113.26 eq bgp
+ 20 permit tcp host 203.0.113.25 eq bgp host 203.0.113.26
+ 30 permit udp host 198.51.100.10 host 203.0.113.26 eq isakmp
+ 40 permit esp host 198.51.100.10 host 203.0.113.26
+ 50 permit udp host 192.0.2.77 host 203.0.113.26 eq isakmp
+ 60 permit esp host 192.0.2.77 host 203.0.113.26
+ 70 permit icmp any host 203.0.113.26 echo
+ 80 permit udp any eq domain any
+ 90 permit tcp any any established
+ 100 permit udp any any gt 1023
+ 110 deny ip any any log
+!
+ip prefix-list DEFAULT-ONLY seq 5 permit 0.0.0.0/0
+ip prefix-list NOTHING seq 5 deny 0.0.0.0/0 le 32
+!
+logging source-interface Loopback0
+logging host 10.60.30.50
+snmp-server community <hidden> RO NMS-HOSTS
+snmp-server location Ovando back office
+snmp-server contact network team
+!
+control-plane
+!
+banner login ^C
+Authorized staff only. Activity on this device is logged.
+^C
+!
+privilege exec level 5 show running-config view full
+privilege exec level 5 show running-config view
+privilege exec level 5 show running-config
+privilege exec level 5 show startup-config
+privilege exec level 5 show logging
+privilege exec level 5 show
+!
+line con 0
+ exec-timeout 10 0
+ logging synchronous
+ stopbits 1
+line aux 0
+ no exec
+ transport output none
+line vty 0 4
+ access-class ADMIN-HOSTS in vrf-also
+ exec-timeout 15 0
+ logging synchronous
+ transport input ssh
+line vty 5 15
+ access-class ADMIN-HOSTS in vrf-also
+ exec-timeout 15 0
+ logging synchronous
+ transport input ssh
+!
+ntp source Loopback0
+ntp server 10.60.30.60
+ntp server 10.60.30.61
+!
+end

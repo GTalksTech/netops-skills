@@ -57,7 +57,7 @@ import credentials  # noqa: E402
 import devicelogin  # noqa: E402
 import hosttable  # noqa: E402
 import snapshotrepo  # noqa: E402
-from snapshotfiles import slug  # noqa: E402  (the file each command's output is saved to)
+from snapshotfiles import slug, state_dir as device_state_dir  # noqa: E402  (the file each command's output is saved to)
 # the read-only rule, shared with the skills that ask this script to run a command
 from snapshotfiles import check_command  # noqa: E402
 # the read-only login every skill that reads a device uses
@@ -150,6 +150,14 @@ def asked_redacts(cmd, prof):
     return False
 
 
+def asked_is_state(cmd, prof):
+    """An asked command whose output is device state and so never committed: it starts like one of the
+    profile's never_committed commands, each word spelled out or shortened."""
+    words = cmd.split("|")[0].lower().split()
+    return any(len(words) >= len(want) and all(w.startswith(g) for g, w in zip(words, want))
+               for want in (c.split() for c in prof.get("never_committed", [])))
+
+
 def uptime_seconds(text, regex):
     m = re.search(regex, text, re.I)
     if not m:
@@ -179,8 +187,9 @@ def is_no_data(output, prof):
 def collect_asked(dev, prof, password, commands):
     """Run only these read commands on one device: the ones another skill asked for (network-vuln-
     scan, after the user said yes). Each is checked read-only right before it is sent. Returns
-    {files: {file: normalized text}, saved, rejected (the device refused it), command_errors}."""
-    result = {"files": {}, "saved": [], "rejected": [], "command_errors": []}
+    {files: {file: normalized text}, state: {file: text, never committed}, saved, rejected (the device
+    refused it), command_errors}."""
+    result = {"files": {}, "state": {}, "saved": [], "rejected": [], "command_errors": []}
     conn = connect(prof, conn_params(dev, prof, password))
     try:
         for cmd in commands:
@@ -197,7 +206,10 @@ def collect_asked(dev, prof, password, commands):
                 result["rejected"].append(cmd)
                 continue
             text = normalize(out, prof, cmd)
-            result["files"][slug(cmd)] = redact_text(text, prof) if asked_redacts(cmd, prof) else text
+            if asked_is_state(cmd, prof):       # as the device printed it, like the rest of device state
+                result["state"][slug(cmd)] = (out.replace("\r", "").strip("\n") or "(no output)") + "\n"
+            else:
+                result["files"][slug(cmd)] = redact_text(text, prof) if asked_redacts(cmd, prof) else text
             result["saved"].append(cmd)
     finally:
         conn.disconnect()
@@ -606,7 +618,8 @@ def run_asked(args):
     after the user said yes to the exact commands and devices), on inventory devices only. Every
     command is checked read-only (show, get, display; no writing pipe) before anything connects
     and again right before it is sent; a refused one is listed, never sent. The output is saved
-    in each device's folder like a profile command's and committed. Prints a JSON report, also
+    in each device's folder like a profile command's and committed, except what the profile lists
+    under never_committed (VPN status), which goes to .snapshot/state. Prints a JSON report, also
     kept in .snapshot/last-asked-report.json. The full snapshot report is left as it was."""
     loc = snapshotrepo.resolve(repo=args.repo, network=getattr(args, "network", None))
     snapshotrepo.announce(loc)
@@ -667,6 +680,13 @@ def run_asked(args):
             for fname, text in res["files"].items():
                 (folder / fname).write_bytes(text.encode("utf-8"))
                 written.append((folder / fname).relative_to(repo).as_posix())
+            if res["state"]:                    # device state stays out of git, with its own time
+                sdir = device_state_dir(repo, d.get("site"), d["name"])
+                sdir.mkdir(parents=True, exist_ok=True)
+                for fname, text in res["state"].items():
+                    (sdir / fname).write_text(text, encoding="utf-8", newline="\n")
+                    (sdir / f"_taken-{fname}").write_text(dt.datetime.now().isoformat(timespec="seconds") + "\n",
+                                                          encoding="utf-8")
             if res["saved"]:
                 saved[d["name"]] = [{"command": c, "file": slug(c)} for c in res["saved"]]
             if res["rejected"]:

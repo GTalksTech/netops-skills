@@ -18,6 +18,7 @@ and refuses any that breaks the rules below.
 | `uptime` | yes | `{cmd, regex, reload_reason?}`: reboot detection |
 | `commands` | yes | Committed output. The **first** command must be the config: `when:` rules match it |
 | `state_commands` | no | Device state: run by default, never committed. `--no-state` skips them |
+| `never_committed` | no | Commands whose output is device state also when a skill asks for them (`--run-commands`): saved under `.snapshot/state`. A longer form of a listed command counts too |
 | `health_commands` | no | Run only with `--health` |
 | `invalid_markers` | yes | Text that means the device rejected a command |
 | `no_data_markers` | no | Text that means accepted but nothing to show (`does not exist`, `% BGP not active`) |

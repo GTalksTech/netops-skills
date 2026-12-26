@@ -10,6 +10,7 @@ you get every skill, including the ones that ship with future videos.
 | network-push | Puts an approved change on the network: shows every switch command in the approval prompt, pushes one device at a time (descriptions can batch) with a separate change account, stops on errors, logs what it sent |
 | network-health-check | Is the network healthy right now: whole network, one site or one device. Read-only; findings worst first with evidence and fix, then what checked out healthy |
 | network-vuln-scan | Read-only vulnerability scan from your snapshots: CVEs on the versions you run, whether the affected feature faces the internet, and what to patch first (preview) |
+| network-pqc-readiness | Read-only audit of how ready the network is for post-quantum encryption, from your snapshots: where encryption is used, what each model and release supports, and what to do first (preview; Cisco IOS XE and FortiGate) |
 | network-diagram | Editable draw.io diagram from your snapshots and/or a spreadsheet of links: physical, subnet and VLAN pages, including the firewalls and tunnels CDP/LLDP can't see, spanning-tree roots and blocked ports, and OSPF/EIGRP/BGP adjacencies. Read-only; kept in git next to the snapshots |
 
 First time? Run `/network-ops:network-setup`.
@@ -437,6 +438,34 @@ their own skills, network-hardening-audit and network-lifecycle-check
 The release evals and the answer-key eval live in the repo's `evals/` folder, outside this plugin:
 Claude Code installs a plugin's whole folder, and the evals hold expected results. How to run them:
 `evals/release/README.md` in the [repo](https://github.com/GTalksTech/netops-skills).
+
+## network-pqc-readiness (preview)
+
+Someone can record encrypted traffic today and read it years from now, once a quantum computer can break
+the key exchange. You don't need to know post-quantum encryption to use this skill. It answers four questions: what on your
+network uses it, what is affected, what to do first, and how to fix it. Ask "is my network ready for
+post-quantum?".
+
+It reads what network-snapshot saved and never logs in itself. Claude looks up each model and release on
+the vendor's own pages, and a script checks every quoted line and works out the result. You get one page
+(a table of your VPNs, what to do first with the settings to change, what can wait and what could not be
+checked) and an Excel workbook with every finding, its proof and its links. For one finding you pick, it writes a change plan. It never makes the
+change.
+
+Limits:
+
+- Cisco IOS XE and FortiGate only. Every other platform is listed as not covered yet.
+- It may not find every use of encryption. VPN far ends and neighbors outside your inventory are listed
+  as seen but not audited.
+- www.cisco.com refuses scripts, so the script can't check those quotes. The answer stays, marked as not
+  checked, with a link so you can compare it yourself. When Claude couldn't read a page either, the report
+  says which page to look it up on.
+- Text in your saved files never proves that a VPN used post-quantum encryption, unless it is the output of
+  a command that shows the live session. Until then the report says "set up, not proven".
+
+Two optional packages: `pip install cryptography` to read certificates, and `pip install openpyxl` for the
+workbook (CSV files instead until then). The files go in the skill's own folder next to the snapshot repo,
+outside git; the first run asks where. They describe your weak spots, so keep them private.
 
 ## Safety
 

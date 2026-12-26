@@ -129,7 +129,7 @@ before any rerun: more refused logins could lock the account.
 ## Finish
 
 When the required items are ready, say setup is done and offer to take the first snapshot now with
-network-snapshot. After it, network-diagram, network-health-check and network-vuln-scan have what they
+network-snapshot. After it, network-diagram, network-health-check, network-vuln-scan and network-pqc-readiness have what they
 need. Then mention only the optional items the check lists as missing, one line each with what it adds
 (`for`), and leave them there. Only if the user wants network-push: it uses a separate change account,
 stored in their own terminal with

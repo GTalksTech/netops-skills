@@ -80,7 +80,7 @@ A difference between network intent and network state, found by comparing the tw
 _Avoid_: Config change (a change can be intended)
 
 **Inventory**:
-The skills' working copy of part of network intent: the devices to connect to (`inventory.yaml`) and their device tags. Where a source of truth exists, the inventory is filled from it, never kept by hand in both places.
+The skills' working copy of part of network intent: the devices to connect to (`inventory.yaml`), their device tags and each VPN's privacy lifetime. Where a source of truth exists, the inventory is filled from it, never kept by hand in both places.
 _Avoid_: Source of truth, device database
 
 **Device tag**:
@@ -165,6 +165,22 @@ A check of each device's configuration against published secure-configuration gu
 a ranked list of config changes.
 _Avoid_: Misconfiguration scan, compliance check, security check
 
+**Post-quantum readiness**:
+How far a network's uses of encryption have moved to methods a quantum computer can't break, judged
+for the exact model and release of each device. An audit of it reads saved output and vendor pages.
+_Avoid_: Quantum-proof, quantum-safe score
+
+**Privacy lifetime**:
+How long the data on one VPN must stay private, asked as one question: more than 5 years, yes, no or not
+sure? It is network intent about the VPN, not about either device. Only the engineer's approval writes it
+to the inventory. "Not sure" and no answer count as yes in the ranking.
+_Avoid_: Data classification, retention period, sensitivity, device tag
+
+**Use of encryption**:
+One job encryption does on a device, such as SSH, a VPN or web admin. Each is answered as found, not
+in use or unconfirmed.
+_Avoid_: Cipher, crypto feature
+
 **Advisory source**:
 A place a vulnerability scan fetches from on every run: a vendor's advisory feed, API or page, or a
 common source such as CVE.org or CISA KEV. The skill holds the list of sources, never their contents.
@@ -181,15 +197,18 @@ confirmed in the device's saved output.
 _Avoid_: Vulnerable, hit
 
 **Unconfirmed**:
-A CVE matches the device's version but no call is proven yet. It always carries one reason and what
-closes it: not judged yet, the saved output lacks what the condition needs, the advisory source could
-not be fetched, the proof could not be verified, or it looks not affected on a platform that is not
-lab-tested.
+Nothing has proven the answer yet. It always says what settles it. In a vulnerability scan: a CVE
+matches the device's version but no call is proven, and it carries one reason: not judged yet, the
+saved output lacks what the condition needs, the advisory source could not be fetched, the proof could
+not be verified, or it looks not affected on a platform that is not lab-tested. In a post-quantum
+readiness audit: the saved output does not settle how a use of encryption is set up, or the vendor's
+pages do not say whether the device supports the change. A vendor page that only the script could not
+open does not make an answer unconfirmed: it stands, with a note (ADR 0008).
 _Avoid_: Possible, maybe affected, needs review (as a call of its own)
 
 **Lead**:
-What the reasoning on an unconfirmed call suggests (looks affected, looks not affected), shown beside
-the call and never counted as the call.
+What the reasoning on an unconfirmed answer suggests (looks affected, looks not supported), shown
+beside the answer and never counted as the answer.
 _Avoid_: Likely, probable, tentative call
 
 **Not affected**:

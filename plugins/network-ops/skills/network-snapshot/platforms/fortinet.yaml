@@ -11,6 +11,43 @@ uptime:
 commands:
   - cmd: show                                   # the whole non-default configuration
     timeout: 180
+  # 'show' leaves out every setting at its default. These print the defaults too, so a missing line is
+  # never read as off. An empty section still prints its 'config' and 'end' lines. Section names from
+  # Fortinet's 8.0 CLI reference; none of these 'show full-configuration' commands was run on the lab
+  # FortiGate yet. A model or release without a section prints a parse error: reported, nothing saved.
+  - {cmd: show full-configuration vpn ipsec phase1-interface, redact: true}
+  - {cmd: show full-configuration vpn ipsec phase2-interface, redact: true}
+  - {cmd: show full-configuration vpn ipsec phase1, redact: true}      # policy-based VPNs
+  - {cmd: show full-configuration vpn ipsec phase2, redact: true}
+  - {cmd: show full-configuration vpn ssl settings, redact: true}      # Agentless (SSL) VPN; some models lack it
+  - {cmd: show full-configuration system global, redact: true}
+  - {cmd: show full-configuration system ssh-config, redact: true}     # older releases keep these in system global
+  # The sections the encryption audit reads as well. One of its tests compares this list with its own.
+  # A longer timeout where the table can be long: a policy prints many more lines here than in 'show'.
+  - {cmd: show full-configuration vpn ssl web portal, redact: true}
+  - {cmd: show full-configuration system interface, redact: true, timeout: 180}
+  - {cmd: show full-configuration system snmp user, redact: true}
+  - {cmd: show full-configuration system ntp, redact: true}
+  - {cmd: show full-configuration system central-management, redact: true}
+  - {cmd: show full-configuration system csf, redact: true}            # Security Fabric
+  - {cmd: show full-configuration system ha, redact: true}
+  - {cmd: show full-configuration router ospf, redact: true}
+  - {cmd: show full-configuration router ospf6, redact: true}
+  - {cmd: show full-configuration router bgp, redact: true}
+  - {cmd: show full-configuration router rip, redact: true}
+  - {cmd: show full-configuration router isis, redact: true}
+  - {cmd: show full-configuration wireless-controller wtp-profile, redact: true, timeout: 180}  # one entry per FortiAP model
+  - {cmd: show full-configuration wireless-controller vap, redact: true}
+  - {cmd: show full-configuration switch-controller security-policy 802-1X, redact: true}
+  - {cmd: show full-configuration log syslogd setting, redact: true}
+  - {cmd: show full-configuration log fortianalyzer setting, redact: true}
+  - {cmd: show full-configuration user radius, redact: true}
+  - {cmd: show full-configuration user ldap, redact: true}
+  - {cmd: show full-configuration user tacacs+, redact: true}
+  - {cmd: show full-configuration firewall ssl-ssh-profile, redact: true, timeout: 180}
+  - {cmd: show full-configuration firewall profile-group, redact: true}
+  - {cmd: show full-configuration firewall policy, redact: true, timeout: 300}
+  - {cmd: show full-configuration firewall proxy-policy, redact: true, timeout: 300}            # some models lack it
   - cmd: get system status
   - cmd: get hardware status
   - cmd: get system interface physical

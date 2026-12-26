@@ -14,21 +14,18 @@
 #               missingoutput.run_yes(snapshot_script, repo, out_dir)      # the yes pass
 # Author:       G Talks Tech
 # Notes:        Never connects to a device itself: network-snapshot's runner does, and it checks
-#               every command again. Only the commands shown to the user run (the saved plan of the
-#               pass that asked). A command that is not a plain show, get or display, or that
+#               every command again (lib/askedcommands). Only the commands shown to the user run
+#               (the saved plan of the pass that asked). A command that is not a plain show, get or display, or that
 #               carries a pipe that writes (redirect, tee, append, copy, save, >, ;), is refused
 #               here and never handed on. An unattended run never asks and never runs them.
 #               The issue is a file and a gh command for the user to run; never created here.
 # ============================================================
 import json
-import re
-import subprocess
-import sys
 from pathlib import Path
 
 import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
-import prereq
-from snapshotfiles import check_command, slug
+from askedcommands import run as run_snapshot_commands, runnable
+from snapshotfiles import slug
 
 import coverage
 
@@ -36,27 +33,8 @@ ASKED = "asked-commands.json"       # <out>/calls: the commands the question sho
 ISSUES = "issues"                   # <out>/issues: the pre-filled issue bodies
 ANSWERS = {"yes": "--run-missing", "no": "--skip-missing"}
 ISSUE_REPO = "GTalksTech/netops-skills"
-TIMEOUT = 15 * 60
 HOW = ("ask the user this question word for word, with the commands and devices as listed, then run the "
        "same command again with the flag of their answer added")
-
-
-def runnable(command):
-    """The command network-snapshot would run for one vendor check command: the command without its
-    output filter (the filter is applied to the saved file), its first word spelled out ('sh' is
-    'show'), spaces squeezed. Saved under the file the scan reads it from (snapshotfiles.slug).
-    Raises ValueError when the check command is not a plain read: not show, get or display, a pipe
-    that writes, a second line, or a template."""
-    raw = str(command or "")
-    words = raw.split()
-    if words and len(words[0]) >= 2 and "show".startswith(words[0].lower()):
-        raw = raw.replace(words[0], "show", 1)
-    check_command(raw)                  # the whole command, its filter too
-    base = " ".join(raw.partition("|")[0].split())
-    check_command(base)
-    if re.search(r"[{}`$]", base):
-        raise ValueError(f"refused, not a plain command: {command!r}")
-    return base
 
 
 def plan(unconfirmed, inventory_devices, snapshot_report=None):
@@ -165,33 +143,6 @@ def close(out_dir):
     """Close the open question or forget the last yes pass: a no, or a new run that starts over. A
     later --run-missing then runs nothing until a new question shows its commands."""
     asked_path(out_dir).unlink(missing_ok=True)
-
-
-def run_snapshot_commands(script, repo, asked_file, timeout=TIMEOUT):
-    """Run network-snapshot's runner on the asked commands, with no terminal to prompt on. Returns
-    {ok, command, error, report}: report is the runner's JSON (saved, refused, rejected, failures,
-    commit)."""
-    argv = [sys.executable, str(script), "--repo", str(repo), "--run-commands", str(asked_file)]
-    res = {"ok": False, "command": " ".join(["snapshot.py"] + argv[2:]), "error": None, "report": None}
-    try:
-        p = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        res["error"] = f"network-snapshot did not finish in {timeout // 60} minutes and was stopped"
-        return res
-    except OSError as e:
-        res["error"] = f"could not start network-snapshot: {type(e).__name__}: {e}"
-        return res
-    if p.returncode:
-        text = prereq.why_stopped(p.stderr)[1] or f"exit code {p.returncode}"
-        res["error"] = f"network-snapshot stopped: {text[:300]}"
-        return res
-    try:
-        res["report"] = json.loads(p.stdout)
-    except ValueError:
-        res["error"] = "network-snapshot printed no report"
-        return res
-    res["ok"] = True
-    return res
 
 
 def run_yes(script, repo, out_dir):

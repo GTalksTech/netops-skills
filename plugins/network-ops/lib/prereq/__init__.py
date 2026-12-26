@@ -42,6 +42,7 @@ SKILLS = {
     # the inventory only to set a tag: a diagram can be drawn without one
     "network-diagram": {"packages": ("pyyaml",), "needs": ("snapshot_repo", "inventory", "snapshot")},
     "network-vuln-scan": {"packages": ("pyyaml",), "needs": ("snapshot_repo", "inventory", "snapshot")},
+    "network-pqc-readiness": {"packages": ("pyyaml",), "needs": ("snapshot_repo", "inventory", "snapshot")},
 }
 
 

@@ -1,0 +1,19 @@
+config vpn ipsec phase1-interface
+    edit "to-kelso"
+        set type static
+        set interface "wan1"
+        set ike-version 2
+        set local-gw 0.0.0.0
+        set keylife 86400
+        set authmethod psk
+        set peertype any
+        set proposal aes256-sha512
+        set dhgrp 21
+        set addke1 36
+        set addke2 0
+        set childless-ike disable
+        set ppk disable
+        set remote-gw 198.51.100.10
+        set psksecret <hidden>
+    next
+end

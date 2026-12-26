@@ -1,0 +1,9 @@
+config system global
+    set admin-https-redirect enable
+    set admin-https-ssl-versions tlsv1-2 tlsv1-3
+    set admin-server-cert "Fortinet_GUI_Server"
+    set admin-sport 443
+    set admin-ssh-port 22
+    set hostname "medford-fw-01"
+    set strong-crypto enable
+end

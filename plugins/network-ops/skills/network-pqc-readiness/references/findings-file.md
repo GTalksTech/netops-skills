@@ -198,7 +198,7 @@ What the second pass prints also has:
 | `vpns` | Each VPN: `vpn` (its two ends), `today` (`Yes`, `Set up, not proven`, `Partly`, `No` or `Not known`) and `why`. |
 | `findings`, `certificates` | Not printed: they are in the `json` file of `report`. |
 | `top_five`, `after_those` | What to do, in order: `what`, `when`, `next_step`, `how` (`{"device", "how"}`), `check_first`, `why`, `source_not_opened`, `status` and the `keys` of its findings. `check_first` says when no firewall policy uses a FortiGate VPN, when the two ends of a VPN do not match, and when an upgrade can take SSL VPN away from a FortiGate: in full at the first item for that device, short at the next. The same step for the same use on several devices, or for several VPNs on one platform, is one item, and all missing output is one item. `more_to_do` counts `after_those`. Certificates and host keys are in neither. |
-| `plain_tunnels` | GRE and IP-in-IP tunnels with no IPsec of their own: `between`, `tunnels`, `why`, `crosses`, `lines`. The script reads them, so answer nothing for them. |
+| `plain_tunnels` | GRE and IP-in-IP tunnels with no IPsec of their own: `between`, `tunnels`, `why`, `next_step`, `crosses`, `lines`. The script reads them, so answer nothing for them. |
 | `to_collect` | Each device with uses that wait for output: `uses` and `settle_with`. `uses_of` names the uses each entry of `settle_with` is for. |
 
 ## support: three parts

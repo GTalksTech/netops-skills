@@ -47,8 +47,9 @@ WIDTHS = {
     "Not checked": dict(zip(UNCHECKED, (24, 50, 60, 60)))}
 PARTS = {"running": "Works on the running release", "first_release": "First release that adds it", "planned": "Planned"}
 BLUE = "2F4FB5"
+NOT_ENCRYPTED = "Not encrypted"
 FILLS = {fd.CONFIRMED: "DFF3E4", fd.NO_CHANGE: "DFF3E4", fd.CONFIGURED: "FFF3CC", fd.UNCONFIRMED: "FFF3CC",
-         fd.SUPPORTED: "FCE3D3", fd.NOT_SUPPORTED: "FCE3D3"}
+         fd.SUPPORTED: "FCE3D3", fd.NOT_SUPPORTED: "FCE3D3", NOT_ENCRYPTED: "FCE3D3"}
 
 
 def _lines(parts):
@@ -140,8 +141,16 @@ def _source_text(f):
     return _lines(f"{', '.join(asked)}: \"{words}\" {link}. Checked: {checked}" for (words, link, checked), asked in said.items())
 
 
+def _tunnel_rows(rep):
+    """The tunnels with no encryption at all. They have no rank: nobody needs a quantum computer to read them."""
+    return [{"Status": NOT_ENCRYPTED, "Use of encryption": "None: a tunnel with no IPsec", "Devices": t["between"],
+             "Name": ", ".join(dict.fromkeys(x.split(" ", 1)[1] for x in t["tunnels"])), "What to do next": t["next_step"],
+             "Why it has this place": t["why"], "Proof": _lines(map(_line, t["lines"])),
+             "Crosses the internet or a carrier": t["crosses"]} for t in rep["plain_tunnels"]]
+
+
 def finding_rows(rep):
-    out, warned = [], set()
+    out, warned = _tunnel_rows(rep), set()
     for f in rep["findings"]:
         def answers(k, f=f):
             said = [(d, s[k]["answer"] + ("" if s[k]["checked"] else " (not checked)")) for d, about, s in _supports(f)
@@ -213,7 +222,10 @@ def summary_rows(rep, items):
     out[1:1] = [("Tunnel with no encryption", f"{t['between']}: {t['why']}") for t in rep["plain_tunnels"]]
     out += [(f"Do first, {n}", _lines([i["what"], i["check_first"] and f"Check first: {i['check_first']}", i["next_step"]]))
             for n, i in enumerate(items[:say.TOP], 1)] or [("Do first", "Nothing in what was checked")]
-    out += [("", "")] + [(s, sum(f["status"] == s for f in rep["findings"])) for s in fd.STATUSES]
+    certs = [f["status"] for f in rep["findings"] if f["use"] == "certificates"]
+    rest = [f["status"] for f in rep["findings"] if f["use"] != "certificates"]
+    out += [("", "")] + [(s, f"{rest.count(s)}, and {certs.count(s)} for certificates and host keys" if s in certs else rest.count(s))
+                         for s in fd.STATUSES]
     out += [("No encryption in use", sum(f["answer"] == fd.NOT_IN_USE for f in rep["findings"])), ("", "")]
     out += [(f"What \"{s}\" means", w) for s, w in say.STATUS_WORDS.items()]
     return out + [("", ""), ("Limits", "This audit reads saved output only. It may not have found every use of encryption. See the "

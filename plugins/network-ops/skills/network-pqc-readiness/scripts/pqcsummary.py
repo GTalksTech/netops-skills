@@ -106,9 +106,13 @@ def _vpns_in_short(checked):
 
 
 # ---------- tunnels with no encryption at all ----------
+ENCRYPT = ("Put IPsec with IKEv2 on it now, at both ends. Do not wait for ML-KEM: turn that on too when both ends run a release that "
+           "has it.")
+
+
 def plain_tunnels(network, covered):
     """One row for each tunnel with no IPsec of its own and an end on a covered device: {between, tunnels, crosses, why,
-    mapped, lines}. Nobody needs a quantum computer to read these, so they are no use of encryption and have no status."""
+    mapped, next_step, lines}. Nobody needs a quantum computer to read these, so they are no use of encryption and have no status."""
     net, out = network.plain, []
     for ends, far in [(x["ends"], None) for x in net.edges] + [([e], p) for e in net.ends for p in net.open_peers(e)]:
         if not any(e["device"] in covered for e in ends):
@@ -120,6 +124,9 @@ def plain_tunnels(network, covered):
             f"What it crosses is not known: {crosses['why']}")
         out.append({"between": " and ".join(between), "tunnels": [f"{e['device']} {e['tunnel']}" for e in ends], "crosses": crosses["answer"],
                     "why": why + (". A crypto map on the same device may encrypt it: check that first." if mapped else "."), "mapped": mapped,
+                    "next_step": "Check whether the crypto map on the same device encrypts it." if mapped else ENCRYPT if
+                    crosses["answer"] == "yes" else "Find out what it crosses. If it leaves your own network, put IPsec with IKEv2 on it, at "
+                    "both ends.",
                     "lines": [{"device": e["device"], **r} for e in ends for r in e["lines"]]})
     return out
 
@@ -135,9 +142,8 @@ def _encrypt(plain):
         return None
     many = len(open_) > 1
     return {"what": f"Encrypt the tunnel between {open_[0]['between']}" if not many else
-            f"Encrypt {len(open_)} tunnels: {names(['between ' + t['between'] for t in open_])}", "status": None, "when": None,
-            "next_step": "Put IPsec on it at both ends. Set up IKEv2 with ML-KEM from the start where both ends support it, so it is done "
-            "once.", "how": [], "check_first": None, "source_not_opened": False,
+            f"Encrypt {len(open_)} tunnels: {names(['between ' + t['between'] for t in open_])}", "status": None, "when": nextstep.NOW,
+            "next_step": ENCRYPT.replace(" on it ", " on them ").replace("both ends", "both ends of each", 1) if many else ENCRYPT, "how": [], "check_first": None, "source_not_opened": False,
             "why": f"{'They cross' if many else 'It crosses'} the internet or a carrier with no encryption at all. Anyone on the path can "
             "read the traffic today, so this comes before any quantum risk.", "keys": [], "findings": [],
             "lines": [r for t in open_ for r in t["lines"]]}
@@ -170,15 +176,16 @@ def _verdict(checked, covered, gaps):
     if to_change or keyed or any(f["status"] in TO_CONFIRM for f in used):
         # the VPNs have their own sentence, and so do certificates: that they have to change is known, and they come last
         rest = [f for f in used if not f.get("vpn") and f["use"] != "certificates"]
-        certs = {f["device"] for f in used if f["use"] == "certificates" and is_open(f)}
-        change, confirm = (sum(f["status"] in s for f in rest) for s in (TO_CHANGE, TO_CONFIRM))
+        certs = any(f["use"] == "certificates" and is_open(f) for f in used)
+        change, set_up, confirm = (sum(f["status"] in s for f in rest) for s in (TO_CHANGE, (fd.CONFIGURED,), (fd.UNCONFIRMED,)))
         left = [f"{change} still {'has' if change == 1 else 'have'} to change"] if change else []
+        left += [f"{set_up} {'is' if set_up == 1 else 'are'} set up but not proven in use"] if set_up else []
         left += [f"{confirm} could not be confirmed"] if confirm else []
         return (("Not ready yet. " if to_change or bare else "Not proven ready yet, and nothing checked is known to need a change. ")
                 + _vpns_in_short(checked)
                 + (f"Of the {_n(len(rest), 'other use' if len(rest) < len(used) else 'use')} of encryption checked {where}, "
-                   f"{' and '.join(left) or 'none has to change'}. " if rest else "")
-                + (f"Certificates and host keys on {_n(len(certs), 'device')} come last. " if certs else "")
+                   f"{names(left) or 'none has to change'}. " if rest else "")
+                + ("Certificates and host keys come last. " if certs else "")
                 + ("What was not checked is listed at the end of the report." if gaps else "")).strip()
     fine = f"nothing is left to change in the {_n(len(used), 'use')} of encryption checked {where}"
     return (f"Not known for the whole network: {fine}, but other parts were not checked." if gaps else

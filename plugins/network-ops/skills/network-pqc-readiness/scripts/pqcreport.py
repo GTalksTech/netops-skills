@@ -203,12 +203,15 @@ def _first(rep, items, book):
                    + f"<p><strong>Do:</strong> {_code(i['next_step'])}</p>" + _how(i)
                    + f"<p class=small>Why here: {escape(_without(i['why'], said))}"
                    + "</p>" + _fold(f"Proof and sources{of}", fold) + "</div></li>")
-    asks = "For the exact steps of one item, with rollback, ask Claude for a change plan by its key." if any("Change plan key" in li for li in out) else ""
+    asks = "For the exact steps of an item with a change plan key, with rollback, ask Claude for that plan by its key." if any("Change plan key" in li for li in out) else ""
     asks += "".join(f" {'VPNs' if n == 0 else 'Others'} above: {p[0].lower() + p[1:]}" for n, p in enumerate(said))
     images = {v["device"] for v in rep["virtual_images"]} & {d for i in shown for f in i["findings"] for d in say.devices(f)}
     if images and any(i["when"] == nextstep.UPGRADE for i in shown):
         asks += f" {say.names(sorted(images))} above {'is a virtual image' if len(images) == 1 else 'are virtual images'} with no hardware " \
                 "model, so only the release was judged. On real hardware, check that the model can run the release."
+    steps = [(i["findings"][0]["use"], i["next_step"]) for i in shown if i["when"] == nextstep.UPGRADE]
+    if len(set(steps)) > len({use for use, _ in steps}):
+        asks += " The releases to upgrade to can differ: each is the first one the vendor names for that kind of device."
     closed = [str(n) for n, i in enumerate(shown, 1) if i["source_not_opened"]]
     if closed:
         asks += (f" The script could not open the vendor's page itself for number {say.names(closed, 5)}. "

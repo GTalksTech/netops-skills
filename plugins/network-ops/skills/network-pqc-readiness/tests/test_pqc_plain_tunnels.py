@@ -44,11 +44,12 @@ def test_a_gre_tunnel_over_the_internet_is_the_first_thing_to_do(run):
     row, = got["plain_tunnels"]                     # both ends are one tunnel
     assert row["between"] == f"{HQ} and {BRANCH}" and row["crosses"] == "yes" and "Tunnel0 has no IPsec" in row["why"]
     first = got["top_five"][0]
-    assert first["what"] == f"Encrypt the tunnel between {HQ} and {BRANCH}" and "IKEv2 with ML-KEM" in first["next_step"]
+    assert first["what"] == f"Encrypt the tunnel between {HQ} and {BRANCH}" and "IPsec with IKEv2 on it now" in first["next_step"]
     assert got["verdict"].startswith("Not ready yet. 1 tunnel that crosses the internet or a carrier has no encryption at all. ")
     text = words(got)
     assert "Not encrypted" in text and "No VPN was found" not in text and f"tunnel destination {B}" in text
-    assert any("no IPsec" in str(r["Value"]) for r in lab.sheet(got, "Summary")) if "xlsx" in got["report"] else True
+    row = lab.sheet(got)[0]
+    assert (row["Status"], row["Devices"], row["Name"]) == ("Not encrypted", f"{HQ} and {BRANCH}", "Tunnel0") and "no IPsec" in row["Why it has this place"]
 
 
 @pytest.mark.parametrize("line", [" shutdown\n", " tunnel protection ipsec profile IPS\n", " tunnel mode sdwan\n"])
@@ -123,4 +124,20 @@ def test_certificates_are_not_counted_as_open_questions(tmp_path, monkeypatch, c
     _, got = lab.audit(monkeypatch, capsys, lab.network(tmp_path, only=(lab.LAB,)), lab.ssh())
     rest = [f for f in got["findings"] if f["status"] == "Unconfirmed" and f["use"] != "certificates"]
     assert f"{len(rest)} could not be confirmed" in got["verdict"]
-    assert "Certificates and host keys on 1 device come last." in got["verdict"]
+    assert "Certificates and host keys come last." in got["verdict"]
+
+
+def test_the_workbook_and_the_page_count_the_same(tmp_path, monkeypatch, capsys):
+    lab.serve(monkeypatch)
+    _, got = lab.audit(monkeypatch, capsys, lab.network(tmp_path, only=(lab.LAB,)), lab.ssh())
+    said = {r["Item"]: str(r["Value"]) for r in lab.sheet(got, "Summary")}
+    for status in {f["status"] for f in got["findings"] if f["status"]}:
+        certs, rest = (sum(f["status"] == status for f in got["findings"] if (f["use"] == "certificates") == c) for c in (True, False))
+        assert said[status] == (f"{rest}, and {certs} for certificates and host keys" if certs else str(rest))
+
+
+def test_a_tunnel_with_no_encryption_is_in_the_csv_files_too(run, monkeypatch):
+    import tablefile
+    monkeypatch.setattr(tablefile, "openpyxl", lambda: None)
+    got = run(**both())
+    assert "csv" in got["report"] and lab.sheet(got)[0]["Status"] == "Not encrypted"

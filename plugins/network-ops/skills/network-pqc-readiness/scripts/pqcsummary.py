@@ -117,14 +117,17 @@ def verdict(checked, covered, gaps):
             ", but parts of the network were not checked, so this is no all-clear." if gaps else
             "; this audit may not have found every use.")
     keyed = [f for f in used if f.get("vpn") and f["status"] in TO_CHANGE and pqcrank.vpn_state(f) == pqcrank.KEYED]
-    change, confirm = (sum(f["status"] in s for f in used) for s in (TO_CHANGE, TO_CONFIRM))
-    change, confirm = change - len(keyed), confirm + len(keyed)         # set up another way, and not proven
-    if change or confirm:
+    to_change = [f for f in used if f["status"] in TO_CHANGE and f not in keyed]        # keyed: set up another way, and not proven
+    if to_change or keyed or any(f["status"] in TO_CONFIRM for f in used):
+        rest = [f for f in used if not f.get("vpn")]                    # the VPNs have their own sentence
+        change, confirm = (sum(f["status"] in s for f in rest) for s in (TO_CHANGE, TO_CONFIRM))
         left = [f"{change} still {'has' if change == 1 else 'have'} to change"] if change else []
         left += [f"{confirm} could not be confirmed"] if confirm else []
-        return ("Not ready yet. " + _vpns_in_short(checked)
-                + f"Of the {_n(len(used), 'use')} of encryption checked {where}, {' and '.join(left)}"
-                + ("; parts of the network were not checked." if gaps else "."))
+        return (("Not ready yet. " if to_change else "Not proven ready yet, and nothing checked is known to need a change. ")
+                + _vpns_in_short(checked)
+                + (f"Of the {_n(len(rest), 'other use' if len(rest) < len(used) else 'use')} of encryption checked {where}, "
+                   f"{' and '.join(left) or 'none has to change'}. " if rest else "")
+                + ("What was not checked is listed at the end of the report." if gaps else "")).strip()
     fine = f"nothing is left to change in the {_n(len(used), 'use')} of encryption checked {where}"
     return (f"Not known for the whole network: {fine}, but other parts were not checked." if gaps else
             f"Ready in what was checked: {fine}; this audit may not have found every use.")
@@ -254,7 +257,7 @@ def top_items(findings, wrong_pairs, titles):
                       "status": found[0]["status"], "when": found[0]["when"],
                       "next_step": (f"{_n(len(found), 'use')} of encryption could not be settled without it. What settles each one "
                                     "is under Not settled yet. A read-only command can be run for you once you say yes. Anything else, "
-                                    "such as a packet capture, is yours to do." if len(found) > 1 or not rows else
+                                    "such as a look in your browser, is yours to do." if len(found) > 1 or not rows else
                                     found[0]["next_step"]) if collect else _step(found),
                       "how": [] if collect else _hows(found), "check_first": check_first(found, said),
                       "source_not_opened": any(nextstep.unopened(f) for f in found),

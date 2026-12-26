@@ -55,6 +55,9 @@ ABOUT = ("Someone can record encrypted traffic today and read it years from now,
          "helps: a long random secret that both ends mix in.")
 SAFELY = ("Before you change a VPN: have a way in to the far end that does not use that VPN, pick a change window, and know how "
           "to go back. Afterwards, check on a live session that ML-KEM or the PPK is really in use")
+NO_ENCRYPTION = "No encryption in use"
+NO_ENCRYPTION_WHY = ("Each is off, or runs without encryption, such as plain syslog, so there is nothing to make post-quantum. The workbook "
+                     "says which. Running without encryption is a weak spot of its own, today")
 FINE = "They rest on keys or passwords that both ends already share, and a quantum computer does not break those this way"
 NONE = "None."
 MAX_VPNS, MAX_AFTER, MAX_CHECKS, MAX_COLLECT, MAX_HOW = 40, 8, 5, 6, 4      # rows of each list on the page: the workbook has the rest
@@ -182,8 +185,10 @@ def _first(rep, items, book):
     shown, out = items[:say.TOP], []
     said = [p for p in pqcrank.PRIVACY.values() if sum(p in i["why"] for i in shown) > 1]      # once for all, not in each
     for n, i in enumerate(shown, 1):
-        keys, found = i["keys"] if i["when"] != nextstep.COLLECT else [], i["findings"]
-        fold = _proof(found[0]) if keys and found else _list(escape(w["text"]) + _sources(w) for w in rep["wrong_pairs"]) \
+        # no plan is offered where output comes first, or where nothing has to change
+        found = i["findings"]
+        keys = [] if i["when"] == nextstep.COLLECT or i["status"] == findings.CONFIGURED else i["keys"]
+        fold = _proof(found[0]) if found and i["when"] != nextstep.COLLECT else _list(escape(w["text"]) + _sources(w) for w in rep["wrong_pairs"]) \
             if not found else ""
         of = f" of {found[0]['device']}" if len(found) > 1 else ""
         plan = f" <span class=key>Change plan key: <code>{escape(keys[0])}</code></span>" if keys else ""
@@ -194,7 +199,7 @@ def _first(rep, items, book):
                    + f"<p><strong>Do:</strong> {_code(i['next_step'])}</p>" + _how(i)
                    + f"<p class=small>Why here: {escape(_without(i['why'], said))}"
                    + "</p>" + _fold(f"Proof and sources{of}", fold) + "</div></li>")
-    asks = "For the exact steps of one item, with rollback, ask Claude for a change plan by its key." if any(i["keys"] for i in shown) else ""
+    asks = "For the exact steps of one item, with rollback, ask Claude for a change plan by its key." if any("Change plan key" in li for li in out) else ""
     asks += "".join(f" {'VPNs' if n == 0 else 'Others'} above: {p[0].lower() + p[1:]}" for n, p in enumerate(said))
     closed = [str(n) for n, i in enumerate(shown, 1) if i["source_not_opened"]]
     if closed:
@@ -220,7 +225,7 @@ def _after(rep, items, book):
                   + "".join(f" {_code(h['how'])}" for h in i["how"][:1]) + "</td></tr>" for i in rest[:MAX_AFTER])
     more = len(rest) - MAX_AFTER
     out = "<h2>After those</h2>" + (f"<table class=after><tr><th>What</th><th>When</th><th>Do</th></tr>{out}</table>" if out else
-                                   "<p>Nothing else is left in what was checked.</p>")
+                                   "<p>Nothing else to do in what was checked.</p>")
     out += f"<p class=small>{more} more {'thing' if more == 1 else 'things'} to do {'is' if more == 1 else 'are'} not listed here: the " \
            f"{book} has them all, in order.</p>" if more > 0 else ""
     out += _checks_left(rest[MAX_AFTER:], book) + _certificates(rep, book)
@@ -229,7 +234,8 @@ def _after(rep, items, book):
     if any(f["next_step"] == nextstep.KEEP_WPA3 for f in fine):
         out += f"<p class=line><strong>Wi-Fi:</strong> {escape(nextstep.KEEP_WPA3)}</p>"
     out += _line("Confirmed in use", [f for f in rep["findings"] if f["status"] == findings.CONFIRMED], titles)
-    return out + _fold("Not in use", _line("Not in use", [f for f in rep["findings"] if f["answer"] == findings.NOT_IN_USE], titles))
+    return out + _fold(NO_ENCRYPTION, _line(NO_ENCRYPTION, [f for f in rep["findings"] if f["answer"] == findings.NOT_IN_USE], titles,
+                                            NO_ENCRYPTION_WHY))
 
 
 def _checks_left(cut, book):
@@ -252,11 +258,11 @@ def _line(label, found, titles, why=""):
     return f"<p class=line><strong>{label}:</strong> {escape(said) or 'none'}. {escape(why + '. ' if why else '')}</p>"
 
 
-def _dl(rows):
+def _dl(rows, none):
     """rows: [(label, sentence, folded html)], the sentence as plain text. Those with nothing to say share the
-    last line, so each label is there on every run."""
+    last line, so each label is there on every run. none: the label of that line."""
     empty = [k[0].lower() + k[1:] if k[1:2].islower() else k for k, v, _ in rows if v == NONE]
-    rows = [r for r in rows if r[1] != NONE] + ([("Nothing on", ", ".join(empty) + ".", "")] if empty else [])
+    rows = [r for r in rows if r[1] != NONE] + ([(none, ", ".join(empty) + ".", "")] if empty else [])
     return "<dl>" + "".join(f"<dt>{escape(k)}</dt><dd>{escape(v)}{fold}</dd>" for k, v, fold in rows) + "</dl>"
 
 
@@ -275,7 +281,7 @@ def _seen(rep, book):
         ("Far ends of VPNs", say.names(far, 5) + "." if far else NONE, ""),
         ("Network devices", say.names(near[seenneighbors.DEVICE], 5) + "." if near[seenneighbors.DEVICE] else NONE, ""),
         ("Other neighbors", f"{', '.join(others)}. Only counted here, named in the {book}." if others else NONE, ""),
-        ("Neighbor lists", where, "")])
+        ("Neighbor lists", where, "")], "None seen")
 
 
 def _output(rep):
@@ -343,7 +349,7 @@ def _unchecked(rep, book):
         ("Privacy answers", f"Nobody said how long the data of {say._n(len(unanswered), 'VPN')} must stay private, so "
          f"{'it ranks' if len(unanswered) == 1 else 'they rank'} as more than 5 years." if unanswered else NONE, ""),
         ("Notes", f"{say._n(len(rep['notes']), 'note')} from this run, also in the {book}." if rep["notes"] else NONE,
-         _fold("Read them", _list(escape(n) for n in rep["notes"])))]) + (
+         _fold("Read them", _list(escape(n) for n in rep["notes"])))], "Nothing missing in") + (
         "<p class=line><strong>This audit reads saved output only. It may not have found every use of encryption.</strong> </p>")
 
 
@@ -352,7 +358,7 @@ def _certificates(rep, book):
     old = [f"{c['name']} on {c['device']}" for c in rows if c["expires"] and c["expires"] < rep["date"]]
     return ("<p class=line><strong>Certificates and host keys come last:</strong> they prove who a device is, and a recording made "
             "today does not expose them. " + (f"{len(rows)} are listed in the {book}" if len(rows) > 1 else f"One is listed in the {book}"
-            if rows else "None could be read") + (f", {len(old)} expired ({escape(say.names(old))})" if old else "") + ".</p>")
+            if rows else "The saved output holds no certificate this audit could read, so none is listed") + (f", {len(old)} expired ({escape(say.names(old))})" if old else "") + ".</p>")
 
 
 def html(rep, items, book):

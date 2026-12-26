@@ -241,7 +241,7 @@ def test_a_normal_router_has_neither_and_the_page_says_so_in_one_folded_line(rou
     code, got = router("interface Tunnel0\n tunnel destination 192.0.2.1\n", absent(TLS), absent(CONTROL))
     assert code == 0, got
     page = page_of(got)
-    assert page.count("Not in use:") == 1 and f"TLS inspection ({HW})" in page and f"Control connections ({HW})" in page
+    assert page.count("No encryption in use:") == 1 and f"TLS inspection ({HW})" in page and f"Control connections ({HW})" in page
     assert page.count("TLS inspection") == page.count("Control connections") == 1
 
 

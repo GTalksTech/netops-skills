@@ -124,7 +124,7 @@ def test_the_verdict_never_sounds_ready_when_part_of_the_network_was_not_checked
 
 def test_a_run_of_one_device_says_so(switches):
     got = switches({"lab-sw-01": switch("lab-sw-01"), "lab-sw-02": switch("lab-sw-02")}, argv=["--device", "lab-sw-01"])
-    assert "parts of the network were not checked" in got["verdict"]
+    assert got["verdict"].endswith("What was not checked is listed at the end of the report.")
     assert got["scope"] == {"site": None, "device": "lab-sw-01"}
     assert "Scope" in {r["What"] for r in lab.sheet(got, "Not checked")}
 

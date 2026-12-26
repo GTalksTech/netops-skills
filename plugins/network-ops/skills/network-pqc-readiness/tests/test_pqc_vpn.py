@@ -595,6 +595,9 @@ def test_live_output_proves_a_vpn_to_a_far_end_outside_the_inventory(make, audit
     _, got = audit(repo, end(HQ, f"Tunnel10 to {B}", **IN_USE))
     f, = vpns(got)
     assert f["status"] == "Confirmed in use" and f["vpn"]["protected"] == "yes"
+    # a proven VPN is not counted a second time among the uses that are still open
+    assert got["verdict"].startswith("Not proven ready yet, and nothing checked is known to need a change. Of 1 VPN, 1 has it proven "
+                                     "in use. Of the ") and " other uses of encryption checked on " in got["verdict"], got["verdict"]
     assert [s["address"] for s in got["seen_not_audited"]] == [B]
     assert "live output of 2026-12-22 09:00" in " ".join(r["Proof"] for r in lab.sheet(got) if r["Use of encryption"] == "VPN")
 

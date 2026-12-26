@@ -96,8 +96,11 @@ where 35 to 37 are ML-KEM and numbers from 1024 up are for private use.
   post-quantum group uses it when the browser does too
   ([Fortinet](https://docs.fortinet.com/document/fortigate/7.6.0/new-features/980825/enhanced-https-management-security-with-post-quantum-tls-algorithms-7-6-5)).
   So `configured` is always rejected. When the running release supports it, answer `unconfirmed`, give
-  the vendor's page in `reasoning`, and say what settles it: a capture of a login to the admin page,
-  where the Server Hello names the group. When it does not support it, answer `not configured`, with a line of
+  the vendor's page in `reasoning`, and use this as `settled_by`, word for word: "Open the
+  admin page in Chrome or Edge 131 or later, press F12, open the Security tab (it can be under the >> arrow) and reload the
+  page. Under Connection, `X25519MLKEM768` proves it. `X25519` alone means the older method." ([where to
+  look](https://blog.cloudflare.com/post-quantum-visibility/),
+  [browser versions](https://developers.cloudflare.com/ssl/post-quantum-cryptography/pqc-support/)). When it does not support it, answer `not configured`, with a line of
   `show-full-configuration-system-global.txt` as proof. With only `show.txt` saved the script accepts `unconfirmed`
   alone: say in `reasoning` that the release is older than the first that supports it.
 

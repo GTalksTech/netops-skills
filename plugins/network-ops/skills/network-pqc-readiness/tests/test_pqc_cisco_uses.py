@@ -106,7 +106,7 @@ def test_the_lab_router_can_be_answered_in_full_from_its_saved_output(tmp_path, 
     assert {f["use"]: f["answer"] for f in got["findings"]} == {
         **dict.fromkeys(USES, "not in use"), "ssh": "found", "certificates": "found"}
     page = page_of(got)
-    assert page.count("Not in use:") == 1 and f"SNMPv3 ({LAB})" in page
+    assert page.count("No encryption in use:") == 1 and f"SNMPv3 ({LAB})" in page
     assert "<td>SNMPv3</td>" not in page                # one line, not a row for each
 
 
@@ -129,7 +129,7 @@ def test_uses_that_do_not_have_to_change_share_one_short_line(tmp_path, audit):
     row, = [r for r in lab.sheet(got) if r["Use of encryption"] == "SNMPv3"]            # its proof is in the workbook
     assert "snmp-server group OPS v3 priv" in row["Proof"] and row["What to do next"] == "Nothing to do."
     # the verdict still counts what is open
-    assert got["verdict"].startswith("Not ready yet")
+    assert got["verdict"].startswith("Not proven ready yet, and nothing checked is known to need a change. ")
 
 
 def test_one_use_can_need_a_change_in_one_place_and_none_in_another(tmp_path, audit):

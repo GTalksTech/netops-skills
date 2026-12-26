@@ -31,6 +31,13 @@ KEEP_WPA3 = ("Nothing to do for post-quantum. Keep the WPA2 passphrase long and 
              "WPA2 is easier to break today.")
 
 
+# How an engineer sees what a live session uses, where no show command prints it. OpenSSH has mlkem768x25519-sha256 since 9.9
+# (https://www.openssh.org/pq.html, stored copy read 2026-12-26)
+SEE_IT = {"ssh": ("From a PC with OpenSSH 9.9 or later, log in to it once with `ssh -v`. In what it prints, `kex: algorithm:` with a name "
+                  "that starts with `mlkem` proves it. Any other name can also mean that your SSH client is too old. This audit can't "
+                  "read that login, so the page keeps saying not proven.")}
+
+
 def names(items, show=3, what="more"):
     """'a, b, c and 11 more': how many are left out is always said."""
     items = list(dict.fromkeys(items))
@@ -219,6 +226,7 @@ def of(f):
     if status in (fd.SUPPORTED, fd.NOT_SUPPORTED):
         return _direct([f], False)
     if status == fd.CONFIGURED:
-        return PROVE, "Check on the device what a live session uses: it is set up, and nothing saved shows it in use."
+        return PROVE, "It is set up, and nothing has to change. " + SEE_IT.get(
+            f["use"], "No saved output shows that a live session uses it, and this audit knows no command that does.")
     return _open(f["support"]) if f["support"] and f["support"]["running"]["answer"] == fd.NOTHING else COLLECT, \
         sentence(f["settled_by"])

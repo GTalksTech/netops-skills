@@ -165,12 +165,12 @@ def test_optional_extras_fit_the_inventory_and_never_block(store, repo, capsys):
     logged_in(repo, "core-01")
     rep, items = run(capsys)
     optional = {i for i, v in items.items() if not v["required"]}
-    assert rep["ready"] is True and optional == {"nvd_key"}
+    assert rep["ready"] is True and optional == {"openpyxl", "nvd_key"}
     (repo / "inventory.yaml").write_text(INVENTORY + "  - {name: fw-01, host: 10.0.0.2, site: hq, "
                                          "device_type: fortinet}\n", encoding="utf-8")
     _, items = run(capsys)
     optional = {i for i, v in items.items() if not v["required"]}
-    assert optional == {"cisco_psirt_key", "nvd_key", "fortigate_api_user"}
+    assert optional == {"openpyxl", "cisco_psirt_key", "nvd_key", "fortigate_api_user"}
     assert all(items[i]["for"].startswith("vulnerability scan") for i in optional)
 
 

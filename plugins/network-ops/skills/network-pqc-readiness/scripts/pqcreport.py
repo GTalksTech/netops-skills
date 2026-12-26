@@ -168,8 +168,11 @@ def _vpns(rep):
     """Every VPN with what protects it today: the table a reader looks for first."""
     rows = "".join(f"<tr><td>{escape(v['vpn'])}</td><td><strong>{escape(v['today'])}</strong></td><td>{escape(v['why'])}</td></tr>"
                    for v in rep["vpns"][:MAX_VPNS])
-    more = len(rep["vpns"]) - MAX_VPNS
-    return "<h2>Your VPNs</h2>" + (
+    bare = rep["plain_tunnels"]
+    more = sum(max(0, len(x) - MAX_VPNS) for x in (rep["vpns"], bare))
+    rows = "".join(f"<tr><td>{escape(t['between'])}</td><td><strong>Not encrypted</strong></td><td>{escape(t['why'])}</td></tr>"
+                   for t in bare[:MAX_VPNS]) + rows
+    return f"<h2>Your VPNs{' and tunnels' if bare else ''}</h2>" + (
         f"<table class=vpns><tr><th>Between</th><th>Post-quantum today?</th><th>Why</th></tr>{rows}</table>" if rows else
         "<p>No VPN was found in what was checked.</p>") + (f"<p class=small>{more} more are in the workbook.</p>" if more > 0 else "")
 
@@ -188,7 +191,8 @@ def _first(rep, items, book):
         # no plan is offered where output comes first, or where nothing has to change
         found = i["findings"]
         keys = [] if i["when"] == nextstep.COLLECT or i["status"] == findings.CONFIGURED else i["keys"]
-        fold = _proof(found[0]) if found and i["when"] != nextstep.COLLECT else _list(escape(w["text"]) + _sources(w) for w in rep["wrong_pairs"]) \
+        fold = _list(f"{escape(r['device'])}, {escape(r['file'])}, line {r['line']}: <code>{escape(r['text'])}</code>" for r in i["lines"]) \
+            if "lines" in i else _proof(found[0]) if found and i["when"] != nextstep.COLLECT else _list(escape(w["text"]) + _sources(w) for w in rep["wrong_pairs"]) \
             if not found else ""
         of = f" of {found[0]['device']}" if len(found) > 1 else ""
         plan = f" <span class=key>Change plan key: <code>{escape(keys[0])}</code></span>" if keys else ""
@@ -201,6 +205,10 @@ def _first(rep, items, book):
                    + "</p>" + _fold(f"Proof and sources{of}", fold) + "</div></li>")
     asks = "For the exact steps of one item, with rollback, ask Claude for a change plan by its key." if any("Change plan key" in li for li in out) else ""
     asks += "".join(f" {'VPNs' if n == 0 else 'Others'} above: {p[0].lower() + p[1:]}" for n, p in enumerate(said))
+    images = {v["device"] for v in rep["virtual_images"]} & {d for i in shown for f in i["findings"] for d in say.devices(f)}
+    if images and any(i["when"] == nextstep.UPGRADE for i in shown):
+        asks += f" {say.names(sorted(images))} above {'is a virtual image' if len(images) == 1 else 'are virtual images'} with no hardware " \
+                "model, so only the release was judged. On real hardware, check that the model can run the release."
     closed = [str(n) for n, i in enumerate(shown, 1) if i["source_not_opened"]]
     if closed:
         asks += (f" The script could not open the vendor's page itself for number {say.names(closed, 5)}. "
@@ -387,7 +395,7 @@ def write(rep, folder):
     page, record = folder / f"{rep['date']}.html", folder / f"{rep['date']}.json"
     record.write_text(data, encoding="utf-8")
     (folder / "last-report.json").write_text(data, encoding="utf-8")
-    items = say.top_items(rep["findings"], rep["wrong_pairs"], rep["use_titles"])
+    items = say.top_items(rep["findings"], rep["wrong_pairs"], rep["use_titles"], rep["plain_tunnels"])
     book = pqcworkbook.write(rep, items, folder)
     page.write_text(html(rep, items, book), encoding="utf-8")
     files = [str(p) for p in book["files"]]

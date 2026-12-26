@@ -34,7 +34,8 @@ KEEP_WPA3 = ("Nothing to do for post-quantum. Keep the WPA2 passphrase long and 
 # How an engineer sees what a live session uses, where no show command prints it. OpenSSH has mlkem768x25519-sha256 since 9.9
 # (https://www.openssh.org/pq.html, stored copy read 2026-12-26)
 SEE_IT = {"ssh": ("From a PC with OpenSSH 9.9 or later, log in to it once with `ssh -v`. In what it prints, `kex: algorithm:` with a name "
-                  "that starts with `mlkem` proves it. Any other name can also mean that your SSH client is too old. This audit can't "
+                  "that starts with `mlkem` proves it. Any other name can also mean that your SSH client is too old: `ssh -V` shows its version. The one in Windows can be older than 9.9, and Git for Windows "
+                  "brings its own, in Git Bash. This audit can't "
                   "read that login, so the page keeps saying not proven.")}
 
 

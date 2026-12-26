@@ -19,6 +19,7 @@
 #               over what an older version saved elsewhere (lib/snapshotrepo).
 # ============================================================
 import argparse
+import importlib.util
 import json
 import os
 import re
@@ -180,8 +181,12 @@ def extras(inv, devices):
         except credentials.CredentialError:
             return False
 
-    def add(id, ready, detail, purpose):
-        out.append(item(id, "ready" if ready else "missing", detail, required=False, purpose=purpose))
+    def add(id, ready, detail, purpose, fix=None):
+        out.append(item(id, "ready" if ready else "missing", detail, None if ready else fix, required=False, purpose=purpose))
+
+    add("openpyxl", importlib.util.find_spec("openpyxl") is not None, "Python package openpyxl",
+        "vulnerability scan and post-quantum check: an Excel workbook in place of CSV files",
+        quoted(sys.executable, "-m", "pip", "install", "openpyxl"))
 
     if any(t.startswith("cisco_") for t in types):
         add("cisco_psirt_key", all(have(n) for n in PSIRT_NAMES), "free Cisco PSIRT API key, from https://apiconsole.cisco.com",

@@ -92,7 +92,7 @@ the user approves it again.
    missing? Firewalls and several platforms give no neighbor list (each device's `neighbors.why` says
    so). Add those from a list (next section) once step 6 is done.
 6. **Save.** Ask once for the site, and whether any device belongs to another. Run
-   `D --save --site SITE [--site-for NAME=SITE] [--skip NAME]`. It saves nothing. Show `preview`,
+   `D --save --site SITE [--site-for NAME=SITE] [--skip NAME]`, with `--site-for` and `--skip` once for each device. It saves nothing. Show `preview`,
    and `clashes`, `ask_platform` and `problems` in plain words. Two devices with one name are never
    merged: `--skip` one by its address and add it under another name from a list. After a yes, run the
    same command with `--write`.
@@ -131,6 +131,6 @@ before any rerun: more refused logins could lock the account.
 When the required items are ready, say setup is done and offer to take the first snapshot now with
 network-snapshot. After it, network-diagram, network-health-check, network-vuln-scan and network-pqc-readiness have what they
 need. Then mention only the optional items the check lists as missing, one line each with what it adds
-(`for`), and leave them there. Only if the user wants network-push: it uses a separate change account,
+(`for`), and leave them there. One with a `fix` is a package: run that command only after a yes. Only if the user wants network-push: it uses a separate change account,
 stored in their own terminal with
 `python <skill folder>/../network-push/scripts/push.py --set-credential NAME`.

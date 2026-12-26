@@ -210,6 +210,7 @@ def unchecked_rows(rep):
 
 def summary_rows(rep, items):
     out = [("Verdict", rep["verdict"]), ("Date", rep["date"]), ("Saved output", rep["snapshot"]["text"]), ("", "")]
+    out[1:1] = [("Tunnel with no encryption", f"{t['between']}: {t['why']}") for t in rep["plain_tunnels"]]
     out += [(f"Do first, {n}", _lines([i["what"], i["check_first"] and f"Check first: {i['check_first']}", i["next_step"]]))
             for n, i in enumerate(items[:say.TOP], 1)] or [("Do first", "Nothing in what was checked")]
     out += [("", "")] + [(s, sum(f["status"] == s for f in rep["findings"])) for s in fd.STATUSES]

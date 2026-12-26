@@ -215,7 +215,9 @@ def run(args, loc):
     any_peer = any((f.get("vpn") or {}).get("takes_any_peer") for f in result["findings"])
     gaps = bool(others or seen or any_peer or any(scope.values()) or any(common["uses_not_covered"].values())
                 or any(common["missing_output"][k] for k in ("declined", "refused", "not_run")))
-    rep = {"date": now.date().isoformat(), "verdict": pqcsummary.verdict(result["findings"], covered, gaps), "scope": scope, **common,
+    plain = pqcsummary.plain_tunnels(network, {d["name"] for d in covered})
+    rep = {"date": now.date().isoformat(), "verdict": pqcsummary.verdict(result["findings"], covered, gaps, plain), "scope": scope,
+           "plain_tunnels": plain, **common,
            "use_titles": {u: v["title"] for u, v in uses.items()},
            "virtual_images": [{"device": d["name"], "image": d["virtual_image"]} for d in covered if d["virtual_image"]],
            "certificates": [{"device": d["name"], **c} for d in covered for c in d["certificates"]],
@@ -228,7 +230,7 @@ def run(args, loc):
         audit.finish()
         privacy.finish()
     todo = [{k: v for k, v in i.items() if k != "findings"} for i in pqcsummary.top_items(
-        result["findings"], result["wrong_pairs"], rep["use_titles"])]
+        result["findings"], result["wrong_pairs"], rep["use_titles"], plain)]
     return {"status": "done", "report": files, "verdict": rep["verdict"], "top_five": todo[:pqcsummary.TOP],
             "after_those": todo[pqcsummary.TOP:], "more_to_do": len(todo[pqcsummary.TOP:]), **{k: v for k, v in rep.items() if k != "use_titles"}}, 0
 

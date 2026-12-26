@@ -132,7 +132,7 @@ them there for more. When a note says to delete a supplied file, that
 comes before everything, and never repeat what the file holds.
 
 1. **What on your network uses it?** The `verdict`, word for word. Then a table of `vpns`: both ends, `today` and
-   `why`. With more than ten VPNs, give those with the same `today` and `why` one row that names every far end. Then
+   `why`. Then name each of `plain_tunnels`, with its `why`: a tunnel with no encryption at all comes before anything about quantum. With more than ten VPNs, give those with the same `today` and `why` one row that names every far end. Then
    where SSH and web admin are on. Say that "set up" is not "proven in use".
 2. **What is affected, and what is not?** One or two sentences on why it matters now: traffic recorded today can be
    read later. Which VPNs that hits, then SSH and web admin. Then what to leave alone, by name ("No change needed"

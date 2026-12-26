@@ -6,6 +6,7 @@
 # Author:       G Talks Tech
 # Notes:        Reads files only. Facts come from lib/devicefacts, times from lib/snapshotage.
 # ============================================================
+import ipaddress
 import re
 from pathlib import Path
 
@@ -15,6 +16,7 @@ import pqccerts
 import snapshotage
 import tlsinspection
 from devicefacts.mask import mask
+from devicefacts.parsers import ios_acl_lines, ios_blocks
 from snapshotfiles import is_current, slug
 
 
@@ -63,6 +65,38 @@ def _controller_mode(folder, platform):
     return None
 
 
+PRIVATE = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
+
+
+def _source(entry):
+    """The network a permit line of an access list lets in, or None when it is any or can't be read."""
+    words = entry.split()[1:]
+    words = words[1:] if words and not re.match(r"any$|host$|\d+\.", words[0]) else words       # an extended list names a protocol
+    pair = words[1:2] if words[:1] == ["host"] else words[:2] if len(words) > 1 and re.match(r"\d+\.", words[1]) else words[:1]
+    try:
+        return ipaddress.ip_network("/".join(w.rstrip(",") for w in pair))
+    except ValueError:
+        return None
+
+
+def _vty_limit(text):
+    """(the access-class lines, the config lines that show it) when every IOS login line takes SSH only from private addresses,
+    else None. An access list that is not defined lets everyone in, and IPv6 has a list of its own."""
+    blocks, said, shown = ios_blocks(text), [], []
+    v6 = any(h.startswith("interface ") and any(c.startswith("ipv6 address") or c == "ipv6 enable" for c in ch) for h, ch in blocks)
+    for h, ch in blocks:
+        if not h.startswith("line vty") or "transport input none" in ch:
+            continue
+        line = next((c for c in ch if re.match(r"access-class \S+ in\b", c)), None)
+        rules = [r for r in ios_acl_lines(blocks, line.split()[1]) or [] if not r.startswith("deny")] if line else []
+        nets = [_source(r) for r in rules]
+        if v6 or not nets or not all(n and any(n.subnet_of(p) for p in PRIVATE) for n in nets):
+            return None
+        said.append(line)
+        shown += [h, line, *rules]
+    return (list(dict.fromkeys(said)), list(dict.fromkeys(shown))) if said else None
+
+
 def _management(rec):
     """{use: {answer, why, evidence}}: whether SSH and web admin can be reached from the internet, as far as
     the saved interfaces and settings tell. A session an engineer opens from there can be recorded."""
@@ -87,6 +121,8 @@ def _management(rec):
         ssh = says("yes", f"SSH is allowed on {', '.join(i['name'] for i in on)}, which faces the internet",
                    [t for i in on for t in i["internet_evidence"]]) if on else \
             says("no", "no interface that faces the internet allows SSH")
+    elif limit := _vty_limit(rec["_parsed"]["text"]) if rec["os"] == "IOS XE" else None:
+        ssh = says("no", f"every login line lets in private addresses only ({', '.join(limit[0])})", limit[1])
     return {"ssh": ssh, "web_admin": web}
 
 

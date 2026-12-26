@@ -15,6 +15,11 @@
 #                             (lib/topology), and neither's far end address belongs to another device.
 #                             This is what finds a VPN behind NAT
 #                 stated      the model quoted lines that tie them, and state_pair agreed
+#               net.plain is a Network of the GRE and IP-in-IP tunnels with no IPsec of their own, paired the same way. "GRE
+#               doesn't provide any type of protection for the transmitted payload":
+#               https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst9300/software/release/17-18/configuration_guide/sec/b_1718_sec_9300_cg/configuring_gre_over_ipsec.html
+#               FortiOS: https://docs.fortinet.com/document/fortigate/8.0.0/cli-reference/414405667/config-system-gre-tunnel
+#               (both read 2026-12-26 with a web tool)
 #               An end with several far ends (a spoke with two hubs) is in one VPN for each.
 #               How IOS XE picks the IKEv2 policy of a tunnel (_fits): by the outside VRF and the own address. No match
 #               fvrf means the global VRF, no match address local means every address, and of several addresses one is
@@ -254,6 +259,25 @@ class _Cisco:
                 out += self._maps(name.split()[0], intf, own, _vrf(ch), " redundancy " in name)
         return out
 
+    def plain(self):
+        """The tunnels with no IPsec on them. mapped: a crypto map is in use somewhere, which can encrypt a tunnel from outside."""
+        mapped = any(c.startswith("crypto map ") for _, ch in self._interfaces() for _, c in ch)
+        for at, h, ch in self.blocks:
+            m, lines = re.match(r"interface (Tunnel\S+)", h), [c for _, c in ch]
+            mode = (_after(ch, "tunnel mode") or ["gre"])[0]
+            to = [t.split()[0] for t in _after(ch, "tunnel destination")]
+            if not m or "shutdown" in lines or not re.match(r"(gre|ipip|ipv6ip)\b", mode) or not (to or "multipoint" in mode) \
+                    or any(c.startswith(("tunnel protection ", "crypto map ")) for c in lines):
+                continue
+            to += re.findall(r"ip nhrp (?:nhs \S+ nbma|map(?! multicast) \S+) (\S+)", "\n".join(lines))
+            source = (_after(ch, "tunnel source") or [""])[0].split(" ")[0]
+            yield _end(self.device, "cisco_ios", m.group(1), interface=norm_intf(m.group(1)), **self._far(list(dict.fromkeys(to))),
+                       locals=[_ip(source)] if _ip(source) else self._addresses(source) if source else [], dynamic=not to,
+                       outer=[] if _ip(source) or not source else [norm_intf(source)], mapped=mapped,
+                       inner=[str(i.ip) for i, _ in self.ips.get(norm_intf(m.group(1)), [])],
+                       lines=[{"file": self.file, "line": n, "text": mask(t)} for n, t in [(at, h)] + ch
+                              if re.match(r"interface |description |tunnel ", t)])
+
     def _maps(self, name, intf, own, vrf, shared):
         """A policy-based VPN: one end per entry of the crypto map on this interface. vrf: the interface's. shared: a pair of
         routers shares the address the VPN uses, which is not the interface's own."""
@@ -373,6 +397,20 @@ class _FortiGate:
                            inner=[a for a in [_ip((_set(nic, "ip") or "").split(" ")[0])] if a],
                            remote_inner=_ip((_set(nic, "remote-ip") or "").split(" ")[0]),
                            no_policy=self.policies.none_for(tunnel))
+
+    def plain(self):
+        """The GRE tunnels that do not leave by an IPsec tunnel of this FortiGate."""
+        encrypted = {n for s in ("-interface", "") for n, _ in self._table(f"vpn ipsec phase1{s}")[1]}
+        for name, e in _entries(self.show, "system gre-tunnel"):
+            outer, far, own = _set(e, "interface"), _ip(_set(e, "remote-gw")), _ip(_set(e, "local-gw"))
+            if outer in encrypted or not far or far == "0.0.0.0":
+                continue
+            nic = self.nics.get(name, [])
+            yield _end(self.device, "fortinet", name, interface=name, peers=[far], outer=[outer] if outer else [], mapped=False,
+                       locals=[own] if own and own != "0.0.0.0" else [str(i.ip) for i, _ in self.ips.get(outer, [])],
+                       inner=[a for a in [_ip((_set(nic, "ip") or "").split(" ")[0])] if a],
+                       remote_inner=_ip((_set(nic, "remote-ip") or "").split(" ")[0]),
+                       lines=[{"file": slug("show"), "line": n, "text": mask(t)} for n, t in e])
 
 
 READERS = {"cisco_ios": _Cisco, "fortinet": _FortiGate}
@@ -501,7 +539,7 @@ def read(repo, inventory, platforms):
     """Every VPN end of the whole inventory, whatever this run's scope: a far end outside the scope is
     still known."""
     topo = topology.build_links(topology.read_snapshot(repo, inventory))
-    readers, ends, devices, owners = devicefacts.load_platforms(), [], {}, {}
+    readers, ends, plain, devices, owners = devicefacts.load_platforms(), [], [], {}, {}
     for name, d in topo["devices"].items():
         for addresses in d["ips"].values():
             for i, _ in addresses:
@@ -516,11 +554,14 @@ def read(repo, inventory, platforms):
         folder = Path(repo) / str(site) / str(d["name"])
         if folder.resolve().parent.parent != Path(repo).resolve() or not folder.is_dir():
             continue
-        got = list(READERS[d["device_type"]](d["name"], folder, topo["devices"][d["name"]]["ips"], platform["uses"]["vpn"],
-                                             platform).ends())
-        rec = devicefacts.read_device(d, Path(repo), readers) if got else {"internet_interfaces": []}
+        reader = READERS[d["device_type"]](d["name"], folder, topo["devices"][d["name"]]["ips"], platform["uses"]["vpn"], platform)
+        got, bare = list(reader.ends()), list(reader.plain())
+        rec = devicefacts.read_device(d, Path(repo), readers) if got or bare else {"internet_interfaces": []}
         devices[d["name"]] = {"name": d["name"], "site": site, "folder": str(folder), "live_files": {},
                               "internet_interfaces": rec["internet_interfaces"]}
         ends += got
+        plain += bare
     links = {frozenset([(x["a"], x["a_intf"]), (x["b"], x["b_intf"])]) for x in topo["links"]}
-    return Network(ends, owners, links, devices)
+    net = Network(ends, owners, links, devices)
+    net.plain = Network(plain, owners, links, devices)
+    return net

@@ -22,7 +22,7 @@ from vpnproof import PHASES, first_is_old, first_only
 
 NOW, UPGRADE, WAIT, PROVE, LOOK, ASK, COLLECT = WHEN = (
     "You can do this now", "Upgrade first", "Wait for the vendor", "Check that it works", "Look it up first", "Ask the vendor",
-    "Collect output first")
+    "Settle this first")
 UNTIL = "it protects the data until ML-KEM is there"
 PPK = "a post-quantum pre-shared key (PPK)"
 NOTHING = "Nothing to do."

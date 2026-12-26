@@ -105,7 +105,7 @@ def vpn_state(f):
 def _place(f):
     """(step, why, tie-break within the step) of one finding; step None when there is nothing to do."""
     if f["status"] in (None, fd.CONFIRMED, fd.NO_CHANGE):
-        return None, {None: "It is not in use.", fd.CONFIRMED: "Post-quantum encryption is confirmed in use."}.get(
+        return None, {None: "No encryption is in use here, so there is nothing to make post-quantum.", fd.CONFIRMED: "Post-quantum encryption is confirmed in use."}.get(
             f["status"], "It does not have to change."), ()
     if f["use"] == "certificates":
         return 5, ("Certificates and host keys prove identity. Traffic recorded today is not exposed by them later, so they "

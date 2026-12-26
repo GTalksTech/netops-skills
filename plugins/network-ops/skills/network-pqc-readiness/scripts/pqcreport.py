@@ -56,8 +56,8 @@ ABOUT = ("Someone can record encrypted traffic today and read it years from now,
 SAFELY = ("Before you change a VPN: have a way in to the far end that does not use that VPN, pick a change window, and know how "
           "to go back. Afterwards, check on a live session that ML-KEM or the PPK is really in use")
 NO_ENCRYPTION = "No encryption in use"
-NO_ENCRYPTION_WHY = ("Each is off, or runs without encryption, such as plain syslog, so there is nothing to make post-quantum. The workbook "
-                     "says which. Running without encryption is a weak spot of its own, today")
+NO_ENCRYPTION_WHY = ("Each is off, or runs without protection, such as plain syslog, so there is nothing to make post-quantum. The workbook "
+                     "says which, under What was found. Running without protection is a weak spot of its own, today")
 FINE = "They rest on keys or passwords that both ends already share, and a quantum computer does not break those this way"
 NONE = "None."
 MAX_VPNS, MAX_AFTER, MAX_CHECKS, MAX_COLLECT, MAX_HOW = 40, 8, 5, 6, 4      # rows of each list on the page: the workbook has the rest
@@ -335,21 +335,21 @@ def _unchecked(rep, book):
             f"{say.names([d['name'] for d in others], 5)}: not covered yet." if others else "" if scope else
             "Every inventory device was covered."),
          _fold("Why", _list(f"{escape(d['name'])}: {escape(d['why'])}." for d in others))),
-        ("Uses of encryption", "Not covered yet: " + say.names([f"{rep['use_titles'][u]} on {p}" for p, u in uses], 5) + "."
+        ("Uses this skill can't judge yet", "Not covered yet: " + say.names([f"{rep['use_titles'][u]} on {p}" for p, u in uses], 5) + "."
          if uses else NONE, ""),
         ("Not settled yet", _collect(rep), _fold("Which uses, and what settles them", _list(
             f"{escape(r['device'])}, {escape(', '.join(r['uses']))}: {escape(' '.join(r['settle_with']))}" for r in rep["to_collect"]))),
-        ("Commands asked for", output, _fold("Which commands", _list(output_rows))),
-        ("VPN far ends", f"{len(far)} could not be judged." if far else NONE, _fold("Which ones", _list(far))),
-        ("Vendor pages", pages, _fold("Which pages, and what to do", _list(page_rows))),
-        ("Certificates and keys", f"{len(bad)} of {len(rep['certificates'])} could not be read." if bad else NONE, _fold(
+        ("Commands that gave no output", output, _fold("Which commands", _list(output_rows))),
+        ("VPN far ends it could not judge", f"{len(far)} could not be judged." if far else NONE, _fold("Which ones", _list(far))),
+        ("Vendor pages with a problem", pages, _fold("Which pages, and what to do", _list(page_rows))),
+        ("Certificates it could not decode", f"{len(bad)} of {len(rep['certificates'])} could not be read." if bad else NONE, _fold(
             "Why", _list(f"{escape(d)}: {escape(p)}." for d, p in dict.fromkeys((c["device"], c["problem"]) for c in bad)))),
         ("Virtual images", f"{say.names([v['device'] for v in images], 5)}: no hardware model, so only the release was judged."
          if images else NONE, _fold("Which images", _list(f"{escape(v['device'])}: {escape(v['image'])}" for v in images))),
-        ("Privacy answers", f"Nobody said how long the data of {say._n(len(unanswered), 'VPN')} must stay private, so "
+        ("Missing privacy answers", f"Nobody said how long the data of {say._n(len(unanswered), 'VPN')} must stay private, so "
          f"{'it ranks' if len(unanswered) == 1 else 'they rank'} as more than 5 years." if unanswered else NONE, ""),
         ("Notes", f"{say._n(len(rep['notes']), 'note')} from this run, also in the {book}." if rep["notes"] else NONE,
-         _fold("Read them", _list(escape(n) for n in rep["notes"])))], "Nothing missing in") + (
+         _fold("Read them", _list(escape(n) for n in rep["notes"])))], "None of these") + (
         "<p class=line><strong>This audit reads saved output only. It may not have found every use of encryption.</strong> </p>")
 
 

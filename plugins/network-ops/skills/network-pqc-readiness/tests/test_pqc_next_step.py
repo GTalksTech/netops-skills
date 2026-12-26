@@ -82,7 +82,7 @@ def test_an_answer_without_how_or_the_comparison_is_rejected(make, audit, change
 def test_all_missing_output_is_one_thing_to_do_and_listed_by_device(make, audit):  # noqa: F811
     code, got = audit(make(**two_routers()), end(HQ, f"Tunnel10 to {B}"), end(BRANCH, f"Tunnel10 to {A}"))
     assert code == 0, got
-    collect = [i for i in got["top_five"] + got["after_those"] if i["when"] == "Collect output first"]
+    collect = [i for i in got["top_five"] + got["after_those"] if i["when"] == "Settle this first"]
     assert len(collect) == 1 and collect[0]["what"] == f"Collect missing output from {BRANCH} and {HQ}"
     assert {r["device"] for r in got["to_collect"]} == {HQ, BRANCH} and all(r["settle_with"] for r in got["to_collect"])
 

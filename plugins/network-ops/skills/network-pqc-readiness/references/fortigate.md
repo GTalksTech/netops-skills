@@ -98,7 +98,8 @@ where 35 to 37 are ML-KEM and numbers from 1024 up are for private use.
   So `configured` is always rejected. When the running release supports it, answer `unconfirmed`, give
   the vendor's page in `reasoning`, and use this as `settled_by`, word for word: "Open the
   admin page in Chrome or Edge 131 or later, press F12, open the Security tab (it can be under the >> arrow) and reload the
-  page. Under Connection, `X25519MLKEM768` proves it. `X25519` alone means the older method." ([where to
+  page. Under Connection, `X25519MLKEM768` proves it. `X25519` alone means the older method. A certificate
+  warning on that page is a separate matter. This audit can't read it, so the report keeps saying unconfirmed." ([where to
   look](https://blog.cloudflare.com/post-quantum-visibility/),
   [browser versions](https://developers.cloudflare.com/ssl/post-quantum-cryptography/pqc-support/)). When it does not support it, answer `not configured`, with a line of
   `show-full-configuration-system-global.txt` as proof. With only `show.txt` saved the script accepts `unconfirmed`

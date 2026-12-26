@@ -253,7 +253,8 @@ def top_items(findings, wrong_pairs, titles):
     for same, found in groups.items():
         collect = same == nextstep.COLLECT
         rows = to_collect(found, titles) if collect else []
-        items.append({"what": f"Collect missing output from {names([r['device'] for r in rows])}" if collect else _title(found, titles),
+        items.append({"what": f"Collect missing output from {names([r['device'] for r in rows])}" if collect and len(found) > 1 else
+                      f"Find out about {_title(found, titles)}" if collect else _title(found, titles),
                       "status": found[0]["status"], "when": found[0]["when"],
                       "next_step": (f"{_n(len(found), 'use')} of encryption could not be settled without it. What settles each one "
                                     "is under Not settled yet. A read-only command can be run for you once you say yes. Anything else, "

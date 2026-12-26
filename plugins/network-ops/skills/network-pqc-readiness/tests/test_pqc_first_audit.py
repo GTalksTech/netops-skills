@@ -170,7 +170,7 @@ def test_ssh_that_is_off_is_reported_as_not_in_use_only_with_proof(tmp_path, pag
     code, got = audit(repo, {**off, "absent": [{"file": run_cfg, "text": "transport input ssh"}]}, releases=[rel])
     assert code == 0 and ssh_of(got, HW)["status"] is None
     html = Path(got["report"]["html"]).read_text(encoding="utf-8")
-    assert "No encryption in use:" in html and "or runs without encryption, such as plain syslog" in html
+    assert "No encryption in use:" in html and "or runs without protection, such as plain syslog" in html
     for proof, why in (({}, "needs proof"),
                        ({"absent": [{"file": run_cfg, "text": "transport input none"}]}, "not absent"),
                        ({"absent": [{"file": "show-version.txt", "text": "ssh"}]}, "can't show that this use is off")):

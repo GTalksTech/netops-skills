@@ -150,7 +150,7 @@ def finding_rows(rep):
         vpn = f.get("vpn")
         crosses = vpn["crosses"] if vpn else f.get("crosses")
         out.append({
-            "Order": f["rank"], "Status": f["status"] or "Not in use", "Use of encryption": rep["use_titles"][f["use"]],
+            "Order": f["rank"], "Status": f["status"] or "No encryption in use", "Use of encryption": rep["use_titles"][f["use"]],
             "Devices": " and ".join(say.devices(f)), "Name": f["name"], "Check first": say.check_first([f], warned),
             "What to do next": f["next_step"], "How": _lines(
                 (f"{e['device']}: " if vpn else "") + e["how"] for e in _ends(f) if e.get("how")), "When": f["when"],
@@ -213,7 +213,7 @@ def summary_rows(rep, items):
     out += [(f"Do first, {n}", _lines([i["what"], i["check_first"] and f"Check first: {i['check_first']}", i["next_step"]]))
             for n, i in enumerate(items[:say.TOP], 1)] or [("Do first", "Nothing in what was checked")]
     out += [("", "")] + [(s, sum(f["status"] == s for f in rep["findings"])) for s in fd.STATUSES]
-    out += [("Not in use", sum(f["answer"] == fd.NOT_IN_USE for f in rep["findings"])), ("", "")]
+    out += [("No encryption in use", sum(f["answer"] == fd.NOT_IN_USE for f in rep["findings"])), ("", "")]
     out += [(f"What \"{s}\" means", w) for s, w in say.STATUS_WORDS.items()]
     return out + [("", ""), ("Limits", "This audit reads saved output only. It may not have found every use of encryption. See the "
                                        "sheets \"Seen, not audited\" and \"Not checked\".")]

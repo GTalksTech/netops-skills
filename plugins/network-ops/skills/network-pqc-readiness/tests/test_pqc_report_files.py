@@ -122,6 +122,20 @@ def test_the_verdict_never_sounds_ready_when_part_of_the_network_was_not_checked
     assert got["verdict"] in words(got)
 
 
+@lab.needs_excel
+def test_one_open_use_is_named_and_the_workbook_agrees_with_the_page(switches):
+    sw = "lab-sw-01"
+    one = {"device": sw, "use": "web_admin", "answer": "unconfirmed", "reasoning": "The release supports it.",
+           "settled_by": "Open the admin page in Chrome, press F12 and open the Security tab."}
+    got = switches({sw: switch(sw)}, *[one if a["use"] == "web_admin" else a for a in fine(sw)])
+    item, = got["top_five"]
+    assert item["what"] == f"Find out about Web admin on {sw}" and "Security tab" in item["next_step"]
+    text = words(got)
+    assert "None of these" in text and "Nothing missing in" not in text and "Certificates and keys" not in text
+    off, = [r for r in lab.sheet(got) if r["Use of encryption"] == "SSH"]
+    assert off["Status"] == "No encryption in use" and "so there is nothing to make post-quantum" in off["Why it has this place"]
+
+
 def test_a_run_of_one_device_says_so(switches):
     got = switches({"lab-sw-01": switch("lab-sw-01"), "lab-sw-02": switch("lab-sw-02")}, argv=["--device", "lab-sw-01"])
     assert got["verdict"].endswith("What was not checked is listed at the end of the report.")
@@ -140,7 +154,7 @@ def test_each_top_item_has_its_next_step_and_the_key_a_change_plan_takes(two_vpn
     for i in two_vpns["top_five"]:
         assert i["next_step"] in first and i["what"] in first and (i["when"] or "") in first
         assert all(h["how"] in first for h in i["how"])
-        if i["when"] == "Collect output first":
+        if i["when"] == "Settle this first":
             continue
         assert i["keys"] and set(i["keys"]) <= keys and i["keys"][0] in first
     assert two_vpns["top_five"][0]["what"].startswith("VPN ")
@@ -260,7 +274,7 @@ def test_the_workbook_has_every_finding_with_its_proof_and_its_links(two_vpns):
     assert len(rows) == len(two_vpns["findings"])
     for row, f in zip(rows, two_vpns["findings"]):
         assert (row["Status"], row["What to do next"], row["Why it has this place"]) == (
-            f["status"] or "Not in use", f["next_step"], f["rank_reason"])
+            f["status"] or "No encryption in use", f["next_step"], f["rank_reason"])
     vpn = rows[0]
     assert f"{CFG} line " in vpn["Proof"] and "group 21" in vpn["Proof"] and lab.ONLY_26_1 in vpn["Sources"]
     wb = pytest.importorskip("openpyxl").load_workbook(two_vpns["report"]["xlsx"])

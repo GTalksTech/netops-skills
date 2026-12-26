@@ -10,7 +10,9 @@ settled, or no end can do it, the script writes a short page that says so and as
 nothing. Otherwise the model writes the steps to a file. The script rejects a plan without out-of-band
 access, proof from live output, a check after the next rekey or a rollback for every action, one that
 holds something like a real key, and one longer than about two pages. It looks for each command in the
-vendor quotes given with it and marks the rest unverified in the plan.
+vendor quotes given with it and marks the rest unverified in the plan. Two kinds of line are left out of that
+mark, because a page full of needless warnings hides the real ones: a line that only opens or closes a part of the config, and
+a check command this skill supplies, which the page names as its own.
 
 One case can't be settled from here: a far end outside the inventory, such as a partner's firewall (2026-12-26, found on a
 live VPN to a vendor the skill does not cover). Refusing a plan there sent the engineer in a circle, because the proof it asked

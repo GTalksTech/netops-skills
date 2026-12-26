@@ -201,7 +201,8 @@ REMOTE = {"device": FW, "check": "remote_users", "do": "Read the release notes o
 def upgrade_plan(*checks, to="8.0.0"):
     """A good plan that upgrades the FortiGate and then adds ML-KEM to its SSH list."""
     return {"outage": "The FortiGate restarts, so everything behind it is down for some minutes.", "upgrades": {FW: {"release": to}},
-            "pre_check": [{"device": FW, "check": "out_of_band", "do": "Log in on the console and stay in."}, clients(FW), *checks],
+            "pre_check": [{"device": FW, "check": "out_of_band", "do": "Log in on the console and stay in."}, clients(FW), *checks,
+                          {"device": FW, "check": "backup", "do": "Save today's config on your own computer."}],
             "action": [{"device": FW, "check": "upgrade", "do": f"Upgrade to {to} by your usual steps."},
                        {"device": FW, "do": "Offer ML-KEM beside the older methods.", "commands": [
                            "config system ssh-config", "append ssh-kex-algo mlkem768x25519-sha256", "end"]}],

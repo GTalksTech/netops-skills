@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 import pqc_lab as lab
+import plancheck
 from test_pqc_vpn import (A, B, BRANCH, CFG, FW, HQ, IN_USE, OFF, P1, PAGE, audit, cisco, end, forti, fw_end, live,  # noqa: F401
                           make, nothing, sup, two_routers)
 
@@ -78,6 +79,10 @@ def fragmentation(device, command=FRAG_SHOW, expect="No line comes back: it is o
             "expect": expect}
 
 
+def backup(device):
+    return {"device": device, "check": "backup", "do": "Save today's config on your own computer."}
+
+
 def turn_on():
     """A good plan that turns ML-KEM on at both routers, and IKEv2 fragmentation first: neither saved config has it."""
     def each(fn):
@@ -89,7 +94,7 @@ def turn_on():
         "pre_check": each(lambda d: {"device": d, "check": "out_of_band", "do": "Log in through the console server and stay in."})
         + each(lambda d: {"device": d, "do": "Save the VPN's state today.", "commands": ["show crypto ikev2 sa detail"],
                           "expect": "One session, READY, with no ML-KEM.", "sources": src(IKE_SHOW)})
-        + each(fragmentation),
+        + each(fragmentation) + each(backup),
         "action": [{"device": d, "do": "Add ML-KEM as optional, so the VPN comes up while one end has it.", "commands": list(on),
                     "sources": src(ENTER, FRAG, PROPOSAL, PQC)} for d in (BRANCH, HQ)],
         "post_check": each(lambda d: {"device": d, "check": "negotiated", "do": "Read what the new session negotiated.",
@@ -187,16 +192,18 @@ def test_the_plan_has_the_four_sections_in_order_for_both_ends(ready, submit):
     for a, b in zip(at, at[1:] + [len(page)]):
         assert HQ in page[a:b] and BRANCH in page[a:b]
     text = words(page)
-    for said in ("Out-of-band access.", "Proof.", "After the next rekey.", "If it does not come back.", "Undoes action 1"):
+    for said in ("Out-of-band access.", "Proof.", "After a rekey.", "If it does not come back.", "Undoes action 1"):
         assert said in text
     assert Path(got["plan"]).parent == ready.parent / "network-pqc-readiness" / "plans"
 
 
 def test_commands_not_on_a_vendor_page_are_marked_unverified_by_the_script(ready, submit):
     _, got = submit(ready)
-    assert {u["command"] for u in got["unverified"]} == {"end", "no pqc", FRAG_SHOW, FRAG_OFF}
+    assert {u["command"] for u in got["unverified"]} == {"no pqc", FRAG_OFF}
     page = page_of(got)
-    assert page.count(">Unverified</i>") == len(got["unverified"]) == 10 and "10 commands marked Unverified" in page
+    assert page.count(">Unverified</i>") == len(got["unverified"]) == 4 and "4 commands marked Unverified" in page
+    # its own check commands are named as such, and a line that only closes a part of the config has no mark
+    assert page.count("from this skill</i>") == 2 and "end</span></span>" in page
     assert DOC in page and "Enters global configuration mode" in page
 
 
@@ -220,14 +227,27 @@ def test_a_blocked_page_marks_its_commands_and_a_saved_page_clears_them(ready, s
     monkeypatch.setattr(lab.vendorpages, "http_get", refuse)
     code, got = submit(ready)
     marked = {u["command"] for u in got["unverified"]}
-    assert code == 0 and {"pqc mlkem768 optional", "show crypto ikev2 sa detail"} <= marked
+    assert code == 0 and {"pqc mlkem768 optional", FRAG_ON} <= marked
     assert "from-browser" in got["pages_not_opened"][0]["what_to_do"] and "the page could not be opened" in page_of(got)
     body = (lab.FX / "vendor-pages" / "made-up-ikev2-commands.html").read_text(encoding="utf-8").replace("<!DOCTYPE html>", "")
     saved = ready.parent / "network-pqc-readiness" / "vendor-pages" / "from-browser" / "x.html"
     saved.write_text(f"<!DOCTYPE html>\n<!-- saved from url=({len(DOC):04d}){DOC} -->\n{body}", encoding="utf-8")
     _, got = submit(ready)
-    assert {u["command"] for u in got["unverified"]} == {"end", "no pqc", FRAG_SHOW, FRAG_OFF}
+    assert {u["command"] for u in got["unverified"]} == {"no pqc", FRAG_OFF}
     assert "a page supplied by the engineer" in page_of(got)
+
+
+def test_a_tunnel_with_a_post_quantum_word_in_its_name_is_still_just_a_name():
+    quote = "diagnose vpn ike gateway clear name to-branch"
+    command = "diagnose vpn ike gateway clear name pqc-cp"
+    assert plancheck.shown_by(command, quote, {"pqc-cp"}) and not plancheck.shown_by(command, quote)
+    assert not plancheck.shown_by("set addke1 ml-kem-768", "set addke1 none", {"pqc-cp"})
+
+
+def test_a_blank_to_fill_in_is_named_at_the_top(ready, submit):
+    _, got = submit(ready, change=lambda d: d["post_check"][0]["commands"].append("ping <FAR-END-HOST>"))
+    assert "Fill in first: <FAR-END-HOST>" in words(page_of(got)).replace(" ,", ",")
+    assert "Fill in first" not in words(page_of(submit(ready)[1]))
 
 
 def test_text_from_the_model_is_escaped_and_the_page_loads_nothing(ready, submit):
@@ -254,7 +274,7 @@ def edit(section, n, **fields):
 
 
 @pytest.mark.parametrize("change, reason", [
-    (drop("pre_check", "out_of_band"), "out_of_band"), (drop("post_check", "negotiated"), "negotiated"),
+    (drop("pre_check", "out_of_band"), "out_of_band"), (drop("pre_check", "backup"), "saved off the device"), (drop("post_check", "negotiated"), "negotiated"),
     (drop("post_check", "after_rekey"), "after the next rekey"), (drop("rollback", "not_back"), "does not come back"),
     (lambda d: d["pre_check"].pop(0), f"no step for {HQ} with check \"out_of_band\""),
     (lambda d: d["action"].pop(0), f"no step for {BRANCH}"),
@@ -307,7 +327,7 @@ def test_a_real_looking_key_is_rejected_without_an_echo(one_cannot, submit, fiel
 def test_ordinary_words_and_commands_are_not_taken_for_keys(ready, submit):
     def change(doc):
         doc["action"][0]["do"] = "Check that the key exchange on TenGigabitEthernet1/0/24 uses mlkem768 and AES256."
-        doc["pre_check"][2]["commands"] += ["show crypto key mypubkey rsa", "show key chain"]
+        doc["pre_check"][2]["commands"] = ["show crypto key mypubkey rsa", "show key chain"]
     code, got = submit(ready, change=change)
     assert code == 0, got
 
@@ -354,6 +374,7 @@ def needs_upgrade(make, audit, monkeypatch):  # noqa: F811
 def with_upgrade(release="26.1.1", first=True, **target):
     def change(doc):
         doc["upgrades"] = {BRANCH: {"release": release, **target}}
+        doc["pre_check"].pop(2)                # the state of today at one end is enough: the plan has to fit two pages
         step = {"device": BRANCH, "check": "upgrade", "do": f"Upgrade to {release} by your usual steps."}
         doc["action"].insert(0 if first else 2, step)
         for s, n in zip(doc["rollback"][1:], (3, 2) if first else (2, 1)):
@@ -526,7 +547,9 @@ def fortigate(doc, group="ml-kem-768", proof=FILTERED, both=True, first=()):
 
 def test_a_fortigate_end_is_proved_by_the_filtered_command_only(mixed, submit):
     code, got = submit(mixed, change=fortigate)
-    assert code == 0 and FILTERED in {u["command"] for u in got["unverified"]}, got
+    assert code == 0 and FILTERED not in {u["command"] for u in got["unverified"]}, got
+    assert not {u["command"] for u in got["unverified"]} & {"end", 'edit "to-hq"'} and "from this skill" in page_of(got)
+    assert "Never send a new key" not in page_of(got)               # this method needs no new key
     for proof in ("diagnose vpn ike gateway list", "diagnose vpn ike gateway list | grep 'SK_'"):
         code, got = submit(mixed, change=lambda d: fortigate(d, proof=proof))
         assert code == 1 and "prints session keys" in why(got)
@@ -603,7 +626,7 @@ def later(doc):
     (without("rollback", 1, FRAG_OFF), "nothing takes back the IKEv2 fragmentation"),
     (later, "before or with ML-KEM"),
     (lambda d: d["action"][0]["commands"].append(FRAG_OFF), "turns IKEv2 fragmentation off"),
-    (lambda d: d["pre_check"].pop(), f"no step for {BRANCH} with check \"fragmentation\""),
+    (lambda d: d["pre_check"].pop(5), f"no step for {BRANCH} with check \"fragmentation\""),
     (edit("pre_check", 5, commands=["show crypto ikev2 sa detail"]), "a command that shows the setting"),
     (edit("pre_check", 5, expect=""), "expect")])
 def test_ml_kem_without_working_fragmentation_is_rejected(ready, submit, change, reason):
@@ -703,7 +726,7 @@ def ssh_plan(*names):
     """A good plan for SSH that offers ML-KEM beside every older method."""
     table = f"Server {SET_KEX} {NEW_KEX}"
     return {"outage": "None. Open sessions stay up.",
-            "pre_check": [{"device": lab.HW, "check": "out_of_band", "do": "Log in on the console and stay in."}, clients()],
+            "pre_check": [{"device": lab.HW, "check": "out_of_band", "do": "Log in on the console and stay in."}, clients(), backup(lab.HW)],
             "action": [{"device": lab.HW, "do": "Offer ML-KEM first, beside the older methods.",
                         "sources": [lab.source(table, lab.SSH_PAGE)],
                         "commands": [f"{SET_KEX} {' '.join(names or [NEW_KEX, *OLD_KEX])}"]}],

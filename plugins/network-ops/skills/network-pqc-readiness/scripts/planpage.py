@@ -12,12 +12,12 @@ from html import escape
 from pathlib import Path
 
 import beforeupgrade
-from plancheck import CLIENTS, FAR_END, FRAGMENTATION, NEGOTIATED, NOT_BACK, OOB, REKEY, REMOTE_USERS, SECTIONS, TOOLS, UPGRADE
+from plancheck import BACKUP, CLIENTS, FAR_END, FRAGMENTATION, NEGOTIATED, NOT_BACK, OOB, REKEY, REMOTE_USERS, SECTIONS, TOOLS, UPGRADE
 from pqcreport import _copy_text, _link, _with_links
 from vpnjudge import RFC
 
-LABELS = {OOB: "Out-of-band access", FRAGMENTATION: "IKEv2 fragmentation", CLIENTS: "Your clients and tools",
-          REMOTE_USERS: "Remote users", FAR_END: "The far end", UPGRADE: "Upgrade", NEGOTIATED: "Proof", REKEY: "After the next rekey",
+LABELS = {OOB: "Out-of-band access", BACKUP: "A copy of the config", FRAGMENTATION: "IKEv2 fragmentation", CLIENTS: "Your clients and tools",
+          REMOTE_USERS: "Remote users", FAR_END: "The far end", UPGRADE: "Upgrade", NEGOTIATED: "Proof", REKEY: "After a rekey",
           NOT_BACK: "If it does not come back"}
 KEY_WARNING = ("Never send a new key across the VPN it will protect. Agree on it another way, such as a phone call or a shared "
                "password vault, and never write it in this plan.")
@@ -79,6 +79,7 @@ def _box(rows):
 
 def _command(c):
     mark = f"<i>[{c['source']}]</i>" if c["source"] else ""
+    mark = mark or ("<i>from this skill</i>" if c["own"] else "")
     return (f"<span><span class=c>{escape(c['text'])}</span>{mark}"
             + ("" if c["verified"] else "<i class=u>Unverified</i>") + "</span>")
 
@@ -125,6 +126,9 @@ def plan(head, p, use):
         first.append(f"<strong>Logins:</strong> {escape(KEEP_OLD.format(TOOLS[head['use']]))}")
     if p["key"]:
         first.append(f"<strong>Keys:</strong> {escape(KEY_WARNING if head['use'] == 'vpn' else KEY_WARNING_OTHER)}")
+    if p["fill_in"]:
+        first.append(f"<strong>Fill in first:</strong> {', '.join(f'<code>{escape(x)}</code>' for x in p['fill_in'])} in the "
+                     "commands below.")
     if p["unverified"]:
         n = len(p["unverified"])
         first.append(f"<strong>{n} command{'s' if n != 1 else ''} marked Unverified:</strong> not found on a vendor page. Test "

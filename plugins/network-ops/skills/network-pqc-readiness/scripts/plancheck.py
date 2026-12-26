@@ -22,9 +22,9 @@ from devicefacts.mask import mask
 from vpnproof import hide_keys
 
 SECTIONS = {"pre_check": "Pre-check", "action": "Action", "post_check": "Post-check", "rollback": "Rollback"}
-OOB, UPGRADE, NEGOTIATED, REKEY, NOT_BACK = ("out_of_band", "upgrade", "negotiated", "after_rekey", "not_back")
+OOB, BACKUP, UPGRADE, NEGOTIATED, REKEY, NOT_BACK = ("out_of_band", "backup", "upgrade", "negotiated", "after_rekey", "not_back")
 FRAGMENTATION, CLIENTS, REMOTE_USERS, FAR_END = "fragmentation", "clients", "remote_users", "far_end"
-BELONGS = {OOB: "pre_check", FRAGMENTATION: "pre_check", CLIENTS: "pre_check", REMOTE_USERS: "pre_check",
+BELONGS = {OOB: "pre_check", BACKUP: "pre_check", FRAGMENTATION: "pre_check", CLIENTS: "pre_check", REMOTE_USERS: "pre_check",
            FAR_END: "pre_check", UPGRADE: "action",
            NEGOTIATED: "post_check", REKEY: "post_check", NOT_BACK: "rollback"}
 MAX_TEXT, MAX_COMMAND = 220, 250            # characters. A list of every SSH method fills more than 200
@@ -34,6 +34,7 @@ LIMIT_TEXT = (f"about two printed pages: {MAX_LINES} lines, counting every comma
 SECRETS = ("<NEW-KEY>", "<OLD-KEY>", "<PASSWORD>")
 _PLACEHOLDER = re.compile(r"<[A-Z]+(?:-[A-Z]+)*>")
 _PQ_WORD = re.compile(r"kem|kyber|pqc|ppk|addke|ml-?dsa", re.I)
+_GROUP = re.compile(r"(?:ml-?kem|mlkem|kyber)-?\d+", re.I)
 _BLOB = re.compile(r"(?<![\w+/=])(?=[A-Za-z0-9+/=]*[a-z])(?=[A-Za-z0-9+/=]*[A-Z])(?=[A-Za-z0-9+/=]*\d)[A-Za-z0-9+/=]{24,}")
 _INTERFACE = re.compile(r"[A-Za-z-]+\d+(?:/\d+)*")
 _SAID = re.compile(r"\b(?:key|password|passphrase|secret|psk|ppk)\s*(?:is|to|:|=)\s*[\"']?([^\s\"',;]+)", re.I)
@@ -96,7 +97,9 @@ def must_have(use, ends, ml_kem, far_end=None):
     far_end: the address of a far end outside the inventory."""
     both = " and ".join(sorted(e["device"] for e in ends))
     rows = [f"pre_check: a step with check \"{OOB}\" for {both}", *_first_steps(use, ends, ml_kem), *_upgrade_steps(ends),
-            f"post_check: a step with check \"{NEGOTIATED}\" for {both}, with a command that shows live output"]
+            f"pre_check: when the action is not empty, a step with check \"{BACKUP}\" for {both}: save today's config off the device",
+            f"post_check: a step with check \"{NEGOTIATED}\" for {both}, with a command that shows live output. Say in expect what to "
+            "do when the connection is up and still uses the older method"]
     if use == "vpn":
         rows.append(f"post_check: a step with check \"{REKEY}\"")
     if far_end:
@@ -157,10 +160,10 @@ def shown_by(command, quote, names=()):
     post-quantum word never may."""
     words, own = [], {n.lower() for n in names}
     for raw in re.findall(r"\"[^\"]*\"|<[^>]*>|[^\s\"<>]+", command):
-        if raw[0] in "\"<" and not _PQ_WORD.search(raw) or raw in ("|", "<", ">"):
+        if raw[0] in "\"<" and (not _PQ_WORD.search(raw) or raw.strip('"').lower() in own) or raw in ("|", "<", ">"):
             continue
-        value = raw.lower() in own or re.search(r"[A-Z]", raw) or re.fullmatch(r"\d+(\.\d+){3}(/\d+)?", raw)
-        if value and not _PQ_WORD.search(raw):
+        value = raw.strip('"').lower() in own or re.search(r"[A-Z]", raw) or re.fullmatch(r"\d+(\.\d+){3}(/\d+)?", raw)
+        if value and (not _PQ_WORD.search(raw) or raw.strip('"').lower() in own):
             if not words:
                 return False
             continue
@@ -285,6 +288,8 @@ class _Check:
     def covers(self, steps):
         names, vpn = list(self.ends), self.use == "vpn"
         self._need(steps, OOB, names, "a way in that does not use this connection, tested before anything changes")
+        if steps["action"]:
+            self._need(steps, BACKUP, names, "a copy of today's config, saved off the device before anything changes")
         self._need(steps, NEGOTIATED, names, "the command that proves post-quantum was negotiated")
         for check, why in ((REKEY, "the same proof after the next rekey"),
                            (NOT_BACK, "what to do when the connection does not come back")):
@@ -462,20 +467,31 @@ class _Check:
                     self.bad(f"pre_check step {i}", f"it needs a command that shows {facts['what']}: "
                                                     f"{' or '.join(facts['check_with'])}")
 
+    def _own(self, command, device):
+        """Whether this skill supplies the command itself, to look at a session or at fragmentation. Its filter may differ."""
+        supplied = proof_commands(self.platform[device], self.use) + [(self.facts[device].get("fragmentation") or {}).get("check_with")]
+        return command.split(" | ")[0] in [c.split(" | ")[0] for c in supplied if c]
+
     def mark(self, steps):
-        """Give each command its source, or mark it unverified. Returns (sources shown, unverified)."""
+        """Give each command its source, or mark it unverified. A check this skill supplies is marked as its own, and a line that
+        only moves around in the config gets no mark: it sets nothing. Returns (sources shown, unverified)."""
         shown, unverified = [], []
+        named = {m.group(1) for rows in steps.values() for s in rows for c in s["commands"]
+                 if (m := re.match(r"edit \"?([^\"]+)\"?$", c)) and not _GROUP.match(m.group(1))}
+        names = self.names | named          # the entries it edits, such as a phase 2 name the report does not hold
         for section, rows in steps.items():
             for n, s in enumerate(rows, 1):
                 known = list(self.sources.get(id(self.platform[s["device"]]), {}).values())
                 marked = []
                 for c in s["commands"]:
-                    fits = sorted((x for x in known if shown_by(c, x["quote"], self.names)), key=lambda x: not x["checked"])
+                    fits = sorted((x for x in known if shown_by(c, x["quote"], names)), key=lambda x: not x["checked"])
                     src = fits[0] if fits else None
                     if src and src not in shown:
                         shown.append(src)
                     ok = bool(src and src["checked"])
-                    marked.append({"text": c, "source": shown.index(src) + 1 if src else None, "verified": ok})
+                    own = not ok and self._own(c, s["device"])
+                    ok = ok or own or bool(re.match(self.facts[s["device"]].get("moves") or r"(?!)", c))
+                    marked.append({"text": c, "source": shown.index(src) + 1 if src else None, "verified": ok, "own": own})
                     if not ok:
                         unverified.append({"device": s["device"], "step": f"{section} step {n}", "command": c, "why":
                                            "the vendor page could not be opened" if src else
@@ -548,4 +564,5 @@ def check(doc, head, methods, ends, devices, platforms, vendor):
             "unverified": unverified, "ends": list(c.ends),
             "before_upgrade": [c.ends[u["device"]]["before_upgrade"] for u in ups if c.ends[u["device"]]["before_upgrade"]],
             "fragmentation": bool(c.on_first), "fragmentation_off": [n for n in c.on_first if c.on_first[n] == OFF],
-            "key": head["use"] == "vpn" or bool(re.search(r"<(NEW|OLD)-KEY>|\b(shared|secret|new) key\b", words))}, []
+            "key": doc["method"] == "stopgap" or bool(re.search(r"<(NEW|OLD)-KEY>|\b(shared|secret|new) key\b", words)),
+            "fill_in": sorted({p for p in _PLACEHOLDER.findall(words) if p not in SECRETS})}, []

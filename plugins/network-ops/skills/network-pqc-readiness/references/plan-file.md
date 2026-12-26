@@ -16,6 +16,7 @@ pass lists every step this plan needs, for each device.
   "upgrades": {"branch-rtr": {"release": "99.4.1"}},
   "pre_check": [
     {"device": "hq-rtr", "check": "out_of_band", "do": "Log in through the console server and stay in."},
+    {"device": "hq-rtr", "check": "backup", "do": "Save today's config on your own computer."},
     {"device": "branch-rtr", "check": "fragmentation", "do": "Check that IKEv2 fragmentation is on.",
      "commands": ["show running-config | include ikev2 fragmentation"],
      "expect": "No line comes back: it is off, and the action turns it on."}],
@@ -63,6 +64,7 @@ of both ends in the order to do them.
 What has to be there:
 
 - `pre_check`, `out_of_band` for every device: a way in that does not use this connection, tested first.
+- `pre_check`, `backup` for every device, when `action` is not empty: a copy of today's config, saved off the device.
 - `pre_check`, `far_end` for the device, when `must_have` asks for it: see below.
 - `pre_check`, `fragmentation` for every device, when the plan adds ML-KEM to an IPsec VPN: see below.
 - `pre_check`, `clients` for the device, for SSH and web admin: see below.
@@ -72,7 +74,8 @@ What has to be there:
   `data_tunnel_needs_its_own_line` says where the data tunnel does not follow the first one. When every end
   has it already, `action` is `[]` and the plan only proves it.
 - `post_check`, `negotiated` for every device: a command that shows what a live session negotiated
-  (`prove_with`). A command that shows the config is rejected.
+  (`prove_with`). A command that shows the config is rejected. `expect` also says what to do when the connection is up and
+  still uses the older method: that is the usual failure where a fallback is allowed.
 - `post_check`, `after_rekey` for a VPN: the same proof after the next rekey.
 - `rollback`, `not_back`: what to do, and after how long, when the connection does not come back.
 - `rollback`, something for every action. Preparation belongs in `pre_check`, not in `action`.
@@ -143,6 +146,8 @@ platform allows an optional setting, use it until both ends have it, and say tha
   rejection. A page that can't be opened never is.
 - A command counts as found when a quote shows its keywords in the same order. Your own names, addresses
   and placeholders may differ. One quote serves every step on the same platform, so give it once.
+- A line that only opens or closes a part of the config, such as `end`, gets no mark. A check command this skill supplies
+  is marked "from this skill". Neither needs a quote.
 - With no quote, leave `sources` out. The plan then says "Unverified" beside the command. Never leave a
   step out for that, and never write a quote from memory.
 - A command whose full output prints keys needs its filter. On FortiGate, only the filtered command in

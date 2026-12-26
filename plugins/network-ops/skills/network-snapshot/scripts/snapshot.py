@@ -348,8 +348,8 @@ def rotate(state_dir, kind, d, name):
 # FortiGate output that holds live VPN keys. Up to 0.4.6 a health check saved it as printed.
 KEY_FILES = "get-vpn-ipsec-tunnel*.txt"
 KEYS_WARNING = ("An older version saved live VPN encryption keys in clear. They are now hidden in the files listed, and the ones "
-                "under removed are deleted, but copies, backups and earlier commits still hold them. FortiGate makes new keys on its own schedule. To replace them now, "
-                "reset the tunnel in a quiet moment.")
+                "under removed are deleted, but copies, backups and earlier commits still hold them. FortiGate makes new keys "
+                "on its own schedule. To replace them now, reset the tunnel in a quiet moment.")
 
 
 def hide_saved_keys(repo):

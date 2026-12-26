@@ -121,6 +121,33 @@ def mask(line, prose=False):
     return "".join(parts)
 
 
+# Live VPN session keys in status output, which mask() does not know: FortiOS prints them as
+# 'enc: aes-cb <hex>', 'auth: sha256 <hex>', 'key=32 <hex>' and 'SK_ei: <hex>-<hex>'.
+_HEX = r"(?<![\w-])(?:0x)?[0-9a-f]{16,}(?:-[0-9a-f]{8,})*(?![\w-])"
+_KEY_LABEL = re.compile(r"(?<![\w-])(?:enc|auth|ah|esp|key|sk_\w+|skeyid\w*)\s*[:=]", re.I)
+_KEY_WORD = re.compile(r"(?<![\w-])(?:enc|auth|ah|esp|keys?|sk_\w+|skeyid\w*)(?![\w-])", re.I)
+_ANY_KEY, _LONG_KEY = re.compile(_HEX, re.I), re.compile(_HEX.replace("16,", "32,"), re.I)
+_ONLY_HEX = re.compile(r"\s*(?:0x)?[0-9a-f]{8,}(?:[-\s]+[0-9a-f]{8,})*\s*", re.I)
+
+
+def hide_session_keys(text):
+    """Any command's output with live VPN keys replaced by <hidden>. SPIs, cookies and counters stay: a value counts as a
+    key after a key label, or when it has 32 hex digits or more on a line that names a key. A key that runs on over the next
+    lines is hidden there too."""
+    out, after_key = [], False
+    for line in str(text).split("\n"):
+        if after_key and _ONLY_HEX.fullmatch(line.rstrip("\r")):
+            out.append(re.match(r"\s*", line)[0] + "<hidden>")
+            continue
+        label = _KEY_LABEL.search(line)
+        new = line[:label.end()] + _ANY_KEY.sub("<hidden>", line[label.end():]) if label else line
+        if _KEY_WORD.search(new):
+            new = _LONG_KEY.sub("<hidden>", new)
+        after_key = new != line
+        out.append(new)
+    return "\n".join(out)
+
+
 _RUN = re.compile(r"<hidden>(?:\s+<hidden>)+")
 _PROSE_LINE = re.compile(r"(^|\s)(description|remark)(\s|$)", re.I)
 

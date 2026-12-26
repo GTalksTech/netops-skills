@@ -67,6 +67,10 @@ them, start a fresh snapshot repo (move the old one somewhere private, then run 
 and pick a new folder) or rewrite the old repo's history with `git filter-repo`, and rotate any
 secret that was in it, since anything already pushed or read can't be taken back.
 
+**FortiGate VPN keys in health checks:** up to 0.4.6, a health check on a FortiGate with a VPN up saved the
+tunnel's live encryption keys in `.snapshot/health/`, on your machine and out of git. From 0.4.7 they are never
+collected. The next run hides any that are still in your snapshot folder and names the files.
+
 **Upgrading from 0.2:** the first run after the upgrade shows `show ip route`, `show vrf` and
 `show ip bgp summary` replaced by their all-VRF forms, new files added, and timers written as `--`.
 That's the upgrade, not your network. The run after it is quiet again.

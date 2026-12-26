@@ -93,6 +93,8 @@ the device's profile, so asked output never goes stale in the repo.
    If the report has `redaction.history_warning`, say it once here in plain words: secrets are
    now hidden, older commits still hold them, and the README section "Secrets in older commits"
    says how to clear them and that exposed secrets should be rotated.
+   If it has `redaction.vpn_keys`, say first of all which files held live VPN keys (`files`, and
+   `removed` for the deleted ones), and give its `warning` in plain words.
 6. **Coverage**: rejected commands per device type (with the account's privilege level), commands
    with no data, and anything `references/coverage.md` says this run could not see. Short.
 

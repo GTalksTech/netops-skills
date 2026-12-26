@@ -81,8 +81,7 @@ health_commands:                                # run only with --health; never 
   - cmd: get system session-info statistics
   - cmd: get system session-info full-stat
   - cmd: get system performance firewall statistics
-  - cmd: get vpn ipsec tunnel summary
-  - cmd: get vpn ipsec tunnel details
+  - cmd: get vpn ipsec tunnel summary          # never 'tunnel details' or 'tunnel name': they print live keys
   - cmd: get system admin status
   - cmd: get system arp
 strip:

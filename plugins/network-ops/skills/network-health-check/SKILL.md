@@ -52,7 +52,8 @@ normal snapshot and commits it; that is expected. The JSON report (also in
 `unsupported_commands`, `command_errors`, `commit`, and `health`. Per device, `health` gives
 `dir` (raw output of this run), `rejected` (health commands the device refused) and `previous`
 (the last run's raw output and when it was taken, or null on a first run). Read the previous
-output for every counter check: growth between the two runs is what matters.
+output for every counter check: growth between the two runs is what matters. If `redaction.vpn_keys` is there, tell the
+user first which files held live VPN keys, with its `warning` in plain words.
 
 For each device read two places:
 - Health output (raw, live): `<repo>/.snapshot/health/<site>/<device>/*.txt`

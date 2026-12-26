@@ -708,6 +708,12 @@ def test_the_stopgaps_filtered_output_is_read_with_its_prompt_line(supply, audit
     assert f["status"] == "Confirmed in use" and not any("Delete the file" in n for n in got["notes"])
 
 
+def test_output_saved_with_the_bare_command_above_it_is_read(supply, audit):
+    """How a script or a copy without the prompt saves it (lab run on FortiOS 8.0.1, 2026-12-26)."""
+    _, got = audit(supply(status_file().removeprefix("fw-01 # ")), claim())
+    assert vpns(got)[0]["status"] == "Confirmed in use" and not any("Delete the file" in n for n in got["notes"])
+
+
 @pytest.mark.parametrize("line", [
     "PPK: 9f3c5a7e11d2", "PPK: yes 9f3c5a7e11d2", "PPK: maybe", "PPK ID: P1", "PQC-KEM (IKE): 9f3c5a7e11d2",
     "ppk-secret: Planted4711", "name: SK_ei 9f3c5a7e11d2", "name: 9f3c5a7e11d24b68a0c4e2f6", "name: 9f3c 5a7e 11d2 4b68 a0c4 e2f6",

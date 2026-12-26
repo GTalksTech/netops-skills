@@ -154,6 +154,24 @@ def _absent(device, items, files, hiding, cut, problems):
     return out
 
 
+def _entries_of(device, command):
+    """The names of the entries of a saved FortiOS table, or None when the table is not saved whole."""
+    lines = [ln.strip() for ln in _saved_lines(device, slug(command)) or [] if ln.strip()]
+    if not lines or not lines[0].startswith("config ") or lines[-1] != "end":
+        return None
+    return [ln[5:].strip().strip('"') for ln in lines if ln.startswith("edit ")]
+
+
+def _still_there(device, cfg, problems):
+    """Add why "not in use" can't hold where the use has entries that may be at work (entries in the platform file)."""
+    tables = cfg.get("entries")
+    names = _entries_of(device, tables["of"]) if tables else None
+    if names and _entries_of(device, tables["work_through"]) != []:
+        problems.append(f"{slug(tables['of'])} has {_short(', '.join(names))}, and nothing saved shows that it is unused "
+                        f"({slug(tables['work_through'])} would have to be saved with no entry): judge each one, or answer "
+                        "unconfirmed")
+
+
 def shown_on(device, cfg, problems, what="this use", look=True):
     """Add why "not in use" can't hold for a use whose platform file says which lines turn it on (proves_on): one of those
     files is not saved, or it holds such a line. look False: only whether they are saved. A command with no lines ([]) is
@@ -577,11 +595,13 @@ def _finding(f, device, use, platform, rules, vendor, wrong_pair, problems):
     elif said == NOT_IN_USE:
         if use != "vpn":                        # vpnjudge does it for a VPN
             shown_on(device, cfg, problems)
+            _still_there(device, cfg, problems)
         absent, files = _controllers(device, use, f.get("absent"), files, problems)
         out["absent"] = _absent(device, absent, files, hiding, _cut_short(device, look_in, platform),
                                 problems)
         for e in out["evidence"]:
-            if e["file"] in hiding and not e["text"].startswith(("set ", "unset ")):
+            if e["file"] in hiding and not e["text"].startswith(("set ", "unset ")) or hiding and e["text"].startswith(
+                    ("edit ", "config ")):
                 problems.append(f"\"{_short(e['text'], prose=False)}\" is not a setting, so it can't turn this use off")
         if not problems and not out["evidence"] and not out["absent"]:
             problems.append("\"not in use\" needs proof: a saved line that turns it off (evidence), or the words you "

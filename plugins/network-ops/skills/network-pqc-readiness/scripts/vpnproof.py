@@ -66,7 +66,8 @@ def _row(path, command, taken, now, supplied):
 _FGT_LINE = re.compile(
     r"name: (?![0-9A-Fa-f]{16,}$)[\w.-]{1,35}|addr: \S{2,60} -> \S{2,60}|created: \d+s ago|"
     r"status: [a-z]{4,12}(?: [\d-]+s ago(?: = \d+ms)?)?|(?:PPK|PQC-KEM \((?:IKE|all IPsec)\)): (?:yes|no)|"
-    r"\S{1,64}(?: \([\w-]{1,32}\))? [#$](?: diagnose vpn ike gateway list \| grep '[^']{1,80}')?")
+    r"\S{1,64}(?: \([\w-]{1,32}\))? [#$](?: diagnose vpn ike gateway list \| grep '[^']{1,80}')?|"
+    r"diagnose vpn ike gateway list \| grep '[^']{1,80}'")
 
 
 def _is_tunnel(name, tunnel):

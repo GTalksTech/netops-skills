@@ -359,3 +359,43 @@ def test_a_file_the_device_refused_last_time_is_no_longer_saved_output(network, 
     assert look[SSL] is False and look[P1] is True
     code, got = audit(repo, off("vpn", **proof))
     assert code == 1 and SSL in lab.reasons(got, FW, "vpn")
+
+
+# ---------- a Wi-Fi network that is in the config and on no access point (lab run on FortiOS 8.0.1, 2026-12-26) ----------
+VAP, PROFILES = slug("show full-configuration wireless-controller vap"), slug("show full-configuration wireless-controller wtp-profile")
+MESH = 'config wireless-controller vap\n    edit "default-mesh"\n        set mesh-backhaul enable\n        set security wpa3-sae\n    next\nend\n'
+NO_PROFILE = "config wireless-controller wtp-profile\nend\n"
+ONE_PROFILE = 'config wireless-controller wtp-profile\n    edit "FAP231F-default"\n        set ap-country US\n    next\nend\n'
+
+
+def wifi(network, audit, vap, profiles, **proof):
+    files = {**saved(), VAP: vap, **({PROFILES: profiles} if profiles else {})}
+    code, got = audit(network(files), off("wifi_login", **proof))
+    return code, got
+
+
+def test_a_wifi_network_no_access_point_can_send_out_is_not_in_use(network, audit):
+    code, got = wifi(network, audit, MESH, NO_PROFILE, absent=[{"file": PROFILES, "text": "edit"}])
+    assert code == 0 and status(got, "wifi_login") is None, got
+
+
+@pytest.mark.parametrize("profiles", [ONE_PROFILE, None, "(no output)\n", NO_PROFILE.removesuffix("end\n")])
+@pytest.mark.parametrize("proof", [
+    {"evidence": [{"file": VAP, "text": "set mesh-backhaul enable"}]}, {"absent": [{"file": VAP, "text": "made-up words"}]}])
+def test_a_wifi_network_that_may_be_on_air_is_never_not_in_use(network, audit, profiles, proof):
+    code, got = wifi(network, audit, MESH, profiles, **proof)
+    assert code == 1 and "default-mesh, and nothing saved shows that it is unused" in lab.reasons(got, FW, "wifi_login")
+
+
+def test_the_line_that_names_an_entry_never_shows_that_it_is_off(network, audit):
+    code, got = wifi(network, audit, MESH, NO_PROFILE, evidence=[{"file": VAP, "text": 'edit "default-mesh"'}])
+    assert code == 1 and "is not a setting" in lab.reasons(got, FW, "wifi_login")
+
+
+def test_the_missing_output_item_never_promises_commands_nobody_asked_for(network, audit):
+    """Two uses that only a person can settle: the item says where the list is, not that the audit can collect it."""
+    def ask(use, how):
+        return {"device": FW, "use": use, "answer": "unconfirmed", "reasoning": "Nothing saved shows it.", "settled_by": how}
+    _, got = audit(network(saved()), ask("web_admin", "A packet capture of a login."), ask("snmpv3", "A look at the managers."))
+    item, = [i for i in got["top_five"] + got["after_those"] if i["what"].startswith("Collect missing output")]
+    assert "is under Not settled yet" in item["next_step"] and "is yours to do" in item["next_step"]

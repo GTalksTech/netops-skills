@@ -252,8 +252,9 @@ def top_items(findings, wrong_pairs, titles):
         rows = to_collect(found, titles) if collect else []
         items.append({"what": f"Collect missing output from {names([r['device'] for r in rows])}" if collect else _title(found, titles),
                       "status": found[0]["status"], "when": found[0]["when"],
-                      "next_step": (f"{_n(len(found), 'use')} of encryption could not be settled without it. The audit can ask for "
-                                    "the read-only commands and network-snapshot runs them." if len(found) > 1 or not rows else
+                      "next_step": (f"{_n(len(found), 'use')} of encryption could not be settled without it. What settles each one "
+                                    "is under Not settled yet. A read-only command can be run for you once you say yes. Anything else, "
+                                    "such as a packet capture, is yours to do." if len(found) > 1 or not rows else
                                     found[0]["next_step"]) if collect else _step(found),
                       "how": [] if collect else _hows(found), "check_first": check_first(found, said),
                       "source_not_opened": any(nextstep.unopened(f) for f in found),

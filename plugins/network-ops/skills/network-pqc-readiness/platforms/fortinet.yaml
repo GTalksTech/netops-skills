@@ -18,6 +18,9 @@
 #     on_by_itself:  why a release that supports it can't be called "not configured" for this use unless
 #                    a line of decides is quoted
 #
+#     entries:       {of, work_through}: two config tables. While the first has entries, "not in use" holds only when the
+#                    second is saved and has none
+#
 #   before_upgrade:  what an upgrade can take away, so the report and a change plan say to check it first
 #                    (scripts/beforeupgrade.py). It names no release: the warning sends the engineer to page and to the
 #                    release notes of the release they upgrade to
@@ -131,7 +134,10 @@ uses:
     live_commands: []
     pq_lines:
   wifi_login:
-    commands: [show full-configuration wireless-controller vap, show]
+    commands: [show full-configuration wireless-controller vap, show full-configuration wireless-controller wtp-profile, show]
+    # Every FortiGate can hold a network nobody uses (default-mesh on a FortiGate-VM 8.0.1, lab run 2026-12-26). Without an
+    # access point profile no radio sends it out.
+    entries: {of: show full-configuration wireless-controller vap, work_through: show full-configuration wireless-controller wtp-profile}
     live_commands: []
     pq_lines:
   wired_login:

@@ -64,7 +64,10 @@ of both ends in the order to do them.
 What has to be there:
 
 - `pre_check`, `out_of_band` for every device: a way in that does not use this connection, tested first.
-- `pre_check`, `backup` for every device, when `action` is not empty: a copy of today's config, saved off the device.
+- `pre_check`, `backup` for every device, when `action` is not empty: a copy of today's config, saved off the device. `do` says how, for
+  example with the backup in the web admin.
+- `pre_check`, `today` for one end of a VPN, when `action` is not empty: the live proof command and a ping through the VPN.
+  `expect` says what they show before the change, and to repeat a ping that fails after a quiet time.
 - `pre_check`, `far_end` for the device, when `must_have` asks for it: see below.
 - `pre_check`, `fragmentation` for every device, when the plan adds ML-KEM to an IPsec VPN: see below.
 - `pre_check`, `clients` for the device, for SSH and web admin: see below.
@@ -77,7 +80,10 @@ What has to be there:
   (`prove_with`). A command that shows the config is rejected. `expect` also says what to do when the connection is up and
   still uses the older method: that is the usual failure where a fallback is allowed.
 - `post_check`, `after_rekey` for a VPN: the same proof after the next rekey.
+- `post_check`, `fallback_off` for the device, when the plan adds ML-KEM and has a `far_end` step: see below.
 - `rollback`, `not_back`: what to do, and after how long, when the connection does not come back.
+- The page itself says to wait 15 seconds before a proof that follows a change. Leave that out of your sentences.
+- Whatever the engineer has to do gets its own step with its commands. `expect` never holds a next action.
 - `rollback`, something for every action. Preparation belongs in `pre_check`, not in `action`.
 
 ### The far end, when this audit could not see it
@@ -89,7 +95,9 @@ commands, and the first check is the other side's yes:
 - `expect` says what they have to answer before anything changes: the same group, IKEv2 fragmentation on, the time, and who
   goes first.
 - Who goes first: if the far end can offer ML-KEM and still accept the older method, it changes first, so the VPN stays up
-  until your end follows. They turn the older method off after the proof. If it can't do both, both ends change in the same window.
+  until your end follows. If it can't do both, both ends change in the same window.
+- The `fallback_off` step comes last in `post_check`, once both key exchanges are proved: the far end turns the older method off,
+  if it still accepts it. Then its `commands` clear the VPN, make the data tunnel again and read the live proof.
 - The `not_back` step says that the far end undoes its part too, and in which order.
 - Never write commands for the far end: nothing here shows what it runs.
 
@@ -163,5 +171,5 @@ sending a key across the VPN.
 
 ## Length
 
-About two printed pages for one device, and one page more for a second device. The first pass gives the limit, and a rejection names the longest steps. Cut
+About two printed pages for one device, and one page more when there is another end, yours or not. The first pass gives the limit, and a rejection names the longest steps. Cut
 repeated checks first, then output nobody compares. Never cut a required step or its rollback.

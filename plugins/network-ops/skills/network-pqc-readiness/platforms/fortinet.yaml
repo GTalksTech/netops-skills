@@ -65,6 +65,11 @@ change_plan:            # its keys are explained in cisco_ios.yaml
     turn_on: set fragmentation enable
     turn_off: set fragmentation disable
     check_with: show full-configuration vpn ipsec phase1-interface | grep 'edit\|fragmentation'
+  # seen on FortiOS 8.0.1 in the lab, 2026-12-26: PQC-KEM (all IPsec) said no after a clear and yes after down and up
+  new_session:
+    clears: '^diagnose vpn ike (gateway clear|restart)'
+    renews: '^diagnose vpn tunnel down '
+    add: diagnose vpn tunnel down and then up, with the phase 2 name,
   ssh_list:
     saved:
       - {file: show-full-configuration-system-ssh-config.txt, regex: '^set ssh-kex-algo (.+)$'}
@@ -104,7 +109,7 @@ uses:
     # so the engineer runs it, filtered: the full output prints session keys (SK_ei and more). Labels from
     # https://docs.fortinet.com/document/fortigate/8.0.0/new-features/316673, the filter's form from
     # https://community.fortinet.com/fortigate-3/technical-tip-the-usage-of-grep-filter-command-on-the-fortigate-cli-96797
-    # (both read 2026-12-23 with a web tool). The two together were not run on a FortiGate. PPK: is the pre-shared key
+    # (both read 2026-12-23 with a web tool). Run on FortiOS 8.0.1 in the lab, 2026-12-26: no key in it. PPK: is the pre-shared key
     supplied: diagnose vpn ike gateway list | grep 'name:\|addr:\|status:\|PQC-KEM\|PPK:'
     proves_on:
       show full-configuration vpn ipsec phase1-interface: ['^\s*edit ']

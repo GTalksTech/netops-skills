@@ -25,12 +25,15 @@ from vpnproof import hide_keys
 SECTIONS = {"pre_check": "Pre-check", "action": "Action", "post_check": "Post-check", "rollback": "Rollback"}
 OOB, BACKUP, UPGRADE, NEGOTIATED, REKEY, NOT_BACK = ("out_of_band", "backup", "upgrade", "negotiated", "after_rekey", "not_back")
 FRAGMENTATION, CLIENTS, REMOTE_USERS, FAR_END = "fragmentation", "clients", "remote_users", "far_end"
+TODAY, FALLBACK_OFF = "today", "fallback_off"
 BELONGS = {OOB: "pre_check", BACKUP: "pre_check", FRAGMENTATION: "pre_check", CLIENTS: "pre_check", REMOTE_USERS: "pre_check",
-           FAR_END: "pre_check", UPGRADE: "action",
+           FAR_END: "pre_check", TODAY: "pre_check", UPGRADE: "action", FALLBACK_OFF: "post_check",
            NEGOTIATED: "post_check", REKEY: "post_check", NOT_BACK: "rollback"}
 MAX_TEXT, MAX_COMMAND = 220, 250            # characters. A list of every SSH method fills more than 200
 MAX_LINES, MORE_LINES = 86, 43             # printed lines: two A4 or Letter pages in Chromium, header included, and one more
 SECRETS = ("<NEW-KEY>", "<OLD-KEY>", "<PASSWORD>")
+# A FortiGate read 1 second after the change still showed the old session (lab, 2026-12-26), and made the new one 4 seconds later
+WAIT = "Wait 15 seconds before the next command. Sooner, it can still show the old session."
 _PLACEHOLDER = re.compile(r"<[A-Z]+(?:-[A-Z]+)*>")
 _PQ_WORD = re.compile(r"kem|kyber|pqc|ppk|addke|ml-?dsa", re.I)
 _GROUP = re.compile(r"(?:ml-?kem|mlkem|kyber)-?\d+", re.I)
@@ -46,13 +49,13 @@ ON, OFF, NOT_KNOWN = "on", "off", "not known"
 _NEW_SSH = re.compile(r"mlkem|sntrup|kyber", re.I)
 
 
-def limit(ends):
-    """How many lines a plan may print: two pages for one device, and a page more for a second one."""
-    return MAX_LINES + MORE_LINES * (len(ends) - 1)
+def limit(ends, far_end=None):
+    """How many lines a plan may print: two pages for one device, and a page more when there is another end to work with."""
+    return MAX_LINES + MORE_LINES * (len(ends) > 1 or bool(far_end))
 
 
-def limit_text(ends):
-    n = limit(ends)
+def limit_text(ends, far_end=None):
+    n = limit(ends, far_end)
     return (f"about {2 + (n - MAX_LINES) // MORE_LINES} printed pages: {n} lines, counting every command, sentence and source. A sentence "
             f"has at most {MAX_TEXT} characters")
 
@@ -111,11 +114,16 @@ def must_have(use, ends, ml_kem, far_end=None):
             f"post_check: a step with check \"{NEGOTIATED}\" for {both}, with a command that shows live output. Say in expect what to "
             "do when the connection is up and still uses the older method"]
     if use == "vpn":
+        rows.insert(1, f"pre_check: when the action is not empty, a step with check \"{TODAY}\" for one end: the live proof command "
+                       "and a ping through the VPN, so nobody blames the change for what was there before")
         rows.append(f"post_check: a step with check \"{REKEY}\"")
     if far_end:
         rows.insert(0, f"pre_check: a step with check \"{FAR_END}\" for {both}: whoever runs the far end, {far_end}, confirms that it "
                        "can use the same method, with the same group or key name in both key exchanges, and agrees when to change "
                        "and who goes first. Say in expect what they have to answer before anything changes")
+        if ml_kem:
+            rows.append(f"post_check: when the plan adds ML-KEM, a last step with check \"{FALLBACK_OFF}\" for {both}: the far end "
+                        "turns the older method off, if it still accepts it, then the VPN is cleared and proved again")
         rows.append(f"rollback: say in the \"{NOT_BACK}\" step that the far end undoes its part too")
     return rows + [f"rollback: a step with check \"{NOT_BACK}\", and for each action a step whose undoes names it"]
 
@@ -312,12 +320,26 @@ class _Check:
         if self.far_end:
             self._need(steps, FAR_END, names, f"this audit could not check the far end, {self.far_end}, so whoever runs it has to "
                                               "confirm that it can use the same method, and agree when to change")
+            if self.method != "stopgap" and steps["action"]:
+                self._need(steps, FALLBACK_OFF, names, "the far end turns the older method off, and the VPN is proved again without it")
+        if vpn and steps["action"]:
+            self._today(steps)
         if self.use in TOOLS:
             self._need(steps, CLIENTS, names, "the engineer's clients and tools can use the new method")
         self._ssh_methods(steps)
         self._fragmentation(steps)
         self._proof(steps)
         self._undone(steps)
+
+    def _today(self, steps):
+        """What the VPN does before the change: its live state, and a ping, which can fail for reasons of its own."""
+        rows = [s for s in steps["pre_check"] if s["check"] == TODAY]
+        if not any(self._sets(s, r"\bping\b") and any(self._proves(c, s["device"]) for c in s["commands"]) for s in rows):
+            self.bad("pre_check", f"no step with check \"{TODAY}\" that holds the live proof command and a ping through the VPN")
+
+    def _proves(self, command, device):
+        """Whether a command reads the live session."""
+        return command.split(" | ")[0].lower() in [c.split(" | ")[0] for c in proof_commands(self.platform[device], self.use)]
 
     def _sets(self, step, rx):
         """Whether a step has a command that reads like rx."""
@@ -377,8 +399,9 @@ class _Check:
         for n, platform in self.platform.items():
             cfg = platform["uses"][self.use]
             live = [c.split(" | ")[0] for c in proof_commands(platform, self.use)]
-            mine = [(i, s) for i, s in enumerate(steps["post_check"], 1) if s["device"] == n and s["check"] in (NEGOTIATED, REKEY)]
+            mine = [(i, s) for i, s in enumerate(steps["post_check"], 1) if s["device"] == n and s["check"] in (NEGOTIATED, REKEY, FALLBACK_OFF)]
             for i, s in mine:
+                self._renewed(s, f"post_check step {i}")
                 said = [c.lower() for c in s["commands"]]
                 if live and not any(c.startswith(x) for c in said for x in live):
                     self.bad(f"post_check step {i}", f"the proof has to come from live output: {' or '.join(live)}")
@@ -388,6 +411,15 @@ class _Check:
                 for x in live:
                     if not any(c.lower().startswith(x) for _, s in mine for c in s["commands"]):
                         self.bad("post_check", f"{n} also needs {x}: each command shows one of the two key exchanges")
+
+    def _renewed(self, step, where):
+        """The first data tunnel of a new session never shows its own ML-KEM, so it is made again before both lines are read."""
+        rx = self.facts[step["device"]].get("new_session")
+        if not rx or step["check"] == NEGOTIATED or self.method == "stopgap":
+            return
+        at = [i for i, c in enumerate(step["commands"]) if re.search(rx["clears"], c, re.I)]
+        if at and not any(re.search(rx["renews"], c, re.I) for c in step["commands"][at[-1]:]):
+            self.bad(where, f"after the VPN is cleared, the first data tunnel still says no. Add {rx['add']} before the proof")
 
     def _undone(self, steps):
         done, undone = steps["action"], set()
@@ -490,6 +522,7 @@ class _Check:
                  if (m := re.match(r"edit \"?([^\"]+)\"?$", c)) and not _GROUP.match(m.group(1))}
         names = self.names | named          # the entries it edits, such as a phase 2 name the report does not hold
         for section, rows in steps.items():
+            late = section == "rollback" or section == "post_check" and bool(steps["action"])   # its first proof follows a change
             for n, s in enumerate(rows, 1):
                 last, saved = None, {r["text"] for r in self.ends[s["device"]]["evidence"]} if section == "rollback" else set()
                 known = list(self.sources.get(id(self.platform[s["device"]]), {}).values())
@@ -506,7 +539,10 @@ class _Check:
                     own = not ok and self._own(c, s["device"])
                     before = not ok and c in saved          # the rollback puts back what the device has today
                     ok = ok or own or before or bool(re.match(self.facts[s["device"]].get("moves") or r"(?!)", c))
-                    marked.append({"text": c, "source": shown.index(src) + 1 if src else None, "verified": ok, "own": own, "before": before})
+                    proof, wait = self.use == "vpn" and section != "pre_check" and self._proves(c, s["device"]), None
+                    if proof and (late or marked and not self._proves(marked[-1]["text"], s["device"])):
+                        late, wait = False, WAIT
+                    marked.append({"text": c, "wait": wait, "source": shown.index(src) + 1 if src else None, "verified": ok, "own": own, "before": before})
                     if not ok:
                         unverified.append({"device": s["device"], "step": f"{section} step {n}", "command": c, "why":
                                            "the vendor page could not be opened" if src else
@@ -527,7 +563,7 @@ def _wrapped(text, width):
 
 
 def _step_lines(s):
-    return (_wrapped(s["do"] or "", 88) + sum(_wrapped(c["text"], 88) for c in s["commands"]) + bool(s["commands"])
+    return (_wrapped(s["do"] or "", 88) + sum(_wrapped(c["text"], 88) + bool(c["wait"]) for c in s["commands"]) + bool(s["commands"])
             + _wrapped(s["expect"] or "", 80) + 0.5)
 
 
@@ -569,7 +605,7 @@ def check(doc, head, methods, ends, devices, platforms, vendor):
     c.supported(steps, methods)
     ups = c.upgrades(doc.get("upgrades"), steps)
     sources, unverified = c.mark(steps)
-    if long := too_long(steps, sources, limit(ends)):
+    if long := too_long(steps, sources, limit(ends, head.get("far_end"))):
         c.problems.append(long)
     if c.problems:
         return None, c.problems

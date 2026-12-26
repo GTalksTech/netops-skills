@@ -195,4 +195,4 @@ class Privacy:
     def report(self, findings):
         """What the report record says about the answers."""
         return {"saved_lines": self.saved, "not_answered": sorted(
-            f["vpn"]["id"] for f in findings if f.get("vpn") and not f["vpn"]["privacy"]["answer"])}
+            f["vpn"]["id"] for f in findings if f.get("vpn") and f["rank"] and not f["vpn"]["privacy"]["answer"])}

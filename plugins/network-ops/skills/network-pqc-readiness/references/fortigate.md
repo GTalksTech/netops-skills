@@ -190,8 +190,8 @@ it filtered. Give them the `command` in the device's `supply`, word for word:
 diagnose vpn ike gateway list | grep 'name:\|addr:\|status:\|PQC-KEM\|PPK:'
 ```
 
-- *(Unverified)*: the filter follows [Fortinet's grep article](https://community.fortinet.com/fortigate-3/technical-tip-the-usage-of-grep-filter-command-on-the-fortigate-cli-96797),
-  but this exact command was not run on a FortiGate. Tell the engineer to look at the output before they
+- The filter follows [Fortinet's grep article](https://community.fortinet.com/fortigate-3/technical-tip-the-usage-of-grep-filter-command-on-the-fortigate-cli-96797),
+  and ran on one release, FortiOS 8.0.1, with no key in its output. Tell the engineer to look at the output before they
   save it: a line with `SK_` or `key` in it must not be there.
 - They save the output as `save_as`, with or without the prompt line. The script refuses a file with any other line in
   it, reads nothing from it and says to delete it. Never ask for the unfiltered output. A tunnel name with a space or
@@ -210,6 +210,11 @@ diagnose vpn ike gateway list | grep 'name:\|addr:\|status:\|PQC-KEM\|PPK:'
 ## Change plan
 
 - ML-KEM goes in both phases: `set addke1` in phase 1 for the first key exchange, and in phase 2 for the data tunnel.
+- Seen on FortiOS 8.0.1: for some seconds after a change and a clear, the gateway list can still show the old session, and
+  pings can fail. The page adds the wait before each proof.
+- After `diagnose vpn ike gateway clear`, `PQC-KEM (all IPsec)` says no until the data tunnel is made again with `diagnose vpn
+  tunnel down` and `up`. A step that clears the VPN and then expects two yes lines needs both.
+- After hours without traffic, the first pings through the tunnel can fail. Say in `today` to repeat the ping.
 - ML-KEM needs IKEv2 fragmentation. It is on by default in each phase 1 entry, and `show` hides defaults, so only `set
   fragmentation disable` means off
   ([Fortinet, IKE fragmentation](https://community.fortinet.com/fortigate-3/technical-tip-ikev1-and-ikev2-fragmentation-101671)).

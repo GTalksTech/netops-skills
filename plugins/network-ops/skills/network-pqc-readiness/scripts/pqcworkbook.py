@@ -160,7 +160,7 @@ def finding_rows(rep):
             "First release that adds it": answers("first_release"), "Planned": answers("planned"), "Sources": _source_text(f),
             "Ranking step": f"{f['rank_step']}. {pqcrank.STEPS[f['rank_step']]}" if f["rank_step"] else None,
             "Crosses the internet or a carrier": crosses and crosses["answer"],
-            "Private for more than 5 years": vpn and (vpn["privacy"]["answer"] or "nobody answered, ranks as yes"),
+            "Private for more than 5 years": vpn and (vpn["privacy"]["answer"] or ("nobody answered, ranks as yes" if f["rank"] else "nobody answered")),
             "Lead, not a result": f["lead"], "Change plan key": f["key"] if say.is_open(f) else None})
     return out
 

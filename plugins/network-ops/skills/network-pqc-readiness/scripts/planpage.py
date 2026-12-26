@@ -12,12 +12,14 @@ from html import escape
 from pathlib import Path
 
 import beforeupgrade
-from plancheck import BACKUP, CLIENTS, FAR_END, FRAGMENTATION, NEGOTIATED, NOT_BACK, OOB, REKEY, REMOTE_USERS, SECTIONS, TOOLS, UPGRADE
+from plancheck import (BACKUP, CLIENTS, FALLBACK_OFF, FAR_END, FRAGMENTATION, NEGOTIATED, NOT_BACK, OOB, REKEY, REMOTE_USERS, SECTIONS,
+                       TODAY, TOOLS, UPGRADE)
 from pqcreport import _copy_text, _link, _with_links
 from vpnjudge import RFC
 
 LABELS = {OOB: "Out-of-band access", BACKUP: "A copy of the config", FRAGMENTATION: "IKEv2 fragmentation", CLIENTS: "Your clients and tools",
           REMOTE_USERS: "Remote users", FAR_END: "The far end", UPGRADE: "Upgrade", NEGOTIATED: "Proof", REKEY: "After a rekey",
+          TODAY: "The VPN today", FALLBACK_OFF: "Without the older method",
           NOT_BACK: "If it does not come back"}
 KEY_WARNING = ("Never send a new key across the VPN it will protect. Agree on it another way, such as a phone call or a shared "
                "password vault, and never write it in this plan.")
@@ -31,7 +33,8 @@ FRAGMENTS = ("ML-KEM makes the key exchange too big for one packet. IKEv2 fragme
 KEEP_OLD = ("This plan adds the new method beside the older ones. Remove the older ones in a later change, after every client and "
             "tool has logged in with the new one: {}.")
 FAR = ("This audit could not check {}. Do not start until whoever runs it confirms that it can use the same method and agrees when to "
-       "change. With the change at one end only, the VPN can go down.")
+       "change. With the change at one end only, the VPN can go down. A VPN that stays up after the far end's change proves nothing yet: "
+       "the old session can still be running.")
 MAX_QUOTE = 150         # characters of a quote on the page: a whole sample config is no reading matter
 COPY = """for(const b of document.querySelectorAll('button')){b.hidden=false;b.onclick=async()=>{
 const p=b.nextElementSibling,t=[...p.querySelectorAll('.c')].map(e=>e.textContent).join('\\n');
@@ -91,8 +94,14 @@ def _step(s, n, ends):
         label = f"Undoes action {' and '.join(map(str, s['undoes']))}"
     out = f"<li><span class=n>{n}</span><div><span class=\"at{second}\">{escape(s['device'])}</span>"
     out += (f"<strong>{label}.</strong> " if label else "") + escape(s["do"])
-    if s["commands"]:
-        out += f"<div class=cmds><button type=button hidden>Copy</button><pre>{''.join(map(_command, s['commands']))}</pre></div>"
+    blocks = []                             # a wait splits them, so one Copy never takes the commands on both sides of it
+    for c in s["commands"]:
+        if c["wait"] or not blocks:
+            blocks.append([])
+        blocks[-1].append(c)
+    for b in blocks:
+        out += (f"<p class=expect>{escape(b[0]['wait'])}</p>" if b[0]["wait"] else "") + (
+            f"<div class=cmds><button type=button hidden>Copy</button><pre>{''.join(map(_command, b))}</pre></div>")
     return out + (f"<p class=expect><strong>Expect:</strong> {escape(s['expect'])}</p>" if s["expect"] else "") + "</div></li>"
 
 

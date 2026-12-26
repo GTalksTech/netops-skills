@@ -44,7 +44,7 @@ def summary(f):
     private = vpn["privacy"]
     out += "<div>Data must stay private for more than 5 years: " + escape(
         f"{private['answer']} (from {'the inventory' if private['from'] == 'inventory' else 'this audit'})" if private["answer"]
-        else "not answered, so it ranks as yes") + ".</div>"
+        else "not answered, so it ranks as yes" if f["rank"] else "not answered") + ".</div>"
     if vpn["may_fall_back"]:
         out += "<div>The settings allow a fallback to older encryption.</div>"
     if vpn["protected"] != "no":

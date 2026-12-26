@@ -43,6 +43,8 @@
 #                    the VPN's own lines. is_on, is_off: how a line reads that sets it. missing: what no line means.
 #                    turn_on, turn_off, check_with: the commands
 #     moves:         a line that sets nothing: it opens or closes a part of the config, or sends a ping. A plan never marks it
+#     new_session:   where the first data tunnel of a new session says no to ML-KEM: clears, a line that starts a new
+#                    session; renews, one that makes the data tunnel again; add, what to tell the writer
 #     ssh_list:      the older SSH methods a plan may not remove. saved: [{file, regex}] with what the device
 #                    offers now. command: a line that changes the list, with its verb and names
 name: Cisco IOS XE

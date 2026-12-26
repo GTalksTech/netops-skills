@@ -7,7 +7,7 @@ import json
 import re
 import sys
 import urllib.error
-from html import unescape
+from html import escape, unescape
 from pathlib import Path
 
 import pytest
@@ -93,8 +93,9 @@ def turn_on():
     return {
         "method": "post-quantum", "outage": "The VPN drops for about a minute when it is set up again.",
         "pre_check": each(lambda d: {"device": d, "check": "out_of_band", "do": "Log in through the console server and stay in."})
-        + each(lambda d: {"device": d, "do": "Save the VPN's state today.", "commands": ["show crypto ikev2 sa detail"],
-                          "expect": "One session, READY, with no ML-KEM.", "sources": src(IKE_SHOW)})
+        + each(lambda d: {"device": d, "check": "today", "do": "Save the VPN's state today.",
+                          "commands": ["show crypto ikev2 sa detail", "ping 10.9.0.2"],
+                          "expect": "One session, READY, with no ML-KEM. Replies come back: repeat a ping that fails.", "sources": src(IKE_SHOW)})
         + each(fragmentation) + each(backup),
         "action": [{"device": d, "do": "Add ML-KEM as optional, so the VPN comes up while one end has it.", "commands": list(on),
                     "sources": src(ENTER, FRAG, PROPOSAL, PQC)} for d in (BRANCH, HQ)],
@@ -183,6 +184,11 @@ def test_an_item_that_needs_no_change_gets_no_plan(make, audit, plan):  # noqa: 
     assert vpn["status"] == "Confirmed in use" and code == 1 and "needs no change" in got["problem"]
 
 
+def test_a_protected_vpn_does_not_ask_for_a_privacy_answer(make, audit):  # noqa: F811
+    _, got = audit(make(live(), **two_routers()), end(HQ, f"Tunnel10 to {B}", **IN_USE), end(BRANCH, f"Tunnel10 to {A}"))
+    assert got["privacy"]["not_answered"] == [] and "ranks as yes" not in Path(got["report"]["html"]).read_text(encoding="utf-8")
+
+
 # ---------- a good plan ----------
 def test_the_plan_has_the_four_sections_in_order_for_both_ends(ready, submit):
     code, got = submit(ready)
@@ -253,7 +259,7 @@ def test_a_long_quote_is_cut_around_the_line_that_counts():
 
 
 def test_the_limit_is_two_pages_and_one_more_for_a_second_device():
-    assert [plancheck.limit(["end"] * n) for n in (1, 2)] == [86, 129]
+    assert [plancheck.limit(["end"] * n) for n in (1, 2)] == [86, 129] and plancheck.limit(["end"], B) == 129
 
 
 def test_a_blank_to_fill_in_is_named_at_the_top(ready, submit):
@@ -286,7 +292,9 @@ def edit(section, n, **fields):
 
 
 @pytest.mark.parametrize("change, reason", [
-    (drop("pre_check", "out_of_band"), "out_of_band"), (drop("pre_check", "backup"), "saved off the device"), (drop("post_check", "negotiated"), "negotiated"),
+    (drop("pre_check", "out_of_band"), "out_of_band"), (drop("pre_check", "backup"), "saved off the device"),
+    (drop("pre_check", "today"), "a ping through the VPN"),
+    (lambda d: [s["commands"].pop() for s in d["pre_check"] if s.get("check") == "today"], "a ping through the VPN"), (drop("post_check", "negotiated"), "negotiated"),
     (drop("post_check", "after_rekey"), "after the next rekey"), (drop("rollback", "not_back"), "does not come back"),
     (lambda d: d["pre_check"].pop(0), f"no step for {HQ} with check \"out_of_band\""),
     (lambda d: d["action"].pop(0), f"no step for {BRANCH}"),
@@ -432,6 +440,8 @@ def one_ended(doc):
     doc["pre_check"].insert(0, {"device": HQ, "check": "far_end", "do": f"Ask who runs {B} whether it can use ML-KEM too.",
                                 "expect": "They confirm ML-KEM-768 in both key exchanges, and the time and who goes first."})
     doc["action"] = [s for s in doc["action"] if s["device"] == HQ]
+    doc["post_check"].append({"device": HQ, "check": "fallback_off", "do": "The far end turns the older method off. Clear the VPN.",
+                              "commands": ["clear crypto ikev2 sa", "show crypto ikev2 sa detail"], "expect": "PQC Key Exchange: ML-KEM-768"})
     doc["rollback"] = [doc["rollback"][0], {**doc["rollback"][1], "undoes": [1]}]
 
 
@@ -463,6 +473,29 @@ def test_a_plan_without_the_far_ends_yes_is_rejected(partner, submit):
         doc["pre_check"].pop(0)
     code, got = submit(partner[0], change=forget)
     assert code == 1 and f'no step for {HQ} with check "far_end"' in why(got) and B in why(got)
+
+
+def test_the_vpn_is_proved_again_once_the_far_end_drops_the_older_method(partner, submit):
+    def forget(doc):
+        one_ended(doc)
+        doc["post_check"].pop()
+    code, got = submit(partner[0], change=forget)
+    assert code == 1 and f'no step for {HQ} with check "fallback_off"' in why(got)
+    page = page_of(submit(partner[0], change=one_ended)[1])
+    assert "Without the older method." in words(page) and "the old session can still be running" in unescape(page)
+
+
+def test_a_proof_after_a_change_waits_and_is_copied_on_its_own(partner, submit):
+    step = page_of(submit(partner[0], change=one_ended)[1]).split("Without the older method.")[1].split("</li>")[0]
+    cleared, waited = step.split(escape(plancheck.WAIT))
+    assert "clear crypto" in cleared and "show crypto" not in cleared and "show crypto ikev2 sa detail" in waited
+    assert step.count("<button") == 2
+
+
+def test_only_the_first_proof_after_the_change_waits(ready, submit):
+    page = page_of(submit(ready)[1])
+    before, after = page.split("<h2>Post-check</h2>")
+    assert plancheck.WAIT not in unescape(before) and unescape(after).count(plancheck.WAIT) == 1
 
 
 def test_a_far_end_this_audit_could_still_judge_is_settled_first(make, audit, ask):  # noqa: F811
@@ -551,7 +584,7 @@ def fortigate(doc, group="ml-kem-768", proof=FILTERED, both=True, first=()):
                 s["device"] = FW
                 s.pop("sources", None)
                 if s.get("commands"):
-                    s["commands"] = [FW_FRAG if s.get("check") == "fragmentation" else proof]
+                    s["commands"] = [FW_FRAG if s.get("check") == "fragmentation" else proof] + ["execute ping 10.9.0.1"] * (s.get("check") == "today")
     doc["rollback"] = [doc["rollback"][0], {"device": FW, "undoes": [2], "do": "Take ML-KEM out.", "commands": ["unset addke1"]},
                        {"device": HQ, "undoes": [1], "do": "Turn fragmentation off again.", "commands": [FRAG_OFF]}]
 
@@ -573,6 +606,20 @@ def test_a_fortigate_end_is_proved_by_the_filtered_command_only(mixed, submit):
     assert code == 1 and "Kyber is not standardized" in why(got)
     code, got = submit(mixed, change=lambda d: fortigate(d, both=False))
     assert code == 1 and f"{FW}: only the first key exchange would get ML-KEM" in why(got)
+
+
+def test_a_fortigate_step_that_clears_the_vpn_makes_the_data_tunnel_again(mixed, submit):
+    clear, down, up = "diagnose vpn ike gateway clear name to-hq", "diagnose vpn tunnel down to-hq-p2", "diagnose vpn tunnel up to-hq-p2"
+
+    def rekey(*lines):
+        def change(doc):
+            fortigate(doc)
+            step, = [s for s in doc["post_check"] if s["device"] == FW and s["check"] == "after_rekey"]
+            step["commands"] = [*lines, FILTERED]
+        return change
+    code, got = submit(mixed, change=rekey(clear, up))
+    assert code == 1 and "the first data tunnel still says no. Add diagnose vpn tunnel down" in why(got)
+    assert submit(mixed, change=rekey(clear, up, down, up))[0] == submit(mixed, change=rekey(down, up))[0] == 0
 
 
 def test_a_cisco_data_tunnel_with_its_own_group_needs_its_own_line(make, audit, submit):  # noqa: F811

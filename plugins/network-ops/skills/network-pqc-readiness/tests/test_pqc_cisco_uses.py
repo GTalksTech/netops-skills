@@ -112,6 +112,11 @@ def test_the_lab_router_can_be_answered_in_full_from_its_saved_output(tmp_path, 
     assert all(f"{n}</strong> on {LAB}: " in bare for n in ("SNMP", "Routing protocols", "NTP", "Syslog"))
     assert f"{LAB}:</strong> IPsec and SSL VPN, Web admin, MACsec, Wi-Fi logins, Wired logins (802.1X), TLS inspection, Control connections (SD-WAN, central management)." in fine
     assert "SNMP" not in fine.split("<h2>")[0]
+    named = {r["Use of encryption"]: r["Status"] for r in lab.sheet(got)}       # SNMPv3 is the protected version, so not that name
+    assert named["SNMP"] == named["Syslog"] == "Runs without protection" and "SNMPv3" not in named
+    assert named["MACsec"] == "Not configured"
+    assert "outside your inventory, apart from the far end of the tunnel above." in page and "no plan for number 1" in page
+    assert ("numbered by year" in page) == ("release 26." in page)
     assert "<td>SNMPv3</td>" not in page                # one line, not a row for each
 
 
@@ -253,7 +258,7 @@ def test_certificates_and_host_keys_are_decoded_with_type_size_and_expiry(tmp_pa
     assert (table[0]["Type"], table[0]["Size in bits"], table[0]["Expires"]) == ("RSA", 2048, "2030-01-01")
     # the pinned clock is 2026-12-23
     assert [r["Expires"] for r in table if r["Expired"]] == ["2026-06-01"]
-    assert f"4 are listed in the workbook, 1 expired (LAB-CA on {HW})" in page_of(got)
+    assert f"4 are listed in the Excel workbook, 1 expired (LAB-CA on {HW})" in page_of(got)
 
 
 def broken(config):

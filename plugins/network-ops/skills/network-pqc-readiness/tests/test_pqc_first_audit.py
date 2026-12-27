@@ -152,7 +152,7 @@ def test_a_device_that_offers_ml_kem_is_configured_but_never_confirmed_from_ssh_
     code, got = audit(repo, answer, releases=[rel])
     assert code == 0 and got["wrong_pairs"] == [] and ssh_of(got, HW)["status"] == "Configured, not confirmed"
     # nothing has to change, so the page says how to see it and offers no change plan
-    assert "nothing has to change" in ssh_of(got, HW)["next_step"] and "`ssh -v`" in ssh_of(got, HW)["next_step"]
+    assert "only the proof is missing" in ssh_of(got, HW)["next_step"] and "`ssh -v`" in ssh_of(got, HW)["next_step"]
     html = Path(got["report"]["html"]).read_text(encoding="utf-8")
     assert "<code>ssh -v</code>" in html and "Change plan key" not in html and "ask Claude for a change plan" not in html
     assert got["verdict"].startswith("Not proven ready yet, and nothing checked is known to need a change. ")

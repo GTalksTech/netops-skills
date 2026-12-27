@@ -4,6 +4,7 @@
 # other use here is reported as "not covered yet" for that platform, so silence is never a pass.
 #
 #   title:        the words the report uses
+#   feature:      the words for a device that does not have it at all, where title names only the protected kind
 #   plain:        the same for a reader with no cryptography background, on the report page
 #   what:         what counts as this use, for the model
 #   must_change:  true = it always rests on public-key cryptography (a key exchange or a signature),
@@ -23,6 +24,7 @@
 # both ends already share, used with a block cipher or a hash, is symmetric.
 vpn:
   title: VPN
+  feature: IPsec and SSL VPN
   plain: encrypted links between sites, or for remote users
   what: site-to-site and remote access tunnels (IKE, IPsec)
   must_change: true
@@ -71,6 +73,7 @@ wired_login:
     authentication, port-based authentication, NAC]
 snmpv3:
   title: SNMPv3
+  feature: SNMP
   plain: how monitoring tools read the device
   what: >-
     SNMP users with authentication and privacy. Their keys come from passwords, so they do not have to
@@ -78,6 +81,7 @@ snmpv3:
   words: [SNMP, USM]
 routing_auth:
   title: Routing authentication
+  feature: Routing protocols
   plain: how routers trust each other
   what: >-
     keys on OSPF, EIGRP, BGP and similar neighbors. They are shared keys, so they do not have to change,
@@ -86,6 +90,7 @@ routing_auth:
     authentication, neighbor authentication, key chain, keychain]
 ntp_auth:
   title: NTP authentication
+  feature: NTP
   plain: how the time source proves who it is
   what: >-
     keys that prove the time source. Shared keys do not have to change. Network Time Security (NTS) gets its
@@ -93,6 +98,7 @@ ntp_auth:
   words: [NTP, NTS, network time, time source, time server, time synchronization]
 server_connections:
   title: Connections to log and login servers
+  feature: Log and login servers
   plain: where logs and logins go
   what: >-
     connections from the device to syslog, RADIUS, TACACS+ and LDAP servers. TLS and DTLS have to change. A

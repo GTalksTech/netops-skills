@@ -243,7 +243,7 @@ def of(f):
     if status in (fd.SUPPORTED, fd.NOT_SUPPORTED):
         return _direct([f], False)
     if status == fd.CONFIGURED:
-        return PROVE, "It is set up, and nothing has to change. " + SEE_IT.get(
+        return PROVE, "It is set up, and only the proof is missing. " + SEE_IT.get(
             f["use"], "No saved output shows that a live session uses it, and this audit knows no command that does.")
     return _open(f["support"]) if f["support"] and f["support"]["running"]["answer"] == fd.NOTHING else COLLECT, \
         sentence(f["settled_by"])

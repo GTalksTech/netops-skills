@@ -222,6 +222,8 @@ def run(args, loc):
     rep = {"date": now.date().isoformat(), "verdict": pqcsummary.verdict(result["findings"], covered, gaps, plain), "scope": scope,
            "plain_tunnels": plain, **common,
            "use_titles": {u: v["title"] for u, v in uses.items()},
+           "feature_titles": {u: v.get("feature", v["title"]) for u, v in uses.items()},
+           "numbering": [platforms[k]["numbering"] for k in dict.fromkeys(d["platform"] for d in covered) if "numbering" in platforms[k]],
            "virtual_images": [{"device": d["name"], "image": d["virtual_image"]} for d in covered if d["virtual_image"]],
            "certificates": [{"device": d["name"], **c} for d in covered for c in d["certificates"]],
            "seen_not_audited": seen, "neighbors": neighbors, "privacy": privacy.report(result["findings"]),
@@ -236,7 +238,7 @@ def run(args, loc):
     todo = [{k: v for k, v in i.items() if k != "findings"} for i in pqcsummary.top_items(
         result["findings"], result["wrong_pairs"], rep["use_titles"], plain)]
     return {"status": "done", "report": files, "verdict": rep["verdict"], "top_five": todo[:pqcsummary.TOP],
-            "after_those": todo[pqcsummary.TOP:], "more_to_do": len(todo[pqcsummary.TOP:]), **{k: v for k, v in rep.items() if k != "use_titles"}}, 0
+            "after_those": todo[pqcsummary.TOP:], "more_to_do": len(todo[pqcsummary.TOP:]), **{k: v for k, v in rep.items() if k not in ("use_titles", "feature_titles", "numbering")}}, 0
 
 
 def shorter(doc):

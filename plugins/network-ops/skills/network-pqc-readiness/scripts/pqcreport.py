@@ -178,7 +178,7 @@ def _vpns(rep):
                    for t in bare[:MAX_VPNS]) + rows
     return f"<h2>Your VPNs{' and tunnels' if bare else ''}</h2>" + (
         f"<table class=vpns><tr><th>Between</th><th>Post-quantum today?</th><th>Why</th></tr>{rows}</table>" if rows else
-        "<p>No VPN was found in what was checked.</p>") + (f"<p class=small>{more} more are in the workbook.</p>" if more > 0 else "")
+        "<p>No VPN was found in what was checked.</p>") + (f"<p class=small>{more} more are in the Excel workbook.</p>" if more > 0 else "")
 
 
 def _without(text, sentences):
@@ -209,11 +209,14 @@ def _first(rep, items, book):
                    + "</p>" + _fold(f"Proof and sources{of}", fold) + "</div></li>")
     key = next((k for li in out for k in re.findall(r"Change plan key: <code>([^<]+)", li)), None)
     asks = f"Want the exact commands for an item, with a rollback? Ask Claude: \"write the change plan for {key}\"." if key else ""
+    if key and any("lines" in i for i in shown):
+        asks += f" There is no plan for number {next(n for n, i in enumerate(shown, 1) if 'lines' in i)}, because a new IPsec tunnel is a design of its own."
     asks += "".join(f" {'VPNs' if n == 0 else 'Others'} above: {p[0].lower() + p[1:]}" for n, p in enumerate(said))
     images = {v["device"] for v in rep["virtual_images"]} & {d for i in shown for f in i["findings"] for d in say.devices(f)}
     if images and any(i["when"] == nextstep.UPGRADE for i in shown):
         asks += f" {say.names(sorted(images))} above {'is a virtual image' if len(images) == 1 else 'are virtual images'} with no hardware " \
                 "model, so only the release was checked. Before you upgrade real hardware, check that the model supports that release."
+    asks += "".join(f" {n['text']}" for n in rep["numbering"] if any(i["when"] == nextstep.UPGRADE and re.search(n["after"], i["next_step"]) for i in shown))
     steps = [(i["findings"][0]["use"], i["next_step"]) for i in shown if i["when"] == nextstep.UPGRADE]
     if len(set(steps)) > len({use for use, _ in steps}):
         asks += " The upgrade releases can differ: each is the first one the vendor names for that kind of device."
@@ -241,7 +244,7 @@ def _after(rep, items, book):
                   + "".join(f" {_code(h['how'])}" for h in i["how"][:1]) + "</td></tr>" for i in rest[:MAX_AFTER])
     more = len(rest) - MAX_AFTER
     out = "<h2>After those</h2>" + (f"<table class=after><tr><th>What</th><th>When</th><th>Do</th></tr>{out}</table>" if out else
-                                   "<p>Nothing else to do from what was checked.</p>")
+                                   "<p>No other post-quantum work in what was checked, apart from the certificates and host keys.</p>")
     out += f"<p class=small>{more} more {'thing' if more == 1 else 'things'} to do {'is' if more == 1 else 'are'} not listed here: the " \
            f"{book} has them all, in order.</p>" if more > 0 else ""
     out += _checks_left(rest[MAX_AFTER:], book) + _certificates(rep, book)
@@ -254,10 +257,15 @@ def _after(rep, items, book):
     return out + (_not_configured(rep) or ("" if fine or proven else "<p>Nothing in what was checked.</p>"))
 
 
+def _on(devices):
+    """(which devices, in words, the folded list of them when only their number is said)."""
+    return (escape(say.names(devices)), "") if len(devices) <= 4 else (
+        f"{len(devices)} devices", _fold("Which devices", f"<p>{escape(', '.join(devices))}</p>"))
+
+
 def _running_bare(rep):
     """What runs with no encryption or no key. Never under "Leave these alone": nobody may read it as fine."""
-    rows = [f"<strong>{escape(r['name'])}</strong> on {escape(say.names(r['devices'], 3, 'more devices'))}: {escape(r['what'])}."
-            for r in rep["unprotected"]]
+    rows = [f"<strong>{escape(r['name'])}</strong> on {_on(r['devices'])[0]}: {escape(r['what'])}.{_on(r['devices'])[1]}" for r in rep["unprotected"]]
     return f"<h2>{UNPROTECTED}</h2><p class=line>{UNPROTECTED_WHY}</p>{_list(rows)}" if rows else ""
 
 
@@ -268,12 +276,12 @@ def _not_configured(rep):
         if f["answer"] == findings.NOT_IN_USE and not f["unprotected"]:
             off.setdefault(f["use"], []).append(f["device"])
     for u, on in off.items():
-        same.setdefault(tuple(on), []).append("IPsec and SSL VPN" if u == "vpn" else rep["use_titles"][u])
+        same.setdefault(tuple(on), []).append(rep["feature_titles"][u])
     if not same:
         return ""
     every = len({f["device"] for f in rep["findings"]})
-    rows = [f"<strong>{'All ' + str(every) + ' devices' if len(on) == every > 1 else escape(say.names(on, 3, 'more devices'))}:</strong> {escape(', '.join(uses))}."
-            for on, uses in sorted(same.items(), key=lambda x: -len(x[0]))]
+    rows = [f"<strong>{'All ' + str(every) + ' devices' if len(on) == every > 1 else _on(on)[0]}:</strong> {escape(', '.join(uses))}."
+            + (_on(on)[1] if len(on) < every else "") for on, uses in sorted(same.items(), key=lambda x: -len(x[0]))]
     return f"<p class=line><strong>{NOT_CONFIGURED}:</strong> {NOT_CONFIGURED_WHY}</p>{_list(rows)}"
 
 
@@ -316,6 +324,10 @@ def _seen(rep, book):
         where += f" No list is saved, or CDP and LLDP are off, on {say.names(missing)}."
     if no_name:
         where += f" {say._n(no_name, 'neighbor')} gave no name."
+    if not rep["seen_not_audited"]:
+        bare = any(len(t["tunnels"]) == 1 for t in rep["plain_tunnels"])        # its far end is in no list here
+        return (f"<h2>Seen but not audited</h2><p>No VPN peers or neighbors were found outside your inventory{', apart from the far end of the tunnel above' if bare else ''}.</p>"
+                + _dl([("CDP and LLDP", where, "")], ""))
     return "<h2>Seen but not audited</h2><p class=small>Neighbors and VPN peers that are not in your inventory, so nobody checked them. Add the ones that are yours.</p>" + _dl([
         ("Far ends of VPNs", say.names(far, 5) + "." if far else NONE, ""),
         ("Network devices", say.names(near[seenneighbors.DEVICE], 5) + "." if near[seenneighbors.DEVICE] else NONE, ""),
@@ -404,7 +416,7 @@ def _certificates(rep, book):
 
 def html(rep, items, book):
     """The page. items: pqcsummary.top_items. book: pqcworkbook.write's answer."""
-    named = "workbook" if book["kind"] == "xlsx" else "CSV files" if book["files"] else "JSON file next to this page"
+    named = "Excel workbook" if book["kind"] == "xlsx" else "CSV files" if book["files"] else "JSON file next to this page"
     files = " and ".join(f'<a href="{escape(p.name)}">{escape(p.name)}</a>' for p in book["files"])
     body = ["<h1>Post-quantum readiness</h1>",
             f"<p class=meta>{escape(rep['date'])}. Based on saved device output, {escape(rep['snapshot']['text'])}.</p>",

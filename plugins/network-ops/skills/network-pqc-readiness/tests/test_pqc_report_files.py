@@ -175,8 +175,8 @@ def test_the_page_says_how_many_things_it_left_out_and_the_workbook_has_them(mak
     listed = [i["what"] for i in got["after_those"] if i["what"] in section(got, "After those")]
     left = got["more_to_do"] - len(listed)
     assert got["more_to_do"] == len(got["after_those"]) and listed and left > 0
-    assert f"{left} more things to do are not listed here: the workbook has them all" in words(got)
-    assert len(got["vpns"]) == 16 and "4 more are in the workbook." in section(got, "Your VPNs")
+    assert f"{left} more things to do are not listed here: the Excel workbook has them all" in words(got)
+    assert len(got["vpns"]) == 16 and "4 more are in the Excel workbook." in section(got, "Your VPNs")
     ranked = [f for f in got["findings"] if f["rank"]]
     assert [r["Order"] for r in lab.sheet(got) if r["Order"]] == [f["rank"] for f in ranked]
 
@@ -250,7 +250,7 @@ def test_phones_access_points_and_hosts_are_counted_on_the_page_and_named_in_the
     got = switches({"lab-sw-01": switch("lab-sw-01", **{CDP: cdp, LLDP: lldp})})
     text = section(got, "Seen but not audited")
     assert "edge-sw-09" in text and "SEP0011" not in text and "floor1-ap" not in text and "print-01" not in text
-    assert "2 phones, 1 access point, 1 host. Only counted here, named in the workbook." in text
+    assert "2 phones, 1 access point, 1 host. Only counted here, named in the Excel workbook." in text
     kinds = {r["Name"]: r["Kind"] for r in lab.sheet(got, "Seen, not audited")}
     assert kinds == {"edge-sw-09": "network device", "SEP001122334455": "phone", "SEP001122334466": "phone",
                      "floor1-ap": "access point", "print-01": "host"}
@@ -383,3 +383,10 @@ def test_a_folder_inside_the_snapshot_repo_is_refused_and_no_report_is_written(t
         code, got, err = lab.command(monkeypatch, capsys, *argv, *more)
         assert code == 2 and got is None and "inside the snapshot repo" in err
     assert not inside.exists()
+
+
+def test_a_long_list_of_devices_is_a_number_with_the_names_folded_under_it():
+    import pqcreport
+    assert pqcreport._on(["a", "b", "c", "d"]) == ("a, b, c and d", "")
+    said, fold = pqcreport._on([f"sw-{n}" for n in range(1, 7)])
+    assert said == "6 devices" and "<summary>Which devices</summary>" in fold and "sw-1, sw-2, sw-3, sw-4, sw-5, sw-6" in fold

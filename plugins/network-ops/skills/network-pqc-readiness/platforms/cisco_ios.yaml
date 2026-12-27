@@ -54,6 +54,10 @@
 name: Cisco IOS XE
 os: IOS XE
 notes: references/cisco-ios-xe.md
+# after: a release to upgrade to that the note is for. An engineer on 17.x reads 26.1 as a typo without it.
+# https://community.cisco.com/t5/networking-blogs/cisco-ios-xe-shifts-to-bi-annual-extended-releases-in-april-2026/ba-p/5543829
+# (read 2026-12-27 with a web tool)
+numbering: {after: '\brelease 2[6-9]\.', text: 'IOS XE releases are now numbered by year, so 26.1 is newer than any 17.x.'}
 vendor_domains: [cisco.com]
 announced_on: [blogs.cisco.com]
 release_built: {file: show-version.txt, regex: '^Compiled \w{3} (\d{1,2}-\w{3}-\d{2})\b', format: '%d-%b-%y'}

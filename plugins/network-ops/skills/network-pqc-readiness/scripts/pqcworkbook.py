@@ -149,6 +149,13 @@ def _tunnel_rows(rep):
              "Crosses the internet or a carrier": t["crosses"]} for t in rep["plain_tunnels"]]
 
 
+def _use(rep, f):
+    """The use, or what the device has in place of it: SNMP with a community string is not SNMPv3."""
+    if f["answer"] != fd.NOT_IN_USE:
+        return rep["use_titles"][f["use"]]
+    return f["unprotected"]["name"] if f["unprotected"] else rep["feature_titles"][f["use"]]
+
+
 def finding_rows(rep):
     out, warned = _tunnel_rows(rep), set()
     for f in rep["findings"]:
@@ -159,7 +166,7 @@ def finding_rows(rep):
         vpn = f.get("vpn")
         crosses = vpn["crosses"] if vpn else f.get("crosses")
         out.append({
-            "Order": f["rank"], "Status": f["status"] or (UNPROTECTED if f["unprotected"] else NOT_SET_UP), "Use of encryption": rep["use_titles"][f["use"]],
+            "Order": f["rank"], "Status": f["status"] or (UNPROTECTED if f["unprotected"] else NOT_SET_UP), "Use of encryption": _use(rep, f),
             "Devices": " and ".join(say.devices(f)), "Name": f["name"], "Check first": say.check_first([f], warned),
             "What to do next": f["next_step"], "How": _lines(
                 (f"{e['device']}: " if vpn else "") + e["how"] for e in _ends(f) if e.get("how")), "When": f["when"],

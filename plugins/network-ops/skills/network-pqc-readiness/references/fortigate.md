@@ -158,7 +158,7 @@ Your answer has to agree with it.
 - A virtual server that ends TLS itself (`set ssl-mode` in `firewall vip`, *(unverified)*) is not read by the script: when you see one in
   `show.txt`, mention it in `reasoning`.
 
-## Control connections
+## Control connections (SD-WAN, central management)
 
 One finding per kind, each with a `name`. Log servers, FortiAnalyzer included, stay under "Connections to log and login servers".
 

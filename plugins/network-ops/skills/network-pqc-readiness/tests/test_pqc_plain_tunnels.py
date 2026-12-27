@@ -45,7 +45,7 @@ def test_a_gre_tunnel_over_the_internet_is_the_first_thing_to_do(run):
     assert row["between"] == f"{HQ} and {BRANCH}" and row["crosses"] == "yes" and "Tunnel0 has no IPsec" in row["why"]
     first = got["top_five"][0]
     assert first["what"] == f"Encrypt the tunnel between {HQ} and {BRANCH}" and "IPsec with IKEv2 on it now" in first["next_step"]
-    assert "license of each end allow IPsec" in first["check_first"]
+    assert "license of each end have to allow IPsec" in first["check_first"]
     assert got["verdict"].startswith("Not ready yet. 1 tunnel that crosses the internet or a carrier has no encryption at all. ")
     text = words(got)
     assert "Not encrypted" in text and "No VPN was found" not in text and f"tunnel destination {B}" in text
@@ -126,7 +126,7 @@ def test_certificates_are_not_counted_as_open_questions(tmp_path, monkeypatch, c
     _, got = lab.audit(monkeypatch, capsys, lab.network(tmp_path, only=(lab.LAB,)), lab.ssh())
     rest = [f for f in got["findings"] if f["status"] == "Unconfirmed" and f["use"] != "certificates"]
     assert f"{len(rest)} could not be confirmed" in got["verdict"]
-    assert "Certificates and host keys come last." in got["verdict"]
+    assert "Certificates and host keys can wait." in got["verdict"]
 
 
 def test_the_workbook_and_the_page_count_the_same(tmp_path, monkeypatch, capsys):

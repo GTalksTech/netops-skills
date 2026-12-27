@@ -116,7 +116,7 @@ def test_ssl_vpn_is_read_from_show_when_the_full_section_is_not_saved(make, audi
 
 def test_no_warning_when_the_step_is_not_an_upgrade(make, audit):  # noqa: F811
     _, got = audit(make(fw_01=firewall(release="8.0.1")), ssh(running="yes", release="8.0.1"))
-    assert of_use(got, "ssh")["next_step"].startswith("Turn on post-quantum") and not [i for i in items(got) if i["check_first"]]
+    assert of_use(got, "ssh")["next_step"].startswith("Turn on post-quantum key exchange") and not [i for i in items(got) if i["check_first"]]
 
 
 def test_the_warning_names_no_release(make, audit):  # noqa: F811

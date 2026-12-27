@@ -17,7 +17,7 @@ from test_pqc_change_plan import plan  # noqa: F401
 from test_pqc_vpn import A, B, C, CFG, FW, HQ, OFF, audit, cisco, end, forti, fw_end, make, two_routers  # noqa: F401
 
 CDP, LLDP = "show-cdp-neighbors-detail.txt", "show-lldp-neighbors-detail.txt"
-HEADINGS = ["Your VPNs", "Do these first", "After those", "Leave these alone", "Seen but not audited", "What this audit could not check"]
+HEADINGS = ["Your VPNs", "Do these first", "After those", "Nothing to change here", "Seen but not audited", "What this audit could not check"]
 SSH_LINE = "ip ssh version 2"
 
 
@@ -110,7 +110,7 @@ def test_the_page_never_claims_to_have_found_everything(switches, two_vpns):
     done = switches({"lab-sw-01": switch("lab-sw-01", **{CDP: "Total cdp entries displayed : 0\n"})}, *fine("lab-sw-01"))
     assert done["verdict"] == "No use of encryption was found on 1 device; this audit may not have found every use."
     for got in (done, two_vpns):
-        assert "It may not have found every use of encryption." in words(got)
+        assert "so it can miss something that uses encryption." in words(got)
         assert "Limits" in {r["Item"] for r in lab.sheet(got, "Summary")}
 
 
@@ -131,14 +131,14 @@ def test_one_open_use_is_named_and_the_workbook_agrees_with_the_page(switches):
     item, = got["top_five"]
     assert item["what"] == f"Find out about Web admin on {sw}" and "Security tab" in item["next_step"]
     text = words(got)
-    assert "None of these" in text and "Nothing missing in" not in text and "Certificates and keys" not in text
+    assert "None this time" in text and "Nothing missing in" not in text and "Certificates and keys" not in text
     off, = [r for r in lab.sheet(got) if r["Use of encryption"] == "SSH"]
-    assert off["Status"] == "No encryption in use" and "so there is nothing to make post-quantum" in off["Why it has this place"]
+    assert off["Status"] == "Not configured" and "so there is nothing to change for post-quantum" in off["Why it has this place"]
 
 
 def test_a_run_of_one_device_says_so(switches):
     got = switches({"lab-sw-01": switch("lab-sw-01"), "lab-sw-02": switch("lab-sw-02")}, argv=["--device", "lab-sw-01"])
-    assert got["verdict"].endswith("What was not checked is listed at the end of the report.")
+    assert got["verdict"].endswith("The end of the report lists what was not checked.")
     assert got["scope"] == {"site": None, "device": "lab-sw-01"}
     assert "Scope" in {r["What"] for r in lab.sheet(got, "Not checked")}
 
@@ -260,7 +260,7 @@ def test_a_device_with_no_neighbor_list_is_named_as_a_gap(switches):
     got = switches({"lab-sw-01": switch("lab-sw-01", **{CDP: "% CDP is not enabled\n"}),
                     "lab-sw-02": switch("lab-sw-02", **{CDP: "Total cdp entries displayed : 0\n"})})
     assert got["neighbors"] == {"read": ["lab-sw-02"], "not_read": ["lab-sw-01"], "no_name": 0}
-    assert "A neighbor list was read from 1 of 2 devices." in section(got, "Seen but not audited")
+    assert "Neighbors were read from 1 of 2 devices." in section(got, "Seen but not audited")
 
 
 def test_a_neighbor_name_is_text_and_never_markup(switches):
@@ -274,7 +274,7 @@ def test_the_workbook_has_every_finding_with_its_proof_and_its_links(two_vpns):
     assert len(rows) == len(two_vpns["findings"])
     for row, f in zip(rows, two_vpns["findings"]):
         assert (row["Status"], row["What to do next"], row["Why it has this place"]) == (
-            f["status"] or "No encryption in use", f["next_step"], f["rank_reason"])
+            f["status"] or ("Runs without protection" if f["unprotected"] else "Not configured"), f["next_step"], f["rank_reason"])
     vpn = rows[0]
     assert f"{CFG} line " in vpn["Proof"] and "group 21" in vpn["Proof"] and lab.ONLY_26_1 in vpn["Sources"]
     wb = pytest.importorskip("openpyxl").load_workbook(two_vpns["report"]["xlsx"])

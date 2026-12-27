@@ -135,8 +135,10 @@ comes before everything, and never repeat what the file holds.
    `why`. Then name each of `plain_tunnels`, with its `why`: a tunnel with no encryption at all comes before anything about quantum. With more than ten VPNs, give those with the same `today` and `why` one row that names every far end. Then
    where SSH and web admin are on. Say that "set up" is not "proven in use".
 2. **What is affected, and what is not?** One or two sentences on why it matters now: traffic recorded today can be
-   read later. Which VPNs that hits, then SSH and web admin. Then what to leave alone, by name ("No change needed"
-   findings rest on shared keys), and that certificates and host keys come last, because a recording does not expose them.
+   read later. Which VPNs that hits, then SSH and web admin. Then what needs no change, by name ("No change needed"
+   findings rest on shared keys). Name what `unprotected` holds in one sentence: it runs with no encryption or no key, which
+   is no quantum risk but a weak spot today, so never call it fine. Then say that certificates and host keys can wait,
+   because a recording does not expose them.
 3. **What to do first?** `top_five`, in order: `what`, `when` and `why` in short. An item about the inventory comes
    first when a model is listed on a release it never ran: nothing else about that device counts until it is corrected.
    Links with no protection come before links that are set up. So also name the VPNs in `after_those` with `when` "Check

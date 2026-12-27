@@ -122,7 +122,7 @@ def _management(rec):
                    [t for i in on for t in i["internet_evidence"]]) if on else \
             says("no", "no interface that faces the internet allows SSH")
     elif limit := _vty_limit(rec["_parsed"]["text"]) if rec["os"] == "IOS XE" else None:
-        ssh = says("no", f"every login line lets in private addresses only ({', '.join(limit[0])})", limit[1])
+        ssh = says("no", f"every vty line lets in private addresses only ({', '.join(limit[0])})", limit[1])
     return {"ssh": ssh, "web_admin": web}
 
 

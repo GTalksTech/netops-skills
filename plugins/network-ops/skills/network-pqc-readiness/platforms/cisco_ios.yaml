@@ -23,6 +23,10 @@
 #                    "in use". Empty = nothing saved can prove it
 #     proves_on:     {command: [regex]}: a saved line for each regex means the use is set up there, and
 #                    each file has to be saved before "not in use" can hold. [] = only the second
+#     without_protection: what runs in place of this use with no encryption or no key, so "not in use" is never
+#                    reported as "not set up" there (scripts/unprotected.py). runs: the line that shows it, with
+#                    the FortiOS sections it sits in before it. only_with: lines that have to be there too. name,
+#                    what: the words the report uses
 #   for vpn also:
 #     pq_lines:      a line that names a standardized ML-KEM group, for a VPN the script can't read
 #     first_exchange_on: the ones of pq_lines that count for the first key exchange, where a line can be for the data
@@ -114,9 +118,17 @@ uses:
   ssh:
     commands: [show ip ssh, show running-config view full]
     live_commands: []
+    without_protection:
+      runs: '^transport input .*\btelnet\b'
+      name: Telnet
+      what: logins run over Telnet, in clear text
   web_admin:
     commands: [show running-config view full]
     live_commands: []
+    without_protection:
+      runs: '^ip http server'
+      name: Web admin
+      what: the admin page runs over plain HTTP, so logins can be read on the way
   macsec:
     commands: [show running-config view full]
     live_commands: []
@@ -129,15 +141,31 @@ uses:
   snmpv3:
     commands: [show running-config view full]
     live_commands: []
+    without_protection:
+      runs: '^snmp-server community '
+      name: SNMP
+      what: community strings (v1/v2c) are sent in clear text
   routing_auth:
     commands: [show running-config view full]
     live_commands: []
+    without_protection:
+      runs: '^router (ospf|ospfv3|eigrp|rip|isis)\b|^neighbor \S+ remote-as '
+      name: Routing protocols
+      what: neighbors have no authentication key
   ntp_auth:
     commands: [show running-config view full]
     live_commands: []
+    without_protection:
+      runs: '^ntp (server|peer) '
+      name: NTP
+      what: no authentication, so a fake time server looks like the real one
   server_connections:
     commands: [show running-config view full]
     live_commands: []
+    without_protection:
+      runs: '^logging (host |\d)'
+      name: Syslog
+      what: logs are sent unencrypted
   tls_inspection:
     # the words to search for are in the notes, and none of them was seen on a Cisco page (unverified)
     commands: [show running-config view full]

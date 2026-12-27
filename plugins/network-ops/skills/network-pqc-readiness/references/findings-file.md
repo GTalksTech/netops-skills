@@ -177,7 +177,9 @@ You never rank. In the report's JSON `findings` is in order, and each has `rank`
 Within a step, what can be done today comes before what needs an upgrade or the vendor, and turning on ML-KEM comes before
 a pre-shared key that only bridges the time until ML-KEM is there.
 
-`rank` is null when there is nothing to do: confirmed in use, no change needed or not in use. The top-level
+`rank` is null when there is nothing to do: confirmed in use, no change needed or not in use. For `not in use` the
+script adds `unprotected` (`name`, `what`, `lines`) when a saved line shows that something runs there with no encryption or no
+key, such as plain syslog. Null means it is not set up at all. The top-level
 `privacy` has `not_answered` (VPNs nobody answered for) and `saved_lines` (what was added to the inventory).
 
 Each finding also has its `next_step`, one or two sentences on what to do next, `when` it can be done, and `key`, the name `readiness.py plan
@@ -199,6 +201,7 @@ What the second pass prints also has:
 | `findings`, `certificates` | Not printed: they are in the `json` file of `report`. |
 | `top_five`, `after_those` | What to do, in order: `what`, `when`, `next_step`, `how` (`{"device", "how"}`), `check_first`, `why`, `source_not_opened`, `status` and the `keys` of its findings. `check_first` says when no firewall policy uses a FortiGate VPN, when the two ends of a VPN do not match, and when an upgrade can take SSL VPN away from a FortiGate: in full at the first item for that device, short at the next. The same step for the same use on several devices, or for several VPNs on one platform, is one item, and all missing output is one item. `more_to_do` counts `after_those`. Certificates and host keys are in neither. |
 | `plain_tunnels` | GRE and IP-in-IP tunnels with no IPsec of their own: `between`, `tunnels`, `why`, `next_step`, `crosses`, `lines`. The script reads them, so answer nothing for them. |
+| `unprotected` | What runs with no encryption or no key, such as plain syslog: `name`, `what`, `devices`. No quantum risk, and in neither list of things to do. The script reads it from the saved config. |
 | `to_collect` | Each device with uses that wait for output: `uses` and `settle_with`. `uses_of` names the uses each entry of `settle_with` is for. |
 
 ## support: three parts

@@ -106,7 +106,12 @@ def test_the_lab_router_can_be_answered_in_full_from_its_saved_output(tmp_path, 
     assert {f["use"]: f["answer"] for f in got["findings"]} == {
         **dict.fromkeys(USES, "not in use"), "ssh": "found", "certificates": "found"}
     page = page_of(got)
-    assert page.count("No encryption in use:") == 1 and f"SNMPv3 ({LAB})" in page
+    # what runs in clear text or without a key is never listed with what is not set up
+    bare, fine = page.split("Running without protection today</h2>")[1].split("Nothing to change here</h2>")
+    assert [r["name"] for r in got["unprotected"]] == ["SNMP", "Routing protocols", "NTP", "Syslog"]
+    assert all(f"{n}</strong> on {LAB}: " in bare for n in ("SNMP", "Routing protocols", "NTP", "Syslog"))
+    assert f"{LAB}:</strong> IPsec and SSL VPN, Web admin, MACsec, Wi-Fi logins, Wired logins (802.1X), TLS inspection, Control connections (SD-WAN, central management)." in fine
+    assert "SNMP" not in fine.split("<h2>")[0]
     assert "<td>SNMPv3</td>" not in page                # one line, not a row for each
 
 
@@ -122,10 +127,10 @@ def test_uses_that_do_not_have_to_change_share_one_short_line(tmp_path, audit):
     status = {f["use"]: f["status"] for f in got["findings"]}
     assert all(status[u] == "No change needed" for u, _ in FINE)
     page = page_of(got)
-    line = page.split("<p class=line><strong>No change needed:</strong> ")[1].split("</p>")[0].strip()
+    line = page.split("<p class=line><strong>In use, and no change needed:</strong> ")[1].split("</p>")[0].strip()
     assert line.startswith(f"MACsec ({HW}), Wired logins (802.1X) ({HW}), SNMPv3 ({HW}), Routing authentication ({HW}), "
-                    f"NTP authentication ({HW}), Connections to log and login servers ({HW}). They rest on keys")
-    assert page.count("No change needed") == 1 and "<td>SNMPv3" not in page
+                    f"NTP authentication ({HW}), Connections to log and login servers ({HW}). They use keys")
+    assert page.count("no change needed") == 1 and "<td>SNMPv3" not in page
     row, = [r for r in lab.sheet(got) if r["Use of encryption"] == "SNMPv3"]            # its proof is in the workbook
     assert "snmp-server group OPS v3 priv" in row["Proof"] and row["What to do next"] == "Nothing to do."
     # the verdict still counts what is open
@@ -138,7 +143,7 @@ def test_one_use_can_need_a_change_in_one_place_and_none_in_another(tmp_path, au
                       found("server_connections", "tls port 2083", name="ISE-2"), releases=REL)
     assert code == 0, got
     page = page_of(got)
-    assert f"No change needed:</strong> Connections to log and login servers ({HW} ISE-1)." in page
+    assert f"In use, and no change needed:</strong> Connections to log and login servers ({HW} ISE-1)." in page
     assert f"Connections to log and login servers on {HW}: ISE-2" in page
 
 
@@ -148,7 +153,7 @@ def test_many_devices_do_not_make_the_line_long(tmp_path, audit):
     repo = lab.network(tmp_path, {n: {**lab.hardware("17.12.1"), CFG: config} for n in names}, only=())
     code, got = audit(repo, *[fine("snmpv3", "snmp-server group OPS v3 priv", device=n) for n in names],
                       releases=[{**REL[0], "device": n} for n in names])
-    assert code == 0 and "<strong>No change needed:</strong> SNMPv3 (in 5 places). " in page_of(got)
+    assert code == 0 and "<strong>In use, and no change needed:</strong> SNMPv3 (in 5 places). " in page_of(got)
 
 
 @pytest.mark.parametrize("use, line", [

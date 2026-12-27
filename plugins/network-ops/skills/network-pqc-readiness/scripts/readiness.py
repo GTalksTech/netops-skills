@@ -74,6 +74,7 @@ import vpnjudge  # noqa: E402
 import vpnpairs  # noqa: E402
 import vpnprivacy  # noqa: E402
 import vpnproof  # noqa: E402
+import unprotected  # noqa: E402
 import snapshotrepo  # noqa: E402  (after pluginlib, which puts it on the path)
 
 FORMAT = HERE.parent / "references" / "findings-file.md"
@@ -203,7 +204,9 @@ def run(args, loc):
         if ask:
             return ask, 0
         at_risk = {d["name"]: beforeupgrade.read(d, platforms[d["platform"]]) for d in covered}
+        by_name = {d["name"]: d for d in covered}
         for f in result["findings"]:
+            f["unprotected"] = unprotected.read(f, by_name[f["device"]], platforms[by_name[f["device"]]["platform"]])
             f["when"], f["next_step"] = nextstep.of(f)
             f["before_upgrade"] = [at_risk[n] for n in nextstep.upgrades(f) if at_risk.get(n)]
         result["findings"] = pqcrank.rank(result["findings"], uses)
@@ -225,6 +228,7 @@ def run(args, loc):
            **{k: result[k] for k in ("wrong_pairs", "findings", "pages_not_opened")},
            "saved_pages_not_used": pages.not_used()}
     rep["vpns"], rep["to_collect"] = (pqcsummary.vpn_table(rep["findings"]), pqcsummary.to_collect(rep["findings"], rep["use_titles"]))
+    rep["unprotected"] = unprotected.table(rep["findings"])
     files = pqcreport.write(rep, folder["path"] / pqcfolder.REPORTS)
     if covered:
         audit.finish()

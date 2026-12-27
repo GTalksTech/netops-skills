@@ -110,7 +110,7 @@ tls_inspection:
   words: [TLS inspection, SSL inspection, SSL/TLS inspection, SSL/SSH inspection, deep inspection, inspection,
     decryption, decrypt, SSL proxy, TLS proxy, SSL/TLS proxy, sslproxy, IPS engine, flow mode, proxy mode, man-in-the-middle]
 control_connections:
-  title: Control connections
+  title: Control connections (SD-WAN, central management)
   plain: how the device talks to what manages it, and to its cluster
   what: >-
     connections to the systems that manage or steer the device, and to the other members of its cluster: SD-WAN

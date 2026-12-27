@@ -26,6 +26,7 @@ NOW, UPGRADE, WAIT, PROVE, LOOK, ASK, COLLECT, FAR = WHEN = (
 UNTIL = "it protects the data until ML-KEM is there"
 PPK = "a post-quantum pre-shared key (PPK)"
 NOTHING = "Nothing to do."
+NOT_QUANTUM = "Nothing to do for post-quantum. Whether to protect it is a normal security question, for today."
 # "no change needed" is about quantum computers only: it must not read as a reason to pick the older WPA2
 KEEP_WPA3 = ("Nothing to do for post-quantum. Keep the WPA2 passphrase long and random, and never go back from WPA3 to WPA2: "
              "WPA2 is easier to break today.")
@@ -117,13 +118,14 @@ def _direct(ends, is_vpn):
         else:
             held.append(on + sentence(why))
             when = _open(e["support"]) if when == NOW else when
-    on = "ML-KEM" if is_vpn else "post-quantum"
+    # a certificate needs a new signature, not a new key exchange
+    on = "ML-KEM" if is_vpn else "post-quantum certificates" if ends[0].get("use") == "certificates" else "post-quantum key exchange"
     out = [f"Upgrade {names(d) + ' ' if is_vpn else ''}to release {r} or later, then turn on {on}"
            + (" at both ends." if is_vpn and len(ends) == 2 else ".") for r, d in upgrade.items()] + held
     for where in dict.fromkeys(m for _, m in ready) if ready and not (upgrade and is_vpn) else ():
         there = names([d for d, m in ready if m == where])
         out.insert(0, f"Turn on ML-KEM at {there}{where}. The running release supports it." if is_vpn else
-                   "Turn on post-quantum. The running release supports it.")
+                   f"Turn on {on}. The running release supports it.")
     return (UPGRADE if upgrade and when == NOW else when), " ".join(dict.fromkeys(out))
 
 
@@ -232,7 +234,8 @@ def of(f):
     """(when, text) for one finding. when is None when there is nothing to do."""
     status = f["status"]
     if status in (None, fd.CONFIRMED, fd.NO_CHANGE):
-        return None, KEEP_WPA3 if f["use"] == "wifi_login" and status == fd.NO_CHANGE else NOTHING
+        return None, KEEP_WPA3 if f["use"] == "wifi_login" and status == fd.NO_CHANGE else \
+            NOT_QUANTUM if f.get("unprotected") else NOTHING
     if fd.FIX_PAIR in (f["settled_by"] or ""):
         return COLLECT, fd.FIX_PAIR
     if f.get("vpn"):

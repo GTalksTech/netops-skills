@@ -49,16 +49,20 @@ h2{font-size:10.5pt;margin:.35rem 0 .08rem;padding-bottom:0;break-after:avoid}.v
 p{margin:.12rem 0}ol.first>li{padding:.06rem 0;break-inside:avoid}ol.first p{margin:.03rem 0}.small,.s,.key,th{font-size:7.6pt}.plain,.line{display:inline}td:first-child{width:32%}td:last-child{width:46%}th,td{padding:.05rem .5rem .05rem 0}tr{break-inside:avoid}td{line-height:1.2}
 dl{gap:0 .8rem;grid-template-columns:9rem 1fr;margin:.15rem 0}details:not([open]){display:none}.verdict,.s{print-color-adjust:exact;-webkit-print-color-adjust:exact}}"""
 LABELS = {"running": "Running release", "first_release": "First release that adds it", "planned": "Planned"}
-ABOUT = ("Someone can record encrypted traffic today and read it years from now, when a quantum computer can break the way two "
-         "devices agree on a key. That key exchange is what has to change. The encryption of the data itself (AES) is not the "
-         "problem. The fix is ML-KEM, a new key exchange. Where a device can't do that yet, a post-quantum pre-shared key (PPK) "
-         "helps: a long random secret that both ends mix in.")
+ABOUT = ("Why this matters now: someone can record your encrypted traffic today and decrypt it years from now, once a quantum computer "
+         "can break the key exchange. That is the Diffie-Hellman step where both ends of a VPN or SSH session agree on a key. AES itself "
+         "is not the problem. The fix is ML-KEM, the new post-quantum key exchange. Where a device can't do ML-KEM yet, an IKEv2 VPN can use a "
+         "post-quantum pre-shared key (PPK) until then: a long random secret that both ends mix into the key.")
 SAFELY = ("Before you change a VPN: have a way in to the far end that does not use that VPN, pick a change window, and know how "
           "to go back. Afterwards, check on a live session that ML-KEM or the PPK is really in use")
-NO_ENCRYPTION = "No encryption in use"
-NO_ENCRYPTION_WHY = ("Each is off, or runs without protection, such as plain syslog, so there is nothing to make post-quantum. The workbook "
-                     "says which, under What was found. Running without protection is a weak spot of its own, today")
-FINE = "They rest on keys or passwords that both ends already share, and a quantum computer does not break those this way"
+NOT_CONFIGURED = "Not configured on these devices"
+NOT_CONFIGURED_WHY = ("The devices don't use these features, so there is nothing to change for post-quantum. You don't need to turn "
+                      "them on because of this report.")
+UNPROTECTED = "Running without protection today"
+UNPROTECTED_WHY = ("These are on, but without encryption or without a key, so someone on the path can read or fake this traffic today. "
+                   "Fixing that is normal hardening, not post-quantum work, so it is not ranked above. The list holds only what this "
+                   "audit came across. It is not a full security review.")
+FINE = "They use keys or passwords that both ends already have, so there is no key exchange for a quantum computer to break"
 NONE = "None."
 MAX_VPNS, MAX_AFTER, MAX_CHECKS, MAX_COLLECT, MAX_HOW = 40, 8, 5, 6, 4      # rows of each list on the page: the workbook has the rest
 
@@ -201,21 +205,22 @@ def _first(rep, items, book):
         out.append(f"<li><span class=n>{n}</span><div><span class=what>{escape(i['what'])}</span>" + _when(i) + plan
                    + (f"<p>{_check_first(i)}</p>" if i["check_first"] else "")
                    + f"<p><strong>Do:</strong> {_code(i['next_step'])}</p>" + _how(i)
-                   + f"<p class=small>Why here: {escape(_without(i['why'], said))}"
+                   + f"<p class=small>Why it ranks here: {escape(_without(i['why'], said))}"
                    + "</p>" + _fold(f"Proof and sources{of}", fold) + "</div></li>")
-    asks = "For the exact steps of an item with a change plan key, with rollback, ask Claude for that plan by its key." if any("Change plan key" in li for li in out) else ""
+    key = next((k for li in out for k in re.findall(r"Change plan key: <code>([^<]+)", li)), None)
+    asks = f"Want the exact commands for an item, with a rollback? Ask Claude: \"write the change plan for {key}\"." if key else ""
     asks += "".join(f" {'VPNs' if n == 0 else 'Others'} above: {p[0].lower() + p[1:]}" for n, p in enumerate(said))
     images = {v["device"] for v in rep["virtual_images"]} & {d for i in shown for f in i["findings"] for d in say.devices(f)}
     if images and any(i["when"] == nextstep.UPGRADE for i in shown):
         asks += f" {say.names(sorted(images))} above {'is a virtual image' if len(images) == 1 else 'are virtual images'} with no hardware " \
-                "model, so only the release was judged. On real hardware, check that the model can run the release."
+                "model, so only the release was checked. Before you upgrade real hardware, check that the model supports that release."
     steps = [(i["findings"][0]["use"], i["next_step"]) for i in shown if i["when"] == nextstep.UPGRADE]
     if len(set(steps)) > len({use for use, _ in steps}):
-        asks += " The releases to upgrade to can differ: each is the first one the vendor names for that kind of device."
+        asks += " The upgrade releases can differ: each is the first one the vendor names for that kind of device."
     closed = [str(n) for n, i in enumerate(shown, 1) if i["source_not_opened"]]
     if closed:
         asks += (f" The script could not open the vendor's page itself for number {say.names(closed, 5)}. "
-                 "Claude read it: compare the quote under Proof with the page before you act.")
+                 "Claude read it instead: compare the quote under Proof with the page before you act.")
     return "<h2>Do these first</h2>" + (f"<ol class=first>{''.join(out)}</ol>" if out else "") \
         + (f"<p class=small>{asks.strip()}</p>" if asks else "" if out else "<p class=small>Nothing to do first in what was checked.</p>") \
         + (f"<p class=safe><strong>{escape(SAFELY)}</strong>{_checks(rep)}.</p>" if any(f.get("vpn") for i in shown for f in i["findings"])
@@ -236,17 +241,40 @@ def _after(rep, items, book):
                   + "".join(f" {_code(h['how'])}" for h in i["how"][:1]) + "</td></tr>" for i in rest[:MAX_AFTER])
     more = len(rest) - MAX_AFTER
     out = "<h2>After those</h2>" + (f"<table class=after><tr><th>What</th><th>When</th><th>Do</th></tr>{out}</table>" if out else
-                                   "<p>Nothing else to do in what was checked.</p>")
+                                   "<p>Nothing else to do from what was checked.</p>")
     out += f"<p class=small>{more} more {'thing' if more == 1 else 'things'} to do {'is' if more == 1 else 'are'} not listed here: the " \
            f"{book} has them all, in order.</p>" if more > 0 else ""
     out += _checks_left(rest[MAX_AFTER:], book) + _certificates(rep, book)
     fine = [f for f in rep["findings"] if f["status"] == findings.NO_CHANGE]
-    out += "<h2>Leave these alone</h2>" + _line("No change needed", fine, titles, FINE if fine else "")
+    out += _running_bare(rep) + "<h2>Nothing to change here</h2>" + (_line("In use, and no change needed", fine, titles, FINE) if fine else "")
     if any(f["next_step"] == nextstep.KEEP_WPA3 for f in fine):
         out += f"<p class=line><strong>Wi-Fi:</strong> {escape(nextstep.KEEP_WPA3)}</p>"
-    out += _line("Confirmed in use", [f for f in rep["findings"] if f["status"] == findings.CONFIRMED], titles)
-    return out + _fold(NO_ENCRYPTION, _line(NO_ENCRYPTION, [f for f in rep["findings"] if f["answer"] == findings.NOT_IN_USE], titles,
-                                            NO_ENCRYPTION_WHY))
+    proven = [f for f in rep["findings"] if f["status"] == findings.CONFIRMED]
+    out += _line("Already using post-quantum encryption", proven, titles) if proven else ""
+    return out + (_not_configured(rep) or ("" if fine or proven else "<p>Nothing in what was checked.</p>"))
+
+
+def _running_bare(rep):
+    """What runs with no encryption or no key. Never under "Leave these alone": nobody may read it as fine."""
+    rows = [f"<strong>{escape(r['name'])}</strong> on {escape(say.names(r['devices'], 3, 'more devices'))}: {escape(r['what'])}."
+            for r in rep["unprotected"]]
+    return f"<h2>{UNPROTECTED}</h2><p class=line>{UNPROTECTED_WHY}</p>{_list(rows)}" if rows else ""
+
+
+def _not_configured(rep):
+    """The features that are not configured, those on the same devices together."""
+    off, same = {}, {}
+    for f in rep["findings"]:
+        if f["answer"] == findings.NOT_IN_USE and not f["unprotected"]:
+            off.setdefault(f["use"], []).append(f["device"])
+    for u, on in off.items():
+        same.setdefault(tuple(on), []).append("IPsec and SSL VPN" if u == "vpn" else rep["use_titles"][u])
+    if not same:
+        return ""
+    every = len({f["device"] for f in rep["findings"]})
+    rows = [f"<strong>{'All ' + str(every) + ' devices' if len(on) == every > 1 else escape(say.names(on, 3, 'more devices'))}:</strong> {escape(', '.join(uses))}."
+            for on, uses in sorted(same.items(), key=lambda x: -len(x[0]))]
+    return f"<p class=line><strong>{NOT_CONFIGURED}:</strong> {NOT_CONFIGURED_WHY}</p>{_list(rows)}"
 
 
 def _checks_left(cut, book):
@@ -283,16 +311,16 @@ def _seen(rep, book):
     others = [say._n(len(near[k]), k) for k in seenneighbors.KINDS[1:] if near[k]]
     read, missing = rep["neighbors"]["read"], rep["neighbors"]["not_read"]
     no_name = rep["neighbors"]["no_name"]
-    where = f"A neighbor list was read from {len(read)} of {say._n(len(read) + len(missing), 'device')}."
+    where = f"Neighbors were read from {len(read)} of {say._n(len(read) + len(missing), 'device')}."
     if missing:
-        where += f" None is saved, or it is turned off, on {say.names(missing)}."
+        where += f" No list is saved, or CDP and LLDP are off, on {say.names(missing)}."
     if no_name:
         where += f" {say._n(no_name, 'neighbor')} gave no name."
-    return "<h2>Seen but not audited</h2><p class=small>These are not in the inventory. Add the ones that are yours.</p>" + _dl([
+    return "<h2>Seen but not audited</h2><p class=small>Neighbors and VPN peers that are not in your inventory, so nobody checked them. Add the ones that are yours.</p>" + _dl([
         ("Far ends of VPNs", say.names(far, 5) + "." if far else NONE, ""),
         ("Network devices", say.names(near[seenneighbors.DEVICE], 5) + "." if near[seenneighbors.DEVICE] else NONE, ""),
         ("Other neighbors", f"{', '.join(others)}. Only counted here, named in the {book}." if others else NONE, ""),
-        ("Neighbor lists", where, "")], "None seen")
+        ("CDP and LLDP", where, "")], "None this time")
 
 
 def _output(rep):
@@ -343,33 +371,33 @@ def _unchecked(rep, book):
     scope = " and ".join(f"{k} {v}" for k, v in rep["scope"].items() if v)
     return "<h2>What this audit could not check</h2>" + _dl([
         ("Devices", (f"This run looked at {scope} only. " if scope else "") + (
-            f"{say.names([d['name'] for d in others], 5)}: not covered yet." if others else "" if scope else
-            "Every inventory device was covered."),
+            f"{say.names([d['name'] for d in others], 5)}: this skill does not support the platform yet." if others else "" if scope else
+            "Every device in the inventory was checked."),
          _fold("Why", _list(f"{escape(d['name'])}: {escape(d['why'])}." for d in others))),
-        ("Uses this skill can't judge yet", "Not covered yet: " + say.names([f"{rep['use_titles'][u]} on {p}" for p, u in uses], 5) + "."
+        ("Features it can't check yet", "Not covered yet: " + say.names([f"{rep['use_titles'][u]} on {p}" for p, u in uses], 5) + "."
          if uses else NONE, ""),
         ("Not settled yet", _collect(rep), _fold("Which uses, and what settles them", _list(
             f"{escape(r['device'])}, {escape(', '.join(u))}: {escape(how)}" for r in rep["to_collect"] for u, how in zip(r["uses_of"], r["settle_with"])))),
         ("Commands that gave no output", output, _fold("Which commands", _list(output_rows))),
-        ("VPN far ends it could not judge", f"{len(far)} could not be judged." if far else NONE, _fold("Which ones", _list(far))),
+        ("VPN far ends it could not check", f"{len(far)} could not be checked." if far else NONE, _fold("Which ones", _list(far))),
         ("Vendor pages with a problem", pages, _fold("Which pages, and what to do", _list(page_rows))),
-        ("Certificates it could not decode", f"{len(bad)} of {len(rep['certificates'])} could not be read." if bad else NONE, _fold(
+        ("Certificates it could not read", f"{len(bad)} of {len(rep['certificates'])} could not be read." if bad else NONE, _fold(
             "Why", _list(f"{escape(d)}: {escape(p)}." for d, p in dict.fromkeys((c["device"], c["problem"]) for c in bad)))),
-        ("Virtual images", f"{say.names([v['device'] for v in images], 5)}: no hardware model, so only the release was judged."
+        ("Virtual images", f"{say.names([v['device'] for v in images], 5)}: no hardware model, so only the release was checked."
          if images else NONE, _fold("Which images", _list(f"{escape(v['device'])}: {escape(v['image'])}" for v in images))),
         ("Missing privacy answers", f"Nobody said how long the data of {say._n(len(unanswered), 'VPN')} must stay private, so "
          f"{'it ranks' if len(unanswered) == 1 else 'they rank'} as more than 5 years." if unanswered else NONE, ""),
         ("Notes", f"{say._n(len(rep['notes']), 'note')} from this run, also in the {book}." if rep["notes"] else NONE,
-         _fold("Read them", _list(escape(n) for n in rep["notes"])))], "None of these") + (
-        "<p class=line><strong>This audit reads saved output only. It may not have found every use of encryption.</strong> </p>")
+         _fold("Read them", _list(escape(n) for n in rep["notes"])))], "None this time") + (
+        "<p class=line><strong>This audit reads saved output only, so it can miss something that uses encryption.</strong> </p>")
 
 
 def _certificates(rep, book):
     rows = rep["certificates"]
     none = [f["device"] for f in rep["findings"] if f["use"] == "certificates" and say.is_open(f) and f["device"] not in {c["device"] for c in rows}]
     old = [f"{c['name']} on {c['device']}" for c in rows if c["expires"] and c["expires"] < rep["date"]]
-    return ("<p class=line><strong>Certificates and host keys come last:</strong> they prove who a device is, and a recording made "
-            "today does not expose them. " + (f"{len(rows)} are listed in the {book}" if len(rows) > 1 else f"One is listed in the {book}"
+    return ("<p class=line><strong>Certificates and host keys can wait:</strong> they prove who a device is, so traffic recorded "
+            "today does not expose them later. They need replacing too, after the rest. " + (f"{len(rows)} are listed in the {book}" if len(rows) > 1 else f"One is listed in the {book}"
             if rows else "The saved output holds no certificate this audit could read, so none is listed") + (f", {len(old)} expired ({escape(say.names(old))})" if old else "")
             + (f". None could be read from {escape(say.names(none, 5))}" if rows and none else "") + ".</p>")
 
@@ -379,7 +407,7 @@ def html(rep, items, book):
     named = "workbook" if book["kind"] == "xlsx" else "CSV files" if book["files"] else "JSON file next to this page"
     files = " and ".join(f'<a href="{escape(p.name)}">{escape(p.name)}</a>' for p in book["files"])
     body = ["<h1>Post-quantum readiness</h1>",
-            f"<p class=meta>{escape(rep['date'])}. Saved output: {escape(rep['snapshot']['text'])}.</p>",
+            f"<p class=meta>{escape(rep['date'])}. Based on saved device output, {escape(rep['snapshot']['text'])}.</p>",
             f"<p class=verdict>{escape(rep['verdict'])}</p><p>{ABOUT}</p>",
             _vpns(rep), _first(rep, items, named), _after(rep, items, named), _seen(rep, named), _unchecked(rep, named),
             "<p class=\"small line\">" + (f"Every finding, with proof and links: {files}." if files else

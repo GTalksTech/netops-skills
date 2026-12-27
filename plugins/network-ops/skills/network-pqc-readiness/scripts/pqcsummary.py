@@ -109,7 +109,7 @@ def _vpns_in_short(checked):
 ENCRYPT = ("Put IPsec with IKEv2 on it now, at both ends. Do not wait for ML-KEM: turn that on too when both ends run a release that "
            "has it.")
 
-LICENSE = "Check that the model and the license of each end allow IPsec."
+LICENSE = "The model and the license of each end have to allow IPsec."
 
 
 def plain_tunnels(network, covered):
@@ -164,6 +164,11 @@ def verdict(checked, covered, gaps, plain=()):
             f"{'has' if n == 1 else 'have'} no encryption at all. {said}")
 
 
+def _such_as(found):
+    said = [w for u, w in (("ssh", "SSH"), ("web_admin", "web admin")) if any(f["use"] == u for f in found)]
+    return f" ({'such as ' if len({f['use'] for f in found}) > len(said) else ''}{' and '.join(said)})" if said else ""
+
+
 def _verdict(checked, covered, gaps):
     if not covered:
         return "Nothing was checked: no device in this run is covered yet."
@@ -181,15 +186,15 @@ def _verdict(checked, covered, gaps):
         rest = [f for f in used if not f.get("vpn") and f["use"] != "certificates"]
         certs = any(f["use"] == "certificates" and is_open(f) for f in used)
         change, set_up, confirm = (sum(f["status"] in s for f in rest) for s in (TO_CHANGE, (fd.CONFIGURED,), (fd.UNCONFIRMED,)))
-        left = [f"{change} still {'has' if change == 1 else 'have'} to change"] if change else []
+        left = [f"{change} {'needs' if change == 1 else 'need'} a change"] if change else []
         left += [f"{set_up} {'is' if set_up == 1 else 'are'} set up but not proven in use"] if set_up else []
         left += [f"{confirm} could not be confirmed"] if confirm else []
         return (("Not ready yet. " if to_change or bare else "Not proven ready yet, and nothing checked is known to need a change. ")
                 + _vpns_in_short(checked)
-                + (f"Of the {_n(len(rest), 'other use' if len(rest) < len(used) else 'use')} of encryption checked {where}, "
-                   f"{names(left) or 'none has to change'}. " if rest else "")
-                + ("Certificates and host keys come last. " if certs else "")
-                + ("What was not checked is listed at the end of the report." if gaps else "")).strip()
+                + (f"Of the {_n(len(rest), 'other place' if len(rest) < len(used) else 'place')} where encryption is used{_such_as(rest)} {where}, "
+                   f"{names(left) or 'none needs a change'}. " if rest else "")
+                + ("Certificates and host keys can wait. " if certs else "")
+                + ("The end of the report lists what was not checked." if gaps else "")).strip()
     fine = f"nothing is left to change in the {_n(len(used), 'use')} of encryption checked {where}"
     return (f"Not known for the whole network: {fine}, but other parts were not checked." if gaps else
             f"Ready in what was checked: {fine}; this audit may not have found every use.")

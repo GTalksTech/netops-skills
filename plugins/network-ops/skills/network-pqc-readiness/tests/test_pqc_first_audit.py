@@ -121,7 +121,7 @@ def test_a_checked_answer_becomes_a_one_page_report(tmp_path, pages, audit):
     html = Path(got["report"]["html"])
     assert html == tmp_path / "network-pqc-readiness" / "reports" / "2026-12-23.html"
     page = html.read_text(encoding="utf-8")
-    for text in ("Not supported here", KEX, SSH_PAGE, BLOG, "3 days old", "VPN", "may not have found every use"):
+    for text in ("Not supported here", KEX, SSH_PAGE, BLOG, "3 days old", "VPN", "can miss something that uses encryption"):
         assert text in page
     assert "src=" not in page and "<script" not in page
     assert Path(got["report"]["json"]).is_file()
@@ -170,7 +170,7 @@ def test_ssh_that_is_off_is_reported_as_not_in_use_only_with_proof(tmp_path, pag
     code, got = audit(repo, {**off, "absent": [{"file": run_cfg, "text": "transport input ssh"}]}, releases=[rel])
     assert code == 0 and ssh_of(got, HW)["status"] is None
     html = Path(got["report"]["html"]).read_text(encoding="utf-8")
-    assert "No encryption in use:" in html and "or runs without protection, such as plain syslog" in html
+    assert "Not configured on these devices:" in html and f"{HW}:</strong> SSH." in html and "Running without protection" not in html
     for proof, why in (({}, "needs proof"),
                        ({"absent": [{"file": run_cfg, "text": "transport input none"}]}, "not absent"),
                        ({"absent": [{"file": "show-version.txt", "text": "ssh"}]}, "can't show that this use is off")):

@@ -198,7 +198,7 @@ def test_what_is_not_saved_for_both_uses_is_one_thing_to_collect(network, audit)
         (TLS, "show full-configuration firewall policy"), (CONTROL, "show full-configuration system ha"))])
     assert code == 0, got
     titles = [i["what"] for i in got["top_five"] + got["after_those"]]
-    assert page_of(got).count("<td>TLS inspection</td>") == page_of(got).count("<td>Control connections</td>") == 0
+    assert page_of(got).count("<td>TLS inspection</td>") == page_of(got).count("<td>Control connections (SD-WAN, central management)</td>") == 0
     assert titles.count(f"Collect missing output from {FW}") == 1 and not [t for t in titles if "inspection" in t or "Control" in t]
 
 
@@ -237,12 +237,12 @@ def on(use, line, name=None, **fields):
             "support": lab.support("17.12.1", running=nothing, first_release=nothing, planned=nothing), **fields}
 
 
-def test_a_normal_router_has_neither_and_the_page_says_so_in_one_folded_line(router):
+def test_a_normal_router_has_neither_and_the_page_says_so_in_one_line(router):
     code, got = router("interface Tunnel0\n tunnel destination 192.0.2.1\n", absent(TLS), absent(CONTROL))
     assert code == 0, got
     page = page_of(got)
-    assert page.count("No encryption in use:") == 1 and f"TLS inspection ({HW})" in page and f"Control connections ({HW})" in page
-    assert page.count("TLS inspection") == page.count("Control connections") == 1
+    assert page.count("Not configured on these devices:") == 1 and f"{HW}:</strong> TLS inspection, Control connections (SD-WAN, central management)." in page
+    assert page.count("TLS inspection") == page.count("Control connections (SD-WAN, central management)") == 1
 
 
 def test_a_router_in_sd_wan_mode_is_found_from_its_config(router):
@@ -294,7 +294,7 @@ def test_telemetry_in_the_clear_does_not_count(router):
 def test_a_quote_about_another_use_gets_a_note(router):
     code, got = router(SD_WAN, on(CONTROL, "tunnel mode sdwan", support=lab.support("17.12.1")))
     f = row(got, CONTROL)
-    assert code == 0 and "names Control connections" in f["support"]["running"]["sources"][0]["note"], got
+    assert code == 0 and "names Control connections (SD-WAN, central management)" in f["support"]["running"]["sources"][0]["note"], got
     assert f["support"]["planned"]["sources"][0]["note"] is None        # it names SD-WAN
 
 

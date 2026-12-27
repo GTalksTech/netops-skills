@@ -205,7 +205,7 @@ A router opens TLS traffic only with the SSL/TLS proxy of its security features 
 - No saved line names its key exchange, so `configured` is always rejected.
 - `utd` without a decryption policy looks at traffic without opening it *(unverified)* and does not count.
 
-## Control connections
+## Control connections (SD-WAN, central management)
 
 One finding per kind that is in the config, each with a `name`. All of them agree keys with TLS or DTLS (for
 SD-WAN and Meraki *(unverified)*), so none is `not needed`.

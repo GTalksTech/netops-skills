@@ -47,7 +47,7 @@ WIDTHS = {
     "Not checked": dict(zip(UNCHECKED, (24, 50, 60, 60)))}
 PARTS = {"running": "Works on the running release", "first_release": "First release that adds it", "planned": "Planned"}
 BLUE = "2F4FB5"
-NOT_ENCRYPTED = "Not encrypted"
+NOT_ENCRYPTED, NOT_SET_UP, UNPROTECTED = "Not encrypted", "Not configured", "Runs without protection"
 FILLS = {fd.CONFIRMED: "DFF3E4", fd.NO_CHANGE: "DFF3E4", fd.CONFIGURED: "FFF3CC", fd.UNCONFIRMED: "FFF3CC",
          fd.SUPPORTED: "FCE3D3", fd.NOT_SUPPORTED: "FCE3D3", NOT_ENCRYPTED: "FCE3D3"}
 
@@ -88,7 +88,7 @@ def _proof(f):
         if vpn:
             out.append(f"{e['device']}, {e['name']}:" + "".join(
                 f" {title}: {vpnreport.SAYS[e['phases'][p]['post_quantum']]}." for p, title in PHASES.items() if e["phases"]))
-        out += [_line(r) for r in e["evidence"]] + [f"Not in {a['file']}: {a['text']}" for a in e["absent"]]
+        out += [_line(r) for r in e["evidence"] + ((e.get("unprotected") or {}).get("lines") or [])] + [f"Not in {a['file']}: {a['text']}" for a in e["absent"]]
         ppk = (e.get("pre_shared_key") or {}).get("line")
         out += [f"Post-quantum pre-shared key, {e['pre_shared_key']['state']}: {_line(ppk)}"] if ppk else []
     if vpn and vpn["stopgap"]:
@@ -159,7 +159,7 @@ def finding_rows(rep):
         vpn = f.get("vpn")
         crosses = vpn["crosses"] if vpn else f.get("crosses")
         out.append({
-            "Order": f["rank"], "Status": f["status"] or "No encryption in use", "Use of encryption": rep["use_titles"][f["use"]],
+            "Order": f["rank"], "Status": f["status"] or (UNPROTECTED if f["unprotected"] else NOT_SET_UP), "Use of encryption": rep["use_titles"][f["use"]],
             "Devices": " and ".join(say.devices(f)), "Name": f["name"], "Check first": say.check_first([f], warned),
             "What to do next": f["next_step"], "How": _lines(
                 (f"{e['device']}: " if vpn else "") + e["how"] for e in _ends(f) if e.get("how")), "When": f["when"],
@@ -226,8 +226,11 @@ def summary_rows(rep, items):
     rest = [f["status"] for f in rep["findings"] if f["use"] != "certificates"]
     out += [("", "")] + [(s, f"{rest.count(s)}, and {certs.count(s)} for certificates and host keys" if s in certs else rest.count(s))
                          for s in fd.STATUSES]
-    out += [("No encryption in use", sum(f["answer"] == fd.NOT_IN_USE for f in rep["findings"])), ("", "")]
+    off = [bool(f["unprotected"]) for f in rep["findings"] if f["answer"] == fd.NOT_IN_USE]
+    out += [(NOT_SET_UP, off.count(False)), (UNPROTECTED, off.count(True)), ("", "")]
     out += [(f"What \"{s}\" means", w) for s, w in say.STATUS_WORDS.items()]
+    out += [(f"What \"{NOT_SET_UP}\" means", "the device does not use this feature, so there is nothing to change for post-quantum"),
+            (f"What \"{UNPROTECTED}\" means", "it is on without encryption or without a key, such as plain syslog. A hardening job for today, not a post-quantum one")]
     return out + [("", ""), ("Limits", "This audit reads saved output only. It may not have found every use of encryption. See the "
                                        "sheets \"Seen, not audited\" and \"Not checked\".")]
 

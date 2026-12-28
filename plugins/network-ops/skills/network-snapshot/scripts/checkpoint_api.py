@@ -135,6 +135,8 @@ class Client:
             data = self._call(command, {"limit": PAGE, "offset": len(out), "details-level": "full"})
             got = [o for o in data.get("objects") or [] if isinstance(o, dict)]
             out += got
+            if not got and isinstance(data.get("total"), int) and len(out) < data["total"]:
+                raise CheckPointError(API, f"{command}: the server sent {len(out)} of {data['total']} objects")
             if not got or not isinstance(data.get("total"), int) or len(out) >= data["total"]:
                 return out
         raise CheckPointError(API, f"{command}: more than {MAX_PAGES} pages")
@@ -196,7 +198,7 @@ def _is_gateway(obj):
 
 def match(entry, saved, devices):
     """({inventory device name: its gateway object}, [names of gateway objects that match no device]). devices: the inventory's
-    Check Point gateways. The entry's gateways: comes first, then the same name, then the address the inventory logs in to. A
+    Check Point gateways, all of them, or a gateway of another site is called one it doesn't have. The entry's gateways: comes first, then the same name, then the address the inventory logs in to. A
     cluster member stands for its cluster, because the cluster holds the VPN."""
     objects = [o for o in saved["gateways"] if _is_gateway(o) and o.get("name")]
     named = {str(k): str(v) for k, v in (entry.get("gateways") or {}).items()}
@@ -259,6 +261,17 @@ def _members(kind, community):
     return [("member", g) for g in community.get("gateways") or []]
 
 
+def _changed(block):
+    """When this community, or a key exchange object it or one of its exceptions uses, was last changed, or None."""
+    parts = [block, *(block.get(k) for k in ("ike-phase-1", "ike-phase-2")), *(block.get("granular-encryptions") or [])]
+    times = []
+    for p in [p for p in parts if isinstance(p, dict)]:
+        phases = [p.get(k) for k in ("ike-phase-1", "ike-phase-2")]
+        for holder in [p, p.get("multiple-key-exchanges"), *(x.get("multiple-key-exchanges") for x in phases if isinstance(x, dict))]:
+            times.append(_posix(holder, "meta-info", "last-modify-time", "posix"))
+    return max((t for t in times if t), default=None)
+
+
 def _posix(holder, *path):
     for k in path:
         holder = holder.get(k) if isinstance(holder, dict) else None
@@ -300,7 +313,7 @@ def text(saved, gateway):
         role = "center" if "center" in roles else min(roles)
         out.append(f"{'remote access ' if kind == 'remote access' else ''}vpn community {_name(c.get('name', ''))}")
         out.append(f" type {_word(kind)}" + (f" as {role}" if kind == "star" else ""))
-        meshed = kind != "star" or role == "center" and c.get("mesh-center-gateways") is True
+        meshed = kind == "meshed" or role == "center" and c.get("mesh-center-gateways") is True
         for other, m in members:
             if m.get("name") in own or not (meshed or other != role):
                 continue
@@ -308,11 +321,11 @@ def text(saved, gateway):
                        + (f" ipv4-address {_word(m['ipv4-address'])}" if m.get("ipv4-address") else ""))
         out += [f" {k} {_word(c[k])}" for k in SETTINGS if k in c]
         out += _proposal(c, " ")
-        changed = _posix(c, "meta-info", "last-modify-time", "posix")
+        changed = _changed(c)
         if installed and changed:
             out.append(f" changed-since-policy-install {_word(changed > installed)}")
         for g in c.get("granular-encryptions") or []:
-            ends = [known(g.get(k) or {}).get("name") or "any" for k in ("internal-gateway", "external-gateway")]
+            ends = [str(o.get("name") or o.get("uid") or "any") for o in (known(g.get(k) or {}) for k in ("internal-gateway", "external-gateway"))]
             if ends[0] in own or ends[0].lower() == "any":
                 out.append(f" exception for {_name(ends[1])}")
                 out += _proposal(g, "  ")

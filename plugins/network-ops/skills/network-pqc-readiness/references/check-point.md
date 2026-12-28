@@ -84,6 +84,8 @@ device's `supply`, word for word.
   each gateway's `save_as`.
 - `Auth exchange: Peer Authenticated (Phase 1)` answers `first_exchange`. The newest entry with `Child SA` answers `data_tunnel`.
 - `AKE1: ML-KEM 768` is the proof. `AKE1: NONE ID`, or no `AKE` at all, means that the session used the older method alone.
+- With `prefer ikev2 but support ikev1` in the community, no entry proves ML-KEM: the command does not show IKEv1 sessions. Set it to
+  `ikev2 only` when both ends can.
 - An entry older than 7 days counts for nothing. A VPN that made no new session since then has to be reset first.
 
 ## Change plan

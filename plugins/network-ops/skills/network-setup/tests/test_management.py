@@ -77,6 +77,40 @@ def test_a_certificate_nobody_vouches_for_is_the_users_choice(repo, add, trusts)
     assert yaml.safe_load(text(repo))["checkpoint_mgmt"][0]["verify_tls"] is False
 
 
+def test_a_listed_server_gets_the_settings_given_and_keeps_its_others(repo, add, trusts, tmp_path):
+    trusts(True)
+    add("--write", "--site", "hq")
+    before = text(repo).replace("site: hq}\n", "site: hq}   # ours\n")
+    (repo / "inventory.yaml").write_text(before, encoding="utf-8")
+    line = LINE.replace("}", ", site: hq, verify_tls: false}")
+    got = add("--accept-certificate")
+    assert got["status"] == "change" and got["preview"] == [line] and got["replaces"]["site"] == "hq" and text(repo) == before
+    assert add("--write", "--accept-certificate")["status"] == "saved"
+    assert text(repo) == before.replace(LINE.replace("}", ", site: hq}"), line)          # that line only, its comment too
+    assert add("--write")["status"] == "already"
+    add("--write", "--ca-file", tmp_path / "server.pem", username="api-2")
+    entry, = yaml.safe_load(text(repo))["checkpoint_mgmt"]
+    assert "verify_tls" not in entry and entry["ca_file"].endswith("server.pem") and entry["username"] == "api-2" and entry["site"] == "hq"
+
+
+def test_a_listed_server_written_another_way_is_left_alone(repo, add, trusts, capsys):
+    trusts(True)
+    mine = INVENTORY + "checkpoint_mgmt:\n  - name: cp-mgmt\n    host: 10.0.0.4\n    username: old\n"
+    (repo / "inventory.yaml").write_text(mine, encoding="utf-8")
+    with pytest.raises(SystemExit):
+        add("--write")
+    said = json.loads(capsys.readouterr().err)
+    assert said["error"] == "cannot_edit" and said["lines"] == [LINE] and text(repo) == mine
+
+
+def test_two_domains_of_one_server_are_two_entries(repo, add, trusts):
+    trusts(True)
+    assert add("--write", "--domain", "East")["status"] == "saved"
+    assert add("--write", "--domain", "West", name="cp-west")["status"] == "saved"
+    assert add("--write", "--domain", "West", name="cp-3")["status"] == "clash"
+    assert [e["domain"] for e in checkpoint.entries(yaml.safe_load(text(repo)))[0]] == ["East", "West"]
+
+
 def test_a_server_that_does_not_answer_can_still_be_saved(repo, add, trusts):
     trusts(None, "10.0.0.4 port 443 did not answer with TLS: TimeoutError")
     got = add("--write")
@@ -140,7 +174,16 @@ def test_a_self_signed_certificate_is_trusted_only_with_its_own_file(server):
     got = management.certificate("127.0.0.1", port)
     assert got["trusted"] is False and "self" in got["why"]
     assert management.certificate("127.0.0.1", port, pem) == {"trusted": True, "why": None}
+    other = management.certificate("localhost", port, pem)
+    assert other["trusted"] is False and other["names"] == ["127.0.0.1"]      # its own certificate, for another name
     assert not any(sent)                                                 # no login, no request
+
+
+def test_a_certificate_for_another_name_says_which_names_it_has(repo, add, server):
+    port, pem, _ = server
+    got = add("--write", "--port", port, "--ca-file", pem, host="localhost")
+    assert got["status"] == "ask_host" and got["certificate"]["names"] == ["127.0.0.1"] and text(repo) == INVENTORY
+    assert add("--write", "--port", port, "--ca-file", pem, host="127.0.0.1")["status"] == "saved"
 
 
 def test_a_port_that_is_closed_is_no_verdict(server):

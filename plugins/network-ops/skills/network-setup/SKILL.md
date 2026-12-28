@@ -119,11 +119,15 @@ optional: if they don't have one, go on. The password is stored like any other (
 python <skill folder>/scripts/management.py --name NAME --host ADDRESS --username USER [--credential NAME]
 ```
 
-with the same `--network` or `--repo`. It sends no login. Show `preview`, and after a yes run it again with `--write`.
+with the same `--network` or `--repo`, and `--domain NAME` for one domain of a multi-domain server. It sends no login. Show `preview`, and after a yes run it again with `--write`.
 
 - `ask_certificate`: this computer doesn't trust the server's certificate, and the password would go to that server. Give the
   `why` and let the user choose: a file with the server's certificate (`--ca-file FILE`), or no check (`--accept-certificate`), which fits a lab
   or a management network they trust. Never choose for them.
+- `ask_host`: the certificate is fine but made for other `names` than the address given. Offer to run it again with one of
+  those as `--host`, if this computer reaches the server by it. Otherwise it is the choice above.
+- `change`: this server is already listed. `preview` is its new line, `replaces` the old one. Run it again with only what
+  changes, plus the name, address and username.
 - `certificate.trusted` null: the server did not answer. Say so. It can still be saved.
 
 The first snapshot logs in to it. If that fails, `api_failures` says why.

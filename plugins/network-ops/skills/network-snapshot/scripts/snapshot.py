@@ -423,7 +423,7 @@ def run(args):
     repo = loc["path"]
     inv_path, inv = load_inventory(args, repo, skill)
     defaults = inv.get("defaults", {})
-    devices = [{**defaults, **d} for d in inv.get("devices") or []]
+    listed = devices = [{**defaults, **d} for d in inv.get("devices") or []]
     if args.site:
         devices = [d for d in devices if d.get("site") == args.site]
     if args.device:
@@ -539,7 +539,7 @@ def run(args):
         except Exception as e:
             hosts = {"error": f"host table not built: {type(e).__name__}: {e}"}
 
-    api = api_collectors.run(fmcs, fgts, repo, creds, mgmts=mgmts, devices=devices)
+    api = api_collectors.run(fmcs, fgts, repo, creds, mgmts=mgmts, devices=devices, listed=listed)
 
     # a health run has moved the last run's files by now: name each file where it is
     held_keys = [moved if (repo / (moved := f.replace(".snapshot/health/", ".snapshot/health-prev/", 1))).exists() else f

@@ -94,7 +94,9 @@ def _first_steps(use, ends, ml_kem):
     rows = [f"pre_check: when the plan adds ML-KEM, a step with check \"{FRAGMENTATION}\" for {both}, with a command that "
             "shows the IKEv2 fragmentation setting (check_with) and what to expect"]
     return rows + [f"action: turn IKEv2 fragmentation on at {e['device']} before or with ML-KEM: {f['turn_on']}. {f['why']} Its "
-                   f"rollback step needs: {f['turn_off']}" for e in ends for f in [e["ikev2_fragmentation"]] if f["state"] == OFF]
+                   f"rollback step needs: {f['turn_off']}" for e in ends for f in [e["ikev2_fragmentation"]] if f["state"] == OFF] + [
+        f"action: {e['device']} has no working ML-KEM without {x['say']}, so a command for it too" for e in ends
+        if not e["set"]["post-quantum"] for x in e["needs_too"]]
 
 
 def _upgrade_steps(ends):
@@ -246,6 +248,8 @@ class _Check:
             return self.bad(where, f"\"<hidden>\" is not a value anyone can type. Use one of {', '.join(SECRETS)}")
         if holds_secret(line, True, self.names):
             return self.bad(where, f"it holds what looks like a real key or password. Use one of {', '.join(SECRETS)}")
+        if re.match(r"mgmt_cli\b", line) and re.search(r"\s(-p|--password|-s|--session-id|--session-file)\b", line):
+            return self.bad(where, "leave the login out of it: mgmt_cli asks for the password by itself")
         if any(not _PLACEHOLDER.fullmatch(p) for p in re.findall(r"<[^>]*>?", line)):
             return self.bad(where, "write a placeholder in capitals and dashes, such as <NEW-KEY>")
         whole = self.platform[device]["uses"].get("vpn", {}).get("supplied")
@@ -462,6 +466,9 @@ class _Check:
                 self.bad("action", f"no command on {n} sets the new key (<NEW-KEY>)")
             if self.method != "stopgap" and pq and not e["first_exchange_set"] and not any(re.search(first, c, re.I) for _, c in mine):
                 self.bad("action", f"no command on {n} turns on a standardized ML-KEM group")
+            for x in e["needs_too"] if self.method != "stopgap" else ():
+                if not any(re.search(x["pattern"], c, re.I) for _, c in mine):
+                    self.bad("action", f"{n}: ML-KEM does not work there without {x['say']}. Add its command")
             data = platform["uses"][self.use].get("data_tunnel_on")
             if self.method != "stopgap" and data and not e["data_tunnel_set"] and not re.search(data, "\n".join(c for _, c in mine), re.I):
                 self.bad("action", f"{n}: only the first key exchange would get ML-KEM. The data tunnel needs its own line")

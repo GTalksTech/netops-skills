@@ -60,7 +60,7 @@ def _row(path, command, taken, now, supplied):
         why = "it has no usable time, so its age is not known"
     elif hours > MAX_AGE_HOURS:
         why = f"it is {int(hours // 24)} days old, and live output counts for {MAX_AGE_HOURS // 24} days"
-    return {"command": command, "path": str(path), "taken": taken.isoformat(timespec="minutes") if taken else None,
+    return {"as_of": now.isoformat(), "command": command, "path": str(path), "taken": taken.isoformat(timespec="minutes") if taken else None,
             "supplied": supplied, "why_not": why}
 
 
@@ -225,12 +225,13 @@ def _fortinet(end, remotes, files):
 
 
 def _checkpoint(end, remotes, files):
-    """The newest entry of each key exchange decides: an older one tells what an earlier setting did. The first key exchange
+    """The newest entry of each key exchange decides, for each address of the far end: an older one tells what an earlier
+    setting did. Where IKEv1 is allowed too, no entry proves ML-KEM: the command prints no IKEv1 session. The first key exchange
     counts once the peer is authenticated, so a VPN that never came up proves nothing. A data tunnel's entry counts when it has
     a key exchange of its own: with extra ones it is a follow up exchange, without them a plain creation."""
     newest = {}
     for name, lines in _lines(files, ""):
-        saved = dt.datetime.fromisoformat(files[name]["taken"])
+        now, week, day = dt.datetime.fromisoformat(files[name]["as_of"]), dt.timedelta(hours=MAX_AGE_HOURS), dt.timedelta(days=1)
         for n, ln in enumerate(lines, 1):
             m = _CP_ENTRY.fullmatch(ln.strip())
             if not m:
@@ -242,15 +243,17 @@ def _checkpoint(end, remotes, files):
             except ValueError:
                 continue
             if not phase or "complet" not in event and phase == "data_tunnel" or gateway not in end["locals"] \
-                    or community.strip() != end["community"] or (saved - at).total_seconds() > MAX_AGE_HOURS * 3600 \
+                    or community.strip() != end["community"] or not now - week <= at <= now + day \
                     or (remote not in remotes if remotes is not None else remote in end["others"]):
                 continue
             kem = re.search(r"\(\+\)AKE[1-7]: ML-KEM[ -](512|768|1024)\b", methods)
+            if kem and end["ikev1_too"]:
+                continue
             row = {"local": gateway, "remote": remote, "method": f"ML-KEM-{kem.group(1)}" if kem else OLDER, "at": (name, n)}
             rank = (at, not kem)                # two of the same second: the one without ML-KEM decides
-            if phase not in newest or rank > newest[phase][0]:
-                newest[phase] = (rank, row)
-    return {p: [newest[p][1]] if p in newest else [] for p in PHASES}
+            if (phase, remote) not in newest or rank > newest[phase, remote][0]:
+                newest[phase, remote] = (rank, row)
+    return {p: [row for (phase, _), (_, row) in newest.items() if phase == p] for p in PHASES}
 
 
 def pre_shared_key(end, remotes, files):

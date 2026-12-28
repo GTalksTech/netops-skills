@@ -105,10 +105,10 @@ def read_fortigate_log(e, repo, creds, when, transport=None, sleep=time.sleep):
     return state
 
 
-def read_checkpoint(e, repo, creds, gateways, when, transport=None, sleep=time.sleep):
+def read_checkpoint(e, repo, creds, gateways, when, transport=None, sleep=time.sleep, listed=()):
     """Read one Check Point management server and save the VPN settings of each of the run's gateways it holds, in that
     gateway's folder. On failure what the last good read saved stays. Returns the status: {server, attempted_at, read_at,
-    gateways: [device names], not_in_inventory: [object names], error}."""
+    gateways: [device names], not_in_inventory: [object names], error}. listed: every Check Point in the inventory."""
     path = snapshotfiles.api_state_path(repo, e["site"], e["name"], snapshotfiles.CHECKPOINT_STATUS)
     status = {"server": e["name"], "attempted_at": when.isoformat(timespec="seconds"),
               "read_at": (snapshotfiles.read_json(path) or {}).get("read_at"), "gateways": [], "not_in_inventory": [], "error": None}
@@ -117,7 +117,8 @@ def read_checkpoint(e, repo, creds, gateways, when, transport=None, sleep=time.s
     except checkpoint_api.CheckPointError as x:
         status["error"] = _error(x)
     else:
-        mine, status["not_in_inventory"] = checkpoint_api.match(e, saved, gateways)
+        mine = checkpoint_api.match(e, saved, gateways)[0]
+        status["not_in_inventory"] = checkpoint_api.match(e, saved, listed or gateways)[1]
         for d in [d for d in gateways if d["name"] in mine]:
             folder = Path(repo) / str(d.get("site") or "unassigned") / d["name"]
             folder.mkdir(parents=True, exist_ok=True)
@@ -130,16 +131,20 @@ def read_checkpoint(e, repo, creds, gateways, when, transport=None, sleep=time.s
 
 def _stale(gateways, repo, read):
     """{device: [file]} of the gateways whose saved VPN settings no management server gave again in this run: what they hold
-    is of an earlier day, so no skill may take it as today's (snapshotfiles.is_current)."""
-    file = snapshotfiles.slug(snapshotfiles.CHECKPOINT_VPN)
-    return {d["name"]: [file] for d in gateways if d["name"] not in read
+    is of an earlier day, so no skill may take it as today's (snapshotfiles.is_current). A run of other devices says
+    nothing about a gateway, so what the last run said of it stays."""
+    file, ran = snapshotfiles.slug(snapshotfiles.CHECKPOINT_VPN), {d["name"] for d in gateways}
+    last = (snapshotfiles.read_json(Path(repo) / ".snapshot" / "last-report.json") or {}).get("api") or {}
+    kept = {n: files for n, files in (last.get("stale_files") or {}).items() if n not in ran}
+    return kept | {d["name"]: [file] for d in gateways if d["name"] not in read
             and (Path(repo) / str(d.get("site") or "unassigned") / d["name"] / file).is_file()}
 
 
-def run(fmcs, fgts, repo, creds, now=None, transport=None, sleep=time.sleep, mgmts=(), devices=()):
+def run(fmcs, fgts, repo, creds, now=None, transport=None, sleep=time.sleep, mgmts=(), devices=(), listed=()):
     """Run every API collector in scope. Returns the report section: {fmc: [...], fortigate_logs:
     [...], checkpoint_mgmt: [...]} with one line each (ok, what was read, or the error), stale_files, and
-    failures: [{device, collector, error}] for the report's api_failures. devices: the run's devices."""
+    failures: [{device, collector, error}] for the report's api_failures. devices: the run's devices.
+    listed: every device of the inventory."""
     when = now or dt.datetime.now(dt.timezone.utc)
     repo = Path(repo).expanduser()
     out = {"fmc": [], "fortigate_logs": [], "checkpoint_mgmt": [], "stale_files": {}, "failures": []}
@@ -160,9 +165,10 @@ def run(fmcs, fgts, repo, creds, now=None, transport=None, sleep=time.sleep, mgm
                                       "error": (st["error"] or {}).get("text")})
         if st["error"]:
             out["failures"].append({"device": e["name"], "collector": "fortigate_log", "error": st["error"]["text"]})
-    gateways, read = [d for d in devices if d.get("device_type") == devicefacts.checkpoint.PLATFORM], set()
+    gateways, listed = ([d for d in some if d.get("device_type") == devicefacts.checkpoint.PLATFORM] for some in (devices, listed))
+    read = set()
     for e in mgmts:
-        st = read_checkpoint(e, repo, creds, [d for d in gateways if d["name"] not in read], when, transport, sleep)
+        st = read_checkpoint(e, repo, creds, [d for d in gateways if d["name"] not in read], when, transport, sleep, listed)
         read |= set(st["gateways"])
         out["checkpoint_mgmt"].append({"name": e["name"], "ok": not st["error"], "gateways": st["gateways"],
                                        "not_in_inventory": st["not_in_inventory"], "read_at": st["read_at"],

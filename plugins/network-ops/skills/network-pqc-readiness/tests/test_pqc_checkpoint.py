@@ -64,6 +64,31 @@ def test_the_labs_vpn_has_ml_kem_in_both_key_exchanges_and_is_paired_with_the_fo
     assert end["far_ends"][0]["device"] == FW and of(got, FW)["to-cp"]["far_ends"][0]["device"] == CP
 
 
+@pytest.mark.parametrize("change", [
+    (" changed-since-policy-install false\n", ""), (" policy-installed true\n", ""), (" policy-installed true", " policy-installed false"),
+    (" site-to-site-vpn true", " site-to-site-vpn false")])
+def test_a_setting_nobody_says_is_installed_is_not_called_on(make, first, change):
+    assert states(first(make(cp_r8210=gateway(change), fw_01=fortigate()))) == ("unknown", "unknown")
+
+
+def exception(state):
+    return (' exception for "fw-01"\n  encryption-method "ikev2 only"\n  encryption-suite custom\n'
+            + "".join(f"  ike-phase-{n} use-multiple-key-exchanges {state}\n  ike-phase-{n} additional-key-exchange-1-methods ml-kem-768\n"
+                      f"  ike-phase-{n} ike-p2-use-pfs true\n" for n in (1, 2)))
+
+
+@pytest.mark.parametrize("two, state", [(("false", "true"), "unknown"), (("true", "false"), "unknown"), (("true", "true"), "on")])
+def test_two_exceptions_that_differ_are_not_settled(make, first, two, state):
+    repo = make(cp_r8210=gateway(more=exception(two[0]) + exception(two[1])), fw_01=fortigate())
+    assert states(first(repo)) == (state, state)
+
+
+def test_both_members_of_a_cluster_pair_with_the_far_end(make, first):
+    files = gateway(("type simple-gateway", "type simple-cluster"), ("192.0.2.10", "192.0.2.10"))
+    got = first(make(cp_r8210=files, cp_two=files, fw_01=fortigate()))
+    assert [of(got, d)["PQC-fw-01"]["far_ends"][0]["device"] for d in (CP, "cp-two")] == [FW, FW]
+
+
 IKEV1 = ('encryption-method "ikev2 only"', 'encryption-method "ikev1 for ipv4 and ikev2 for ipv6 only"')
 
 
@@ -280,6 +305,32 @@ def test_a_file_with_any_other_line_is_not_read(supply, first, line):
     assert got[CP]["supply"]["problem"] and "9f3c5a7e" not in str(got)
 
 
+def test_the_age_of_an_entry_counts_from_today_not_from_the_day_it_was_saved(supply, first):
+    assert live(first, supply(GOOD.replace("22Dec2026", "11Dec2026"), days=6)) == {}
+
+
+def test_an_entry_of_the_future_is_no_proof(supply, first):
+    assert live(first, supply(GOOD.replace("22Dec2026", "22Dec2027"))) == {}
+
+
+@pytest.mark.parametrize("log, said", [(GOOD, {}), (entry(AUTH, KE), {"first_exchange": "no ML-KEM"})])
+def test_where_ikev1_is_allowed_no_entry_proves_ml_kem(supply, first, log, said):
+    both = ('encryption-method "ikev2 only"', 'encryption-method "prefer ikev2 but support ikev1"')
+    assert live(first, supply(log, both)) == said
+
+
+# one far end with two addresses: the weaker one decides. Two far ends: nobody can tell whose session it is
+TWO_UNKNOWN = (' peer "fw-01" type interoperable-device ipv4-address 198.51.100.2\n',
+               ' peer "dyn-1" type interoperable-device\n peer "dyn-2" type interoperable-device\n')
+ONE_UNKNOWN = (TWO_UNKNOWN[0], ' peer "dyn-1" type interoperable-device\n')
+
+
+@pytest.mark.parametrize("change, said", [(TWO_UNKNOWN, [{}, {}]), (ONE_UNKNOWN, [{"first_exchange": "no ML-KEM"}])])
+def test_a_session_of_one_unknown_far_end_never_proves_another(supply, first, change, said):
+    log = entry(AUTH, KE, "22Dec2026 20:00:00", far="203.0.113.72") + entry(AUTH, AKE, far="203.0.113.71")
+    assert [e["live"] for e in of(first(supply(log, change))).values()] == said
+
+
 # ---------- the change plan ----------
 OFF_AT_CP = [(f"ike-phase-{n} use-multiple-key-exchanges true", f"ike-phase-{n} use-multiple-key-exchanges false") for n in (1, 2)]
 PING = "ping -c 3 -s 3000 198.51.100.2"
@@ -363,6 +414,36 @@ def kyber(doc):
 def test_a_plan_for_a_check_point_end_that_would_not_work_is_rejected(off_at_cp, submit, change, reason):
     code, got = submit(off_at_cp, good_plan(), change)
     assert code == 1 and reason in " | ".join(got["rejected"]), got
+
+
+def off(*lines, methods="ml-kem-768"):
+    """The lab's gateway with ML-KEM switched off, and more settings changed."""
+    return [*OFF_AT_CP, *lines, *([("ml-kem-768", methods)] if methods != "ml-kem-768" else [])]
+
+
+OBJECT = ('mgmt_cli add multiple-key-exchanges name "K" additional-key-exchange-1-methods "ml-kem-768"',
+          *(f'mgmt_cli set vpn-community-meshed name "PQC-fw-01" ike-phase-{n}.multiple-key-exchanges "K"' for n in (1, 2)))
+PFS = 'mgmt_cli set vpn-community-meshed name "PQC-fw-01" ike-phase-2.ike-p2-use-pfs true'
+
+
+@pytest.mark.parametrize("changes, more, missing", [
+    (off(methods="kyber-768"), OBJECT, "additional key exchange is ML-KEM"),
+    (off(("ike-p2-use-pfs true", "ike-p2-use-pfs false")), (PFS,), "perfect forward secrecy")])
+def test_a_plan_has_to_hold_every_setting_ml_kem_needs(make, audit, ask, submit, changes, more, missing):
+    repo = make(cp_r8210=gateway(*changes), fw_01=fortigate())
+    got = run(audit, repo, cp_end(("not configured",) * 2, [x[1] for x in OFF_AT_CP], how="Turn it on."), v.fw_end("to-cp"))
+    assert got["status"] == "done", got["rejected"]
+    assert missing in " ".join(ask(repo)["must_have"])
+    code, got = submit(repo, good_plan())
+    assert code == 1 and missing in " | ".join(got["rejected"])
+    code, got = submit(repo, good_plan(), lambda d: d["action"][0]["commands"].extend(more))
+    assert code == 0, got
+
+
+def test_a_login_never_gets_into_a_plan(off_at_cp, submit):
+    login = "mgmt_cli -u admin -p Vpn4Life9 set vpn-community-meshed name X"
+    code, got = submit(off_at_cp, good_plan(), lambda d: d["action"][0]["commands"].append(login))
+    assert code == 1 and "leave the login out" in " | ".join(got["rejected"]) and "Vpn4Life9" not in str(got)
 
 
 # ---------- releases ----------

@@ -445,22 +445,60 @@ class _CheckPoint:
                 for _, t in self.gateway if (m := re.match(r" interface (\S+) .*leads-to-internet true$", t))]
 
     def _settings(self, block, peer):
-        """The lines that set the encryption toward this peer: the community's own, or its exception for the peer."""
+        """(the lines that set the encryption toward this peer, whether it has several exceptions that differ): the community's
+        own lines, or its exception for the peer."""
         own, exceptions, at = [], {}, None
         for n, t in block[1:]:
             m = re.match(r' exception for "(.*)"$', t)
             at = m.group(1) if m else at if t.startswith("  ") else None
             if m:
-                exceptions[at] = []
+                exceptions.setdefault(at, []).append([])
             elif at is not None:
-                exceptions[at].append((n, t))
+                exceptions[at][-1].append((n, t))
             else:
                 own.append((n, t))
-        special = next((v for k, v in exceptions.items() if k == peer), None)
-        return special if special is not None else next((v for k, v in exceptions.items() if k.lower() == "any"), own)
+        special = exceptions.get(peer) or next((v for k, v in exceptions.items() if k.lower() == "any"), None)
+        if not special:
+            return own, False
+        return special[-1], len({tuple(t for _, t in x) for x in special}) > 1
+
+    def _waits(self, block, differ):
+        """(why the gateway may use other settings than the saved ones, or None; whether that is known to be so)."""
+        changed, installed = self._value(block, "changed-since-policy-install"), self._value(self.gateway, "policy-installed")
+        if changed == "true" or installed == "false":
+            return ("the management server holds a change that is not installed on the gateway yet: install the policy, then take a "
+                    "new snapshot"), True
+        if self._value(self.gateway, "site-to-site-vpn") == "false":
+            return "the IPsec VPN blade is off on this gateway, so its VPN communities do nothing", True
+        if differ:
+            return "the community has more than one exception for this far end, and they differ", True
+        if changed != "false" or installed != "true":
+            return ("the management server did not say whether these settings are installed on the gateway: install the policy, then "
+                    "take a new snapshot"), False
+        return None, False
+
+    def _plan_needs(self, lines):
+        """What a plan that turns ML-KEM on has to change besides the switch itself: [{say, pattern}], a pattern for a command."""
+        def value(key):
+            return self._value(lines, key)
+        out = []
+        if value("encryption-method") == self.IKEV1:
+            out.append(("IKEv2 (encryption-method)", r'\bencryption-method "?(ikev2 only|prefer ikev2)'))
+        if value("encryption-suite") != "custom":
+            out.append(("the custom encryption suite (encryption-suite custom)", r'\bencryption-suite "?custom\b'))
+        if value("ike-phase-2 ike-p2-use-pfs") != "true":
+            out.append(("perfect forward secrecy (ike-phase-2.ike-p2-use-pfs true)", r'\bike-p2-use-pfs "?true\b'))
+        without = [n for n in (1, 2) if not any(re.match(rf"\s*ike-phase-{n} additional-key-exchange-", t) and self.pq.search(t.strip())
+                                               for _, t in lines)]
+        if without:
+            out.append(("an object whose additional key exchange is ML-KEM: the saved one has none",
+                        r'\badditional-key-exchange-[1-7]-methods "?ml-kem-(512|768|1024)\b'))
+            out += [(f"that object in phase {n} (ike-phase-{n}.multiple-key-exchanges)",
+                     rf'\bike-phase-{n}\.multiple-key-exchanges |\bset multiple-key-exchanges ') for n in without]
+        return [{"say": say, "pattern": rx} for say, rx in out]
 
     def _phase(self, lines, number, waits):
-        """One key exchange. waits: why the saved settings may not be the ones the gateway uses, or None."""
+        """One key exchange. waits: _waits()."""
         phase, version = f"ike-phase-{number}", self._value(lines, "encryption-method")
         mine = [(n, t.strip()) for n, t in lines if t.strip().startswith(phase + " ")]
 
@@ -474,8 +512,8 @@ class _CheckPoint:
             return _phase(UNKNOWN, why="the management server's answer does not hold this community's encryption settings")
         if version == self.IKEV1:
             return _phase(OFF, why="it uses IKEv1, which has no ML-KEM")
-        if waits:
-            return _phase(UNKNOWN, why=waits)
+        if waits[1]:
+            return _phase(UNKNOWN, why=waits[0])
         if suite != "custom":
             return _phase(OFF, why=f"the community uses the ready-made encryption suite {suite}, which has no additional key exchange")
         if multiple != "true":
@@ -491,13 +529,16 @@ class _CheckPoint:
 
         def pure(text):
             return all(re.fullmatch(r"ml-kem-(512|768|1024)", w) for w in text.split()[2:])
+        if waits[0]:
+            return _phase(UNKNOWN, why=waits[0])
         weaker = not any(pure(t) for _, t in on)
         return _phase(ON, self.file, on, only_standard=not weaker, older=old if weaker else (),
                       fallback=weaker or value("use-standard-proposal") != "false" or version == self.FALLS_BACK)
 
     def ends(self):
         own = [str(i.ip) for pairs in self.ips.values() for i, _ in pairs]
-        main = _ip(self._value(self.gateway[1:], "ipv4-address"))
+        main, kind = _ip(self._value(self.gateway[1:], "ipv4-address")), self._value(self.gateway, "type") or ""
+        cluster = self.gateway[0][1] if "cluster" in kind.lower() else None
         internet = [i["name"] for i in self.internet_interfaces()]
         for b in self.blocks:
             m = re.match(r'vpn community "(.*)"$', b[0][1])
@@ -505,18 +546,18 @@ class _CheckPoint:
                 continue
             peers = [(n, x.group(1), _ip(x.group(2))) for n, t in b
                      if (x := re.match(r' peer "(.*?)" type \S+(?: ipv4-address (\S+))?$', t))]
-            changed = self._value(b, "changed-since-policy-install") == "true" or self._value(self.gateway, "policy-installed") == "false"
-            waits = ("the management server holds a change that is not installed on the gateway yet: install the policy, then take a "
-                     "new snapshot") if changed else None
+            unknown = sum(not address for _, _, address in peers)       # peers whose log entries can't be told apart
             for at, name, address in peers:
-                lines = self._settings(b, name)
+                lines, differ = self._settings(b, name)
+                waits, version = self._waits(b, differ), self._value(lines, "encryption-method")
                 phases = {"first_exchange": self._phase(lines, 1, waits), "data_tunnel": self._phase(lines, 2, waits)}
                 near = [n for n, pairs in self.ips.items() if address and any(ipaddress.ip_address(address) in i.network for i, _ in pairs)]
                 yield _end(self.device, "checkpoint_gaia", m.group(1) if len(peers) == 1 else f"{m.group(1)} ({name})",
-                           community=m.group(1), peers=[address] if address else [], names=[] if address else [name],
+                           community=m.group(1) if address or unknown == 1 else None, ikev1_too=version == self.FALLS_BACK,
+                           plan_needs=self._plan_needs(lines), cluster=cluster, peers=[address] if address else [], names=[] if address else [name],
                            locals=list(dict.fromkeys(([main] if main else []) + own)), outer=near or internet,
                            own={(self.file, n) for n, t in b if n == at or not t.startswith(" peer ")}, phases=phases,
-                           ike=1 if self._value(lines, "encryption-method") == self.IKEV1 else 2)
+                           ike=1 if version == self.IKEV1 else 2)
 
     def plain(self):
         """GRE and unnumbered tunnels outside IPsec are not read on a Check Point."""
@@ -550,6 +591,11 @@ class Network:
                    (y["remote_inner"] in x["inner"] if y["remote_inner"] else x["inner"])
                    for x, y in ((a, b), (b, a)))
 
+    @staticmethod
+    def _one_cluster(a, b):
+        """The two are the same VPN on two members of one Check Point cluster: each member pairs with the far end."""
+        return bool(a.get("cluster")) and (a["cluster"], a["tunnel"]) == (b.get("cluster"), b["tunnel"])
+
     def _resolve(self, a, peer):
         """(the end at this address, how) or (None, why not)."""
         at = [b for b in self.ends if b["device"] != a["device"] and peer in b["locals"]]
@@ -557,7 +603,7 @@ class Network:
         found, how = (back, "addresses") if back else ([b for b in at if b["dynamic"]], "hub")
         if len(found) > 1:
             found = [b for b in found if self._same_tunnel(a, b)] or found
-        if len(found) == 1:
+        if len(found) == 1 or found and all(self._one_cluster(found[0], b) for b in found):
             return found[0], how
         if found:
             return None, f"{len(found)} VPNs fit it: " + ", ".join(f"{b['device']} {b['tunnel']}" for b in found)
@@ -581,7 +627,7 @@ class Network:
                     self._why[a["id"], p] = how
                     continue
                 back = [got[b["id"], q][0] for q in b["peers"]]
-                if back and not any(x is a for x in back):
+                if back and not any(x is a or x and self._one_cluster(x, a) for x in back):
                     self._why[a["id"], p] = f"{b['device']} {b['tunnel']} fits, but from there the far end is not clear"
                     continue
                 chosen.setdefault(frozenset([a["id"], b["id"]]), {"ends": [a, b], "how": how, "peers": {}, "rows": []})

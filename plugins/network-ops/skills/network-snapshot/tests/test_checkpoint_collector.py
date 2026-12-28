@@ -106,6 +106,20 @@ def test_a_change_after_the_last_policy_install_is_said():
     assert " changed-since-policy-install true" in saved_text(objects)
 
 
+@pytest.mark.parametrize("where", ["phase", "exception"])
+def test_a_change_of_the_key_exchange_object_after_the_last_install_is_said(where):
+    objects = cp_objects()
+    vpn = objects["meshed"][0]
+    vpn["ike-phase-1"]["multiple-key-exchanges"]["meta-info"] = {"last-modify-time": {"posix": 1}}
+    assert " changed-since-policy-install false" in saved_text(objects)
+    late = {"name": "k", "meta-info": {"last-modify-time": {"posix": 4 * 10 ** 12}}}
+    if where == "phase":
+        vpn["ike-phase-1"]["multiple-key-exchanges"] = late
+    else:
+        vpn["granular-encryptions"] = [{"external-gateway": {"name": "fw-01"}, "ike-phase-2": {"multiple-key-exchanges": late}}]
+    assert " changed-since-policy-install true" in saved_text(objects)
+
+
 def test_a_star_shows_a_satellite_its_centers_only():
     objects = cp_objects()
     hub, two = named("hub", "u-hub", "203.0.113.50"), named("sat-2", "u-2", "203.0.113.60")
@@ -127,6 +141,23 @@ def test_an_exception_for_one_peer_keeps_its_own_settings():
     text = saved_text(objects)
     assert ' exception for "fw-01"\n  encryption-method "ikev1 for ipv4 and ikev2 for ipv6 only"\n' in text
     assert "  ike-phase-1 use-multiple-key-exchanges false\n" in text
+
+
+def test_an_exception_for_an_object_nobody_knows_is_not_one_for_everybody():
+    objects = cp_objects()
+    objects["meshed"][0]["granular-encryptions"] = [{"internal-gateway": {"name": "Any"}, "external-gateway": "u-gone"}]
+    assert ' exception for "u-gone"' in saved_text(objects)
+
+
+def test_a_list_cut_short_is_an_error_not_a_short_answer():
+    class Short(FakeCheckPoint):
+        def __call__(self, method, url, headers, context, data=None):
+            status, hdrs, body = super().__call__(method, url, headers, context, data)
+            if url.endswith("show-gateways-and-servers"):
+                body = json.dumps({**json.loads(body), "objects": [], "total": 3}).encode()
+            return status, hdrs, body
+    with pytest.raises(checkpoint_api.CheckPointError, match="0 of 3"):
+        checkpoint_api.collect(ENTRY, Creds(CREDS), transport=Short(), now=NOW, sleep=lambda s: None)
 
 
 def test_an_older_server_without_a_list_still_answers():
@@ -187,6 +218,25 @@ def test_a_failed_read_keeps_the_old_file_and_calls_it_stale(tmp_path):
     assert snapshotfiles.is_current(file)
     (tmp_path / ".snapshot" / "last-report.json").write_text(json.dumps({"api": {"stale_files": out["stale_files"]}}))
     assert not snapshotfiles.is_current(file)
+
+
+def test_a_run_of_other_devices_keeps_what_was_stale(tmp_path):
+    run(tmp_path)
+    old = run(tmp_path, FakeCheckPoint(fail={"login": (400, "err_login_failed")}))["stale_files"]
+    (tmp_path / ".snapshot" / "last-report.json").write_text(json.dumps({"api": {"stale_files": old}}))
+    assert api_collectors.run([], [], tmp_path, Creds(CREDS), now=NOW, devices=[])["stale_files"] == old
+    assert run(tmp_path)["stale_files"] == {}
+
+
+def test_a_gateway_of_another_site_is_not_called_missing_from_the_inventory(tmp_path):
+    objects = cp_objects()
+    objects["gateways"].append(named("cp-two", "u-2", "203.0.113.9"))
+    two = {**GATEWAY, "name": "cp-two", "host": "203.0.113.9", "site": "other"}
+
+    def missing(listed):
+        return api_collectors.run([], [], tmp_path, Creds(CREDS), now=NOW, transport=FakeCheckPoint(objects), sleep=lambda s: None,
+                                  mgmts=[ENTRY], devices=[GATEWAY], listed=listed)["checkpoint_mgmt"][0]["not_in_inventory"]
+    assert missing([GATEWAY, two]) == [] and missing([GATEWAY]) == ["cp-two"]
 
 
 def test_a_check_point_with_no_management_server_listed_is_named(tmp_path):

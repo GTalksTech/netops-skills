@@ -325,6 +325,20 @@ def _build(path, text, data, entries, key="devices"):
     return new, added
 
 
+def _swap(path, text, data, old, new, key):
+    """The text with one entry of a list replaced, proven by reading it back: nothing else is different."""
+    line, fresh = _entry_line(old), _entry_line(new)
+    changed = text.replace(line, fresh) if text.count(line) == 1 else text
+    try:
+        same = yaml.safe_load(changed) == {**data, key: [new if x == old else x for x in data[key]]}
+    except yaml.YAMLError:
+        same = False
+    if not same:
+        raise InventoryError("cannot_edit", f"{path} is laid out in a way that can't be changed safely, so it was left as "
+                             f"it is; the user can put this line in place of {old['name']}'s under {key}: themselves", lines=["- " + fresh])
+    return changed, ["- " + fresh]
+
+
 # ---------- the plan ----------
 def plan(repo, devices, site, username, credential=None):
     """What adding these devices would do. Changes nothing. Returns:
@@ -430,7 +444,10 @@ def write(plan):
         raise InventoryError("inventory_changed", f"{path} changed since this was shown: plan again")
     if text is None:
         data = {"defaults": plan["new_defaults"]}
-    new, _ = _build(path, text, data, plan["add"], plan.get("key", "devices"))
+    if plan.get("replaces"):
+        new, _ = _swap(path, text, data, plan["replaces"], plan["add"][0], plan["key"])
+    else:
+        new, _ = _build(path, text, data, plan["add"], plan.get("key", "devices"))
     target = Path(os.path.realpath(path))                         # a link stays a link
     tmp = target.with_name(target.name + ".adding")
     try:

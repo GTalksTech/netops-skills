@@ -18,7 +18,9 @@ _KEYWORDS = {"community", "secret", "password", "passwd", "psksecret", "key-stri
              "encrypted-password", "md5", "key", "auth-password", "priv-password", "passphrase", "auth-pwd",
              "secondary-secret", "ldap-password", "private-key", "server-key", "pre-shared-key", "wpa-psk",
              "password-encrypt", "message-digest-key", "shared-key", "shared-secret", "phash",
-             "community-string", "auth-pass", "priv-pass", "auth-encrypted", "privacy-encrypted"}
+             "community-string", "auth-pass", "priv-pass", "auth-encrypted", "privacy-encrypted",
+             "password-hash", "auth-pass-phrase", "auth-pass-phrase-hashed", "privacy-pass-phrase",
+             "privacy-pass-phrase-hashed"}
 _TYPE = re.compile(r"^(\d{1,3}|ENC|encrypted|cipher|irreversible-cipher|simple|plain|ciphertext|plaintext)$", re.I)
 _ALG = re.compile(r"^(md5|sha|sha1|sha-1|sha2?-?(224|256|384|512)|sha256|sha384|sha512|hmac-\S+|cmac-\S+|aes|"
                   r"des|3des|ascii|hex|ascii-text|hexadecimal|local|remote|unencrypted)$", re.I)
@@ -135,6 +137,9 @@ def mask(line, prose=False):
             continue                    # EOS: the name of a shared-secret profile follows
         if x in _KEYWORDS and x not in names:
             _hide_after(w, i, hide, prose)
+        elif x == "simple" and i and low[i - 1] == "authtype" and i + 1 < len(w) \
+                and low[i + 1] not in _KEYWORDS:        # Gaia: OSPF, RIP, VRRP
+            hide.add(i + 1)
         elif x == "text" and i and low[i - 1] == "authentication" and i + 1 < len(w):
             # EOS prints a type first: 'vrrp 5 peer authentication text 7 X'
             hide.add(i + 2 if low[i + 1] in _EOS_KEY_TYPE and w[i + 2:i + 3] and w[i + 2] else i + 1)

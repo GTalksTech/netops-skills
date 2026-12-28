@@ -368,3 +368,9 @@ def test_unset_limits_of_a_scheduled_snapshot_are_never_saved(gaia, capsys):
     assert "first-text" not in saved and "min-snapshots-to-keep 2" in saved and "snapshot-name-prefix n" in saved
     FakeGaia.outputs["show configuration"] = CONFIG + settings + line + "other-text  \n" + line.replace("max", "min") + "2  \n"
     assert take(gaia, capsys)["commit"] is None
+
+
+@pytest.mark.parametrize("line", [s for s, _ in SECRETS if any(k in s for k in (" password-hash ", "pass-phrase", "authtype simple"))])
+def test_a_quoted_line_hides_them_a_second_time(line):
+    from devicefacts.mask import redact
+    assert "PLANTED" not in redact(line)            # a file from before the snapshot hid it, quoted in a report

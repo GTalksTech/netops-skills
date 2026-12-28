@@ -23,7 +23,7 @@ import yaml
 
 from snapshotfiles import check_command
 
-from . import fortigate_guard
+from . import fortigate_guard, tls  # noqa: F401  (callers use devicelogin.tls)
 
 PLATFORMS = Path(__file__).resolve().parents[2] / "skills" / "network-snapshot" / "platforms"
 _loading = threading.Lock()

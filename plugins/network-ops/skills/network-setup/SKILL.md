@@ -122,8 +122,8 @@ python <skill folder>/scripts/management.py --name NAME --host ADDRESS --usernam
 with the same `--network` or `--repo`, and `--domain NAME` for one domain of a multi-domain server. It sends no login. Show `preview`, and after a yes run it again with `--write`.
 
 - `ask_certificate`: this computer doesn't trust the server's certificate, and the password would go to that server. A
-  Check Point signs its own, so this is normal. Show the `fingerprints` and ask the user to compare them with what `api fingerprint` prints on
-  the server (over SSH, in expert mode). When they say it is the same, run it again with `--fingerprint` and that value. It saves the certificate
+  Check Point signs its own, so this is normal. Show the `fingerprint` and ask the user to compare it with what `api fingerprint` prints on
+  the server (over SSH, in expert mode), under "multi-portal default" where it prints more than one. When they say it is the same, run it again with `--fingerprint` and that value. It saves the certificate
   in the snapshot repo and trusts only that one. The other ways are a file with the certificate or its CA's (`--ca-file FILE`), and no check
   at all (`--accept-certificate`), for a lab only. Never choose for them, and never call a fingerprint the same yourself.
 - `ask_host`: the certificate is fine but made for other `names` than the address given. Offer to run it again with one of

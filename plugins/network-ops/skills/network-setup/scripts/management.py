@@ -45,11 +45,9 @@ def _names(cert):
     return listed or [v for part in cert.get("subject") or () for k, v in part if k == "commonName"]
 
 
-def _prints(pem):
-    """The fingerprints of a certificate, as Check Point's own tools print them."""
-    der = ssl.PEM_cert_to_DER_cert(pem)
-    return {name: ":".join(re.findall("..", way(der).hexdigest().upper()))
-            for name, way in (("SHA-1", hashlib.sha1), ("SHA-256", hashlib.sha256))}
+def _print(pem):
+    """The SHA-256 fingerprint of a certificate, as 'api fingerprint' writes it on the server."""
+    return ":".join(re.findall("..", hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest().upper()))
 
 
 def _own(host, port, fingerprint):
@@ -58,15 +56,14 @@ def _own(host, port, fingerprint):
         pem = ssl.get_server_certificate((host, port), timeout=TIMEOUT)
     except (OSError, ValueError) as e:
         raise inventory.InventoryError("no_answer", f"{host} port {port} did not answer with TLS: {type(e).__name__}")
-    if re.sub(r"[^0-9A-F]", "", fingerprint.upper()) not in [p.replace(":", "") for p in _prints(pem).values()]:
-        raise inventory.InventoryError("other_certificate", f"the certificate {host} sends has another fingerprint: "
-                                       + ", ".join(f"{k} {v}" for k, v in _prints(pem).items()))
+    if re.sub(r"[^0-9A-F]", "", fingerprint.upper().replace("SHA256", "")) != _print(pem).replace(":", ""):
+        raise inventory.InventoryError("other_certificate", f"the certificate {host} sends has another fingerprint: {_print(pem)}")
     return pem
 
 
 def certificate(host, port=443, ca_file=None, pem=None):
     """{trusted: true, false or null when the server could not be asked, why, and when it is not trusted the certificate's
-    fingerprints, or its names when only those don't fit the host}. Sends nothing but the TLS handshake. pem: a certificate to
+    SHA-256 fingerprint, or its names when only those don't fit the host}. Sends nothing but the TLS handshake. pem: a certificate to
     trust that is not in a file yet."""
     try:
         context = tls.context(ca_file, pem)
@@ -84,7 +81,7 @@ def certificate(host, port=443, ca_file=None, pem=None):
         except ssl.SSLCertVerificationError as e:
             if e.verify_code not in OTHER_NAME:
                 return {"trusted": False, "why": e.verify_message,
-                        "fingerprints": _prints(ssl.get_server_certificate((host, port), timeout=TIMEOUT))}
+                        "fingerprint": _print(ssl.get_server_certificate((host, port), timeout=TIMEOUT))}
             context.check_hostname = False          # only to read whose certificate it is
             return {"trusted": False, "why": e.verify_message, "names": _names(shake())}
     except (OSError, ValueError) as e:      # no route, refused, timed out, or no TLS there
@@ -149,7 +146,7 @@ def main(argv=None):
     ap.add_argument("--port", type=int, help="the web API's port, when it is not 443")
     ap.add_argument("--domain", help="the domain to log in to, on a multi-domain server")
     trust = ap.add_mutually_exclusive_group()
-    trust.add_argument("--fingerprint", help="trust the certificate the server sends, which has this fingerprint")
+    trust.add_argument("--fingerprint", help="trust the certificate the server sends, which has this SHA-256 fingerprint")
     trust.add_argument("--ca-file", help="a file with the certificate to trust for this server")
     trust.add_argument("--accept-certificate", action="store_true",
                        help="don't check its certificate (the user's own choice: a lab, or a network they trust)")

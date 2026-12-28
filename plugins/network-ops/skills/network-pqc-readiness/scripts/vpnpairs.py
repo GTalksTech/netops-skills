@@ -635,7 +635,8 @@ class Network:
                 chosen[frozenset([a["id"], b["id"]])]["peers"][a["id"]] = p
         self.edges = list(chosen.values())
         for x in self.edges:
-            self._learn(*x["ends"])
+            if all("phases" in e for e in x["ends"]):       # a tunnel without IPsec has none
+                self._learn(*x["ends"])
 
     @staticmethod
     def _learn(a, b):

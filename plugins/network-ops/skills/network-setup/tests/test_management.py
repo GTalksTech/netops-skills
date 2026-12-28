@@ -189,15 +189,15 @@ def test_a_certificate_of_its_own_is_trusted_only_with_its_file(server):
 def test_the_certificate_with_the_fingerprint_the_user_compared_is_saved_and_trusted(repo, add, server, capsys):
     port, pem, sent = server
     got = add("--port", port, host="127.0.0.1")
-    prints = got["certificate"]["fingerprints"]
-    assert got["status"] == "ask_certificate" and set(prints) == {"SHA-1", "SHA-256"}
+    own = got["certificate"]["fingerprint"]
+    assert got["status"] == "ask_certificate" and len(own) == 95
     with pytest.raises(SystemExit):
-        add("--write", "--port", port, "--fingerprint", "AA" + prints["SHA-256"][2:], host="127.0.0.1")
+        add("--write", "--port", port, "--fingerprint", ("AA" if own[:2] != "AA" else "BB") + own[2:], host="127.0.0.1")
     assert json.loads(capsys.readouterr().err)["error"] == "other_certificate" and text(repo) == INVENTORY
     saved = repo / "certificates" / "cp-mgmt.pem"
-    got = add("--port", port, "--fingerprint", prints["SHA-1"].lower(), host="127.0.0.1")
+    got = add("--port", port, "--fingerprint", own.lower(), host="127.0.0.1")
     assert got["status"] == "ready" and not saved.exists() and "pem" not in got
-    assert add("--write", "--port", port, "--fingerprint", prints["SHA-1"], host="127.0.0.1")["status"] == "saved"
+    assert add("--write", "--port", port, "--fingerprint", "SHA256: " + own, host="127.0.0.1")["status"] == "saved"
     assert saved.read_text() == Path(pem).read_text() and Path(yaml.safe_load(text(repo))["checkpoint_mgmt"][0]["ca_file"]) == saved
     assert management.certificate("127.0.0.1", port, saved)["trusted"] and not any(sent)
 

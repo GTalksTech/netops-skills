@@ -1,9 +1,12 @@
 # Tests for the audit of a Check Point gateway. Seam: the skill's own command (pqc_lab.command). The gateway's files are from
 # the lab's R82.10 (fixtures/check-point): the VPN settings are what network-snapshot saves from its recorded management
 # server, the config is the lab's own, shortened. A test that changes a line says so. The VPN log lines follow the lab's log
-# of 2026-12-24; the ones for a session that fell back are HAND-WRITTEN from a shortened note of it. Offline, clock pinned.
+# of 2026-12-24, and fw-log.txt is that of 2026-12-28 as it was printed, with addresses, names and cookies replaced; the ones for a session that fell back are HAND-WRITTEN from a shortened note of it. Offline, clock pinned.
+import html
 import os
 import re
+import shutil
+import subprocess
 import sys
 
 import pytest
@@ -346,6 +349,26 @@ ONE_UNKNOWN = (TWO_UNKNOWN[0], ' peer "dyn-1" type interoperable-device\n')
 def test_a_session_of_one_unknown_far_end_never_proves_another(supply, first, change, said):
     log = entry(AUTH, KE, "22Dec2026 20:00:00", far="203.0.113.72") + entry(AUTH, AKE, far="203.0.113.71")
     assert [e["live"] for e in of(first(supply(log, change))).values()] == said
+
+
+@pytest.mark.skipif(not (shutil.which("sed") and shutil.which("awk") and shutil.which("bash")), reason="needs a Linux shell")
+def test_the_filtered_command_gives_what_the_script_reads_from_the_labs_own_log(supply, first):
+    command = catalog.load_platforms()["checkpoint_gaia"]["uses"]["vpn"]["supplied"]
+    assert command.startswith("fw log -n -p -l 2>/dev/null | ")
+    shown = subprocess.run([shutil.which("bash"), "-c", "cat | " + command.split(" | ", 1)[1]], capture_output=True, check=True,
+                           input=(FXS / "fw-log.txt").read_bytes()).stdout.decode()
+    assert len(shown.splitlines()) == 6 and "hex" not in shown and "203.0.113" not in shown
+    text = shown.replace("28Dec2026", "22Dec2026")                      # the tests' clock
+    assert live(first, supply(text)) == {"first_exchange": "ML-KEM-768", "data_tunnel": "ML-KEM-768"}
+
+
+@pytest.mark.parametrize("falls_back, said", [(False, "the VPN should not come up"), (True, "so they use the old method")])
+def test_one_end_without_ml_kem_is_an_outage_or_a_fallback(make, audit, falls_back, said):
+    cp = gateway(*([("use-standard-proposal false", "use-standard-proposal true")] if falls_back else []))
+    far = fortigate(one="kyber768", two="kyber768")
+    got = run(audit, make(cp_r8210=cp, fw_01=far), cp_end(), v.fw_end("to-cp", "kyber768", "kyber768", ("not configured",) * 2, how="Set ML-KEM."))
+    assert got["status"] == "done", got["rejected"]
+    assert said in " ".join(html.unescape(v.page_of(got)).split())
 
 
 # ---------- the change plan ----------

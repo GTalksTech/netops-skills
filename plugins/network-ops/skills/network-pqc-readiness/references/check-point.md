@@ -105,6 +105,8 @@ mgmt_cli set vpn-community-meshed name "<COMMUNITY>" ike-phase-1.multiple-key-ex
 - Keep both phases in one command, or a refusal in between leaves the community half changed. `ignore-warnings true` is needed when a peer is not a
   Check Point: without it the server refuses with "Ensure all interoperable devices support PQC" and changes nothing (lab). Say in `do` that
   this is the warning it skips, and that the far end's own check comes first.
+- `mgmt_cli` asks for the login each time, and the server refuses more than a few logins in a minute (`err_too_many_requests`, lab). Say in `do` to
+  wait a minute then.
 - A star community uses `set vpn-community-star`. Then `mgmt_cli install-policy`, with the policy package's name. Run on its own, each
   `mgmt_cli` command logs in and publishes by itself *(unverified)*.
 - The community needs IKEv2, the `custom` encryption suite and perfect forward secrecy (`ike-phase-2.ike-p2-use-pfs true`) first.

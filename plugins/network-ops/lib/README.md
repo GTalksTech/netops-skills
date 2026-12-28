@@ -11,15 +11,21 @@ One Python package per job, each a folder directly under `lib/`:
 | Package | What it does | Used by |
 |---|---|---|
 | `devicefacts/` | Device facts from saved snapshot files (and, for FTD, saved FMC device records): version, model, internet-facing interfaces, general features (web UI, SNMP, IKE, SSL VPN, Smart Install; never one invented for a single advisory) on / off / unknown, each with the lines that prove it | network-vuln-scan, network-snapshot (host table; the inventory's `fmc:` scope), network-diagram (role and kind) |
-| `devicelogin/` | The read-only login: `load_profile` (a platform profile, refused unless every command is a plain read), `connect` and `conn_params` (Netmiko, with the FortiGate guard), `is_unsupported` (the device refused a command) | network-snapshot, network-setup |
-| `credentials/` | A device password by credential name: environment variable, then the inventory's command, then the OS credential store | network-snapshot, network-push, network-setup |
-| `snapshotfiles/` | Where network-snapshot saves what it collects: `slug(cmd)`, the file a show command's output goes to (`show running-config` → `show-running-config.txt`); `fmc_records_path` and `api_state_path`, the files its REST API collectors write (FMC device records, committed; collector state and the FortiGate IPS log under `.snapshot/api/`); `read_json`; `check_command`, the read-only rule for every command network-snapshot sends (show, get, display; no pipe that writes), which a skill asking it to run a command checks first | network-snapshot, network-vuln-scan, network-diagram |
+| `devicelogin/` | The read-only login: `load_profile` (a platform profile, refused unless every command is a plain read), `connect` and `conn_params` (Netmiko, with the FortiGate guard), `send_read` (one command's output, ended by the profile's `prompt` when it has one), `is_unsupported` (the device refused a command); `tls.context`, the certificate check of a server read over HTTPS | network-snapshot, network-setup |
+| `credentials/` | A device password by credential name: environment variable, then the inventory's command, then the OS credential store | network-snapshot, network-push, network-setup, and the Switch Bench (`bench/switch/`) |
+| `snapshotfiles/` | Where network-snapshot saves what it collects: `slug(cmd)`, the file a show command's output goes to (`show running-config` → `show-running-config.txt`); `fmc_records_path` and `api_state_path`, the files its REST API collectors write (FMC device records, committed; collector state and the FortiGate IPS log under `.snapshot/api/`); `read_json`; `check_command`, the read-only rule for every command network-snapshot sends (show, get, display; no pipe that writes), which a skill asking it to run a command checks first; `state_dir` and `saved_path`, a device's state folder outside git and one saved file wherever it is kept | network-snapshot, network-vuln-scan, network-diagram, network-pqc-readiness |
 | `devicefacts/fortigate_api.py` | Which FortiGates have their IPS log read over the REST API: `entries(devices)` from the inventory (`api_credential` and its settings), with the problems of any left out | network-snapshot, network-vuln-scan |
 | `devicetags/` | The device tags every skill reads from the inventory (role, criticality, exposure; ADR 0002): role guessing, `kind` derived from role, and the approved-only tag writer | network-diagram, devicefacts |
 | `topology/` | Devices and links from saved show output: CDP/LLDP neighbor links (with each neighbor's address, capabilities and version text), subnet and tunnel links, port-channels, VLANs, trunks, spreadsheet links | network-diagram, network-setup |
-| `devicefacts/tables.py` | Rows from host and link tables: ARP, MAC table, trunks, CDP/LLDP, DHCP snooping and server bindings, FortiGate ARP and interface addresses; `norm_mac`, `short_if` | hosttable |
+| `devicefacts/tables.py` | Rows from host and link tables: ARP, MAC table, trunks, CDP/LLDP, DHCP snooping and server bindings, FortiGate ARP and interface addresses, Arista EOS ARP, MAC table, LLDP and interface addresses; `norm_mac`, `short_if` | hosttable |
 | `snapshotrepo/` | Which snapshot repo a run uses (flags, `NETOPS_REPO`, a `.netops.yaml` pointer, the saved default), and `--set-repo`'s writer of the user settings file (ADR 0003) | network-snapshot (and health check through it), network-diagram, network-push, network-setup |
 | `prereq/` | What each skill needs before it can run (packages, snapshot repo, inventory, password, a first snapshot) and the message it stops with when one is missing | every skill with a script, snapshotrepo |
+| `askedcommands/` | Which read-only command network-snapshot would run for one a skill needs (`runnable`), and the run of the commands the user said yes to through `snapshot.py --run-commands` (`run`) | network-vuln-scan, network-pqc-readiness |
+| `snapshotage/` | When each device's saved output was taken (network-snapshot's last run report, else git), and an age in words | network-vuln-scan, network-pqc-readiness |
+| `datafolder/` | The folder a skill keeps one network's data in, outside git: read from the inventory, refused inside the snapshot repo, saved there keeping comments | network-vuln-scan, network-pqc-readiness |
+| `vpnfacts/` | What the engineer said about a VPN, kept in the inventory's `vpns:` list (ADR 0002): whether its data must stay private for more than 5 years. Reads it, finds one VPN's answer, and is the approved-only writer | network-pqc-readiness |
+| `tablefile/` | Tables a person opens in Excel: a workbook sheet with a frozen header, filters, widths and links, or a CSV without `openpyxl`. Text is never a formula | network-vuln-scan, network-pqc-readiness |
+| `inventoryedit/` | How a writer changes `inventory.yaml`: as text, so comments, layout and line endings stay, written beside it and swapped in only when it reads back as it should | devicetags, datafolder, vpnfacts |
 | `hosttable/` | The host table: those rows joined into one row per address (ip, mac, vrf, vlan, device, port, kind, sources, note), CSV in and out, new and gone since the last run | network-snapshot |
 
 Rules for a new package:
@@ -180,6 +186,13 @@ status file (`snapshotfiles.api_state_path(..., FMC_STATUS)`, field `read_at`). 
 the FTD's `exposure` tag (under the fmc entry's `ftd: {<name>: {criticality, exposure}}`), else
 a firewall's assumed edge. `cisco_ftd` in `platforms.yaml` has `source: fmc` and no `version` or
 `config` block; `read_device` on one listed under `devices:` returns a note saying to use `fmc:`.
+
+### Check Point management servers (`devicefacts.checkpoint`)
+
+A Check Point gateway doesn't hold its own VPN settings. `checkpoint.entries(inventory)` reads the servers under
+`checkpoint_mgmt:`, `checkpoint.in_scope(inventory, devices)` gives the ones a run reads: all of them when it has a
+`checkpoint_gaia` device. network-snapshot saves each gateway's VPN settings in that gateway's own folder
+(`snapshotfiles.CHECKPOINT_VPN`), where network-pqc-readiness reads them.
 
 Adding a platform: an entry in `devicefacts/platforms.yaml` (version file and regex, config file,
 `parser: none` until a reader exists). A new reader is a module with `read(text, dev)` added to

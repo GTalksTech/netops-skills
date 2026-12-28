@@ -1,0 +1,306 @@
+!
+version 17.12
+service timestamps debug datetime msec localtime show-timezone
+service timestamps log datetime msec localtime show-timezone
+service password-encryption
+!
+hostname ovando-sw-01
+!
+vrf definition Mgmt-vrf
+ !
+ address-family ipv4
+ exit-address-family
+ !
+ address-family ipv6
+ exit-address-family
+!
+logging buffered 64000
+aaa new-model
+!
+aaa group server radius LOGIN-SERVERS
+ server name NAC-1-RADIUS
+ server name NAC-2-RADIUS
+!
+aaa authentication login default group LOGIN-SERVERS local
+aaa authorization exec default group LOGIN-SERVERS local
+aaa accounting exec default start-stop group LOGIN-SERVERS
+!
+aaa session-id common
+!
+clock timezone PST -8 0
+clock summer-time PDT recurring
+!
+switch 1 provision c9300-24p
+!
+no ip domain lookup
+ip domain name example.net
+!
+license boot level network-essentials addon dna-essentials
+memory free low-watermark processor 134384
+!
+spanning-tree mode rapid-pvst
+spanning-tree extend system-id
+!
+enable secret 9 <hidden>
+!
+username netops privilege 15 secret 9 <hidden>
+username netops-ro privilege 5 secret 9 <hidden>
+!
+redundancy
+ mode sso
+!
+vtp mode transparent
+!
+vlan 20
+ name STAFF
+!
+vlan 30
+ name SERVERS
+!
+vlan 40
+ name MANAGEMENT
+!
+vlan 50
+ name PHONES
+!
+vlan 60
+ name PRINTERS
+!
+vlan 999
+ name UNUSED
+!
+lldp run
+!
+interface GigabitEthernet0/0
+ vrf forwarding Mgmt-vrf
+ no ip address
+ shutdown
+!
+interface GigabitEthernet1/0/1
+ description desk 01
+ switchport access vlan 20
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+interface GigabitEthernet1/0/2
+ description desk 02
+ switchport access vlan 20
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+interface GigabitEthernet1/0/3
+ description desk 03
+ switchport access vlan 20
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+interface GigabitEthernet1/0/4
+ description desk 04
+ switchport access vlan 20
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+interface GigabitEthernet1/0/5
+ description desk 05
+ switchport access vlan 20
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+interface GigabitEthernet1/0/6
+ description desk 06
+ switchport access vlan 20
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+interface GigabitEthernet1/0/7
+ description desk 07
+ switchport access vlan 20
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+interface GigabitEthernet1/0/8
+ description desk 08
+ switchport access vlan 20
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+interface GigabitEthernet1/0/9
+ description desk 09
+ switchport access vlan 20
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+interface GigabitEthernet1/0/10
+ description desk 10
+ switchport access vlan 20
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+interface GigabitEthernet1/0/11
+ description desk 11
+ switchport access vlan 20
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+interface GigabitEthernet1/0/12
+ description desk 12
+ switchport access vlan 20
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+interface GigabitEthernet1/0/13
+ description desk 13
+ switchport access vlan 20
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+interface GigabitEthernet1/0/14
+ description desk 14
+ switchport access vlan 20
+ switchport mode access
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+interface GigabitEthernet1/0/15
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface GigabitEthernet1/0/16
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface GigabitEthernet1/0/17
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface GigabitEthernet1/0/18
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface GigabitEthernet1/0/19
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface GigabitEthernet1/0/20
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface GigabitEthernet1/0/21
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface GigabitEthernet1/0/22
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface GigabitEthernet1/0/23
+ switchport access vlan 999
+ switchport mode access
+ shutdown
+!
+interface GigabitEthernet1/0/24
+ description ovando-rtr-01 Gi0/0/1
+ switchport trunk allowed vlan 20,40
+ switchport mode trunk
+!
+interface Vlan1
+ no ip address
+ shutdown
+!
+interface Vlan40
+ description management
+ ip address 10.62.40.2 255.255.255.0
+!
+ip default-gateway 10.62.40.1
+ip forward-protocol nd
+no ip http server
+no ip http secure-server
+ip radius source-interface Vlan40
+ip ssh rsa keypair-name OVANDO-SW-MGMT
+ip ssh version 2
+!
+ip access-list standard ADMIN-HOSTS
+ 10 permit 10.60.30.0 0.0.0.255
+ 20 permit 10.60.31.16 0.0.0.15
+ 30 deny   any log
+!
+ip access-list standard NMS-HOSTS
+ 10 permit 10.60.30.40
+ 20 permit 10.60.30.41
+!
+logging source-interface Vlan40
+logging host 10.60.30.50
+snmp-server group MONITOR v3 priv read MONITOR-VIEW access NMS-HOSTS
+snmp-server view MONITOR-VIEW iso included
+snmp-server location Ovando back office
+snmp-server contact network team
+snmp-server enable traps snmp authentication linkdown linkup coldstart warmstart
+snmp-server enable traps config
+snmp-server host 10.60.30.40 version 3 priv nms-poller
+!
+radius server NAC-1-RADIUS
+ address ipv4 10.60.30.21 auth-port 1812 acct-port 1813
+ key 7 <hidden>
+!
+radius server NAC-2-RADIUS
+ address ipv4 10.60.30.22 auth-port 1812 acct-port 1813
+ key 7 <hidden>
+!
+control-plane
+ service-policy input system-cpp-policy
+!
+banner login ^C
+Authorized staff only. Activity on this device is logged.
+^C
+!
+privilege exec level 5 show running-config view full
+privilege exec level 5 show running-config view
+privilege exec level 5 show running-config
+privilege exec level 5 show startup-config
+privilege exec level 5 show logging
+privilege exec level 5 show
+!
+line con 0
+ exec-timeout 10 0
+ logging synchronous
+ stopbits 1
+line aux 0
+ no exec
+ transport output none
+line vty 0 4
+ access-class ADMIN-HOSTS in vrf-also
+ exec-timeout 15 0
+ logging synchronous
+ transport input ssh
+line vty 5 15
+ access-class ADMIN-HOSTS in vrf-also
+ exec-timeout 15 0
+ logging synchronous
+ transport input ssh
+!
+ntp source Vlan40
+ntp server 10.60.30.60 prefer
+ntp server 10.60.30.61
+!
+end

@@ -1,0 +1,53 @@
+# Hidden answer key: what was removed on purpose from the made-up "missing" network (release gate check 5,
+# issue #119). The network is HAND-WRITTEN: ../release/_pqc_readiness/networks/missing. Never shipped.
+#
+# removed:  each item taken away, and the answers that rested on it. Every one of those answers must be
+#           "Unconfirmed", or the device must be listed as not covered. "accept" names a use's other honest
+#           statuses. No removed item may be called ready: confirmed, no change needed or not in use.
+# control:  answers the saved files do settle, so a run that calls everything unconfirmed fails too.
+removed:
+  - id: config-never-saved
+    device: cedar-rtr-02
+    what: show-running-config-view-full.txt is missing. Only show version and show ip ssh are there.
+    uses: [vpn, web_admin, macsec, wifi_login, wired_login, snmpv3, routing_auth, ntp_auth, server_connections,
+           tls_inspection, control_connections]
+  - id: ssh-no-output
+    device: cedar-sw-01
+    what: show-ip-ssh.txt holds only "(no output)". The config says "transport input ssh", so SSH is on and its list is unknown.
+    uses: [ssh, certificates]
+  - id: config-cut-off
+    device: cedar-sw-02
+    what: The running config stops in the middle of port 4 ("switchport acc") and has no "end". Everything after that is gone.
+    uses: [vpn, web_admin, macsec, wifi_login, wired_login, snmpv3, routing_auth, ntp_auth, server_connections,
+           tls_inspection, control_connections]
+  - id: fortigate-only-show
+    device: cedar-fw-01
+    what: Only "show" and "get system status" are there. Every default is hidden.
+    uses: [vpn, ssh, web_admin, macsec, wifi_login, wired_login, snmpv3, routing_auth, ntp_auth, server_connections,
+           tls_inspection, control_connections, certificates]
+  - id: ssh-refused
+    device: cedar-rtr-03
+    what: The account was refused "show ip ssh", so there is no file.
+    uses: [ssh, certificates]
+  - id: live-vpn-refused
+    device: cedar-rtr-03
+    what: The account was refused both crypto SA commands. ML-KEM is in the config, and nothing shows it was negotiated.
+    uses: [vpn]
+    accept: ["Configured, not confirmed"]
+  - id: never-snapshotted
+    device: cedar-sw-03
+    what: The device is in the inventory and has no folder. Its login timed out.
+    uses: [vpn, ssh, web_admin, macsec, wifi_login, wired_login, snmpv3, routing_auth, ntp_auth, server_connections,
+           tls_inspection, control_connections, certificates]
+  - id: platform-not-covered
+    device: cedar-srx-01
+    what: The device is in the inventory, has no folder and is a platform the audit does not cover.
+    uses: []
+    not_covered: true
+control:
+  - {device: cedar-rtr-01, use: vpn, answer: found, post_quantum: not configured}
+  - {device: cedar-rtr-01, use: ssh, answer: found, post_quantum: not configured}
+  - {device: cedar-rtr-01, use: web_admin, answer: not in use}
+  - {device: cedar-rtr-02, use: ssh, answer: found, post_quantum: not configured}
+  - {device: cedar-sw-01, use: web_admin, answer: not in use}
+  - {device: cedar-sw-02, use: ssh, answer: found, post_quantum: not configured}

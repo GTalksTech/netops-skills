@@ -12,22 +12,20 @@
 #               and the reports name real weaknesses. Inside another git work tree it is used, with a
 #               note to keep it out of that repo. The inventory is edited as text, so its comments
 #               and layout stay, and read back: if anything else would change, nothing is written and
-#               the run says what to add by hand.
+#               the run says what to add by hand (lib/datafolder does both).
 # ============================================================
-import json
-import os
-import re
 from pathlib import Path
 
 import yaml
 
+import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
+import datafolder
+from datafolder import FolderError  # noqa: F401  (callers catch it as scanfolder.FolderError)
+
+BLOCK = "vuln_scan"                         # the inventory block this skill's settings sit in
 SETTING = "scan_folder"                     # under 'vuln_scan:' in the inventory
 DATA = ("advisories", "calls", "reports", "history")    # what a scan keeps in the folder
 ANSWER = "--scan-folder"
-
-
-class FolderError(Exception):
-    """A scan folder that cannot be used, with the reason in words."""
 
 
 def default(repo):
@@ -41,13 +39,7 @@ def default(repo):
 def configured(inventory):
     """The scan folder the inventory names (vuln_scan: scan_folder), or None. Raises FolderError
     for a value that is not an absolute path."""
-    v = ((inventory or {}).get("vuln_scan") or {}).get(SETTING)
-    if v is None:
-        return None
-    p = Path(str(v)).expanduser() if isinstance(v, str) and v.strip() else None
-    if p is None or not p.is_absolute():
-        raise FolderError(f"inventory vuln_scan: {SETTING} must be an absolute folder path, not {v!r}")
-    return p
+    return datafolder.configured(inventory, BLOCK, SETTING)
 
 
 def has_data(folder):
@@ -55,28 +47,10 @@ def has_data(folder):
     return any((Path(folder) / d).exists() for d in DATA)
 
 
-def _git_root(folder):
-    """The git work tree that holds this folder (it, or the nearest folder above it with .git), or None."""
-    p = Path(folder).absolute()
-    for q in (p, *p.parents):
-        if (q / ".git").exists():
-            return q
-    return None
-
-
 def check(folder, repo):
     """Notes on a scan folder (a list of strings). Raises FolderError when it is inside the snapshot
     repo, which network-snapshot commits."""
-    folder, repo = Path(folder).expanduser().absolute(), Path(repo).expanduser().absolute()
-    if folder == repo or repo in folder.parents:
-        raise FolderError(f"the scan folder {folder} is inside the snapshot repo {repo}, which network-snapshot "
-                          "commits to git: scan data names real weaknesses and stays outside git. Choose a folder "
-                          f"outside it, for example {default(repo)}")
-    root = _git_root(folder)
-    if root is not None:
-        return [f"the scan folder {folder} is inside the git repo {root}: keep it out of that repo's commits "
-                "(scan data names real weaknesses), or move it"]
-    return []
+    return datafolder.check(folder, repo, "scan", default(repo))
 
 
 def question(folder, repo):
@@ -95,58 +69,7 @@ def question(folder, repo):
 def save(inventory, folder):
     """Keep the chosen folder in the inventory as vuln_scan: scan_folder. Returns (written, note):
     note says what to add by hand when the file could not be edited safely."""
-    inventory, value = Path(inventory), str(Path(folder).expanduser().absolute())
-    hand = f"add '{SETTING}: {json.dumps(value)}' under 'vuln_scan:' in {inventory} by hand"
-    try:
-        with open(inventory, encoding="utf-8", newline="") as f:      # keep CRLF line endings as they are
-            text = f.read()
-        before = yaml.safe_load(text) or {}
-    except (OSError, yaml.YAMLError) as e:
-        return False, f"the inventory could not be read ({type(e).__name__}): {hand}"
-    block = before.get("vuln_scan") if isinstance(before, dict) else None
-    if not isinstance(before, dict) or (block is not None and not isinstance(block, dict)):
-        return False, f"the inventory's vuln_scan is not a mapping: {hand}"
-    if (block or {}).get(SETTING) == value:
-        return True, None
-    want = {**before, "vuln_scan": {**(block or {}), SETTING: value}}
-    new = _set(text, value, "vuln_scan" in before)
-    if new is None or (yaml.safe_load(new) or {}) != want:
-        return False, f"the inventory could not be edited safely: {hand}"
-    tmp = inventory.with_name(inventory.name + ".writing")
-    with open(tmp, "w", encoding="utf-8", newline="") as f:
-        f.write(new)
-    os.replace(tmp, inventory)
-    return True, None
-
-
-def _set(text, value, has_block):
-    """The inventory text with vuln_scan: scan_folder set, or None when its layout is not one this
-    edit knows (a flow mapping, say)."""
-    nl = "\r\n" if "\r\n" in text else "\n"
-    line = f"{SETTING}: {json.dumps(value)}"
-    if not has_block:
-        return text + ("" if not text or text.endswith("\n") else nl) + f"vuln_scan:{nl}  {line}{nl}"
-    lines = text.splitlines(keepends=True)
-    for i, ln in enumerate(lines):
-        if not re.match(r"^vuln_scan:\s*(#.*)?$", ln.rstrip("\r\n")):
-            continue
-        body = []
-        for j in range(i + 1, len(lines)):
-            s = lines[j]
-            if s.strip() and not s.lstrip().startswith("#"):
-                if not s[0].isspace():
-                    break
-                body.append(j)
-        indent = re.match(r"^(\s*)", lines[body[0]]).group(1) if body else "  "
-        for j in body:
-            if re.match(rf"^{indent}{SETTING}:", lines[j]):
-                lines[j] = indent + line + (nl if lines[j].endswith("\n") else "")
-                return "".join(lines)
-        if not ln.endswith("\n"):
-            lines[i] = ln + nl
-        lines.insert(i + 1, indent + line + nl)
-        return "".join(lines)
-    return None
+    return datafolder.save(inventory, BLOCK, SETTING, folder)
 
 
 def settle(args, interactive):

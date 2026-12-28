@@ -1,0 +1,13 @@
+# company network, all sites
+defaults: {username: netops-ro, device_type: cisco_ios}
+devices:
+  - {name: harlan-rtr-01, host: 10.60.40.11, site: harlan}
+  - {name: harlan-fw-01, host: 10.60.40.13, site: harlan, device_type: fortinet}
+  - {name: harlan-core-01, host: 10.60.40.1, site: harlan}
+  - {name: harlan-acc-01, host: 10.60.40.12, site: harlan}
+  - {name: quincy-rtr-01, host: 10.61.40.1, site: quincy}
+  - {name: quincy-sw-01, host: 10.61.40.2, site: quincy}
+  - {name: ovando-rtr-01, host: 10.62.40.1, site: ovando}
+  - {name: ovando-sw-01, host: 10.62.40.2, site: ovando}
+  - {name: tilden-fw-01, host: 10.63.40.1, site: tilden, device_type: fortinet}
+  - {name: weldon-fw-01, host: 10.64.20.1, site: weldon, device_type: fortinet}

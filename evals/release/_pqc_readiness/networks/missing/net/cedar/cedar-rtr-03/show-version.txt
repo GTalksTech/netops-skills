@@ -1,0 +1,10 @@
+Cisco IOS XE Software, Version 26.01.01
+Cisco IOS Software [IOSXE], IOS-XE Software, Version 26.01.01, RELEASE SOFTWARE (fc1)
+Technical Support: http://www.cisco.com/techsupport
+Compiled Mon 01-Jun-26 10:12 by mcpre
+
+cisco C8375-E-G2 (1RU) processor with 1795999K/6147K bytes of memory.
+Processor board ID <removed>
+Router operating mode: Autonomous
+4 Gigabit Ethernet interfaces
+Configuration register is 0x2102

@@ -1,0 +1,18 @@
+Cisco IOS XE Software, Version 17.09.06
+Cisco IOS Software [Cupertino], c8000be Software (X86_64_LINUX_IOSD-UNIVERSALK9-M), Version 17.9.6, RELEASE SOFTWARE (fc2)
+Technical Support: http://www.cisco.com/techsupport
+Copyright (c) 1986-2024 by Cisco Systems, Inc.
+Compiled Thu 03-Oct-24 08:18 by mcpre
+
+ROM: IOS-XE ROMMON
+System returned to ROM by Reload Command
+Last reload reason: Reload Command
+
+cisco C8200L-1N-4T (1RL) processor with 1741380K/6147K bytes of memory.
+Processor board ID <removed>
+Router operating mode: Autonomous
+1 Virtual Ethernet interface
+4 Gigabit Ethernet interfaces
+32768K bytes of non-volatile configuration memory.
+4194304K bytes of physical memory.
+Configuration register is 0x2102

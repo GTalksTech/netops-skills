@@ -16,14 +16,15 @@ You run a bundled script that does all device access, then you explain the resul
    keeping this run and the one before.
 4. Joins ARP, MAC tables, CDP/LLDP and DHCP into a **host table**, `.snapshot/hosts.csv`, one row
    per address with the tables that showed it.
-5. Reads two REST APIs, GET only, when the inventory asks: FTD versions from each FMC under
-   `fmc:` (committed), and the IPS log of each FortiGate with an `api_credential` (kept outside
+5. Reads three web APIs, read-only, when the inventory asks: FTD versions from each FMC under
+   `fmc:` (committed), the VPN settings of Check Point gateways from each management server under
+   `checkpoint_mgmt:` (committed), and the IPS log of each FortiGate with an `api_credential` (kept outside
    git). Details: [references/coverage.md](references/coverage.md), REST API collectors.
 
 Files in this skill's folder:
 - `scripts/snapshot.py`: the engine. It logs in through the plugin's shared read-only login
   (`lib/devicelogin`).
-  `scripts/api_collectors.py` with `fmc_api.py` and `fortigate_logs.py`: the REST API reads.
+  `scripts/api_collectors.py` with `fmc_api.py`, `checkpoint_api.py` and `fortigate_logs.py`: the web API reads.
 - `platforms/<device_type>.yaml`: one platform profile each, with its status (untested,
   lab-tested, tested).
 - `inventory.example.yaml`, `requirements.txt`.
@@ -75,15 +76,16 @@ to `<repo>/.snapshot/last-report.json`.
 user said yes to that exact list (network-vuln-scan writes the file and starts it; never write one
 yourself). Every command is checked like a profile command (show, get or display, no pipe that
 writes) and a refused one is never sent. The output is saved and committed like a profile
-command's; its report goes to `.snapshot/last-asked-report.json`, not `last-report.json`.
+command's, except VPN status, which stays out of git with the device state. Its report goes to
+`.snapshot/last-asked-report.json`, not `last-report.json`.
 The next full snapshot removes that file again (`retired_files`) unless the command was added to
 the device's profile, so asked output never goes stale in the repo.
 
 ## Report to the user, in this order
 
 1. **Failures first**, with the likely fix. A FortiGate refused for paging or VDOMs is a failure
-   with a one-line fix the user makes; say it plainly. Then `api_failures` (an FMC or FortiGate
-   API read that failed), each with its fix.
+   with a one-line fix the user makes; say it plainly. Then `api_failures` (an FMC, Check Point management server or
+   FortiGate API read that failed), each with its fix.
 2. **Reboots.**
 3. **What changed, per device**, from `git -C <repo> diff HEAD~1 HEAD -- <site>/<device>/`, in
    network terms, quoting the key lines.
@@ -96,6 +98,8 @@ the device's profile, so asked output never goes stale in the repo.
    `removed` for the deleted ones), and give its `warning` in plain words.
 6. **Coverage**: rejected commands per device type (with the account's privilege level), commands
    with no data, and anything `references/coverage.md` says this run could not see. Short.
+   For a Check Point gateway always say that the security policy is not in the snapshot: it lives
+   on the management server. Its VPN settings are, when `checkpoint_mgmt:` lists that server.
 
 Field-by-field detail, the first-snapshot and first-run-after-upgrade cases, and how to answer
 "where is host X": [references/reading-results.md](references/reading-results.md).

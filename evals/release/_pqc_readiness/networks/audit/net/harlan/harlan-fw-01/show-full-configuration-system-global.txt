@@ -1,0 +1,18 @@
+config system global
+    set admin-https-redirect enable
+    set admin-https-ssl-versions tlsv1-2 tlsv1-3
+    set admin-lockout-duration 60
+    set admin-lockout-threshold 3
+    set admin-port 80
+    set admin-server-cert "Fortinet_GUI_Server"
+    set admin-sport 443
+    set admin-ssh-grace-time 120
+    set admin-ssh-password enable
+    set admin-ssh-port 22
+    set admin-telnet disable
+    set admintimeout 10
+    set hostname "harlan-fw-01"
+    set ssl-static-key-ciphers enable
+    set strong-crypto enable
+    set timezone "America/Los_Angeles"
+end

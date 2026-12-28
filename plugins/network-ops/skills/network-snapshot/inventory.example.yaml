@@ -16,6 +16,10 @@
 #   fmc: (next to devices:) lists Firewall Management Centers whose FTD versions are read:
 # fmc:
 #   - {name: hq-fmc, host: fmc.example.net, site: hq, username: svc-netops-ro, credential: fmc-ro}
+#   checkpoint_mgmt: (next to devices:) lists the Check Point management servers whose gateways' VPN settings are read
+#   (network-setup adds one for you):
+# checkpoint_mgmt:
+#   - {name: cp-mgmt, host: cp-mgmt.example.net, username: netops-api-ro}
 defaults:
   username: claude-ro          # a read-only account (network-setup/references/accounts.md)
   device_type: cisco_ios

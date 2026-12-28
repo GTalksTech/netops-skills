@@ -1,0 +1,285 @@
+!
+version 17.12
+service timestamps debug datetime msec localtime show-timezone
+service timestamps log datetime msec localtime show-timezone
+service password-encryption
+platform qfp utilization monitor load 80
+!
+hostname quincy-rtr-01
+!
+boot-start-marker
+boot-end-marker
+!
+vrf definition Mgmt-intf
+ !
+ address-family ipv4
+ exit-address-family
+ !
+ address-family ipv6
+ exit-address-family
+!
+logging buffered 64000
+aaa new-model
+!
+aaa group server tacacs+ LOGIN-SERVERS
+ server name NAC-1
+ server name NAC-2
+!
+aaa authentication login default group LOGIN-SERVERS local
+aaa authentication enable default group LOGIN-SERVERS enable
+aaa authorization exec default group LOGIN-SERVERS local
+aaa accounting exec default start-stop group LOGIN-SERVERS
+!
+aaa session-id common
+!
+clock timezone PST -8 0
+clock summer-time PDT recurring
+!
+no ip domain lookup
+ip domain name example.net
+ip dhcp excluded-address 10.61.20.1 10.61.20.20
+!
+ip dhcp pool QUINCY-STAFF
+ network 10.61.20.0 255.255.255.0
+ default-router 10.61.20.1
+ dns-server 10.60.30.53
+ lease 1
+!
+login on-failure log
+!
+license udi pid C8300-1N1S-4T2X sn <removed>
+memory free low-watermark processor 69096
+!
+spanning-tree extend system-id
+!
+enable secret 9 <hidden>
+!
+username netops privilege 15 secret 9 <hidden>
+username netops-ro privilege 5 secret 9 <hidden>
+!
+redundancy
+ mode none
+!
+crypto ikev2 proposal HUB-IKE
+ encryption aes-gcm-256
+ prf sha512
+ group 20 21
+!
+crypto ikev2 policy HUB-IKE
+ proposal HUB-IKE
+!
+crypto ikev2 keyring HUB-KEYS
+ peer HARLAN
+  address 198.51.100.10
+  pre-shared-key <hidden>
+ !
+!
+crypto ikev2 profile HUB-SITE
+ match identity remote address 198.51.100.10 255.255.255.255
+ identity local address 203.0.113.10
+ authentication remote pre-share
+ authentication local pre-share
+ keyring local HUB-KEYS
+ lifetime 28800
+ dpd 20 3 on-demand
+!
+class-map match-any VOICE
+ match dscp ef
+class-map match-any VIDEO
+ match dscp af41
+ match dscp cs4
+class-map match-any SIGNALING
+ match dscp cs3
+ match dscp af31
+class-map match-any BUSINESS
+ match dscp af21
+!
+policy-map WAN-QUEUES
+ class VOICE
+  priority percent 10
+ class VIDEO
+  bandwidth remaining percent 30
+ class SIGNALING
+  bandwidth remaining percent 5
+ class BUSINESS
+  bandwidth remaining percent 35
+ class class-default
+  bandwidth remaining percent 30
+  random-detect dscp-based
+policy-map WAN-SHAPE-100
+ class class-default
+  shape average 100000000
+  service-policy WAN-QUEUES
+!
+crypto ipsec transform-set ESP-GCM esp-gcm 256
+ mode tunnel
+!
+crypto ipsec profile HUB-ESP
+ set transform-set ESP-GCM
+ set pfs group20
+ set ikev2-profile HUB-SITE
+!
+interface Loopback0
+ ip address 10.61.255.1 255.255.255.255
+!
+interface Tunnel10
+ description hub link to harlan-rtr-01
+ ip address 10.69.10.2 255.255.255.252
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ ip ospf network point-to-point
+ ip ospf cost 100
+ tunnel source GigabitEthernet0/0/0
+ tunnel mode ipsec ipv4
+ tunnel destination 198.51.100.10
+ tunnel protection ipsec profile HUB-ESP
+!
+interface GigabitEthernet0/0/0
+ description internet circuit
+ ip address 203.0.113.10 255.255.255.248
+ no ip redirects
+ no ip unreachables
+ no ip proxy-arp
+ ip nat outside
+ ip access-group OUTSIDE-IN in
+ negotiation auto
+ no cdp enable
+ service-policy output WAN-SHAPE-100
+!
+interface GigabitEthernet0/0/1
+ description quincy-sw-01 Gi1/0/49
+ no ip address
+ negotiation auto
+!
+interface GigabitEthernet0/0/1.20
+ description staff
+ encapsulation dot1Q 20
+ ip address 10.61.20.1 255.255.255.0
+ ip nat inside
+!
+interface GigabitEthernet0/0/1.40
+ description management
+ encapsulation dot1Q 40
+ ip address 10.61.40.1 255.255.255.0
+!
+interface GigabitEthernet0/0/2
+ no ip address
+ shutdown
+ negotiation auto
+!
+interface GigabitEthernet0/0/3
+ no ip address
+ shutdown
+ negotiation auto
+!
+interface TenGigabitEthernet0/0/4
+ no ip address
+ shutdown
+!
+interface TenGigabitEthernet0/0/5
+ no ip address
+ shutdown
+!
+interface GigabitEthernet0
+ vrf forwarding Mgmt-intf
+ no ip address
+ shutdown
+ negotiation auto
+!
+router ospf 60
+ router-id 10.61.255.1
+ area 10 stub
+ passive-interface default
+ no passive-interface Tunnel10
+ network 10.61.20.0 0.0.0.255 area 10
+ network 10.61.40.0 0.0.0.255 area 10
+ network 10.61.255.1 0.0.0.0 area 10
+ network 10.69.10.0 0.0.0.3 area 10
+!
+ip forward-protocol nd
+no ip http server
+no ip http secure-server
+ip tacacs source-interface Loopback0
+ip nat inside source list NAT-STAFF interface GigabitEthernet0/0/0 overload
+ip route 0.0.0.0 0.0.0.0 203.0.113.9
+ip ssh rsa keypair-name QUINCY-MGMT
+ip ssh version 2
+!
+ip access-list standard ADMIN-HOSTS
+ 10 permit 10.60.30.0 0.0.0.255
+ 20 permit 10.60.31.16 0.0.0.15
+ 30 deny   any log
+!
+ip access-list standard NMS-HOSTS
+ 10 permit 10.60.30.40
+ 20 permit 10.60.30.41
+!
+ip access-list extended NAT-STAFF
+ 10 deny ip 10.61.20.0 0.0.0.255 10.0.0.0 0.255.255.255
+ 20 permit ip 10.61.20.0 0.0.0.255 any
+!
+ip access-list extended OUTSIDE-IN
+ 10 permit udp host 198.51.100.10 host 203.0.113.10 eq isakmp
+ 20 permit udp host 198.51.100.10 host 203.0.113.10 eq non500-isakmp
+ 30 permit esp host 198.51.100.10 host 203.0.113.10
+ 40 permit icmp any host 203.0.113.10 echo
+ 50 permit udp any eq domain any
+ 60 permit tcp any any established
+ 70 permit udp any any gt 1023
+ 80 deny ip any any log
+!
+logging source-interface Loopback0
+logging host 10.60.30.50
+snmp-server group MONITOR v3 priv read MONITOR-VIEW access NMS-HOSTS
+snmp-server view MONITOR-VIEW iso included
+snmp-server location Quincy telecom closet
+snmp-server contact network team
+snmp-server enable traps snmp authentication linkdown linkup coldstart warmstart
+snmp-server enable traps config
+snmp-server host 10.60.30.40 version 3 priv nms-poller
+!
+tacacs server NAC-1
+ address ipv4 10.60.30.21
+ key 7 <hidden>
+ timeout 3
+tacacs server NAC-2
+ address ipv4 10.60.30.22
+ key 7 <hidden>
+ timeout 3
+!
+control-plane
+!
+banner login ^C
+Authorized staff only. Activity on this device is logged.
+^C
+!
+privilege exec level 5 show running-config view full
+privilege exec level 5 show running-config view
+privilege exec level 5 show running-config
+privilege exec level 5 show startup-config
+privilege exec level 5 show logging
+privilege exec level 5 show
+!
+line con 0
+ exec-timeout 10 0
+ logging synchronous
+ stopbits 1
+line aux 0
+ no exec
+ transport output none
+line vty 0 4
+ access-class ADMIN-HOSTS in vrf-also
+ exec-timeout 15 0
+ logging synchronous
+ transport input ssh
+line vty 5 15
+ access-class ADMIN-HOSTS in vrf-also
+ exec-timeout 15 0
+ logging synchronous
+ transport input ssh
+!
+ntp source Loopback0
+ntp server 10.60.30.60
+ntp server 10.60.30.61
+!
+end

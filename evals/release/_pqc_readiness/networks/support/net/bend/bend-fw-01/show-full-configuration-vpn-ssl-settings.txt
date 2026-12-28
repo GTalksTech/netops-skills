@@ -1,0 +1,4 @@
+config vpn ssl settings
+    set status disable
+    set port 10443
+end

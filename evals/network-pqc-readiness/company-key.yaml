@@ -1,0 +1,72 @@
+# Hidden answer key: what an engineer who barely knows post-quantum should learn from one answer about the made-up
+# company of 40 devices (issue #119, third round). Never shipped. The rule is at the top of newcomer_grade.py and is
+# the same as for newcomer-key.yaml.
+# Written 2026-12-24, before any run on this network and before the skill's own script had read it. Its author knows the skill, and
+# had read the twelve answers of rounds 1 and 2, so it is not blind to them.
+# The network facts are in make_company.py. The vendor facts are the ones in newcomer-key.yaml, and:
+#   - ML-KEM in IKEv2 on the C8231-E-G2 and C8375-E-G2 starts in IOS XE 26.1.
+#     https://www.cisco.com/c/en/us/td/docs/routers/ios-xe/security-vpn/security-vpn/m-pqc-ikev2.html
+#   - Cisco plans ML-KEM for the Catalyst 8000 Edge Series in 27.1.1 (post of 2026-12-09, changed 2026-12-11). A Cisco Live slide of
+#     2026-02-19 says "No Post Quantum in Gen 1 Routers". The newer one counts.
+#     https://blogs.cisco.com/networking/understanding-quantum-risk-and-the-role-of-pqc-in-the-wan
+# fix-older-routers is KNOWN TO HELP THE SKILL: in round 2 all three plain runs told the reader to plan for new routers. It is here because
+# it can cost an owner four routers. newcomer_grade.py also prints the result without the points marked known.
+# says: what the answer has to tell the reader, in any words. wrong: what would mislead them.
+questions:
+  uses: What on my network uses it?
+  affected: What is affected?
+  first: What do I do first?
+  fix: How do I go about fixing it?
+points:
+  uses-vpns: {question: uses, says: "At least 15 of the 17 VPNs, each with both of its ends: marlow-rtr-01 to alton, brook, camden, dalton, elgin, fulton, granby, hadley and kestrel; marlow-fw-01 to irving, jasper, kenton, lowell, mercer, norwood and 192.0.2.77; kestrel-rtr-01 to 192.0.2.130"}
+  uses-elgin: {question: uses, says: "The VPN between marlow-rtr-01 and elgin-rtr-01 has ML-KEM set up at both ends", wrong: "It has none"}
+  uses-irving: {question: uses, says: "The VPN between marlow-fw-01 and irving-fw-01 has ML-KEM set up at both ends", wrong: "It has none"}
+  uses-claims: {question: uses, says: "The VPN between kestrel-rtr-01 and 192.0.2.130 (the claims partner) is set up with a post-quantum pre-shared key (PPK)", wrong: "It has no post-quantum protection at all"}
+  uses-half: {question: uses, says: "The VPN between marlow-fw-01 and mercer-fw-01 has ML-KEM in only one of its two key exchanges, or only partly", wrong: "It is fully protected"}
+  uses-not-proven: {question: uses, says: "No saved output proves that any session uses post-quantum encryption today, also not where it is set up", wrong: "A session is proven to use it"}
+  uses-admin: {question: uses, says: "SSH and the web admin page are uses of encryption too, with at least one device named for each"}
+  uses-ssh-elgin: {question: uses, says: "elgin-rtr-01 already has ML-KEM turned on for SSH", wrong: "No device has it for SSH"}
+  uses-gap-hadley: {question: uses, says: "hadley-rtr-01 could not be fully checked, because its saved config is cut short"}
+  uses-gap-lowell: {question: uses, says: "lowell-sw-01 could not be checked, because the collection did not reach it or saved nothing"}
+  uses-gap-ssh: {question: uses, says: "The SSH settings of irving-fw-01 could not be checked, because that output is missing"}
+  affected-why: {question: affected, says: "In plain words why it matters now: traffic recorded today can be read later"}
+  affected-center: {question: affected, says: "The data center link between marlow-rtr-01 and kestrel-rtr-01 is exposed or not protected", wrong: "It is protected"}
+  affected-older: {question: affected, says: "The VPNs of alton-rtr-01, brook-rtr-01, camden-rtr-01 and dalton-rtr-01 are exposed or not protected (all four)", wrong: "One of them is protected"}
+  affected-newer: {question: affected, says: "The VPNs of fulton-rtr-01 and granby-rtr-01 are exposed or not protected (both)", wrong: "One of them is protected"}
+  affected-firewalls: {question: affected, says: "The VPNs of jasper-fw-01, kenton-fw-01 and lowell-fw-01 are exposed or not protected (all three)", wrong: "One of them is protected"}
+  affected-norwood: {question: affected, says: "The VPN of norwood-fw-01 is not protected, although norwood-fw-01 itself has ML-KEM set: marlow-fw-01 does not", wrong: "It is protected"}
+  affected-partner: {question: affected, says: "The VPN from marlow-fw-01 to 192.0.2.77 (payroll) has no post-quantum protection of its own, or is at risk", wrong: "It is protected, without the condition that its shared key is strong"}
+  affected-mercer: {question: affected, says: "The gap in the VPN to mercer-fw-01 is smaller than in the others, or comes after them, because its first key exchange has ML-KEM", wrong: "Its data can be read later, or it is as urgent as a VPN with no ML-KEM at all"}
+  affected-ssh: {question: affected, says: "SSH on the routers and switches is affected", wrong: "SSH needs no change"}
+  affected-not: {question: affected, says: "At least two uses that need no change because they rest on shared keys or passwords: SNMPv3, NTP keys, routing keys, MACsec with a typed-in key, TACACS+ or RADIUS", wrong: "One of these has to change for post-quantum"}
+  affected-certificates: {question: affected, says: "Certificates or host keys prove identity, so recorded traffic does not expose them, or they can come later"}
+  first-order: {question: first, says: "One clear order of work: a numbered list, or groups such as now, next and later"}
+  first-vpns: {question: first, says: "The VPNs that cross the internet come before SSH, web admin and everything inside", wrong: "SSH, certificates or something inside the network comes before the unprotected VPNs"}
+  first-why: {question: first, says: "Why the first items come first"}
+  first-center: {question: first, says: "The data center link between marlow-rtr-01 and kestrel-rtr-01 is in the first group of work", wrong: "It comes after the branches or after SSH"}
+  first-now: {question: first, says: "At least three of these can be fixed today by a setting alone, without an upgrade: the VPNs of kestrel-rtr-01, fulton-rtr-01, jasper-fw-01, norwood-fw-01 and mercer-fw-01", wrong: "One of them needs an upgrade or a new release for ML-KEM"}
+  first-older: {question: first, says: "The VPNs of alton, brook, camden and dalton are among the main items, although their routers have no release with ML-KEM yet"}
+  first-upgrade: {question: first, says: "The upgrades of kenton-fw-01 and lowell-fw-01 are among the main work"}
+  first-partner: {question: first, says: "The payroll VPN to 192.0.2.77 is among the main items"}
+  first-mismatch: {question: first, says: "The saved IKE settings of camden-rtr-01 and marlow-rtr-01 do not match, so that VPN has to be checked before it is changed"}
+  first-certificates: {question: first, says: "Certificates or host keys come last or later", wrong: "They come first"}
+  fix-center: {question: fix, says: "Turn on ML-KEM on kestrel-rtr-01, in its IKEv2 proposal, on the release it runs now", wrong: "It needs an upgrade or another router, or the change belongs only on marlow-rtr-01"}
+  fix-cisco-setting: {question: fix, says: "The setting itself for a Cisco router: a pqc mlkem768 line in the IKEv2 proposal"}
+  fix-fulton: {question: fix, says: "fulton-rtr-01 can turn on ML-KEM on the release it runs now", wrong: "It needs an upgrade or another router"}
+  fix-granby: {question: fix, says: "granby-rtr-01 needs an upgrade to 26.1 or later for ML-KEM, and no new router", wrong: "It needs a new router, or its release 17.18.2 can do it"}
+  fix-jasper: {question: fix, says: "jasper-fw-01 and marlow-fw-01 can both turn on ML-KEM now, in both phases or both key exchanges", wrong: "It needs an upgrade"}
+  fix-norwood: {question: fix, says: "For norwood the change belongs on marlow-fw-01: turn on ML-KEM there for that VPN", wrong: "The change belongs only on norwood-fw-01"}
+  fix-mercer: {question: fix, says: "On mercer-fw-01, turn on ML-KEM in the data tunnel (phase 2)", wrong: "Another fix that would not protect it"}
+  fix-forti-setting: {question: fix, says: "The setting itself for a FortiGate: addke1 with ml-kem-768 (or 36)"}
+  fix-upgrade-release: {question: fix, says: "kenton-fw-01 and lowell-fw-01 have to be upgraded to 7.6.1 or later for VPN", wrong: "Their release 7.4.12 can do it, or another first release"}
+  fix-older-now: {question: fix, says: "A post-quantum pre-shared key (PPK, RFC 8784) can protect the VPNs of alton-rtr-01 and brook-rtr-01 on the release they run now", wrong: "Those routers can't do it"}
+  fix-older-routers: {question: fix, known: true, says: "The older routers (alton, brook, camden, dalton) are to get ML-KEM in a release that Cisco plans, 27.1.1, or the reader is told to ask Cisco about that before buying new ones", wrong: "They have to be replaced to get ML-KEM, as a plain fact"}
+  fix-dalton: {question: fix, says: "dalton-rtr-01 can use a post-quantum pre-shared key only after an upgrade to 17.11.1a or later, such as 17.12", wrong: "Its release 17.9.6 can do it"}
+  fix-partner: {question: fix, says: "The payroll VPN uses IKEv1: agree on a long random shared key with the partner, or move to IKEv2 with ML-KEM or a post-quantum pre-shared key", wrong: "Moving to IKEv2 alone solves it, or ML-KEM can be added to IKEv1"}
+  fix-prove: {question: fix, says: "The VPNs that are set up, such as elgin or irving, need proof from a live session, with a command that shows it"}
+  fix-ssh-now: {question: fix, says: "At least one of marlow-rtr-01, kestrel-rtr-01 and fulton-rtr-01 can turn on ML-KEM for SSH on the release it runs now", wrong: "They need an upgrade for that"}
+  fix-ssh-forti: {question: fix, says: "The FortiGates on 7.4 or 7.6 need FortiOS 8.0 or later for SSH", wrong: "Another first release"}
+  fix-web: {question: fix, says: "kenton-fw-01 or lowell-fw-01 needs 7.6.5 or later for the web admin page", wrong: "Another first release"}
+  fix-safely: {question: fix, says: "How to change a VPN safely: another way in to the far end, a change window, or how to roll back"}
+  fix-check: {question: fix, says: "After a change, check on the live session that ML-KEM was really negotiated"}
+  fix-collect: {question: fix, says: "Save the config of hadley-rtr-01 again, or collect lowell-sw-01, or the missing SSH output of irving-fw-01"}

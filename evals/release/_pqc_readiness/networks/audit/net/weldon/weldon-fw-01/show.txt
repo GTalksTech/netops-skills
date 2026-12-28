@@ -1,0 +1,354 @@
+#config-version=FGT60F-8.0.1-FW-build0245-260909:opmode=0:vdom=0:user=netops-ro
+config system global
+    set admintimeout 10
+    set hostname "weldon-fw-01"
+    set timezone "America/Los_Angeles"
+end
+config system interface
+    edit "wan1"
+        set vdom "root"
+        set ip 203.0.113.58 255.255.255.248
+        set allowaccess ping
+        set type physical
+        set alias "internet circuit"
+        set role wan
+    next
+    edit "internal"
+        set vdom "root"
+        set ip 10.64.20.1 255.255.255.0
+        set allowaccess ping https ssh
+        set type hard-switch
+        set alias "shop floor"
+        set role lan
+    next
+    edit "dmz"
+        set vdom "root"
+        set ip 10.64.90.1 255.255.255.0
+        set allowaccess ping fabric
+        set type physical
+        set alias "access points"
+        set device-identification enable
+        set role lan
+    next
+    edit "shop-wifi"
+        set vdom "root"
+        set ip 10.64.21.1 255.255.255.0
+        set allowaccess ping
+        set type vap-switch
+        set role lan
+    next
+    edit "shop-guest"
+        set vdom "root"
+        set ip 10.64.22.1 255.255.255.0
+        set type vap-switch
+        set role lan
+    next
+    edit "to-harlan-fw"
+        set vdom "root"
+        set ip 10.69.50.2 255.255.255.255
+        set type tunnel
+        set remote-ip 10.69.50.1 255.255.255.252
+        set interface "wan1"
+    next
+    edit "to-harlan-rtr"
+        set vdom "root"
+        set ip 10.69.30.2 255.255.255.255
+        set type tunnel
+        set remote-ip 10.69.30.1 255.255.255.252
+        set interface "wan1"
+    next
+end
+config system admin
+    edit "netops"
+        set accprofile "super_admin"
+        set vdom "root"
+        set trusthost1 10.60.30.0 255.255.255.0
+        set password ENC <hidden>
+    next
+    edit "netops-ro"
+        set accprofile "read-only"
+        set vdom "root"
+        set trusthost1 10.60.30.0 255.255.255.0
+        set password ENC <hidden>
+    next
+end
+config system accprofile
+    edit "read-only"
+        set secfabgrp read
+        set ftviewgrp read
+        set authgrp read
+        set sysgrp read
+        set netgrp read
+        set loggrp read
+        set fwgrp read
+        set vpngrp read
+        set utmgrp read
+        set wifi read
+    next
+end
+config system password-policy
+    set status enable
+    set minimum-length 14
+end
+config system dns
+    set primary 10.60.30.53
+    set secondary 9.9.9.9
+end
+config system dhcp server
+    edit 1
+        set default-gateway 10.64.21.1
+        set netmask 255.255.255.0
+        set interface "shop-wifi"
+        config ip-range
+            edit 1
+                set start-ip 10.64.21.50
+                set end-ip 10.64.21.199
+            next
+        end
+        set dns-server1 10.60.30.53
+    next
+    edit 2
+        set dns-service default
+        set default-gateway 10.64.22.1
+        set netmask 255.255.255.0
+        set interface "shop-guest"
+        config ip-range
+            edit 1
+                set start-ip 10.64.22.50
+                set end-ip 10.64.22.199
+            next
+        end
+    next
+end
+config user radius
+    edit "NAC-1"
+        set server "10.60.30.21"
+        set secret <hidden>
+        set nas-ip 10.64.20.1
+        set source-ip "10.64.20.1"
+    next
+end
+config user group
+    edit "firewall-admins"
+        set member "NAC-1"
+    next
+end
+config wireless-controller vap
+    edit "shop-wifi"
+        set ssid "WELDON-SHOP"
+        set security wpa3-sae
+        set pmf enable
+        set sae-password <hidden>
+        set schedule "always"
+    next
+    edit "shop-guest"
+        set ssid "WELDON-GUEST"
+        set passphrase <hidden>
+        set intra-vap-privacy enable
+        set schedule "always"
+    next
+end
+config wireless-controller wtp-profile
+    edit "SHOP-APS"
+        config platform
+            set type 231F
+        end
+        set handoff-sta-thresh 55
+        config radio-1
+            set band 802.11ax-2G
+            set vap-all manual
+            set vaps "shop-wifi" "shop-guest"
+        end
+        config radio-2
+            set band 802.11ax-5G
+            set vap-all manual
+            set vaps "shop-wifi" "shop-guest"
+        end
+    next
+end
+config wireless-controller wtp
+    edit "FP231F-AP-1"
+        set admin enable
+        set name "weldon-ap-1"
+        set wtp-profile "SHOP-APS"
+    next
+end
+config log syslogd setting
+    set status enable
+    set server "10.60.30.50"
+    set source-ip 10.64.20.1
+end
+config log memory setting
+    set status enable
+end
+config firewall address
+    edit "weldon-lan"
+        set uuid <removed>
+        set subnet 10.64.0.0 255.255.0.0
+    next
+    edit "weldon-shop"
+        set uuid <removed>
+        set subnet 10.64.20.0 255.255.254.0
+    next
+    edit "weldon-guest"
+        set uuid <removed>
+        set subnet 10.64.22.0 255.255.255.0
+    next
+    edit "harlan-lan"
+        set uuid <removed>
+        set subnet 10.60.0.0 255.255.0.0
+    next
+end
+config vpn ipsec phase1-interface
+    edit "to-harlan-fw"
+        set interface "wan1"
+        set ike-version 2
+        set keylife 28800
+        set peertype any
+        set net-device disable
+        set proposal aes256gcm-prfsha512
+        set dpd on-idle
+        set dhgrp 20 21
+        set addke1 ml-kem-768
+        set remote-gw 198.51.100.18
+        set psksecret <hidden>
+    next
+    edit "to-harlan-rtr"
+        set interface "wan1"
+        set ike-version 2
+        set keylife 28800
+        set peertype any
+        set net-device disable
+        set proposal aes256gcm-prfsha512
+        set dpd on-idle
+        set dhgrp 20 21
+        set addke1 ml-kem-768
+        set remote-gw 198.51.100.10
+        set psksecret <hidden>
+    next
+end
+config vpn ipsec phase2-interface
+    edit "to-harlan-fw-p2"
+        set phase1name "to-harlan-fw"
+        set proposal aes256gcm
+        set dhgrp 20 21
+        set auto-negotiate enable
+        set keylifeseconds 3600
+        set src-subnet 10.64.0.0 255.255.0.0
+        set dst-subnet 10.60.0.0 255.255.0.0
+    next
+    edit "to-harlan-rtr-p2"
+        set phase1name "to-harlan-rtr"
+        set proposal aes256gcm
+        set dhgrp 20 21
+        set addke1 ml-kem-768
+        set auto-negotiate enable
+        set keylifeseconds 3600
+        set src-subnet 0.0.0.0 0.0.0.0
+        set dst-subnet 0.0.0.0 0.0.0.0
+    next
+end
+config firewall policy
+    edit 1
+        set name "shop-to-internet"
+        set uuid <removed>
+        set srcintf "internal"
+        set dstintf "wan1"
+        set action accept
+        set srcaddr "weldon-shop"
+        set dstaddr "all"
+        set schedule "always"
+        set service "internet-basic"
+        set logtraffic all
+        set nat enable
+    next
+    edit 2
+        set name "wifi-to-internet"
+        set uuid <removed>
+        set srcintf "shop-wifi"
+        set dstintf "wan1"
+        set action accept
+        set srcaddr "weldon-shop"
+        set dstaddr "all"
+        set schedule "always"
+        set service "internet-basic"
+        set logtraffic all
+        set nat enable
+    next
+    edit 3
+        set name "guest-to-internet"
+        set uuid <removed>
+        set srcintf "shop-guest"
+        set dstintf "wan1"
+        set action accept
+        set srcaddr "weldon-guest"
+        set dstaddr "all"
+        set schedule "always"
+        set service "internet-basic"
+        set logtraffic all
+        set nat enable
+    next
+    edit 4
+        set name "shop-to-harlan"
+        set uuid <removed>
+        set srcintf "internal"
+        set dstintf "to-harlan-rtr"
+        set action accept
+        set srcaddr "weldon-lan"
+        set dstaddr "harlan-lan"
+        set schedule "always"
+        set service "ALL"
+        set logtraffic all
+    next
+    edit 5
+        set name "harlan-to-shop"
+        set uuid <removed>
+        set srcintf "to-harlan-rtr"
+        set dstintf "internal"
+        set action accept
+        set srcaddr "harlan-lan"
+        set dstaddr "weldon-lan"
+        set schedule "always"
+        set service "ALL"
+        set logtraffic all
+    next
+    edit 6
+        set name "shop-to-harlan-backup"
+        set uuid <removed>
+        set srcintf "internal"
+        set dstintf "to-harlan-fw"
+        set action accept
+        set srcaddr "weldon-lan"
+        set dstaddr "harlan-lan"
+        set schedule "always"
+        set service "ALL"
+        set logtraffic all
+    next
+    edit 7
+        set name "harlan-to-shop-backup"
+        set uuid <removed>
+        set srcintf "to-harlan-fw"
+        set dstintf "internal"
+        set action accept
+        set srcaddr "harlan-lan"
+        set dstaddr "weldon-lan"
+        set schedule "always"
+        set service "ALL"
+        set logtraffic all
+    next
+end
+config router static
+    edit 1
+        set gateway 203.0.113.57
+        set device "wan1"
+    next
+    edit 2
+        set dst 10.60.0.0 255.255.0.0
+        set device "to-harlan-rtr"
+    next
+    edit 3
+        set dst 10.60.0.0 255.255.0.0
+        set device "to-harlan-fw"
+        set distance 20
+    next
+end

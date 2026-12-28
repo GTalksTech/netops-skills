@@ -104,7 +104,7 @@ The device's own alarm logic is the authority. Report its state words; do not in
 ## 3. Redundancy state: HA pairs, stacks, vPC / MLAG / VSX / VLT, supervisors
 Only when the feature is in use (configured, or the snapshot shows it).
 - Firewall HA (FortiGate `get system ha status`, PAN-OS `show high-availability all`, ASA
-  `show failover`): healthy is one active, one passive/standby that is in sync. Peer missing,
+  `show failover`, Check Point `show cluster state`): healthy is one active, one passive/standby that is in sync. Peer missing,
   out of sync, or a failover in the last 24 h: **High**. Standalone by design: say so.
 - Stacks and virtual chassis (Cisco `show switch detail`, Junos `show virtual-chassis`, Huawei
   `display stack`, EXOS `show stacking`, ArubaOS-Switch `show vsf`): every member Ready/Prsnt,

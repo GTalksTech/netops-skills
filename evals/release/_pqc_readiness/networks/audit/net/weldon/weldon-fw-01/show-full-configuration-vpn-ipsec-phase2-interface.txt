@@ -1,0 +1,46 @@
+config vpn ipsec phase2-interface
+    edit "to-harlan-fw-p2"
+        set phase1name "to-harlan-fw"
+        set proposal aes256gcm
+        set pfs enable
+        set dhgrp 20 21
+        set addke1 none
+        set addke2 none
+        set addke3 none
+        set addke4 none
+        set addke5 none
+        set addke6 none
+        set addke7 none
+        set replay enable
+        set keepalive disable
+        set auto-negotiate enable
+        set keylife-type seconds
+        set keylifeseconds 3600
+        set src-addr-type subnet
+        set dst-addr-type subnet
+        set src-subnet 10.64.0.0 255.255.0.0
+        set dst-subnet 10.60.0.0 255.255.0.0
+    next
+    edit "to-harlan-rtr-p2"
+        set phase1name "to-harlan-rtr"
+        set proposal aes256gcm
+        set pfs enable
+        set dhgrp 20 21
+        set addke1 ml-kem-768
+        set addke2 none
+        set addke3 none
+        set addke4 none
+        set addke5 none
+        set addke6 none
+        set addke7 none
+        set replay enable
+        set keepalive disable
+        set auto-negotiate enable
+        set keylife-type seconds
+        set keylifeseconds 3600
+        set src-addr-type subnet
+        set dst-addr-type subnet
+        set src-subnet 0.0.0.0 0.0.0.0
+        set dst-subnet 0.0.0.0 0.0.0.0
+    next
+end

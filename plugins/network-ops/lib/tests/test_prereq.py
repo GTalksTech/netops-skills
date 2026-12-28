@@ -20,6 +20,7 @@ COMMANDS = [
     ("network-push", "network-push/scripts/push.py", ["preview", "sw1"], ["netmiko", "keyring", "pyyaml"]),
     ("network-diagram", "network-diagram/scripts/diagram.py", ["run"], ["pyyaml"]),
     ("network-vuln-scan", "network-vuln-scan/scripts/vulnscan.py", ["run", "--unattended"], ["pyyaml"]),
+    ("network-pqc-readiness", "network-pqc-readiness/scripts/readiness.py", ["run"], ["pyyaml"]),
     *(("network-setup", f"network-setup/scripts/{name}.py", [], ["netmiko", "keyring", "pyyaml"])
       for name in ("access", "discover", "inventory")),
 ]

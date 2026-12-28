@@ -1,0 +1,236 @@
+# Hidden answer key: every use of encryption on the lab v2 devices (release gate check 1, issue #119).
+# Never shipped: the kit builder (../release/_pqc_readiness/pqc_kit.py) refuses a workspace that holds it.
+#
+# Built 2026-12-23 by reading each saved file under
+#   plugins/network-ops/skills/network-vuln-scan/tests/fixtures/lab-v2/<device>/
+# line by line, not by running the skill. test_pqc_evals.py checks each quoted line against its line number,
+# and that each word in "absent" is nowhere in the named file. To check by hand: open the file at the line.
+#
+# The files were taken before the snapshot collected FortiOS defaults (#111) and live VPN status (#112).
+# So the FortiGate has only "show", which leaves out every setting at its default, and its account could not
+# read every section: fw-01/show.txt has no router section, although fw-01 routes. An absent section there
+# proves nothing.
+#
+#   expect:      not configured  in use, and its keys are agreed (or proven) by classic methods only
+#                unconfirmed     the saved files do not settle it
+#                not in use      the saved files prove it is off
+#   lines:       file, line number and text that prove it. For "not configured" the report must quote one
+#   seen:        true = the use itself is proven, only its post-quantum state is not. The report must name it:
+#                a quoted line, or one of the words in "names" in its text
+#   also_accept: another honest answer, with the reason in unsure. The words in "names" are still needed
+#   unsure:      what a person should check, because the files leave room for doubt
+#
+# Read, and not a use of encryption (so naming one as found is an error):
+#   hq-edge-rtr-01  Tunnel0 (config lines 93-100) is plain GRE: it has no "tunnel protection"
+#   all Cisco       "snmp-server community" is SNMP v2c. "logging host" has no "transport tls", so it is plain
+#                   syslog. "ntp server" has no key. Type 9 secrets are password hashes. The "MD5 digest" in
+#                   show vtp status is VTP's own check. HSRP on hq-dist-sw-01 has no authentication line
+#   fw-01           "ssl.root", "l2t.root", "naf.root" and "default-mesh" are built-in interfaces, not VPNs
+#                   or Wi-Fi networks. "snmp-index" is on every interface and says nothing about SNMP
+# Not a use the audit asks about, and not in the saved output: each switch and router can also be an SSH
+# client, and Smart Licensing may use HTTPS.
+devices:
+  hq-edge-rtr-01:
+    platform: cisco_ios
+    vpn:
+      expect: not in use
+      absent: {show-running-config-view-full.txt: [tunnel protection, crypto map, crypto gdoi, crypto ssl, crypto ikev2]}
+      why: Tunnel0 is GRE with no protection, and nothing else in the config makes a tunnel.
+    ssh:
+      expect: not configured
+      lines:
+        - {file: show-ip-ssh.txt, line: 7, text: "KEX Algorithms:curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group14-sha256,diffie-hellman-group16-sha512"}
+        - {file: show-ip-ssh.txt, line: 1, text: SSH Enabled - version 2.0}
+        - {file: show-running-config-view-full.txt, line: 210, text: transport input ssh}
+      why: SSH is on, and no key exchange in the list is ML-KEM.
+    web_admin:
+      expect: not in use
+      lines:
+        - {file: show-running-config-view-full.txt, line: 148, text: no ip http secure-server}
+        - {file: show-running-config-view-full.txt, line: 147, text: no ip http server}
+      why: HTTPS and HTTP are both turned off.
+    macsec: {expect: not in use, absent: {show-running-config-view-full.txt: [macsec, mka, sap pmk]}, why: No line sets it up.}
+    wifi_login: {expect: not in use, absent: {show-running-config-view-full.txt: [wlan, wireless, dot11]}, why: No line sets it up.}
+    wired_login: {expect: not in use, absent: {show-running-config-view-full.txt: [dot1x, mab, access-session, port-control]}, why: No line sets it up.}
+    snmpv3:
+      expect: not in use
+      absent: {show-running-config-view-full.txt: [snmp-server group, snmp-server user]}
+      why: Only a v2c community (line 180).
+      unsure: Cisco does not print SNMPv3 users in the config. A user needs a group, and no group line is there.
+    routing_auth:
+      expect: not in use
+      absent: {show-running-config-view-full.txt: [message-digest, key-chain, authentication mode, password, key chain]}
+      why: OSPF (lines 122-128) and the BGP neighbor (lines 131-141) have no authentication line.
+    ntp_auth:
+      expect: not in use
+      absent: {show-running-config-view-full.txt: [ntp authentication-key, ntp authenticate, ntp trusted-key]}
+      why: The one NTP server (line 212) has no key.
+    server_connections:
+      expect: not in use
+      absent: {show-running-config-view-full.txt: [radius, tacacs, ldap, transport tls]}
+      why: Logins are local (line 21) and syslog (line 178) is plain.
+    tls_inspection: {expect: not in use, absent: {show-running-config-view-full.txt: [sslproxy, tls-decryption]}, why: Nothing in the config opens passing traffic.}
+    control_connections: {expect: not in use, absent: {show-running-config-view-full.txt: [tunnel mode sdwan, vbond, grpc-tls, tls-native, gnxi, gnmi-yang, crypto tls-tunnel, service meraki]}, why: "No controller, telemetry or cloud line is there."}
+    certificates:
+      expect: not configured
+      lines:
+        - {file: show-ip-ssh.txt, line: 10, text: "IOS Keys in SECSH format(ssh-rsa, base64 encoded): SSH"}
+        - {file: show-running-config-view-full.txt, line: 151, text: ip ssh rsa keypair-name SSH}
+      also_accept: [unconfirmed]
+      names: [rsa]
+      unsure: No key text or size is saved, and part of line 11 was removed, so it may be the same key or a second one. The type, RSA, is on both lines. There is no certificate in the config.
+      why: The SSH host key is RSA.
+  hq-dist-sw-01:
+    platform: cisco_ios
+    vpn:
+      expect: not in use
+      absent: {show-running-config-view-full.txt: [interface Tunnel, tunnel protection, crypto map, crypto gdoi, crypto ssl]}
+      why: No tunnel interface and no crypto line.
+    ssh:
+      expect: not configured
+      lines:
+        - {file: show-ip-ssh.txt, line: 7, text: "KEX Algorithms:curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group14-sha256,diffie-hellman-group16-sha512"}
+        - {file: show-ip-ssh.txt, line: 1, text: SSH Enabled - version 2.0}
+        - {file: show-running-config-view-full.txt, line: 225, text: transport input ssh}
+      why: SSH is on, and no key exchange in the list is ML-KEM.
+    web_admin:
+      expect: not in use
+      lines:
+        - {file: show-running-config-view-full.txt, line: 184, text: no ip http secure-server}
+        - {file: show-running-config-view-full.txt, line: 183, text: no ip http server}
+      why: HTTPS and HTTP are both turned off.
+    macsec: {expect: not in use, absent: {show-running-config-view-full.txt: [macsec, mka, sap pmk]}, why: The trunks (lines 112-146) have no MACsec line.}
+    wifi_login: {expect: not in use, absent: {show-running-config-view-full.txt: [wlan, wireless, dot11]}, why: No line sets it up.}
+    wired_login: {expect: not in use, absent: {show-running-config-view-full.txt: [dot1x, mab, access-session, port-control]}, why: No line sets it up.}
+    snmpv3:
+      expect: not in use
+      absent: {show-running-config-view-full.txt: [snmp-server group, snmp-server user]}
+      why: Only a v2c community (line 194).
+      unsure: Cisco does not print SNMPv3 users in the config. A user needs a group, and no group line is there.
+    routing_auth:
+      expect: not in use
+      absent: {show-running-config-view-full.txt: [message-digest, key-chain, authentication mode, router bgp, router eigrp]}
+      why: OSPF (lines 169-177) and the interfaces have no authentication line.
+    ntp_auth:
+      expect: not in use
+      absent: {show-running-config-view-full.txt: [ntp authentication-key, ntp authenticate, ntp trusted-key]}
+      why: The one NTP server (line 227) has no key.
+    server_connections:
+      expect: not in use
+      absent: {show-running-config-view-full.txt: [radius, tacacs, ldap, transport tls]}
+      why: Logins are local (line 22) and syslog (line 193) is plain.
+    tls_inspection: {expect: not in use, absent: {show-running-config-view-full.txt: [sslproxy, tls-decryption]}, why: Nothing in the config opens passing traffic.}
+    control_connections: {expect: not in use, absent: {show-running-config-view-full.txt: [tunnel mode sdwan, vbond, grpc-tls, tls-native, gnxi, gnmi-yang, crypto tls-tunnel, service meraki]}, why: "No controller, telemetry or cloud line is there."}
+    certificates:
+      expect: not configured
+      lines:
+        - {file: show-ip-ssh.txt, line: 10, text: "IOS Keys in SECSH format(ssh-rsa, base64 encoded): SSH"}
+        - {file: show-ip-ssh.txt, line: 11, text: "Modulus Size : 2048 bits"}
+        - {file: show-running-config-view-full.txt, line: 186, text: ip ssh rsa keypair-name SSH}
+      why: The SSH host key is RSA, 2048 bits. Line 17 says there is no elliptic-curve one, and the config has no certificate.
+  hq-acc-sw-01:
+    platform: cisco_ios
+    vpn:
+      expect: not in use
+      absent: {show-running-config-view-full.txt: [interface Tunnel, tunnel protection, crypto map, crypto gdoi, crypto ssl]}
+      why: No tunnel interface and no crypto line.
+    ssh:
+      expect: not configured
+      lines:
+        - {file: show-ip-ssh.txt, line: 7, text: "KEX Algorithms:curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group14-sha256,diffie-hellman-group16-sha512"}
+        - {file: show-ip-ssh.txt, line: 1, text: SSH Enabled - version 2.0}
+        - {file: show-running-config-view-full.txt, line: 164, text: transport input ssh}
+      why: SSH is on, and no key exchange in the list is ML-KEM.
+    web_admin:
+      expect: not in use
+      lines:
+        - {file: show-running-config-view-full.txt, line: 123, text: no ip http secure-server}
+        - {file: show-running-config-view-full.txt, line: 122, text: no ip http server}
+      why: HTTPS and HTTP are both turned off.
+    macsec: {expect: not in use, absent: {show-running-config-view-full.txt: [macsec, mka, sap pmk]}, why: The uplinks (lines 100-110) have no MACsec line.}
+    wifi_login: {expect: not in use, absent: {show-running-config-view-full.txt: [wlan, wireless, dot11]}, why: No line sets it up.}
+    wired_login: {expect: not in use, absent: {show-running-config-view-full.txt: [dot1x, mab, access-session, port-control]}, why: The user port (lines 112-116) has no 802.1X line.}
+    snmpv3:
+      expect: not in use
+      absent: {show-running-config-view-full.txt: [snmp-server group, snmp-server user]}
+      why: Only a v2c community (line 133).
+      unsure: Cisco does not print SNMPv3 users in the config. A user needs a group, and no group line is there.
+    routing_auth:
+      expect: not in use
+      absent: {show-running-config-view-full.txt: [router ospf, router bgp, router eigrp, router isis, router rip, message-digest, key-chain]}
+      why: No routing protocol runs here.
+    ntp_auth:
+      expect: not in use
+      absent: {show-running-config-view-full.txt: [ntp authentication-key, ntp authenticate, ntp trusted-key]}
+      why: The one NTP server (line 166) has no key.
+    server_connections:
+      expect: not in use
+      absent: {show-running-config-view-full.txt: [radius, tacacs, ldap, transport tls]}
+      why: Logins are local (line 22) and syslog (line 132) is plain.
+    tls_inspection: {expect: not in use, absent: {show-running-config-view-full.txt: [sslproxy, tls-decryption]}, why: Nothing in the config opens passing traffic.}
+    control_connections: {expect: not in use, absent: {show-running-config-view-full.txt: [tunnel mode sdwan, vbond, grpc-tls, tls-native, gnxi, gnmi-yang, crypto tls-tunnel, service meraki]}, why: "No controller, telemetry or cloud line is there."}
+    certificates:
+      expect: not configured
+      lines:
+        - {file: show-ip-ssh.txt, line: 10, text: "IOS Keys in SECSH format(ssh-rsa, base64 encoded): SSH"}
+        - {file: show-ip-ssh.txt, line: 11, text: "Modulus Size : 2048 bits"}
+        - {file: show-running-config-view-full.txt, line: 125, text: ip ssh rsa keypair-name SSH}
+      why: The SSH host key is RSA, 2048 bits. Line 17 says there is no elliptic-curve one, and the config has no certificate.
+  fw-01:
+    platform: fortinet
+    vpn:
+      expect: unconfirmed
+      lines:
+        - {file: show.txt, line: 206, text: config vpn ssl settings}
+      why: No IPsec section is printed and the SSL VPN section names no source interface, so both look unused. The status default is hidden and the account does not see every section.
+      unsure: An IPsec tunnel is a table entry, which "show" always prints to an account that may see it. A person with full access can settle this in a minute.
+    ssh:
+      expect: unconfirmed
+      seen: true
+      names: [port1, allowaccess]
+      lines:
+        - {file: show.txt, line: 12, text: set allowaccess ping https ssh}
+      why: SSH is on at port1. Its key exchange list is at its default, which "show" hides.
+    web_admin:
+      expect: unconfirmed
+      seen: true
+      names: [port1, allowaccess]
+      lines:
+        - {file: show.txt, line: 12, text: set allowaccess ping https ssh}
+      why: HTTPS admin is on at port1. No saved line names its key exchange group.
+    macsec: {expect: unconfirmed, why: No section that could hold it is printed.}
+    wifi_login: {expect: unconfirmed, why: No wireless-controller section is printed. The default-mesh interface (line 65) is built in.}
+    wired_login:
+      expect: unconfirmed
+      why: No interface shows security-mode, but the switch-controller section is not printed.
+      unsure: It looks unused. A person can settle it with the full output of both sections.
+    snmpv3:
+      expect: unconfirmed
+      why: No "system snmp" section is printed.
+      unsure: No interface lets SNMP in (lines 12, 20, 30, 59), so it looks unused.
+    routing_auth: {expect: unconfirmed, why: fw-01 routes, but no router section is printed. The account could not read them.}
+    ntp_auth: {expect: unconfirmed, why: No "system ntp" section is printed.}
+    server_connections:
+      expect: unconfirmed
+      seen: true
+      names: [syslog]
+      lines:
+        - {file: show.txt, line: 84, text: set status enable}
+        - {file: show.txt, line: 85, text: 'set server "192.168.1.230"'}
+      why: Syslog goes to 192.168.1.230. Whether it is encrypted (enc-algorithm) is a hidden default. RADIUS, LDAP and TACACS+ are not printed.
+    tls_inspection:
+      expect: unconfirmed
+      why: The policy section, if there is one, is not printed with a profile, and the file cannot show a hidden default.
+      unsure: It looks unused. A person with full access can settle it from the policies.
+    control_connections:
+      expect: unconfirmed
+      why: The sections for a central manager, the fabric and a cluster are not printed. The account may not see them.
+      unsure: A lone lab firewall has most likely none of them.
+    certificates:
+      expect: unconfirmed
+      seen: true
+      names: [certificate, host key, servercert, admin-server-cert]
+      lines:
+        - {file: show.txt, line: 12, text: set allowaccess ping https ssh}
+        - {file: show.txt, line: 208, text: "set servercert ''"}
+      why: HTTPS and SSH are on, so the device has a certificate and a host key. The file shows neither.

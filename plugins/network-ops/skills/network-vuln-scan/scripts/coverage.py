@@ -26,7 +26,7 @@ import yaml
 import advisories
 import modelcalls
 import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
-from snapshotfiles import READ_VERBS, check_command, slug  # network-snapshot's read-only rule; its file names
+from snapshotfiles import READ_VERBS, check_command, ran_later, slug  # network-snapshot's read-only rule; its file names
 
 HERE = Path(__file__).resolve().parent
 SETTINGS = HERE.parent / "settings"
@@ -80,7 +80,7 @@ def refused_commands(repo):
         asked = json.loads((Path(repo) / ".snapshot" / ASKED_REPORT).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         asked = {}
-    newer = isinstance(asked, dict) and str(asked.get("taken") or "") > str(snap.get("taken") or "")
+    newer = isinstance(asked, dict) and ran_later(asked, snap)
     ran = {n: {s.get("command") for s in v} for n, v in (asked.get("saved") or {}).items()} if newer else {}
     return {n: [c for c in cmds if c not in ran.get(n, ())] for n, cmds in (snap.get("unsupported_commands") or {}).items()}
 

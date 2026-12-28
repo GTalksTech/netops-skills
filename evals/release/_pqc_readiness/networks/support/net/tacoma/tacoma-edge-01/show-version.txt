@@ -1,0 +1,10 @@
+Cisco IOS XE Software, Version 26.01.02
+Cisco IOS Software [IOSXE], IOS-XE Software, Version 26.01.02, RELEASE SOFTWARE (fc1)
+Technical Support: http://www.cisco.com/techsupport
+Compiled Wed 15-Jul-26 09:03 by mcpre
+
+cisco C8300-1N1S-4T2X (1RU) processor with 1795999K/6147K bytes of memory.
+Processor board ID <removed>
+Router operating mode: Autonomous
+4 Gigabit Ethernet interfaces
+Configuration register is 0x2102

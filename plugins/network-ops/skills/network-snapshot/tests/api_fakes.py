@@ -126,3 +126,49 @@ class Creds:
             raise credentials.CredentialError(f"no password found for '{name}': tried environment variable "
                                               f"{credentials.env_name(name)} (not set)")
         return self.secrets[name]
+
+
+# fixtures/checkpoint-api/recorded.json: RECORDED from the lab's Check Point R82.10, 2026-12-24 (the file says what was replaced)
+CP_SECRET, CP_SID = "s3cr3t-cp-pass", "test-session-id"
+CP_ENTRY = {"name": "cp-mgmt", "host": "cp-mgmt.example.net", "site": "hq", "username": "netops-api-ro", "credential": "cp-ro"}
+
+
+def cp_objects():
+    """The recorded objects, a fresh copy to change: {gateways, peers, meshed, star, remote access}."""
+    saved = load(FIX / "checkpoint-api" / "recorded.json")
+    return {**{k: saved[k] for k in ("gateways", "peers", "meshed")}, "star": [], "remote access": []}
+
+
+class FakeCheckPoint:
+    """A Check Point management server serving objects by command; records every request. fail: {command: (status, code)}.
+    whole: what one gateway's own object says on top of the list."""
+    LISTS = {"show-gateways-and-servers": "gateways", "show-interoperable-devices": "peers", "show-vpn-communities-meshed": "meshed",
+             "show-vpn-communities-star": "star", "show-vpn-communities-remote-access": "remote access"}
+
+    def __init__(self, objects=None, fail=None, short_lists=False, whole=None):
+        self.objects, self.fail, self.short_lists, self.requests = objects or cp_objects(), fail or {}, short_lists, []
+        self.whole = whole or {}
+
+    def __call__(self, method, url, headers, context, data=None):
+        assert method == "POST" and url.startswith("https://cp-mgmt.example.net/web_api/")
+        command, ask = url.rsplit("/", 1)[1], json.loads(data)
+        self.requests.append((command, ask, dict(headers)))
+        if command in self.fail:
+            status, code = self.fail[command]
+            return status, {}, json.dumps({"code": code, "message": f"about {CP_SECRET}"}).encode()
+        if command == "login":
+            assert ask["password"] == CP_SECRET and "X-chkp-sid" not in headers
+            return 200, {}, json.dumps({"sid": CP_SID, "read-only": ask["read-only"], "api-server-version": "2.0.1"}).encode()
+        assert headers["X-chkp-sid"] == CP_SID
+        if command == "logout":
+            return 200, {}, b'{"message": "OK"}'
+        if command in ("show-vpn-community-meshed", "show-vpn-community-star"):
+            return 200, {}, json.dumps(next(c for k in ("meshed", "star") for c in self.objects[k] if c["uid"] == ask["uid"])).encode()
+        if command in ("show-simple-gateway", "show-simple-cluster"):
+            return 200, {}, json.dumps({**next(g for g in self.objects["gateways"] if g["uid"] == ask["uid"]), **self.whole}).encode()
+        rows = self.objects[self.LISTS[command]]
+        page = rows[ask["offset"]:ask["offset"] + ask["limit"]]
+        if self.short_lists:
+            page = [{k: r[k] for k in ("uid", "name", "type")} if "communities" in command else r for r in page]
+        return 200, {}, json.dumps({"objects": page, "from": ask["offset"] + 1, "to": ask["offset"] + len(page),
+                                    "total": len(rows)}).encode()

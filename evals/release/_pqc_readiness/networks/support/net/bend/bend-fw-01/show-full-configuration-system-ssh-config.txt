@@ -1,0 +1,5 @@
+config system ssh-config
+    set ssh-enc-algo chacha20-poly1305@openssh.com aes256-ctr aes256-gcm@openssh.com
+    set ssh-hsk-algo ecdsa-sha2-nistp521 rsa-sha2-256 rsa-sha2-512 ssh-ed25519
+    set ssh-kex-algo diffie-hellman-group14-sha256 diffie-hellman-group16-sha512 diffie-hellman-group18-sha512 diffie-hellman-group-exchange-sha256 curve25519-sha256@libssh.org ecdh-sha2-nistp256 ecdh-sha2-nistp384 ecdh-sha2-nistp521
+end

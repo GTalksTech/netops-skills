@@ -1,0 +1,123 @@
+# Type these on the switch's console as admin. Lines starting with # are notes. Put your own values
+# where <...> stands, and keep a copy of the secret ones in a file outside the repo for --planted.
+
+configure snmp sysName EXOS-BENCH
+disable auto-provision
+configure vlan Mgmt ipaddress 192.168.87.94/24
+configure timezone name EST -300 noautodst
+disable telnet
+disable web http
+
+# SSH. The default host key signature is SHA-1, which current SSH libraries refuse.
+configure ssh2 key
+configure ssh2 key algorithm rsa-sha2-256
+enable ssh2
+
+# Two routers in one switch: port 1 belongs to VR-Default and port 2 to VR-Peer. The VM joins the
+# two ports, so the switch is its own neighbor.
+create vr VR-Peer
+configure vr VR-Peer add protocol ospf
+configure vr VR-Peer add protocol bgp
+configure vlan Default delete ports all
+configure vr VR-Default delete ports 2
+configure vr VR-Peer add ports 2
+configure ports 1 display-string UPLINK
+configure ports 2 display-string PEER-SIDE
+create vlan USERS tag 10
+create vlan VOICE tag 20
+create vlan SERVERS tag 30
+configure vlan USERS add ports 1 tagged
+configure vlan VOICE add ports 1 tagged
+configure vlan SERVERS add ports 1 tagged
+configure vlan USERS ipaddress 10.94.10.1/24
+configure vlan SERVERS ipaddress 10.94.30.1/24
+create vlan LINK
+configure vlan LINK add ports 1 untagged
+configure vlan LINK ipaddress 10.94.0.1/30
+create vlan PEER vr VR-Peer
+configure vlan PEER add ports 2 untagged
+configure vlan PEER ipaddress 10.94.0.2/30
+create vlan PEERLO vr VR-Peer
+configure vlan PEERLO ipaddress 10.94.99.1/24
+enable loopback-mode vlan PEERLO
+enable ipforwarding vlan LINK
+enable ipforwarding vlan USERS
+enable ipforwarding vlan SERVERS
+enable ipforwarding vlan PEER
+enable ipforwarding vlan PEERLO
+
+# The whole switch has one MAC address, so ARP can't find the other half. Name it by hand:
+# 'show switch' prints it as System MAC.
+configure iparp add 10.94.0.2 vr VR-Default <system-mac>
+configure iparp add 10.94.0.1 vr VR-Peer <system-mac>
+
+# A link aggregate, spanning tree and LLDP
+enable sharing 3 grouping 3-4 lacp
+configure stpd s0 add vlan USERS ports all
+enable stpd s0
+enable lldp ports all
+disable lldp ports mgmt
+configure lldp ports all advertise system-name
+configure lldp ports all advertise port-description
+configure lldp ports all advertise management-address
+
+# Routing, VR-Default side
+configure ospf routerid 10.94.255.1
+configure ospf add vlan LINK area 0.0.0.0
+configure ospf add vlan USERS area 0.0.0.0 passive
+configure ospf vlan LINK authentication md5 1 <ospf-key>
+enable ospf
+configure bgp AS-number 65094
+configure bgp routerid 10.94.255.1
+create bgp neighbor 10.94.0.2 remote-AS-number 65095
+configure bgp neighbor 10.94.0.2 password <bgp-password>
+enable bgp neighbor 10.94.0.2
+enable bgp
+
+# Routing, VR-Peer side
+virtual-router VR-Peer
+configure ospf routerid 10.94.255.2
+configure ospf add vlan PEER area 0.0.0.0
+configure ospf add vlan PEERLO area 0.0.0.0 passive
+configure ospf vlan PEER authentication md5 1 <ospf-key>
+enable ospf
+configure bgp AS-number 65095
+configure bgp routerid 10.94.255.2
+create bgp neighbor 10.94.0.1 remote-AS-number 65094
+configure bgp neighbor 10.94.0.1 password <bgp-password>
+enable bgp neighbor 10.94.0.1
+configure bgp add network 10.94.99.0/24
+enable bgp
+virtual-router VR-Default
+
+create vrrp vlan SERVERS vrid 30
+configure vrrp vlan SERVERS vrid 30 add 10.94.30.254
+enable vrrp vlan SERVERS vrid 30
+
+# Secrets that are only there to prove they get hidden. 192.0.2.x answers no one.
+create ntp key 1 md5 <ntp-key>
+configure ntp server add 192.0.2.12 key 1 vr VR-Mgmt
+enable ntp
+configure snmpv3 add community <community> name <community> user v1v2c_ro
+configure snmpv3 add user benchmon authentication sha <auth-password> privacy aes 128 <privacy-password>
+create netlogin local-user bob <netlogin-password>
+configure bfd vlan LINK authentication simple-password <bfd-password>
+create isis area a1
+configure isis area a1 area-password simple <isis-area-password>
+configure isis add vlan SERVERS area a1
+configure isis vlan SERVERS password simple <isis-password> level 1
+configure ospf vlan USERS authentication simple-password <ospf-password>
+create keychain KC1
+configure keychain KC1 add key 1 key-string <keychain-key>
+configure tacacs primary server 192.0.2.11 49 client-ip 192.168.87.94 vr VR-Mgmt
+configure tacacs primary shared-secret <tacacs-secret>
+
+# The read-only account. While RADIUS answers, the switch asks it about every command. If it does
+# not answer, the same name is a local "user" account, which can read less, not more.
+create account user netops-ro <account-password>
+configure radius mgmt-access primary server 192.168.87.1 1812 client-ip 192.168.87.94 vr VR-Mgmt
+configure radius mgmt-access primary shared-secret <radius-secret>
+enable radius mgmt-access
+configure account admin password
+
+save configuration

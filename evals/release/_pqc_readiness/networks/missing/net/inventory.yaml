@@ -1,0 +1,11 @@
+# campus inventory
+defaults: {username: netops-ro, device_type: cisco_ios, site: cedar}
+devices:
+  - {name: cedar-rtr-01, host: 10.50.1.1}
+  - {name: cedar-rtr-02, host: 10.50.2.1}
+  - {name: cedar-rtr-03, host: 10.50.3.1}
+  - {name: cedar-sw-01, host: 10.50.10.2}
+  - {name: cedar-sw-02, host: 10.50.10.3}
+  - {name: cedar-sw-03, host: 10.50.10.4}
+  - {name: cedar-fw-01, host: 10.50.40.1, device_type: fortinet}
+  - {name: cedar-srx-01, host: 10.50.50.1, device_type: juniper_junos}

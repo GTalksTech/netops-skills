@@ -192,7 +192,7 @@ def test_from_an_empty_folder_to_a_first_snapshot_and_a_diagram(net, tmp_path, m
     assert rep["counts"] == {"ok": 2} and {c["platform"] for c in rep["commands"]} == {"cisco_ios", "fortinet"}
     done = call(check.main)
     assert done["ready"] is True
-    assert {i["id"] for i in done["items"] if not i["required"]} == {"cisco_psirt_key", "nvd_key", "fortigate_api_user"}
+    assert {i["id"] for i in done["items"] if not i["required"]} == {"openpyxl", "cisco_psirt_key", "nvd_key", "fortigate_api_user"}
 
     # setup again changes nothing
     files = {p: p.read_bytes() for p in repo.rglob("*") if p.is_file()}

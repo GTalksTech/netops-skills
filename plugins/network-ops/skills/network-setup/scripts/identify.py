@@ -15,7 +15,7 @@
 # Notes:        The text is untrusted. It is only matched, and what comes back is a name from this
 #               file, or a hostname or serial number checked against a strict pattern. Text that fits two
 #               platforms gives None: a wrong guess would end up in the inventory.
-#               Only cisco_ios was checked against the lab. DISCOVERY says, for every platform, what
+#               Only cisco_ios and checkpoint_gaia's version text were checked against the lab. DISCOVERY says, for every platform, what
 #               its patterns were checked against; each sample's source is in tests/test_identify.py.
 # ============================================================
 import re
@@ -32,6 +32,7 @@ PLATFORMS = {
     "juniper_junos": r"\bJUNOS\b|^Junos: |\bJuniper Networks, Inc\. \S+ ?, version \d",
     "fortinet": r"\bForti(?:[Gg]ate|WiFi)\b",
     "paloalto_panos": r"Palo Alto Networks .*(?:firewall|PAN-OS)|^sw-version: [\s\S]*^app-version: ",
+    "checkpoint_gaia": r"^Product version Check Point Gaia\b",
     "aruba_aoscx": r"\b(?:ArubaOS|AOS)-CX\b|\bAruba \S+ .*\b[A-Z]{2}\.10\.\d\d\.",
     "hp_procurve": r"\b(?:HP|HPE|Aruba|ProCurve) .*\brevision [A-Z]{1,2}\.\d\d\.|^\s*Image stamp:",
     "dell_os10": r"\bOS10\b",
@@ -61,6 +62,7 @@ DISCOVERY = {
     "hp_procurve": {"version": "public sample output", "neighbor": "public sample output", "neighbors": "not yet"},
     "dell_os10": {"version": "documented output", "neighbor": "unconfirmed", "neighbors": "not yet"},
     "extreme_exos": {"version": "documented output", "neighbor": "unconfirmed", "neighbors": "not yet"},
+    "checkpoint_gaia": {"version": "lab output", "neighbor": "unconfirmed", "neighbors": "not yet"},
     "huawei_vrp": {"version": "public sample output", "neighbor": "public sample output", "neighbors": "not yet"},
     "nokia_sros": {"version": "documented output", "neighbor": "unconfirmed", "neighbors": "not yet"},
 }

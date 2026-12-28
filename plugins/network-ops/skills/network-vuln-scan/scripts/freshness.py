@@ -6,17 +6,14 @@
 #               when the answer is yes, or in unattended mode, with no terminal attached, so a run
 #               can never wait on a prompt.
 # Author:       G Talks Tech
-# Notes:        A device's snapshot time is the newer of: network-snapshot's last run report
-#               (<repo>/.snapshot/last-report.json, 'taken', for the devices in 'devices_ok') and the
-#               last commit that changed its folder in the snapshot repo. network-snapshot commits
-#               only what changed, so an unchanged device snapshotted by an earlier run than the
-#               last one can look older than it is: the scan then asks once too often, never too
-#               rarely. File times are not used: a git clone or copy resets them.
+# Notes:        How a device's snapshot time is found: lib/snapshotage.
 # ============================================================
 import datetime as dt
 import subprocess
 import sys
-from pathlib import Path
+
+import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
+from snapshotage import span, taken_times
 
 import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
 import prereq
@@ -38,49 +35,6 @@ def max_age_hours(inventory):
     return v, "inventory"
 
 
-def _parse(text):
-    """A local naive datetime from network-snapshot's 'taken' or a git ISO date, or None."""
-    try:
-        t = dt.datetime.fromisoformat(str(text).strip())
-    except ValueError:
-        return None
-    return t.astimezone().replace(tzinfo=None) if t.tzinfo else t
-
-
-def _git_time(repo, folder):
-    """When the snapshot repo last changed this device's folder, or None (no repo, no commit)."""
-    if not (Path(repo) / ".git").exists():
-        return None
-    try:
-        out = subprocess.run(["git", "-C", str(repo), "log", "-1", "--format=%cI", "--", folder],
-                             capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return _parse(out.stdout) if not out.returncode and out.stdout.strip() else None
-
-
-def taken_times(repo, devices, snap=None):
-    """{device name: when its saved output was taken (local time) or None}. snap: network-snapshot's
-    last run report (coverage.load_snapshot_report)."""
-    snap = snap or {}
-    last = _parse(snap.get("taken")) if snap.get("taken") else None
-    ok = set(snap.get("devices_ok") or [])
-    out = {}
-    for d in devices:
-        n = d["name"]
-        # the folder network-snapshot writes the device's files to (snapshot.py: site, else 'unassigned')
-        times = [t for t in (last if n in ok else None, _git_time(repo, f"{d.get('site', 'unassigned')}/{n}")) if t]
-        out[n] = max(times) if times else None
-    return out
-
-
-def _span(hours):
-    hours = int(hours)
-    if hours < 48:
-        return f"{hours} hour{'s' if hours != 1 else ''}"
-    return f"{hours // 24} days"
-
-
 def limit_text(hours):
     """The limit in words: '1 day', '2 days', '6 hours'."""
     if hours % 24 == 0:
@@ -93,7 +47,7 @@ def age_text(res):
     """'3 days old (taken 2026-11-23 09:00)', or that no time is recorded."""
     if not res.get("oldest") or res.get("age_hours") is None:
         return "no snapshot time recorded"
-    return f"{_span(res['age_hours'])} old (taken {res['oldest'].replace('T', ' ')})"
+    return f"{span(res['age_hours'])} old (taken {res['oldest'].replace('T', ' ')})"
 
 
 def _names(names, total):
@@ -127,7 +81,7 @@ def question(res, total):
     parts = []
     if res["stale"]:
         who = _names(res["stale"], total)
-        parts.append(f"The saved snapshot{f' of {who}' if who else ''} is {_span(res['age_hours'])} old (taken "
+        parts.append(f"The saved snapshot{f' of {who}' if who else ''} is {span(res['age_hours'])} old (taken "
                      f"{res['oldest'].replace('T', ' ')}), older than this network's limit of "
                      f"{limit_text(res['max_age_hours'])}.")
     if res["unknown"]:

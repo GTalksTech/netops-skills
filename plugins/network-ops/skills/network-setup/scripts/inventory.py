@@ -216,7 +216,7 @@ def _read(path):
     data = {} if data is None else data
     ok = isinstance(data, dict) and isinstance(data.get("defaults") or {}, dict) and all(
         isinstance(data.get(k) or [], list) and all(isinstance(d, dict) for d in data.get(k) or [])
-        for k in ("devices", "fmc"))
+        for k in ("devices", "fmc", "checkpoint_mgmt"))
     if not ok:
         raise InventoryError("bad_inventory", f"{path} is not an inventory (expected defaults: and a list under "
                              "devices:); it was left as it is")
@@ -255,17 +255,17 @@ def _put_lines(text, pos, lines, eol):
     return text[:pos] + eol.join(lines) + eol + text[pos:]
 
 
-def _insert(text, entries):
-    """(new text, the YAML lines added) with the entries at the end of devices:."""
+def _insert(text, entries, key="devices"):
+    """(new text, the YAML lines added) with the entries at the end of devices:, or of another list."""
     lines = [_entry_line(e) for e in entries]
     first = BREAK.search(text)
     eol = first.group() if first else "\n"
     root = yaml.compose(text, Loader=yaml.SafeLoader)
     is_map = isinstance(root, yaml.MappingNode)
     left = root.start_mark.column if is_map else 0
-    pairs = [(k, v) for k, v in root.value if k.value == "devices"] if is_map else []
+    pairs = [(k, v) for k, v in root.value if k.value == key] if is_map else []
     if not pairs:
-        added = [" " * left + "devices:"] + [" " * (left + 2) + "- " + x for x in lines]
+        added = [" " * left + f"{key}:"] + [" " * (left + 2) + "- " + x for x in lines]
         return _put_lines(text, len(text), added, eol), added
     node = pairs[-1][1]
     start, end = node.start_mark.index, node.end_mark.index
@@ -305,9 +305,9 @@ def _insert_in_brackets(text, start, end, lines):
     return text[:pos] + glue + ", ".join(lines) + text[pos:], lines
 
 
-def _build(path, text, data, entries):
+def _build(path, text, data, entries, key="devices"):
     """(new text, lines added), proven by reading it back: the old data with the entries at the
-    end of devices:, and nothing else different."""
+    end of devices: (or another list), and nothing else different."""
     lines = [_entry_line(e) for e in entries]
     try:
         if text is None:
@@ -315,14 +315,28 @@ def _build(path, text, data, entries):
             new, _ = _insert(text, entries)
             added = new.splitlines()
         else:
-            new, added = _insert(text, entries)
-        same = yaml.safe_load(new) == {**data, "devices": (data.get("devices") or []) + entries}
+            new, added = _insert(text, entries, key)
+        same = yaml.safe_load(new) == {**data, key: (data.get(key) or []) + entries}
     except (ValueError, IndexError, StopIteration, yaml.YAMLError):
         same = False
     if not same:
         raise InventoryError("cannot_edit", f"{path} is laid out in a way that can't be added to safely, so it was "
-                             "left as it is; the user can add these lines under devices: themselves", lines=lines)
+                             f"left as it is; the user can add these lines under {key}: themselves", lines=lines)
     return new, added
+
+
+def _swap(path, text, data, old, new, key):
+    """The text with one entry of a list replaced, proven by reading it back: nothing else is different."""
+    line, fresh = _entry_line(old), _entry_line(new)
+    changed = text.replace(line, fresh) if text.count(line) == 1 else text
+    try:
+        same = yaml.safe_load(changed) == {**data, key: [new if x == old else x for x in data[key]]}
+    except yaml.YAMLError:
+        same = False
+    if not same:
+        raise InventoryError("cannot_edit", f"{path} is laid out in a way that can't be changed safely, so it was left as "
+                             f"it is; the user can put this line in place of {old['name']}'s under {key}: themselves", lines=["- " + fresh])
+    return changed, ["- " + fresh]
 
 
 # ---------- the plan ----------
@@ -430,7 +444,10 @@ def write(plan):
         raise InventoryError("inventory_changed", f"{path} changed since this was shown: plan again")
     if text is None:
         data = {"defaults": plan["new_defaults"]}
-    new, _ = _build(path, text, data, plan["add"])
+    if plan.get("replaces"):
+        new, _ = _swap(path, text, data, plan["replaces"], plan["add"][0], plan["key"])
+    else:
+        new, _ = _build(path, text, data, plan["add"], plan.get("key", "devices"))
     target = Path(os.path.realpath(path))                         # a link stays a link
     tmp = target.with_name(target.name + ".adding")
     try:

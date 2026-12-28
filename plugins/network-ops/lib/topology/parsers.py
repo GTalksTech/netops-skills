@@ -1,7 +1,7 @@
 # ============================================================
 # Module:       topology.parsers
 # Purpose:      Text parsers for the saved show output a topology is built from: CDP and LLDP
-#               neighbors, interface addresses (Cisco config, FortiOS config), interface
+#               neighbors, interface addresses (Cisco config, FortiOS config, Gaia config), interface
 #               descriptions, trunks, VLANs and port-channels. Each takes raw text and returns
 #               plain data; interface names come back in their long form (Ethernet0/1).
 # Author:       G Talks Tech
@@ -230,6 +230,31 @@ def fortios_descriptions(show):
             if m and intf and m.group(1):
                 out.setdefault(intf, m.group(1))
     return out
+
+
+def gaia_ips(config):
+    """Check Point Gaia 'show configuration': {intf: [(ipv4_interface, "")]}, aliases and numbered VPN tunnel
+    interfaces included (vpntN, with its own address alone: Gaia gives such a tunnel no mask). The loopback is left out."""
+    ips = defaultdict(list)
+    for line in config.splitlines():
+        m = (re.match(r"set interface (\S+) ipv4-address (\S+) (?:mask-length|subnet-mask) (\S+)", line)
+             or re.match(r"add interface (\S+) alias ([^\s/]+)/(\d+)", line))
+        t = re.match(r"add vpn tunnel (\d+) type numbered local (\S+) remote \S+", line)
+        name, address, mask = m.groups() if m else (f"vpnt{t.group(1)}", t.group(2), "32") if t else (None, None, None)
+        if not name or name == "lo":
+            continue
+        try:
+            pair = (ipaddress.ip_interface(f"{address}/{mask}"), "")
+        except ValueError:
+            continue
+        if pair not in ips[name]:           # Gaia prints its interface lines more than once
+            ips[name].append(pair)
+    return {k: v for k, v in ips.items() if v}
+
+
+def gaia_comments(config):
+    """Gaia interface comments: {intf: text}."""
+    return {m.group(1): m.group(2) for m in re.finditer(r'^set interface (\S+) comments "?([^"\n]*[^"\s])"?[ \t]*$', config, re.M)}
 
 
 # ---------- interfaces and layer 2 (Cisco IOS / IOS-XE) ----------

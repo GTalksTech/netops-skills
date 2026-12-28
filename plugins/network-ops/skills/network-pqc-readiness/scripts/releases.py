@@ -1,11 +1,12 @@
 # ============================================================
 # Script:       releases.py
-# Purpose:      Compare software releases as vendors write them: 17.09.04a, 17.9.4a, v7.6.1, 26.1.
+# Purpose:      Compare software releases as vendors write them: 17.09.04a, 17.9.4a, v7.6.1, 26.1, R82, R82.10.
 # Author:       G Talks Tech
 # ============================================================
 import re
 
-_RELEASE = re.compile(r"v?(\d+(?:\.\d+)+)(?:\.?([a-z]+\d*))?", re.I)
+# Check Point writes R82: a number with no dot is a release only behind that R
+_RELEASE = re.compile(r"(?:v?(?=\d+\.\d)|R)(\d+(?:\.\d+)*)(?:\.?([a-z]+\d*))?", re.I)
 
 
 def _parts(m):

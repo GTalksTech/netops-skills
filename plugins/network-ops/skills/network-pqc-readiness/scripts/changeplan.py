@@ -191,6 +191,8 @@ def _fragmentation(device, saved, platform):
     if not facts:
         return {"state": plancheck.NOT_KNOWN, "why": "This skill does not know how this platform shows it.", "turn_on": None,
                 "turn_off": None, "check_with": "the vendor's command that shows IKEv2 fragmentation"}
+    if facts.get("no_setting"):
+        return {"state": plancheck.NOT_KNOWN, "why": facts["no_setting"], "turn_on": None, "turn_off": None, "check_with": facts["check_with"]}
     lines = [" ".join(ln.split()) for ln in _own_lines(device, saved, facts) or []]
     hits = [(ln, state) for ln in lines for state in (plancheck.ON, plancheck.OFF) if re.search(facts[f"is_{state}"], ln)]
     command = next((c for c in platform["uses"]["vpn"]["commands"] if slug(c) == facts["where"]), None)

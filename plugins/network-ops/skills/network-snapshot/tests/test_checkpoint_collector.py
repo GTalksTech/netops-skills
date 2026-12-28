@@ -133,6 +133,21 @@ def test_an_older_server_without_a_list_still_answers():
     assert saved_text(fail={"show-interoperable-devices": (404, "generic_err_command_not_found")}).count(' peer "fw-01"') == 1
 
 
+@pytest.mark.parametrize("fake, line", [
+    ({"whole": {"enable-https-inspection": True}}, " https-inspection true"),
+    ({"whole": {"enable-https-inspection": False}}, " https-inspection false"),
+    ({}, None),                                                                      # the server does not say
+    ({"fail": {"show-simple-gateway": (400, "generic_err_command_not_found")}}, None)])
+def test_https_inspection_is_read_from_the_inventorys_gateways_only(tmp_path, fake, line):
+    objects = cp_objects()
+    objects["gateways"].append(named("other-gw", "u-other", "192.0.2.77"))
+    server = FakeCheckPoint(objects, **fake)
+    run(tmp_path, server)
+    saved = (tmp_path / "branch" / "cp-r8210" / FILE).read_text(encoding="utf-8").splitlines()
+    assert [x for x in saved if "https-inspection" in x] == ([line] if line else [])
+    assert len([c for c, _, _ in server.requests if c == "show-simple-gateway"]) == 1
+
+
 def test_a_gateway_in_no_community_has_none_in_its_file():
     objects = cp_objects()
     objects["meshed"] = []

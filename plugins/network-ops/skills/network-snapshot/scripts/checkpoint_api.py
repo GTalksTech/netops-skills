@@ -29,7 +29,10 @@ GATEWAYS, PEERS = "show-gateways-and-servers", "show-interoperable-devices"
 COMMUNITIES = {"meshed": "show-vpn-communities-meshed", "star": "show-vpn-communities-star",
                "remote access": "show-vpn-communities-remote-access"}
 ONE = {"meshed": "show-vpn-community-meshed", "star": "show-vpn-community-star"}
-COMMANDS = {"login", "logout", GATEWAYS, PEERS, *COMMUNITIES.values(), *ONE.values()}
+# one gateway object on its own holds what the list of all gateways leaves out, such as HTTPS inspection
+WHOLE = {"simple-gateway": "show-simple-gateway", "simple-cluster": "show-simple-cluster"}
+INSPECTION = "enable-https-inspection"
+COMMANDS = {"login", "logout", GATEWAYS, PEERS, *COMMUNITIES.values(), *ONE.values(), *WHOLE.values()}
 # A server that lacks one of these answers "command not found": the list is then taken as empty
 NOT_EVERY_VERSION = {PEERS, COMMUNITIES["remote access"]}
 NO_COMMAND = "generic_err_command_not_found"
@@ -143,9 +146,22 @@ class Client:
         return {**listed, **self._call(ONE[kind], {"uid": listed["uid"], "details-level": "full"})}
 
 
-def collect(entry, creds, transport=None, now=None, sleep=time.sleep):
+    def inspection(self, gateway):
+        """The gateway object with whether it inspects HTTPS, where the server tells."""
+        command = WHOLE.get({"cpmigatewaycluster": "simple-cluster"}.get(str(gateway.get("type")).lower(), str(gateway.get("type"))))
+        if not command or INSPECTION in gateway or not gateway.get("uid"):
+            return gateway
+        try:
+            got = self._call(command, {"uid": gateway["uid"], "details-level": "full"})
+        except CheckPointError:
+            return gateway                  # an older server, or an object it does not show: the setting stays unknown
+        return {**gateway, **({INSPECTION: got[INSPECTION]} if isinstance(got.get(INSPECTION), bool) else {})}
+
+
+def collect(entry, creds, transport=None, now=None, sleep=time.sleep, devices=()):
     """What one management server knows of its gateways' VPNs: {server, collected, gateways, peers, communities:
-    [(kind, community)]}, as the API returned it. Held in memory: only text() writes any of it. Raises CheckPointError."""
+    [(kind, community)]}, as the API returned it. Held in memory: only text() writes any of it. devices: the inventory's
+    gateways; each one's own object is read too. Raises CheckPointError."""
     try:
         c = Client(entry, fmc_api.password(entry, creds), transport, sleep)
     except FMCError as e:
@@ -154,6 +170,8 @@ def collect(entry, creds, transport=None, now=None, sleep=time.sleep):
     try:
         gateways, peers = c.every(GATEWAYS), c.every(PEERS)
         communities = [(kind, c.community(kind, x)) for kind, command in COMMUNITIES.items() for x in c.every(command)]
+        mine = {id(g) for g in match(entry, {"gateways": gateways}, devices)[0].values()}
+        gateways = [c.inspection(g) if id(g) in mine else g for g in gateways]
     finally:
         c.logout()
     return {"server": entry["name"], "collected": (now or dt.datetime.now(dt.timezone.utc)).isoformat(timespec="seconds"),
@@ -266,6 +284,7 @@ def text(saved, gateway):
            f"gateway {_name(gateway['name'])}"]
     out += [f" {k} {_word(gateway[k])}" for k in ("type", "version", "ipv4-address") if gateway.get(k)]
     out += [f" site-to-site-vpn {_word(blades['site-to-site-vpn'])}"] if "site-to-site-vpn" in blades else []
+    out += [f" https-inspection {_word(gateway[INSPECTION])}"] if INSPECTION in gateway else []
     out += [f" policy-installed {_word(policy['access-policy-installed'])}"] if "access-policy-installed" in policy else []
     for n in _interfaces(gateway):
         out.append(f" interface {_word(n.get('interface-name') or n.get('name') or 'unknown')}"

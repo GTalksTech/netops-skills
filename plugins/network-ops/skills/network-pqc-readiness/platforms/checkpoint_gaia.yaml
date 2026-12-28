@@ -1,0 +1,118 @@
+# Check Point gateway (Gaia) for the post-quantum readiness audit. The shared keys are explained in cisco_ios.yaml,
+# older_methods, supplied, decides, one_per_device and on_by_itself in fortinet.yaml.
+#
+# A gateway's VPN settings are not on the gateway. network-snapshot reads them from the management server's web API
+# (the inventory's checkpoint_mgmt:) and saves them in the gateway's folder as if a command had printed them. No device
+# takes "management server: vpn communities" as a command: it names that file.
+#
+# Method names from the lab's R82.10 (2026-12-24) and Check Point's page on Quantum Safe Key Exchange:
+# https://sc1.checkpoint.com/documents/R82.10/WebAdminGuides/EN/CP_R82.10_SitetoSiteVPN_AdminGuide/Content/Topics-VPNSG/Quantum-Safe-Key-Exchange.htm
+# (read 2026-12-28 with a web tool)
+name: Check Point gateway (Gaia)
+notes: references/check-point.md
+vendor_domains: [checkpoint.com]
+announced_on: [blog.checkpoint.com, community.checkpoint.com]
+virtual_images:
+  - {name: virtual machine, file: show-asset-all.txt, regex: '(?mi)^Platform:.*\b(VMware|KVM|QEMU|Virtual|HVM)\b'}
+# said about a device whose snapshot lacks this file
+not_saved:
+  command: 'management server: vpn communities'
+  note: >-
+    its VPN settings are on the Check Point management server and the snapshot does not hold them, so its VPNs could not be
+    checked. Run /network-ops:network-setup to add the management server, then take a new snapshot
+older_methods:
+  # the first of Check Point's two ready-made objects holds Kyber, the other one ML-KEM (R82.10 in the lab)
+  Kyber: '(?<![\w-])kyber-?(512|768|1024)(?!\d)|(?<!New )Default Multiple Key Exchanges'
+  NTRU Prime (sntrup761): '^set ssh server kex sntrup\S* on$'
+change_plan:            # its keys are explained in cisco_ios.yaml
+  # ping -s is Linux, in expert mode
+  moves: '^(ping( -[a-z]( \d+)?)* \S+|expert|exit)$'
+  # Check Point's page says the extra exchange "can utilize the existing IKE fragmentation mechanism". No page that was read
+  # (2026-12-28) names a setting for it or a command that shows it. shows: what a check has to hold in place of that command
+  fragmentation:
+    no_setting: Check Point's pages name no setting or command for it, so test that packets too big for one frame reach the far end.
+    shows: '^ping .*-s \d{4}\b'
+    check_with: ping -c 3 -s 3000 <PEER-ADDRESS>
+uses:
+  vpn:
+    commands: ['management server: vpn communities']
+    live_commands: []       # 'vpn tu tlist' does not show ML-KEM (R82.10 in the lab)
+    # The VPN log does. An engineer runs this in expert mode on the server that holds the logs. It prints the newest
+    # entry of each kind for each VPN: its time, the gateway, the far end, the community, the event and the key exchange
+    supplied: >-
+      fw log -n -p -l 2>/dev/null | sed -nE 's/^ *([^ ]+ [^ ]+) .* keyinst ([^ ]+) .*peer gateway: ([^;]*);.*IKE::
+      ([^;]*);.*methods:: [^;]*\(\+\)(KE: [^;]*);.*community: ([^;]*);.*/\1 | \2 | \3 | \6 | \4 | \5/p' |
+      awk -F ' [|] ' '{a[$2,$3,$4,$5]=$0} END {for (k in a) print a[k]}'
+    pq_lines: '^ike-phase-[12] additional-key-exchange-[1-7]-methods .*(?<!\S)ml-kem-(512|768|1024)(?!\S)|\bike-phase-[12]\.use-multiple-key-exchanges "?true\b'
+    first_exchange_on: '^ike-phase-1 additional-key-exchange-[1-7]-methods .*(?<!\S)ml-kem-(512|768|1024)(?!\S)|\bike-phase-1\.use-multiple-key-exchanges "?true\b'
+    data_tunnel_on: '\bike-phase-2\.use-multiple-key-exchanges "?true\b'
+    proves_on:
+      'management server: vpn communities': ['^(remote access )?vpn community ']
+  ssh:
+    commands: [show configuration]
+    live_commands: []
+    pq_lines: '^set ssh server kex mlkem\S* on$'
+    decides: '^set ssh server kex '
+    one_per_device: true
+  web_admin:
+    commands: [show configuration]
+    live_commands: []
+    pq_lines:
+    on_by_itself: no saved line names the key exchange group of the Gaia Portal, so none shows that it is off
+  macsec:
+    commands: [show configuration]
+    live_commands: []
+    pq_lines:
+  wifi_login:
+    commands: [show configuration]
+    live_commands: []
+    pq_lines:
+  wired_login:
+    commands: [show configuration]
+    live_commands: []
+    pq_lines:
+  snmpv3:
+    commands: [show configuration]
+    live_commands: []
+    without_protection:
+      runs: '^(set|add) snmp community '
+      only_with: ['^set snmp agent on$', '^set snmp agent-version (any|v1|v2)']
+      name: SNMP
+      what: community strings (v1/v2c) are sent in clear text
+  routing_auth:
+    commands: [show configuration]
+    live_commands: []
+    without_protection:
+      runs: '^set (ospf|ipv6 ospf3)( instance \S+)? interface \S+ area \S+ on$|^set rip interface \S+ on$|^set bgp .*\bpeer \S+ on$'
+      name: Routing protocols
+      what: neighbors have no authentication key
+  ntp_auth:
+    commands: [show configuration]
+    live_commands: []
+    without_protection:
+      runs: '^set ntp active on$'
+      name: NTP
+      what: no authentication, so a fake time server looks like the real one
+  server_connections:
+    commands: [show configuration]
+    live_commands: []
+    pq_lines:
+    without_protection:
+      runs: '^(set|add) syslog log-remote-address '
+      name: Syslog
+      what: logs are sent unencrypted
+  tls_inspection:
+    commands: ['management server: vpn communities']
+    live_commands: []
+    pq_lines:
+    on_by_itself: no saved line names the key exchange group of inspected connections
+  control_connections:
+    commands: ['management server: vpn communities']
+    live_commands: []
+    pq_lines:
+    on_by_itself: no saved line names the key exchange group of the connection to the management server
+    proves_on:
+      'management server: vpn communities': ['^gateway ']
+  certificates:
+    commands: [show configuration]
+    live_commands: []

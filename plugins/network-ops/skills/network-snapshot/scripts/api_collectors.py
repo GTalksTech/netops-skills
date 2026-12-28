@@ -113,7 +113,7 @@ def read_checkpoint(e, repo, creds, gateways, when, transport=None, sleep=time.s
     status = {"server": e["name"], "attempted_at": when.isoformat(timespec="seconds"),
               "read_at": (snapshotfiles.read_json(path) or {}).get("read_at"), "gateways": [], "not_in_inventory": [], "error": None}
     try:
-        saved = checkpoint_api.collect(e, creds, transport=transport, now=when, sleep=sleep)
+        saved = checkpoint_api.collect(e, creds, transport=transport, now=when, sleep=sleep, devices=gateways)
     except checkpoint_api.CheckPointError as x:
         status["error"] = _error(x)
     else:

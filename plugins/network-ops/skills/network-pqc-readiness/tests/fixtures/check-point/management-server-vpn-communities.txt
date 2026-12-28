@@ -1,0 +1,40 @@
+# VPN settings of this gateway on the Check Point management server "cp-mgmt", read over its web API
+gateway "cp-r8210"
+ type simple-gateway
+ version R82.10
+ ipv4-address 192.0.2.10
+ site-to-site-vpn true
+ policy-installed true
+ interface eth0 ipv4-address 192.0.2.10 leads-to-internet false
+ interface eth1 ipv4-address 198.51.100.1 leads-to-internet true
+ interface eth2 ipv4-address 203.0.113.1 leads-to-internet false
+vpn community "PQC-fw-01"
+ type meshed
+ peer "fw-01" type interoperable-device ipv4-address 198.51.100.2
+ encrypted-traffic false
+ link-selection-mode legacy
+ routing-mode domain_based
+ tunnel-granularity per_subnet
+ use-shared-secret true
+ encryption-method "ikev2 only"
+ encryption-suite custom
+ ike-phase-1 encryption-algorithm aes-256
+ ike-phase-1 data-integrity sha384
+ ike-phase-1 diffie-hellman-group group-20
+ ike-phase-1 use-standard-proposal false
+ ike-phase-1 use-multiple-key-exchanges true
+ ike-phase-1 ike-p1-rekey-time 1440
+ ike-phase-1 multiple-key-exchanges "PQC-DH20-MLKEM768"
+ ike-phase-1 key-exchange-methods group-20
+ ike-phase-1 additional-key-exchange-1-methods ml-kem-768
+ ike-phase-2 encryption-algorithm aes-gcm-256
+ ike-phase-2 data-integrity sha384
+ ike-phase-2 ike-p2-use-pfs true
+ ike-phase-2 ike-p2-pfs-dh-grp group-20
+ ike-phase-2 use-standard-proposal false
+ ike-phase-2 use-multiple-key-exchanges true
+ ike-phase-2 ike-p2-rekey-time 3600
+ ike-phase-2 multiple-key-exchanges "PQC-DH20-MLKEM768"
+ ike-phase-2 key-exchange-methods group-20
+ ike-phase-2 additional-key-exchange-1-methods ml-kem-768
+ changed-since-policy-install false

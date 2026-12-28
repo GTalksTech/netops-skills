@@ -144,7 +144,7 @@ def test_the_first_pass_says_what_the_policies_do(network, monkeypatch, capsys, 
 
 def test_the_answer_quotes_the_policy_and_not_only_the_profile(network, audit):  # noqa: F811
     code, got = audit(network(saved(**{POLICY: policies([OPENS]), PROFILES: PROFILE})), inspected((PROFILES, "set status deep-inspection")))
-    assert code == 1 and "quote the line of the policy" in lab.reasons(got, FW, TLS)
+    assert code == 1 and "quote the line that shows it" in lab.reasons(got, FW, TLS)
 
 
 # ---------- control connections on a FortiGate ----------

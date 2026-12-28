@@ -140,12 +140,14 @@ def cp_objects():
 
 
 class FakeCheckPoint:
-    """A Check Point management server serving objects by command; records every request. fail: {command: (status, code)}."""
+    """A Check Point management server serving objects by command; records every request. fail: {command: (status, code)}.
+    whole: what one gateway's own object says on top of the list."""
     LISTS = {"show-gateways-and-servers": "gateways", "show-interoperable-devices": "peers", "show-vpn-communities-meshed": "meshed",
              "show-vpn-communities-star": "star", "show-vpn-communities-remote-access": "remote access"}
 
-    def __init__(self, objects=None, fail=None, short_lists=False):
+    def __init__(self, objects=None, fail=None, short_lists=False, whole=None):
         self.objects, self.fail, self.short_lists, self.requests = objects or cp_objects(), fail or {}, short_lists, []
+        self.whole = whole or {}
 
     def __call__(self, method, url, headers, context, data=None):
         assert method == "POST" and url.startswith("https://cp-mgmt.example.net/web_api/")
@@ -162,6 +164,8 @@ class FakeCheckPoint:
             return 200, {}, b'{"message": "OK"}'
         if command in ("show-vpn-community-meshed", "show-vpn-community-star"):
             return 200, {}, json.dumps(next(c for k in ("meshed", "star") for c in self.objects[k] if c["uid"] == ask["uid"])).encode()
+        if command in ("show-simple-gateway", "show-simple-cluster"):
+            return 200, {}, json.dumps({**next(g for g in self.objects["gateways"] if g["uid"] == ask["uid"]), **self.whole}).encode()
         rows = self.objects[self.LISTS[command]]
         page = rows[ask["offset"]:ask["offset"] + ask["limit"]]
         if self.short_lists:

@@ -83,7 +83,8 @@ def make(tmp_path):
         rows = []
         for name, files in devices.items():
             name = name.replace("_", "-")
-            kind = "fortinet" if "get-system-status.txt" in files else "cisco_ios"
+            kind = "fortinet" if "get-system-status.txt" in files else "checkpoint_gaia" if "show-version-all.txt" in files \
+                else "cisco_ios"
             rows.append(f"  - {{name: {name}, site: hq, device_type: {kind}}}")
             (repo / "hq" / name).mkdir(parents=True)
             for fn, text in files.items():

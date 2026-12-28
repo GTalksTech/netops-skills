@@ -145,6 +145,36 @@ def test_fortios_ips_ignore_nested_config():
     assert p.fortios_descriptions(textwrap.dedent(topo_fixture.FILES[("hq", "fw-01")]["show.txt"])) == {"port2": "outside"}
 
 
+# from the lab's Check Point R82.10, shortened; the alias, the tunnel and the broken line are HAND-WRITTEN
+GAIA = """set interface eth0 comments "MGMT"
+set interface eth0 state on
+set interface eth0 ipv4-address 192.0.2.10 mask-length 24
+set interface eth1 comments "TO-FORTIGATE"
+set interface eth1 ipv4-address 198.51.100.9 mask-length 30
+set interface lo ipv4-address 127.0.0.1 mask-length 8
+set interface eth1 ipv4-address 198.51.100.9 mask-length 30
+add interface eth1 alias 203.0.113.5/24
+set interface eth2 ipv4-address not-an-address mask-length 24
+add vpn tunnel 1 type numbered local 10.9.0.1 remote 10.9.0.2 peer fw-01
+"""
+
+
+def test_gaia_addresses_and_comments():
+    assert {k: [str(i) for i, _ in v] for k, v in p.gaia_ips(GAIA).items()} == {
+        "eth0": ["192.0.2.10/24"], "eth1": ["198.51.100.9/30", "203.0.113.5/24"], "vpnt1": ["10.9.0.1/32"]}
+    assert p.gaia_comments(GAIA) == {"eth0": "MGMT", "eth1": "TO-FORTIGATE"}
+
+
+def test_a_check_point_is_a_firewall_linked_by_its_subnet(tmp_path):
+    repo = topo_fixture.build(tmp_path)
+    for old in (repo / "hq" / "fw-01").iterdir():
+        old.unlink()
+    (repo / "hq" / "fw-01" / "show-configuration.txt").write_text(GAIA.replace("51.100.9 ", "51.100.10 "), encoding="utf-8")
+    t = topology.build_links(topology.read_snapshot(repo))
+    assert t["devices"]["fw-01"]["role"] == "firewall"
+    assert link(t, "fw-01", "edge-rtr-01")["note"] == "198.51.100.8/30"
+
+
 # ---------- links ----------
 def test_subnet_links_find_what_discovery_cannot(tmp_path):
     t = topo_of(tmp_path)

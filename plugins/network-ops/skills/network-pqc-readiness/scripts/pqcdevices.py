@@ -44,6 +44,12 @@ def _virtual_image(folder, platform):
     return None
 
 
+def _not_saved(folder, platform):
+    """What to say when a file the platform's answers rest on is not saved or no longer current, as a list."""
+    need = platform.get("not_saved")
+    return [need["note"]] if need and not is_current(folder / slug(need["command"])) else []
+
+
 def _answer_for(folder, platform):
     """[{use, look_in: [{command, file, saved}]}] for each use the platform answers for."""
     return [{"use": use, "look_in": [{"command": c, "file": slug(c), "saved": is_current(folder / slug(c))}
@@ -155,7 +161,7 @@ def read(repo, inventory, platforms, site=None, device=None):
                         "answer_for": _answer_for(folder, cfg), "management": _management(rec),
                         "by_script": {"tls_inspection": inspection} if inspection else {}, "controller_mode": mode,
                         "certificates": pqccerts.saved(folder, cfg.get("saved_keys")),
-                        "notes": rec["notes"] + ([cfg["controller_mode"]["note"]] if mode and not mode["saved"] else [])})
+                        "notes": rec["notes"] + _not_saved(folder, cfg) + ([cfg["controller_mode"]["note"]] if mode and not mode["saved"] else [])})
     return covered, others
 
 

@@ -221,7 +221,7 @@ def _by_script(device, use, out, problems):
     elif out["answer"] == FOUND:
         shown, x = {(x["file"], x["text"]) for x in got["lines"]}, got["lines"][0]
         if not shown & {(e["file"], e["text"]) for e in out["evidence"]}:
-            problems.append(f"quote the line of the policy that uses it: {x['file']}: \"{x['text']}\"")
+            problems.append(f"quote the line that shows it: {x['file']}: \"{x['text']}\"")
 
 
 def _entry(device, e):

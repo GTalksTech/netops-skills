@@ -153,6 +153,17 @@ def test_a_whole_sentence_beside_or_around_an_abbreviation_is_found(monkeypatch,
     assert code == 1 and f"\"{quote}\"" not in lab.reasons(got, LAB, "ssh")      # only the other quotes are not there
 
 
+def test_a_glossary_pop_up_inside_a_sentence_is_no_part_of_it(monkeypatch, repo, audit):
+    popup = ('<a class="MCTextPopup popup popupHead" href="#">{}<img src="x.gif"><span class="MCTextPopupBody popupBody"><span class='
+             '"MCTextPopupArrow"></span>Do not <b>read</b> this. <span>Nor this.</span></span></a>')
+    page_with(monkeypatch, f"This release adds {popup.format('ML-KEM')} for {popup.format('SSH')} on routers.")
+    quote = "This release adds ML-KEM for SSH on routers."
+    _, got = audit(repo, running(source(quote, SSH_PAGE)))
+    assert f'"{quote}"' not in lab.reasons(got, LAB, "ssh")
+    _, got = audit(repo, running(source("Do not read this. Nor this.", SSH_PAGE)))
+    assert '"Do not read this. Nor this."' in lab.reasons(got, LAB, "ssh")
+
+
 # ---------- a quote about another use ----------
 def test_a_quote_about_vpns_given_for_ssh_gets_a_note_and_still_stands(monkeypatch, repo, audit):
     monkeypatch.setitem(lab.PAGES, IKEV2, "made-up-ikev2-commands.html")

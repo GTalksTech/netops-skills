@@ -112,12 +112,13 @@ def test_a_change_of_the_key_exchange_object_after_the_last_install_is_said(wher
     vpn = objects["meshed"][0]
     vpn["ike-phase-1"]["multiple-key-exchanges"]["meta-info"] = {"last-modify-time": {"posix": 1}}
     assert " changed-since-policy-install false" in saved_text(objects)
-    late = {"name": "k", "meta-info": {"last-modify-time": {"posix": 4 * 10 ** 12}}}
+    late = {"name": "k", "meta-info": {"last-modify-time": {"posix": 4 * 10 ** 12, "iso-8601": "2096-10-02T09:06+0200"}}}
     if where == "phase":
         vpn["ike-phase-1"]["multiple-key-exchanges"] = late
     else:
         vpn["granular-encryptions"] = [{"external-gateway": {"name": "fw-01"}, "ike-phase-2": {"multiple-key-exchanges": late}}]
-    assert " changed-since-policy-install true" in saved_text(objects)
+    text = saved_text(objects)
+    assert " changed-since-policy-install true" in text and " last-changed 2096-10-02T09:06\n" in text
 
 
 def test_a_star_shows_a_satellite_its_centers_only():

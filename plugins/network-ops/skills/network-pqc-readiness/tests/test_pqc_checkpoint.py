@@ -21,12 +21,12 @@ PAGE = "https://sc1.checkpoint.com/example/made-up-quantum-safe-page.html"
 PLANS = "https://blog.checkpoint.com/example/made-up-plans.html"
 ADDED = "R82.10 added support for the ML-KEM algorithms in a site to site VPN."
 KEM1, KEM2 = (f"ike-phase-{n} additional-key-exchange-1-methods ml-kem-768" for n in (1, 2))
-FXS = lab.FX / "check-point"
+FXS, CHANGED = lab.FX / "check-point", "last-changed 2026-12-24T20:47"
 
 
 def gateway(*changes, more="", saved=True, config=""):
     """The lab gateway's saved files. changes: (old text, new text) in the management server's file."""
-    text = (FXS / MGMT).read_text(encoding="utf-8")
+    text = (FXS / MGMT).read_text(encoding="utf-8").replace(CHANGED, "last-changed 2026-12-21T08:00")       # before the tests' clock
     for old, new in changes:
         assert old in text
         text = text.replace(old, new)
@@ -231,6 +231,7 @@ def test_without_the_management_server_the_report_says_what_is_missing(make, aud
 
 # ---------- live proof ----------
 GROUP = "KE: Group 20 (384-bit random ECP group)."
+INIT, DONE = "Initial exchange: IKE SA Creation initial exchange completed successfully", "Auth exchange: Completed successfully"
 KE, AKE, NONE_ID = GROUP + "(+)", GROUP + "(+)AKE1: ML-KEM 768.(+)", GROUP + "(+)AKE1: NONE ID.(+)"
 AUTH = "Auth exchange: Peer Authenticated (Phase 1)"
 FOLLOW = "Follow Up Exchange [1/1] (for Child SA rekey) completed successfully"
@@ -246,8 +247,8 @@ GOOD = entry(FOLLOW, AKE) + entry(AUTH, AKE)
 
 @pytest.fixture
 def supply(make):
-    def write(text, *changes, days=0):
-        repo = make(cp_r8210=gateway(*changes), fw_01=fortigate())
+    def write(text, *changes, days=0, far=None):
+        repo = make(cp_r8210=gateway(*changes), fw_01=far or fortigate())
         folder = repo.parent / "network-pqc-readiness" / "supplied"
         folder.mkdir(parents=True)
         path = folder / f"{CP}-vpn-status.txt"
@@ -283,7 +284,11 @@ def live(first, repo):
     (GOOD + entry(PLAIN, KE, "22Dec2026 21:49:11"), "ML-KEM-768", "no ML-KEM"),             # it fell back at the last rekey
     (entry(PLAIN, KE, "22Dec2026 19:49:11") + GOOD, "ML-KEM-768", "ML-KEM-768"),            # before ML-KEM was turned on
     (entry(PLAIN, KE) + GOOD, "ML-KEM-768", "no ML-KEM"),                                    # the same second: the weaker one
-    (entry("Initial exchange: IKE SA Creation initial exchange completed successfully", AKE), None, None),   # never came up
+    (entry(INIT, AKE), None, None),                                                          # never came up
+    (entry(INIT, AKE) + entry(DONE, "-"), "ML-KEM-768", None),                               # not every session repeats the methods
+    (entry(INIT, AKE) + entry(DONE, "-", "22Dec2026 20:40:00"), None, None),                 # the last try failed
+    (entry(AUTH, AKE, "22Dec2026 19:49:11") + entry(INIT, KE) + entry(DONE, "-"), "no ML-KEM", None),
+    (entry(DONE, "-"), None, None),
     (GOOD.replace("22Dec2026", "10Dec2026"), None, None),                                    # too old
     (GOOD.replace(FAR, "198.51.100.77"), None, None), (GOOD.replace("PQC-fw-01", "Other"), None, None),
     (GOOD.replace("192.0.2.10", "192.0.2.99"), None, None)])                                 # another gateway's entry
@@ -311,6 +316,18 @@ def test_the_age_of_an_entry_counts_from_today_not_from_the_day_it_was_saved(sup
 
 def test_an_entry_of_the_future_is_no_proof(supply, first):
     assert live(first, supply(GOOD.replace("22Dec2026", "22Dec2027"))) == {}
+
+
+@pytest.mark.parametrize("off", [("cp",), ("fw",), ("cp", "fw")])
+def test_an_entry_from_before_ml_kem_was_turned_off_is_no_proof(supply, first, off):
+    fw = fortigate() if "fw" not in off else fortigate(one="kyber768", two="kyber768")
+    repo = supply(GOOD, *(OFF_AT_CP if "cp" in off else ()), far=fw)
+    assert live(first, repo) == {}
+
+
+@pytest.mark.parametrize("changed, counts", [("2026-12-22T20:48", True), ("2026-12-22T20:50", False)])
+def test_an_entry_from_before_the_last_change_of_the_settings_is_no_proof(supply, first, changed, counts):
+    assert bool(live(first, supply(GOOD, ("last-changed 2026-12-21T08:00", f"last-changed {changed}")))) is counts
 
 
 @pytest.mark.parametrize("log, said", [(GOOD, {}), (entry(AUTH, KE), {"first_exchange": "no ML-KEM"})])

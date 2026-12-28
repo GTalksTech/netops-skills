@@ -82,11 +82,13 @@ device's `supply`, word for word.
 - It only reads the log and prints the newest entry of each kind for each VPN. It holds no key. They save the output as `save_as`. The
   script refuses a file with any other line in it. One run covers every gateway that logs to that server: save the same output under
   each gateway's `save_as`.
-- `Auth exchange: Peer Authenticated (Phase 1)` answers `first_exchange`. The newest entry with `Child SA` answers `data_tunnel`.
+- `Auth exchange: Peer Authenticated (Phase 1)` answers `first_exchange`. Not every session has that entry. Then `Initial exchange` does,
+  once `Auth exchange: Completed successfully` follows it. The newest entry with `Child SA` answers `data_tunnel`.
 - `AKE1: ML-KEM 768` is the proof. `AKE1: NONE ID`, or no `AKE` at all, means that the session used the older method alone.
 - With `prefer ikev2 but support ikev1` in the community, no entry proves ML-KEM: the command does not show IKEv1 sessions. Set it to
   `ikev2 only` when both ends can.
-- An entry older than 7 days counts for nothing. A VPN that made no new session since then has to be reset first.
+- An entry older than 7 days, or from before the last change of the VPN's settings (`last-changed`), counts for nothing. Nor does ML-KEM in an
+  entry while the saved config of either end has it off. A VPN that made no new session since then has to be reset first.
 
 ## Change plan
 
@@ -97,10 +99,12 @@ device's `supply`, word for word.
 
 ```
 mgmt_cli add multiple-key-exchanges name "DH20-MLKEM768" key-exchange-methods "group-20" additional-key-exchange-1-methods "ml-kem-768"
-mgmt_cli set vpn-community-meshed name "<COMMUNITY>" ike-phase-1.multiple-key-exchanges "DH20-MLKEM768" ike-phase-1.use-multiple-key-exchanges true
-mgmt_cli set vpn-community-meshed name "<COMMUNITY>" ike-phase-2.multiple-key-exchanges "DH20-MLKEM768" ike-phase-2.use-multiple-key-exchanges true
+mgmt_cli set vpn-community-meshed name "<COMMUNITY>" ike-phase-1.multiple-key-exchanges "DH20-MLKEM768" ike-phase-1.use-multiple-key-exchanges true ike-phase-2.multiple-key-exchanges "DH20-MLKEM768" ike-phase-2.use-multiple-key-exchanges true ignore-warnings true
 ```
 
+- Keep both phases in one command, or a refusal in between leaves the community half changed. `ignore-warnings true` is needed when a peer is not a
+  Check Point: without it the server refuses with "Ensure all interoperable devices support PQC" and changes nothing (lab). Say in `do` that
+  this is the warning it skips, and that the far end's own check comes first.
 - A star community uses `set vpn-community-star`. Then `mgmt_cli install-policy`, with the policy package's name. Run on its own, each
   `mgmt_cli` command logs in and publishes by itself *(unverified)*.
 - The community needs IKEv2, the `custom` encryption suite and perfect forward secrecy (`ike-phase-2.ike-p2-use-pfs true`) first.
@@ -111,7 +115,8 @@ mgmt_cli set vpn-community-meshed name "<COMMUNITY>" ike-phase-2.multiple-key-ex
   false`, and the same for phase 2.
 - The large ML-KEM messages: `ikev2_fragmentation` is `not known` here. Check Point's page says the extra exchange uses its existing IKE fragmentation
   and names no setting. The pre-check is a ping bigger than one frame, in expert mode: `ping -c 3 -s 3000 <PEER-ADDRESS>`. No answer to it while a
-  normal ping works means that something on the path drops fragments.
+  normal ping works means that something on the path drops fragments. **When a normal ping gets no answer either, the test says nothing**: the
+  gateway may try to send it through the VPN (lab). Say that in `expect`, and that the post-check then shows it, with the rollback ready.
 - A policy install keeps the old session. To make a new one, the engineer runs `vpn tu` on the gateway and deletes the tunnels to that peer
   *(unverified)*. Then run the proof command.
 - Backup: a revision or a management export *(unverified)* before the change. Rollback: set `use-multiple-key-exchanges false` in both phases, publish and install the policy.

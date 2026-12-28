@@ -73,10 +73,11 @@ def _end(device, platform, tunnel, **more):
     """One end of a VPN. peers: far end addresses, names: far ends given as a host name, locals: this
     end's own outer addresses, dynamic: it takes any peer, outer: the interfaces its packets leave by, own:
     the (file, line) pairs of its config, others: addresses that belong to the device's other VPNs, no_policy: no firewall
-    policy uses it (vpnpolicy.py)."""
+    policy uses it (vpnpolicy.py), far_off: the key exchanges for which its far end's config has no ML-KEM, changed_at: when
+    its settings were last changed, in the time of its log."""
     e = {"device": device, "platform": platform, "tunnel": tunnel, "interface": None, "peers": [], "names": [],
          "locals": [], "dynamic": False, "outer": [], "own": set(), "others": set(), "inner": [], "remote_inner": None,
-         "ppk": {"state": UNKNOWN, "line": None}, "no_policy": False, **more}
+         "ppk": {"state": UNKNOWN, "line": None}, "no_policy": False, "far_off": set(), "changed_at": None, **more}
     far = ", ".join(e["peers"] + e["names"])
     return {**e, "id": f"{device}/{tunnel}", "name": f"{tunnel} to {far}" if far else f"{tunnel}, {ANY_PEER}"}
 
@@ -554,7 +555,7 @@ class _CheckPoint:
                 near = [n for n, pairs in self.ips.items() if address and any(ipaddress.ip_address(address) in i.network for i, _ in pairs)]
                 yield _end(self.device, "checkpoint_gaia", m.group(1) if len(peers) == 1 else f"{m.group(1)} ({name})",
                            community=m.group(1) if address or unknown == 1 else None, ikev1_too=version == self.FALLS_BACK,
-                           plan_needs=self._plan_needs(lines), cluster=cluster, peers=[address] if address else [], names=[] if address else [name],
+                           plan_needs=self._plan_needs(lines), changed_at=self._value(b, "last-changed"), cluster=cluster, peers=[address] if address else [], names=[] if address else [name],
                            locals=list(dict.fromkeys(([main] if main else []) + own)), outer=near or internet,
                            own={(self.file, n) for n, t in b if n == at or not t.startswith(" peer ")}, phases=phases,
                            ike=1 if version == self.IKEV1 else 2)
@@ -633,6 +634,14 @@ class Network:
                 chosen.setdefault(frozenset([a["id"], b["id"]]), {"ends": [a, b], "how": how, "peers": {}, "rows": []})
                 chosen[frozenset([a["id"], b["id"]])]["peers"][a["id"]] = p
         self.edges = list(chosen.values())
+        for x in self.edges:
+            self._learn(*x["ends"])
+
+    @staticmethod
+    def _learn(a, b):
+        """Tell each end for which key exchanges the saved config of its far end has no ML-KEM."""
+        for x, y in ((a, b), (b, a)):
+            x["far_off"] = x["far_off"] | {p for p, said in y["phases"].items() if said["state"] == OFF}
 
     def open_peers(self, end):
         """The far ends of an end that no pairing covers: addresses, host names, or ANY_PEER for an end
@@ -674,6 +683,7 @@ class Network:
                     "phase 1 entry, or the NAT line that holds both the address one end points at and the other's own")
         peers = {x["id"]: x["peers"][0] for x in (a, b) if x["peers"]}
         self.edges.append({"ends": [a, b], "how": "stated", "peers": peers, "rows": rows})
+        self._learn(a, b)
         return None
 
     def crosses(self, ends):

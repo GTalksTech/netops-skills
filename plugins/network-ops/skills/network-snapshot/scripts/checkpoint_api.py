@@ -262,14 +262,18 @@ def _members(kind, community):
 
 
 def _changed(block):
-    """When this community, or a key exchange object it or one of its exceptions uses, was last changed, or None."""
+    """(posix time, the same in the server's own time zone) of the last change of this community, or of a key exchange
+    object it or one of its exceptions uses, or None."""
     parts = [block, *(block.get(k) for k in ("ike-phase-1", "ike-phase-2")), *(block.get("granular-encryptions") or [])]
     times = []
     for p in [p for p in parts if isinstance(p, dict)]:
         phases = [p.get(k) for k in ("ike-phase-1", "ike-phase-2")]
         for holder in [p, p.get("multiple-key-exchanges"), *(x.get("multiple-key-exchanges") for x in phases if isinstance(x, dict))]:
-            times.append(_posix(holder, "meta-info", "last-modify-time", "posix"))
-    return max((t for t in times if t), default=None)
+            meta = holder.get("meta-info") if isinstance(holder, dict) else None
+            at = meta.get("last-modify-time") if isinstance(meta, dict) else None
+            if isinstance(at, dict) and _posix(at, "posix"):
+                times.append((at["posix"], str(at.get("iso-8601") or "")))
+    return max(times, default=None)
 
 
 def _posix(holder, *path):
@@ -323,7 +327,9 @@ def text(saved, gateway):
         out += _proposal(c, " ")
         changed = _changed(c)
         if installed and changed:
-            out.append(f" changed-since-policy-install {_word(changed > installed)}")
+            out.append(f" changed-since-policy-install {_word(changed[0] > installed)}")
+        if changed and re.match(r"\d{4}-\d\d-\d\dT\d\d:\d\d", changed[1]):
+            out.append(f" last-changed {changed[1][:16]}")          # as the clock of the server, and so its log, says it
         for g in c.get("granular-encryptions") or []:
             ends = [str(o.get("name") or o.get("uid") or "any") for o in (known(g.get(k) or {}) for k in ("internal-gateway", "external-gateway"))]
             if ends[0] in own or ends[0].lower() == "any":

@@ -132,25 +132,32 @@ def test_no_inventory_yet_says_devices_come_first(repo, add, capsys):
 
 
 # ---------- the certificate check itself, against a local server ----------
-@pytest.fixture
-def server(tmp_path):
-    """(port, its certificate file, what clients sent after the handshake)."""
+@pytest.fixture(params=["self-signed", "own authority"])
+def server(tmp_path, request):
+    """(port, its certificate file, what clients sent after the handshake). A Check Point's own authority signs its
+    certificate, and it sends both."""
     pytest.importorskip("cryptography")
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import ec
     key, now = ec.generate_private_key(ec.SECP256R1()), dt.datetime.now(dt.timezone.utc)
-    who = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "cp-mgmt")])
-    cert = (x509.CertificateBuilder().subject_name(who).issuer_name(who).public_key(key.public_key()).serial_number(1)
-            .not_valid_before(now - dt.timedelta(days=1)).not_valid_after(now + dt.timedelta(days=1))
-            .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]), False)
-            .sign(key, hashes.SHA256()))
-    pem, private = tmp_path / "server.pem", tmp_path / "key.pem"
-    pem.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    who, ca = (x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, n)]) for n in ("cp-mgmt", "own authority"))
+    alone, ca_key = request.param == "self-signed", ec.generate_private_key(ec.SECP256R1())
+
+    def made(subject, issuer, public, signer, extension):
+        return (x509.CertificateBuilder().subject_name(subject).issuer_name(issuer).public_key(public).serial_number(1)
+                .not_valid_before(now - dt.timedelta(days=1)).not_valid_after(now + dt.timedelta(days=1))
+                .add_extension(extension, False).sign(signer, hashes.SHA256())).public_bytes(serialization.Encoding.PEM)
+    cert = made(who, who if alone else ca, key.public_key(), key if alone else ca_key,
+                x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]))
+    root = b"" if alone else made(ca, ca, ca_key.public_key(), ca_key, x509.BasicConstraints(True, None))
+    pem, private, chain = tmp_path / "server.pem", tmp_path / "key.pem", tmp_path / "chain.pem"
+    pem.write_bytes(cert)
+    chain.write_bytes(cert + root)
     private.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                                           serialization.NoEncryption()))
     context, sent = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER), []
-    context.load_cert_chain(pem, private)
+    context.load_cert_chain(chain, private)
     listener = socket.create_server(("127.0.0.1", 0))
 
     def serve():
@@ -169,7 +176,7 @@ def server(tmp_path):
     listener.close()
 
 
-def test_a_self_signed_certificate_is_trusted_only_with_its_own_file(server):
+def test_a_certificate_of_its_own_is_trusted_only_with_its_file(server):
     port, pem, sent = server
     got = management.certificate("127.0.0.1", port)
     assert got["trusted"] is False and "self" in got["why"]
@@ -177,6 +184,22 @@ def test_a_self_signed_certificate_is_trusted_only_with_its_own_file(server):
     other = management.certificate("localhost", port, pem)
     assert other["trusted"] is False and other["names"] == ["127.0.0.1"]      # its own certificate, for another name
     assert not any(sent)                                                 # no login, no request
+
+
+def test_the_certificate_with_the_fingerprint_the_user_compared_is_saved_and_trusted(repo, add, server, capsys):
+    port, pem, sent = server
+    got = add("--port", port, host="127.0.0.1")
+    prints = got["certificate"]["fingerprints"]
+    assert got["status"] == "ask_certificate" and set(prints) == {"SHA-1", "SHA-256"}
+    with pytest.raises(SystemExit):
+        add("--write", "--port", port, "--fingerprint", "AA" + prints["SHA-256"][2:], host="127.0.0.1")
+    assert json.loads(capsys.readouterr().err)["error"] == "other_certificate" and text(repo) == INVENTORY
+    saved = repo / "certificates" / "cp-mgmt.pem"
+    got = add("--port", port, "--fingerprint", prints["SHA-1"].lower(), host="127.0.0.1")
+    assert got["status"] == "ready" and not saved.exists() and "pem" not in got
+    assert add("--write", "--port", port, "--fingerprint", prints["SHA-1"], host="127.0.0.1")["status"] == "saved"
+    assert saved.read_text() == Path(pem).read_text() and Path(yaml.safe_load(text(repo))["checkpoint_mgmt"][0]["ca_file"]) == saved
+    assert management.certificate("127.0.0.1", port, saved)["trusted"] and not any(sent)
 
 
 def test_a_certificate_for_another_name_says_which_names_it_has(repo, add, server):

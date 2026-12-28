@@ -80,7 +80,8 @@ def _is_tunnel(name, tunnel):
 
 # One VPN log entry of a Check Point, as the filtered command prints it: time | gateway | far end | community | event | methods
 _CP_ENTRY = re.compile(r"(\d{1,2}[A-Z][a-z]{2}\d{4} \d{1,2}:\d\d:\d\d) \| ([\d.a-fA-F:]{2,45}) \| ([\d.a-fA-F:]{2,45}) \| "
-                       r"((?![0-9A-Fa-f]{16,} )[^|]{1,100}) \| ([\w\[\]():/ -]{4,120}) \| (KE: [\w().,:+ -]{4,400})")
+                       r"((?![0-9A-Fa-f]{16,} )[^|]{1,100}) \| ([\w\[\]():/ -]{4,120}) \| (KE: [\w().,:+ -]{4,400}|-)")
+AUTHENTICATED = "Auth exchange: Completed successfully"
 _CP_PROMPT = re.compile(r"\[Expert@[\w.-]{1,64}(?::\d+)?\]# ?")
 
 
@@ -224,12 +225,11 @@ def _fortinet(end, remotes, files):
     return out
 
 
-def _checkpoint(end, remotes, files):
-    """The newest entry of each key exchange decides, for each address of the far end: an older one tells what an earlier
-    setting did. Where IKEv1 is allowed too, no entry proves ML-KEM: the command prints no IKEv1 session. The first key exchange
-    counts once the peer is authenticated, so a VPN that never came up proves nothing. A data tunnel's entry counts when it has
-    a key exchange of its own: with extra ones it is a follow up exchange, without them a plain creation."""
-    newest = {}
+def _log_entries(end, remotes, files):
+    """The entries of this VPN that say something about today: [{at, remote, event, kem: None or its size, methods, where}]. Not
+    one older than MAX_AGE_HOURS, and not one from before its settings were last changed."""
+    out = []
+    changed = dt.datetime.fromisoformat(end["changed_at"]) if end["changed_at"] else dt.datetime.min
     for name, lines in _lines(files, ""):
         now, week, day = dt.datetime.fromisoformat(files[name]["as_of"]), dt.timedelta(hours=MAX_AGE_HOURS), dt.timedelta(days=1)
         for n, ln in enumerate(lines, 1):
@@ -237,22 +237,46 @@ def _checkpoint(end, remotes, files):
             if not m:
                 continue
             when, gateway, remote, community, event, methods = m.groups()
-            phase = ("first_exchange" if "Peer Authenticated (Phase 1)" in event else "data_tunnel" if "Child SA" in event else None)
             try:
                 at = dt.datetime.strptime(when, "%d%b%Y %H:%M:%S")
             except ValueError:
                 continue
-            if not phase or "complet" not in event and phase == "data_tunnel" or gateway not in end["locals"] \
-                    or community.strip() != end["community"] or not now - week <= at <= now + day \
-                    or (remote not in remotes if remotes is not None else remote in end["others"]):
-                continue
-            kem = re.search(r"\(\+\)AKE[1-7]: ML-KEM[ -](512|768|1024)\b", methods)
-            if kem and end["ikev1_too"]:
-                continue
-            row = {"local": gateway, "remote": remote, "method": f"ML-KEM-{kem.group(1)}" if kem else OLDER, "at": (name, n)}
-            rank = (at, not kem)                # two of the same second: the one without ML-KEM decides
-            if (phase, remote) not in newest or rank > newest[phase, remote][0]:
-                newest[phase, remote] = (rank, row)
+            if gateway in end["locals"] and community.strip() == end["community"] and max(now - week, changed) <= at <= now + day \
+                    and (remote in remotes if remotes is not None else remote not in end["others"]):
+                kem = re.search(r"\(\+\)AKE[1-7]: ML-KEM[ -](512|768|1024)\b", methods)
+                out.append({"at": at, "local": gateway, "remote": remote, "event": event, "methods": methods,
+                            "kem": kem and kem.group(1), "where": (name, n)})
+    return out
+
+
+def _checkpoint(end, remotes, files):
+    """The newest entry of each key exchange decides, for each address of the far end: an older one tells what an earlier
+    setting did. The first key exchange counts once the peer is authenticated: the gateway says so in an entry that repeats the
+    methods, or in one without them after the entry of the initial exchange. A VPN that never came up proves nothing. A data
+    tunnel's entry counts when it has a key exchange of its own: with extra ones it is a follow up exchange, without them a
+    plain creation. An entry never proves ML-KEM where the saved config of either end has none, or where IKEv1 is allowed too:
+    the command prints no IKEv1 session."""
+    entries, newest = _log_entries(end, remotes, files), {}
+    done = {}                       # {far end: when a session with it was last authenticated}
+    for e in entries:
+        if AUTHENTICATED in e["event"]:
+            done[e["remote"]] = max(e["at"], done.get(e["remote"], e["at"]))
+    for e in entries:
+        event = e["event"]
+        if e["methods"] == "-":
+            continue
+        if "Child SA" in event and "complet" in event:
+            phase = "data_tunnel"
+        elif "Peer Authenticated (Phase 1)" in event or "Initial exchange" in event and e["at"] <= done.get(e["remote"], dt.datetime.min):
+            phase = "first_exchange"
+        else:
+            continue
+        if e["kem"] and (end["ikev1_too"] or phase in end["far_off"] or end["phases"][phase]["state"] == "off"):
+            continue
+        row = {"local": e["local"], "remote": e["remote"], "method": f"ML-KEM-{e['kem']}" if e["kem"] else OLDER, "at": e["where"]}
+        rank = (e["at"], not e["kem"])      # two of the same second: the one without ML-KEM decides
+        if (phase, e["remote"]) not in newest or rank > newest[phase, e["remote"]][0]:
+            newest[phase, e["remote"]] = (rank, row)
     return {p: [row for (phase, _), (_, row) in newest.items() if phase == p] for p in PHASES}
 
 

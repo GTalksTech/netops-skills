@@ -21,7 +21,7 @@ Then run `/network-ops:network-setup`. Give it one device's address and it finds
 
 ## What's inside
 
-**network-ops**, one plugin with every skill. New skills arrive as plugin updates.
+**network-ops**, one plugin with every skill. New skills arrive as plugin updates. What changed in each: [release notes](CHANGELOG.md).
 
 | Skill | What it does |
 |---|---|

@@ -1,0 +1,57 @@
+# Release notes
+
+What's new in the network-ops plugin, newest first.
+
+To update, run `/plugin` in Claude Code, open the **Marketplaces** tab, select `netops-skills` and choose **Update
+marketplace**. Then start Claude Code again.
+
+## 0.5.0 (2026-12-28)
+
+**New skill: is your network ready for post-quantum encryption?**
+
+Someone can record encrypted traffic today and read it years from now, once a quantum computer can break the key
+exchange. `network-pqc-readiness` tells you where you stand. You don't need to know anything about post-quantum
+encryption first.
+
+Take a snapshot, then ask "is my network ready for post-quantum?". You get:
+
+- **A one-page report:** a table of your VPNs, what to fix first and how, and what can wait.
+- **An Excel workbook:** every finding with its proof and a link to the vendor's page.
+- **A change plan for the finding you pick:** checks before and after, and a rollback. You make the change; the skill
+  never does.
+
+It covers Cisco IOS XE, FortiGate and Check Point. It also calls out GRE tunnels that have no encryption at all.
+
+**Check Point support**
+
+- network-setup can add a Check Point and its management server.
+- network-snapshot saves the gateway's config, and its VPN settings from the management server with a read-only login.
+
+**More platforms lab-tested**
+
+- network-snapshot and network-health-check are now lab-tested on Arista EOS, Extreme EXOS and Check Point Gaia, on
+  virtual devices.
+
+**Better FortiGate snapshots**
+
+- 31 more config sections are saved, so your first snapshot after the update shows them as new.
+- More secrets are hidden, such as tokens and webhook headers. Snapshots you took before this update may still hold
+  them in the git history, so keep that repo private.
+
+**Live VPN details on Cisco**
+
+- A snapshot also runs `show crypto ikev2 sa detail` and `show crypto ipsec sa detail`. If your read-only account can only
+  run listed commands, it may need both added. See the
+  [account steps](plugins/network-ops/skills/network-setup/references/accounts.md).
+
+**Good to know**
+
+- The new skill is a preview. It is lab-tested on 11 virtual Cisco IOS XE devices, a FortiGate and a Check Point on
+  R82.10, with a live post-quantum VPN between the two firewalls.
+- Not tested yet: Cisco hardware, a live Cisco VPN, a VPN between two FortiGates, and Check Point clusters and star
+  communities.
+- Something wrong or unclear? [Send a test report](https://github.com/GTalksTech/netops-skills/issues/new?template=1-test-report.yml).
+
+## Before 0.5.0
+
+See the [merged pull requests](https://github.com/GTalksTech/netops-skills/pulls?q=is%3Apr+is%3Amerged).

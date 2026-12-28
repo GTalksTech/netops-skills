@@ -1,0 +1,103 @@
+# Type these in Gaia's normal shell (clish) as admin. Lines starting with # are notes. Put your own values
+# where <...> stands, and keep a copy of the secret ones in a file outside the repo for --planted.
+lock database override
+set hostname cp-bench-01
+set ipv6-state on
+set interface eth0 comments MGMT
+
+# eth1 goes to the neighbor: an untagged link and two VLANs
+set interface eth1 comments TO-PEER
+set interface eth1 ipv4-address 10.92.0.1 mask-length 29
+set interface eth1 ipv6-address 2001:db8:92::1 mask-length 64
+add interface eth1 vlan 10
+set interface eth1.10 state on
+set interface eth1.10 comments USERS
+set interface eth1.10 ipv4-address 10.92.10.1 mask-length 24
+add interface eth1 vlan 30
+set interface eth1.30 state on
+set interface eth1.30 comments SERVERS
+set interface eth1.30 ipv4-address 10.92.30.1 mask-length 24
+set interface eth2 comments SPARE
+set interface eth2 ipv4-address 10.92.20.1 mask-length 24
+
+# eth3 and eth4 make a bond
+add bonding group 1
+add bonding group 1 interface eth3
+add bonding group 1 interface eth4
+set bonding group 1 mode active-backup
+set interface bond1 comments BOND
+set interface bond1 ipv4-address 10.92.40.1 mask-length 24
+
+# LLDP
+set lldp state on
+set lldp interface eth1 transmit-and-receive on
+set lldp tlv system-name on
+set lldp tlv port-description on
+
+# A VPN tunnel interface with no peer behind it
+add vpn tunnel 1 type unnumbered peer PEERGW dev eth2
+
+# Routing
+set router-id 10.92.255.1
+set static-route 10.92.50.0/24 nexthop gateway address 10.92.20.254 on
+set static-route 10.92.60.0/24 nexthop blackhole
+set ospf interface eth1 area backbone on
+set ospf interface eth1 authtype cryptographic key 1 algorithm md5 secret <ospf-key>
+set ospf interface eth1.30 area backbone on
+set ospf interface eth1.30 authtype simple <ospf-password>
+set as 65092
+set bgp external remote-as 65093 on
+set bgp external remote-as 65093 peer 10.92.0.2 on
+set bgp external remote-as 65093 peer 10.92.0.2 authtype md5 secret <bgp-password>
+set inbound-route-filter bgp-policy 512 based-on-as as 65093 on
+set inbound-route-filter bgp-policy 512 accept-all-ipv4
+set route-redistribution to bgp-as 65093 from static-route 10.92.50.0/24 on
+set routemap TAGGED id 10 on
+set routemap TAGGED id 10 match community 65001 as 7 on
+set rip interface eth2 on
+set rip interface eth2 authtype md5 secret <rip-key>
+set rip interface bond1 on
+set rip interface bond1 authtype simple <rip-password>
+set isis authentication mode simple secret <isis-password> level 1
+set isis authentication mode md5 key 7 secret <isis-key> level 2
+set ip-reachability-detection bfd address 10.92.20.253 authtype sha1 key 1 secret <bfd-key>
+set ipsec-routing spi 256 ah algorithm sha1 key <ipsec-routing-key>
+
+# VRRP. With VRRP on, BGP only starts on an interface that has a VRRP address, so eth1 gets one too
+set vrrp accept-connections on
+add mcvr vrid 20 priority 110 priority-delta 10 authtype simple password <vrrp-password>
+add mcvr vrid 20 backup-address 10.92.20.250 vmac-mode default-vmac
+add mcvr vrid 20 backup-address 10.92.0.3 vmac-mode default-vmac
+
+# Time: 192.0.2.x answers no one
+set ntp active on
+add ntp server 192.0.2.12 version 4
+
+# Secrets that are only there to prove they get hidden
+set domainname bench.example
+set snmp agent on
+set snmp agent-version any
+set snmp community <snmp-community> read-only
+set snmp community <snmp-write-community> read-write
+add snmp usm user benchmon security-level authPriv auth-pass-phrase <snmp-auth> privacy-pass-phrase <snmp-privacy> privacy-protocol AES256 authentication-protocol SHA256
+add snmp traps receiver 192.0.2.50 version v2 community <trap-community>
+add aaa radius-servers priority 1 host 192.0.2.9 port 1812 secret <radius-secret> timeout 3
+add aaa tacacs-servers priority 1 server 192.0.2.10 key <tacacs-key> timeout 5
+add user benchuser uid 2601 homedir /home/benchuser
+set user benchuser newpass <benchuser-password>
+add cron job benchjob command "/usr/bin/curl -u bk:<cron-password> https://192.0.2.7/up" recurrence daily time 1:00
+# These three ask "Are you sure", because the server can't be reached. Answer y. The AWS key is 20 capital
+# letters and digits, the AWS secret 40 letters and digits. Both start with a letter
+add backup-scheduled name DAILY ftp ip 192.0.2.7 path /backups/ username bk password <backup-password>
+add backup-scheduled name TOS3 aws region us-east-1 bucket benchbucket path /b/ access-key <aws-key> secret-access-key <aws-secret>
+add backup-scheduled name TOAZ azure storage benchstore container backups path /b/ sas_token <azure-token>
+set proxy address 192.0.2.8 port 8080
+
+# The read-only account, the one network-setup's accounts.md describes. The password is asked for
+add user netops-ro uid 0 homedir /home/netops-ro
+set user netops-ro password
+set user netops-ro shell /etc/cli.sh
+add rba role netops-ro domain-type System readonly-features configuration,version,asset,interface,vpnt,route,lldp,vrrp,cluster_ha,arp,neighbor,ospf,bgp,sysenv,system,ntp,clock-date,syslog,installer,license,security-gateway,securexl
+add rba user netops-ro roles netops-ro
+add rba user netops-ro access-mechanisms CLI
+save config

@@ -1,0 +1,120 @@
+# Check Point Gaia (Security Gateway, cluster member or standalone)
+status: lab-tested        # R82 take 779, VMware All-In-One image, 2026-12-23 (snapshot and health check)
+# Limits of that image: 'show syslog logs' fails for every account. It has no fans, power supplies, sensors or
+# optics, and the lab had no cluster, no Jumbo Hotfix, no license and no time server that answers. It proves
+# nothing about those.
+# The source of every command, and what was left out: docs/health-check-research/checkpoint.md.
+# Runs in Gaia's normal shell (clish) only: expert mode is never entered, and an account whose login
+# shell is expert mode gets every command rejected. The SSH library sends 'set clienv rows 0' at
+# login: it turns paging off for that session only and is never saved.
+# The security policy is not on the gateway's command line. It lives on the management server.
+# Never add a 'show ... reset' command ('show cluster failover reset count', 'show cluster statistics
+# ... reset'): they clear counters, and Gaia lets a read-only role run them.
+netmiko_device_type: checkpoint_gaia
+# 'fw1> ', 'fw1:0> ', 'fw1 [Xact]> ', '[Global] fw1-ch01-01> '. Netmiko looks for the name alone, which is on
+# the config's second line: a config that arrives in pieces would be cut short there with no error.
+prompt: '\n(?:\[Global\] )?[\w.-]+(?::[\w.-]+)*(?: \[Xact\])?> ?$'
+# CLINFR...: clish's own error codes (CLINFR0329 Invalid command, CLINFR0699 not allowed for this role). The
+# second one is expert mode's shell. The rest is what an account without uid 0 gets: a config with lines
+# missing, or a cluster answer that is not true. The last one is an R82 fault, for every account.
+invalid_markers: ["CLINFR", "show: command not found", "I/O error : Permission denied",
+                  "cpprofile_functions.sh: Permission denied", "Local host is not a FireWall-1 module",
+                  "cat: /var/log/messages"]
+no_data_markers: ["HA module not started", "OSPF is not configured", "Local Autonomous System is not configured",
+                  "VRRP is not configured"]
+uptime:
+  cmd: show uptime
+  regex: '((?:\d+ (?:year|week|day|hour|minute|second)s?[, ]*)+)'
+commands:
+  - cmd: show configuration
+    timeout: 180
+  - cmd: show version all
+  - cmd: show installer packages installed
+  - cmd: show installer cpinfo                  # installed hotfixes, incl. the Jumbo Hotfix take
+    timeout: 180
+  - cmd: show asset all
+  - cmd: show interfaces all
+  - cmd: show bonding groups
+  - cmd: show vpn tunnels                       # route-based VPN tunnel interfaces only
+  - cmd: show route
+    timeout: 180
+  - cmd: show ipv6 route
+    when: '^set ipv6-state on'
+    timeout: 180
+  - cmd: show lldp status                       # LLDP is off by default on Gaia
+  - cmd: show lldp peers
+  - cmd: show ospf neighbors
+  - cmd: show bgp peers
+  - cmd: show vrrp summary
+  - cmd: show cluster state
+state_commands:                                 # run by default (--no-state skips); never committed or diffed
+  - cmd: show arp dynamic all
+  - cmd: show neighbor dynamic-table            # IPv6 neighbors
+    when: '^set ipv6-state on'
+  - cmd: show route summary
+  - cmd: show ospf interfaces
+    when: '^set ospf '
+  - cmd: show ospf database
+    when: '^set ospf '
+  - cmd: show bgp peers detailed
+    when: '^set bgp '
+health_commands:                                # run only with --health; never committed or diffed
+  - cmd: show sysenv all
+  - cmd: show interfaces all
+  - cmd: show interfaces xcvr_detail
+  - cmd: show ospf neighbors
+  - cmd: show bgp peers detailed
+    when: '^set bgp '
+  - cmd: show bgp errors
+    when: '^set bgp '
+  - cmd: show vrrp interfaces                   # each virtual router's state and how long it has had it
+    when: '^(?:add mcvr|set vrrp interface) '
+  - cmd: show cluster members pnotes problem
+  - cmd: show cluster members interfaces all
+  - cmd: show cluster failover
+  - cmd: show security-gateway policy summary   # the policy each interface runs, and when it was loaded
+  - cmd: show security-gateway memory statistics   # memory and connections, now and at the peak
+  - cmd: show security-gateway affinity statistics # connections per CPU core
+  - cmd: show securexl status
+  - cmd: show system memory status              # one vmstat line: memory, swap and CPU
+  - cmd: show system disk usage
+  - cmd: show system lvm overview
+  - cmd: show license status
+  - cmd: show ntp active
+  - cmd: show ntp current
+  - cmd: show ntp servers
+  - cmd: show clock
+  - cmd: show syslog logs                       # the whole main log file: last, because it can be long
+    timeout: 300
+strip:
+  - '^# Exported by '                           # the config header's user, date and time
+  - '^\s*[TR]X\s+bytes:'                        # interface counters; the health copy keeps them
+  - '^\*\* .* \*\*$'                            # show installer packages: whether it could reach the update server
+  # an unset limit of a scheduled snapshot: what R82 prints there changes on every run
+  - '^set snapshot-scheduled retention-policy \S+ (?! *\d+ *$)'
+mask:
+  - pattern: '\bage \d+'                        # route age in seconds
+    replace: 'age --'
+  # show lldp peers: how long the neighbor has been there
+  - pattern: '^(Interface: .*, Time:) .*$'
+    replace: '\1 --'
+  # show ospf neighbors: the dead time and the error count. ID, priority, state and addresses stay
+  - pattern: '^(\d+\.\d+\.\d+\.\d+ +\d+ +\S+) +\d+ +(\S+ +\S+) +\d+ *$'
+    replace: '\1 -- \2 --'
+  # show bgp peers: update counters and uptime. AS, routes and state stay
+  - pattern: '^([\da-fA-F.:]+ +[\d.]+ +\d+ +\d+ +[A-Z][A-Za-z]+) +\d+ +\d+ +\S.*$'
+    replace: '\1 (counters)'
+# Secret forms the shared engine misses or cuts short: -hash and pass-phrase keywords, quoted values
+# with spaces, and all-digit values it would take for a type number. A value is a quoted string or
+# one word; a closing quote after a word is left in place.
+redact_patterns:
+  - pattern: '(^(?:add|set)[ \t]+cron[ \t]+job[ \t].*?[ \t]command[ \t]+)(?:.*(?=[ \t]+recurrence\b)|.+)'   # any Linux command line
+    replace: '\1<hidden>'
+  - pattern: '((?:^|\s)(?:[\w-]*password[_-]hash|password|newpass|passwd|secret|secret-hashed|hex-secret|encrypted-secret|access-key|secret-access-key|security-token|sas[_-]token|auth-token|(?:auth|privacy)-pass-phrase(?:-hashed)?)[ \t]+)(?:"(?:\\.|[^"\\\n])*"|\S*[^\s"])'
+    replace: '\1<hidden>'
+  - pattern: '(\bauthtype[ \t]+simple[ \t]+)(?!password[ \t])(?:"(?:\\.|[^"\\\n])*"|\S*[^\s"])'     # OSPF, RIP, VRRP
+    replace: '\1<hidden>'
+  - pattern: '(^(?:set|add)[ \t]+(?:aaa[ \t]+tacacs-servers|ipsec-routing)\b.*?[ \t]key[ \t]+)(?:"(?:\\.|[^"\\\n])*"|\S*[^\s"])'
+    replace: '\1<hidden>'
+  - pattern: '(^(?:set|add)[ \t]+snmp\b.*?[ \t]community[ \t]+)(?:"(?:\\.|[^"\\\n])*"|\S*[^\s"])'
+    replace: '\1<hidden>'

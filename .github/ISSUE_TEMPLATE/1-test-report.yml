@@ -36,6 +36,7 @@ body:
         - aruba_aoscx (AOS-CX)
         - hp_procurve (ArubaOS-Switch)
         - paloalto_panos (PAN-OS)
+        - checkpoint_gaia (Check Point Gaia)
         - huawei_vrp (VRP)
         - extreme_exos (EXOS)
         - dell_os10 (OS10)

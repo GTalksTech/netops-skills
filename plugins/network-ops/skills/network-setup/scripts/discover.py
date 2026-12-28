@@ -221,7 +221,7 @@ def read_device(conn, job):
     address, platform, profile = job.device["host"], job.device["device_type"], job.profile
 
     def send(cmd):
-        return conn.send_command(check_command(cmd), read_timeout=120)
+        return devicelogin.send_read(conn, profile, check_command(cmd), 120)
 
     commands = {e["cmd"] for e in profile["commands"]}
     text = "\n".join(send(c) for c in [c for c in VERSION_COMMANDS if c in commands][:1])

@@ -1,12 +1,19 @@
 # Extreme Networks EXOS (Switch Engine)
-status: untested          # written from Extreme docs; not yet run on a device. Fixes welcome.
+status: lab-tested        # Extreme EXOS-VM 33.6.1.14, 2026-12-22 (snapshot and health check)
+# Limits of that image: 'show stacking' is refused, and fans, power, temperature and optics are not real.
+# It proves nothing about them on hardware.
 netmiko_device_type: extreme_exos
-invalid_markers: ["Invalid input detected", "Incomplete command", "Ambiguous command", "permission denied"]
+# '* sw1.42 # ', '* (vr NAME) sw1.42 > ', '* Slot-1 sw1.42 # '. Netmiko looks for the switch name alone,
+# which is also in the config, and cut the config short there without an error.
+prompt: '\n[^\n]*\.\d+ [#>] ?$'
+invalid_markers: ["Invalid input detected", "Incomplete command", "Ambiguous command", "permission denied",
+                  "does not have permissions for this command.", "not implemented on this platform"]
 uptime:
   cmd: show switch
   regex: 'System UpTime:\s*(.+)'
+vrfs: {cmd: show virtual-router, regex: '^(?!VR-Control |VR-Default )(\S+) +\d+ +\d+ +\S+ *$'}
 commands:
-  - cmd: show configuration
+  - cmd: show configuration            # refused at the built-in "user" level: see the README's account steps
   - cmd: show switch
   - cmd: show version
   - cmd: show ports no-refresh
@@ -14,7 +21,9 @@ commands:
   - cmd: show sharing
   - cmd: show stpd
   - cmd: show lldp neighbors
-  - cmd: show iproute
+  - cmd: show virtual-router
+  - cmd: show iproute                  # VR-Default only
+  - cmd: show iproute vr {vrf}         # the management router and each one the user made
   - cmd: show ospf neighbor
   - cmd: show bgp neighbor
   - cmd: show vrrp
@@ -26,7 +35,7 @@ health_commands:                       # run only with --health; never committed
   - cmd: show memory
   - cmd: show ports rxerrors no-refresh
   - cmd: show ports txerrors no-refresh
-  - cmd: show ports utilization no-refresh
+  - cmd: show ports utilization bandwidth
   - cmd: show ports transceiver information detail
   - cmd: show stpd detail
   - cmd: show stacking
@@ -37,5 +46,18 @@ strip:
   - 'System UpTime:'
   - '^Current Time:'
 mask:
-  - pattern: '\b\d{1,2}:\d{2}:\d{2}\b'
+  # a clock. Not part of a MAC address or bridge ID such as 80:00:00:0c:29:83:b0:6c
+  - pattern: '(?<![\w:])\d{1,2}:\d{2}:\d{2}(?![\w:])'
     replace: '--:--:--'
+  # show lldp neighbors: the Age column (seconds), by its place on the line. TTL and names stay
+  - pattern: '^(?=(?:\d+(?::\d+)?|mgmt) )(.{46}\d+) +\d+ +(?=\S)'
+    replace: '\1 -- '
+  # show ospf neighbor: up time/dead time, days:hours:minutes:seconds
+  - pattern: '\b\d+(?::\d{2}){3}/\d+(?::\d{2}){3} *'
+    replace: '--/-- '
+  # show bgp neighbor: message counters, queue and up/down time. Weight and state stay
+  - pattern: '^([\w-]{4} +\S+ +\d+ +\d+ +\S+) +\d+ +\d+ *\( *\d+ *\) +\d+(?::\d+){3}'
+    replace: '\1 (counters)'
+  # show iproute: how long the route has been there
+  - pattern: '\b\d+d:\d+h:\d+m:\d+s\b'
+    replace: '--'

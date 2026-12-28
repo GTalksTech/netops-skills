@@ -81,7 +81,7 @@ Privilege: `display` works in user view and system view (`<sw>`), some in any vi
 | PoE | `display poe device`, `display poe pse` | |
 
 ## 4. Extreme EXOS
-Privilege: `show` OK at user level; no `debug`. Paging off: `disable clipaging` (changes session only). Virtual: EXOS VM (Switch Engine VM / ExtremeXOS-VM) has no fans/PSU/temps; those will show absent. Tier 1 verified: `show system`, `show temperature`; the rest [engineer-knowledge].
+Privilege: most `show` OK at user level, but not `show configuration` or `show accounts` (seen on EXOS-VM 33.6.1.14, 2026-12-22); no `debug`. Paging off: `disable clipaging` (changes session only). Virtual: EXOS VM (Switch Engine VM / ExtremeXOS-VM) has an empty fan tray and made-up PSU and temperature values. Tier 1 verified: `show system`, `show temperature`; the rest [engineer-knowledge].
 
 | Area | Command | Healthy / finding |
 |---|---|---|

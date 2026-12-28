@@ -97,6 +97,8 @@ the device's profile, so asked output never goes stale in the repo.
    `removed` for the deleted ones), and give its `warning` in plain words.
 6. **Coverage**: rejected commands per device type (with the account's privilege level), commands
    with no data, and anything `references/coverage.md` says this run could not see. Short.
+   For a Check Point gateway always say that the security policy is not in the snapshot: it lives
+   on the management server.
 
 Field-by-field detail, the first-snapshot and first-run-after-upgrade cases, and how to answer
 "where is host X": [references/reading-results.md](references/reading-results.md).

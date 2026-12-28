@@ -7,7 +7,7 @@
 # Usage:        import devicelogin
 #               prof = devicelogin.load_profile("cisco_ios")       # ValueError: none, or not read-only
 #               conn = devicelogin.connect(prof, devicelogin.conn_params(dev, prof, password))
-#               out = conn.send_command(check_command("show version"))
+#               out = devicelogin.send_read(conn, prof, check_command("show version"), 60)
 #               devicelogin.is_unsupported(out, prof)              # the device refused the command
 # Author:       G Talks Tech
 # Notes:        See lib/README.md. The caller runs snapshotfiles.check_command on each command
@@ -58,6 +58,8 @@ def load_profile(device_type, platforms=None):
     prof["_redact"] = [(re.compile(m["pattern"], re.M), m["replace"]) for m in prof.get("redact_patterns", [])]
     if prof.get("vrfs"):
         prof["vrfs"]["_rx"] = re.compile(prof["vrfs"]["regex"], re.M)
+    if prof.get("prompt"):
+        re.compile(prof["prompt"])      # a bad one fails here, not on the device
     prof["_strip"] = [re.compile(p) for p in prof.get("strip", [])]
     prof["_mask"] = [(re.compile(m["pattern"], re.M), m["replace"]) for m in prof.get("mask", [])]
     return prof
@@ -76,6 +78,13 @@ def connect(prof, params):
     if prof["netmiko_device_type"] == "fortinet":
         return fortigate_guard.connect(**params)
     return ConnectHandler(**params)
+
+
+def send_read(conn, prof, cmd, timeout):
+    """One command's output. A profile's 'prompt' says exactly what ends it, for a platform where
+    Netmiko's own guess also matches text inside the output."""
+    kw = {"expect_string": prof["prompt"]} if prof.get("prompt") else {}
+    return conn.send_command(cmd, read_timeout=timeout, **kw)
 
 
 def conn_params(dev, prof, password):

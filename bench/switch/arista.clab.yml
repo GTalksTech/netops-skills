@@ -1,0 +1,32 @@
+# Switch Bench, Arista: two cEOS switches with three links between them.
+# bench.py copies this file and configs/ into the bench distro, adds the accounts, and deploys it.
+# The BENCH_* addresses are filled in at bring-up: one per switch, on the network Windows
+# already shares with WSL, so each switch answers SSH on its own IP at port 22.
+name: netops-bench
+
+mgmt:
+  network: netops-bench
+  ipv4-subnet: 172.31.84.0/24
+  mtu: 1500
+  external-access: false      # no firewall rules: other WSL distros share this network
+
+topology:
+  kinds:
+    arista_ceos:
+      image: ceos:4.36.4M
+      enforce-startup-config: true
+  nodes:
+    bench-sw-01:
+      kind: arista_ceos
+      mgmt-ipv4: 172.31.84.11
+      startup-config: configs/bench-sw-01.cfg
+      ports: ["${BENCH_SW_01}:22:22"]
+    bench-sw-02:
+      kind: arista_ceos
+      mgmt-ipv4: 172.31.84.12
+      startup-config: configs/bench-sw-02.cfg
+      ports: ["${BENCH_SW_02}:22:22"]
+  links:
+    - endpoints: ["bench-sw-01:eth1", "bench-sw-02:eth1"]   # trunk
+    - endpoints: ["bench-sw-01:eth2", "bench-sw-02:eth2"]   # routed, OSPF
+    - endpoints: ["bench-sw-01:eth3", "bench-sw-02:eth3"]   # second trunk, an LACP port-channel

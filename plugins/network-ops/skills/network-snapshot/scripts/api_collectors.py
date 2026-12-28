@@ -7,13 +7,16 @@
 #               - FortiGate IPS log: each fortinet device with an api_credential, read since the
 #                 last read (fortigate_logs.py) and kept KEEP_DAYS outside git:
 #                 <repo>/.snapshot/api/<site>/<name>/fortigate-ips-log.json.
+#               - Check Point: the VPN settings of the run's Check Point gateways, from each management
+#                 server in the inventory's checkpoint_mgmt: list (checkpoint_api.py). Committed to git in
+#                 the gateway's own folder: <repo>/<site>/<gateway>/management-server-vpn-communities.txt.
 #               When each was read and the last error are kept outside git too
-#               (<repo>/.snapshot/api/<site>/<name>/fmc-status.json, and in the log file).
-#               network-vuln-scan reads these files and contacts nothing (spec #16, issue #67).
-# Usage:        fmcs, fgts, problems = api_collectors.targets(inventory, devices, site, device)
-#               report = api_collectors.run(fmcs, fgts, repo, creds)
+#               (<repo>/.snapshot/api/<site>/<name>/fmc-status.json or checkpoint-status.json, and in the
+#               log file). The skills that use these files contact nothing (spec #16, issue #67).
+# Usage:        fmcs, fgts, mgmts, problems = api_collectors.targets(inventory, devices, site, device)
+#               report = api_collectors.run(fmcs, fgts, repo, creds, mgmts=mgmts, devices=devices)
 # Author:       G Talks Tech
-# Notes:        GET only (FMC's token request is the one POST), the same credential lookup as the
+# Notes:        Reads only (checkpoint_api.py says how that holds for an API of POSTs), the same credential lookup as the
 #               SSH logins (lib/credentials). A read that fails keeps what the last good read saved;
 #               its error is recorded for the scan's coverage gaps. File names: lib/snapshotfiles.
 # ============================================================
@@ -23,6 +26,7 @@ import os
 import time
 from pathlib import Path
 
+import checkpoint_api
 import fmc_api
 import fortigate_logs
 import pluginlib  # noqa: F401  (puts plugins/network-ops/lib on sys.path)
@@ -32,10 +36,12 @@ import snapshotfiles
 
 def targets(inventory, devices, site=None, device=None):
     """What the API collectors read this run: (FMC entries in scope, FortiGate log entries among the
-    run's devices, problems with any inventory entry left out)."""
+    run's devices, Check Point management servers when the run has such a gateway, problems with any
+    inventory entry left out)."""
     fmcs, problems = devicefacts.fmc.in_scope(inventory, site, device)
     fgts, fgt_problems = devicefacts.fortigate_api.entries(devices)
-    return fmcs, fgts, problems + fgt_problems
+    mgmts, cp_problems = devicefacts.checkpoint.in_scope(inventory, devices)
+    return fmcs, fgts, mgmts, problems + fgt_problems + cp_problems
 
 
 def _write(path, data):
@@ -99,13 +105,44 @@ def read_fortigate_log(e, repo, creds, when, transport=None, sleep=time.sleep):
     return state
 
 
-def run(fmcs, fgts, repo, creds, now=None, transport=None, sleep=time.sleep):
+def read_checkpoint(e, repo, creds, gateways, when, transport=None, sleep=time.sleep):
+    """Read one Check Point management server and save the VPN settings of each of the run's gateways it holds, in that
+    gateway's folder. On failure what the last good read saved stays. Returns the status: {server, attempted_at, read_at,
+    gateways: [device names], not_in_inventory: [object names], error}."""
+    path = snapshotfiles.api_state_path(repo, e["site"], e["name"], snapshotfiles.CHECKPOINT_STATUS)
+    status = {"server": e["name"], "attempted_at": when.isoformat(timespec="seconds"),
+              "read_at": (snapshotfiles.read_json(path) or {}).get("read_at"), "gateways": [], "not_in_inventory": [], "error": None}
+    try:
+        saved = checkpoint_api.collect(e, creds, transport=transport, now=when, sleep=sleep)
+    except checkpoint_api.CheckPointError as x:
+        status["error"] = _error(x)
+    else:
+        mine, status["not_in_inventory"] = checkpoint_api.match(e, saved, gateways)
+        for d in [d for d in gateways if d["name"] in mine]:
+            folder = Path(repo) / str(d.get("site") or "unassigned") / d["name"]
+            folder.mkdir(parents=True, exist_ok=True)
+            text = checkpoint_api.text(saved, mine[d["name"]])
+            (folder / snapshotfiles.slug(snapshotfiles.CHECKPOINT_VPN)).write_bytes(text.encode("utf-8"))
+        status.update(read_at=saved["collected"], gateways=sorted(mine))
+    _write(path, status)
+    return status
+
+
+def _stale(gateways, repo, read):
+    """{device: [file]} of the gateways whose saved VPN settings no management server gave again in this run: what they hold
+    is of an earlier day, so no skill may take it as today's (snapshotfiles.is_current)."""
+    file = snapshotfiles.slug(snapshotfiles.CHECKPOINT_VPN)
+    return {d["name"]: [file] for d in gateways if d["name"] not in read
+            and (Path(repo) / str(d.get("site") or "unassigned") / d["name"] / file).is_file()}
+
+
+def run(fmcs, fgts, repo, creds, now=None, transport=None, sleep=time.sleep, mgmts=(), devices=()):
     """Run every API collector in scope. Returns the report section: {fmc: [...], fortigate_logs:
-    [...]} with one line each (ok, what was read, or the error), and failures: [{device, collector,
-    error}] for the report's api_failures."""
+    [...], checkpoint_mgmt: [...]} with one line each (ok, what was read, or the error), stale_files, and
+    failures: [{device, collector, error}] for the report's api_failures. devices: the run's devices."""
     when = now or dt.datetime.now(dt.timezone.utc)
     repo = Path(repo).expanduser()
-    out = {"fmc": [], "fortigate_logs": [], "failures": []}
+    out = {"fmc": [], "fortigate_logs": [], "checkpoint_mgmt": [], "stale_files": {}, "failures": []}
     for e in fmcs:
         st = read_fmc(e, repo, creds, when, transport, sleep)
         out["fmc"].append({"name": e["name"], "ok": not st["error"], "ftd_devices": st["devices"],
@@ -123,4 +160,16 @@ def run(fmcs, fgts, repo, creds, now=None, transport=None, sleep=time.sleep):
                                       "error": (st["error"] or {}).get("text")})
         if st["error"]:
             out["failures"].append({"device": e["name"], "collector": "fortigate_log", "error": st["error"]["text"]})
+    gateways, read = [d for d in devices if d.get("device_type") == devicefacts.checkpoint.PLATFORM], set()
+    for e in mgmts:
+        st = read_checkpoint(e, repo, creds, [d for d in gateways if d["name"] not in read], when, transport, sleep)
+        read |= set(st["gateways"])
+        out["checkpoint_mgmt"].append({"name": e["name"], "ok": not st["error"], "gateways": st["gateways"],
+                                       "not_in_inventory": st["not_in_inventory"], "read_at": st["read_at"],
+                                       "error": (st["error"] or {}).get("text")})
+        if st["error"]:
+            out["failures"].append({"device": e["name"], "collector": "checkpoint_mgmt", "error": st["error"]["text"]})
+    # with no management server listed there is no VPN answer for these gateways: say it instead of leaving a gap unseen
+    out["checkpoint_without_vpn_settings"] = sorted(d["name"] for d in gateways if d["name"] not in read)
+    out["stale_files"] = _stale(gateways, repo, read)
     return out

@@ -30,6 +30,10 @@ STATE = Path(".snapshot") / "state"             # device state, outside git
 API_STATE = Path(".snapshot") / "api"
 FMC_STATUS = "fmc-status.json"                  # the last FMC read: when, and its error
 FORTIGATE_IPS_LOG = "fortigate-ips-log.json"    # the IPS log rows kept, the read cursor, the last error
+CHECKPOINT_STATUS = "checkpoint-status.json"    # the last read of a Check Point management server
+# A Check Point gateway's VPN settings, read from its management server and saved in the gateway's own folder,
+# committed, as if a show command had printed them. No device takes this as a command.
+CHECKPOINT_VPN = "management server: vpn communities"
 
 READ_VERBS = ("show", "get", "display")
 # output pipes and redirects that write a file or chain a second command: never allowed
@@ -104,6 +108,8 @@ def is_current(path):
         return False
     reports, name = path.parents[2] / ".snapshot", path.parent.name
     last, asked = _report(reports / "last-report.json"), _report(reports / "last-asked-report.json")
+    if path.name in ((last.get("api") or {}).get("stale_files") or {}).get(name, []):
+        return False                # an API collector could not read it again: what it holds is of an earlier day
     refused = {slug(c) for c in (last.get("unsupported_commands") or {}).get(name) or []}
     if path.name not in refused:
         return True

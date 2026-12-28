@@ -52,10 +52,10 @@ class FMCError(Exception):
         self.kind = kind
 
 
-def base_url(entry):
-    """https://host[:port] from the entry's host (a bare name, or an https:// URL) and port."""
+def base_url(entry, what="fmc"):
+    """https://host[:port] from the entry's host (a bare name, or an https:// URL) and port. what: the word an error starts with."""
     host = str(entry["host"]).strip().rstrip("/")
-    bad = FMCError(API, f"fmc {entry.get('name')}: host must be a name or https://name and port a number, "
+    bad = FMCError(API, f"{what} {entry.get('name')}: host must be a name or https://name and port a number, "
                         f"not {entry['host']!r} / {entry.get('port')!r}")
     try:
         u = urllib.parse.urlsplit(host if "://" in host else f"https://{host}")
@@ -74,7 +74,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def tls_context(entry):
+def tls_context(entry, what="fmc"):
     """Certificates are checked against the system's CAs, or ca_file. verify_tls: false (labs with
     a self-signed certificate) turns the check off; the report says so."""
     if entry.get("verify_tls") is False:
@@ -86,20 +86,21 @@ def tls_context(entry):
     try:
         return ssl.create_default_context(cafile=str(Path(ca).expanduser()) if ca else None)
     except (OSError, ssl.SSLError) as e:
-        raise FMCError(TLS, f"fmc {entry.get('name')}: ca_file {ca} could not be read ({type(e).__name__})") from None
+        raise FMCError(TLS, f"{what} {entry.get('name')}: ca_file {ca} could not be read ({type(e).__name__})") from None
 
 
-def urllib_transport(method, url, headers, context):
-    """(status, headers, body) for one HTTPS request; HTTP errors are returned, not raised.
-    Raises FMCError for a TLS failure or when FMC cannot be reached."""
+def urllib_transport(method, url, headers, context, data=None):
+    """(status, headers, body) for one HTTPS request; HTTP errors are returned, not raised. data: the body of a POST; only
+    then an error keeps its answer's body, for the error code in it.
+    Raises FMCError for a TLS failure or when the server cannot be reached."""
     req = urllib.request.Request(url, method=method, headers={"User-Agent": UA, **headers},
-                                 data=b"" if method == "POST" else None)
+                                 data=data if data is not None else b"" if method == "POST" else None)
     opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=context), _NoRedirect())
     try:
         with opener.open(req, timeout=TIMEOUT) as r:
             return r.status, dict(r.headers.items()), r.read()
     except urllib.error.HTTPError as e:
-        return e.code, dict((e.headers or {}).items()), b""
+        return e.code, dict((e.headers or {}).items()), e.read(65536) if data is not None else b""
     except urllib.error.URLError as e:
         if isinstance(e.reason, ssl.SSLError):
             raise FMCError(TLS, f"{urllib.parse.urlsplit(url).hostname}: TLS failed "

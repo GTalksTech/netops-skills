@@ -37,7 +37,7 @@ FX = HERE / "fixtures"
 def snapshot_log(repo, fake=None, creds=None, now=FGT_NOW):
     """network-snapshot's IPS log read of every FortiGate in the repo's inventory with an api_credential."""
     devices = vulnscan.load_devices(Path(repo))
-    _, fgts, _ = api_collectors.targets({}, devices)
+    _, fgts, *_ = api_collectors.targets({}, devices)
     return api_collectors.run([], fgts, repo, creds or Creds(), now=now, transport=fake or FakeFGT(),
                               sleep=lambda s: None)
 

@@ -10,7 +10,7 @@ you get every skill, including the ones that ship with future videos.
 | network-push | Puts an approved change on the network: shows every switch command in the approval prompt, pushes one device at a time (descriptions can batch) with a separate change account, stops on errors, logs what it sent |
 | network-health-check | Is the network healthy right now: whole network, one site or one device. Read-only; findings worst first with evidence and fix, then what checked out healthy |
 | network-vuln-scan | Read-only vulnerability scan from your snapshots: CVEs on the versions you run, whether the affected feature faces the internet, and what to patch first (preview) |
-| network-pqc-readiness | Read-only audit of how ready the network is for post-quantum encryption, from your snapshots: where encryption is used, what each model and release supports, and what to do first (preview; Cisco IOS XE and FortiGate) |
+| network-pqc-readiness | Read-only audit of how ready the network is for post-quantum encryption, from your snapshots: where encryption is used, what each model and release supports, and what to do first (preview; Cisco IOS XE, FortiGate and Check Point) |
 | network-diagram | Editable draw.io diagram from your snapshots and/or a spreadsheet of links: physical, subnet and VLAN pages, including the firewalls and tunnels CDP/LLDP can't see, spanning-tree roots and blocked ports, and OSPF/EIGRP/BGP adjacencies. Read-only; kept in git next to the snapshots |
 
 First time? Run `/network-ops:network-setup`.
@@ -361,8 +361,10 @@ hardware. If you run a skill on any of these, a [test report](../../CONTRIBUTING
 platform up, and "it just worked" counts.
 
 **Check Point:** a gateway snapshot does not contain the security policy (rules, objects, NAT). That
-lives on the management server, which this plugin does not read. You get
-the gateway's own Gaia config, version, installed hotfixes, interfaces, routes and neighbors (LLDP, OSPF, BGP).
+lives on the management server, and this plugin does not read it. You get
+the gateway's own Gaia config, version, installed hotfixes, interfaces, routes and neighbors (LLDP, OSPF, BGP). Its VPN settings
+also live on the management server. Those are read, over its web API with a read-only account, when the server is in your
+inventory. network-setup adds it for you.
 
 **Add a vendor** by adding one file to `skills/network-snapshot/platforms/`, named after its
 Netmiko device type. No Python changes. Every command in a profile has to start with `show`,
@@ -465,7 +467,7 @@ change.
 
 Limits:
 
-- Cisco IOS XE and FortiGate only. Every other platform is listed as not covered yet.
+- Cisco IOS XE, FortiGate and Check Point gateways only. A Check Point needs its management server in the inventory. Every other platform is listed as not covered yet.
 - It may not find every use of encryption. VPN far ends and neighbors outside your inventory are listed
   as seen but not audited.
 - Some vendor pages refuse scripts (some on www.cisco.com do), so the script can't check those quotes. The
@@ -474,7 +476,8 @@ Limits:
 - Text in your saved files never proves that a VPN used post-quantum encryption, unless it is the output of
   a command that shows the live session. Until then the report says "set up, not proven".
 - Lab-tested on 11 virtual Cisco IOS XE devices and a FortiGate, with one live VPN from the FortiGate to a
-  Check Point firewall. Its change plan and rollback worked on that FortiGate. Not tested yet: a live Cisco VPN, a
+  Check Point firewall. Its change plan and rollback worked on that FortiGate. The Check Point side was
+  written from output recorded on our lab's R82.10. Not tested yet: a Check Point change plan, a live Cisco VPN, a
   VPN between two FortiGates, and Cisco hardware.
 
 Two optional packages: `pip install cryptography` to read certificates, and `pip install openpyxl` for the

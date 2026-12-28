@@ -218,6 +218,16 @@ Keep the shell at `/etc/cli.sh`. With `/bin/bash` the account logs in to expert 
 skills never use, and every command is reported as rejected. LLDP is off by default on Gaia, so
 `show lldp peers` is empty until an admin turns it on.
 
+**Check Point management server** (lab-tested on R82.10): a gateway's VPN settings are kept on its management
+server, so the skills also read that server's web API. They log in with a read-only session and send only `show`
+commands. In SmartConsole:
+
+1. **Manage & Settings > Permissions & Administrators > Administrators**: add an administrator, such as `netops-api-ro`, with a password
+   and the permission profile **Read Only All**, one of Check Point's own ([profiles](https://sc1.checkpoint.com/documents/R82.10/WebAdminGuides/EN/CP_R82.10_SecurityManagement_AdminGuide/Content/Topics-SECMG/Assigning-Permission-Profiles-to-Administrators.htm)).
+2. **Manage & Settings > Blades > Management API > Advanced Settings**: the API has to accept calls from the computer that runs the
+   skills. Choose "All IP addresses that can be used for GUI clients" and add that computer under Trusted Clients.
+3. Publish. If you changed step 2, run `api restart` on the server in expert mode, then `api status` ([Check Point's steps](https://sc1.checkpoint.com/documents/R82.10/WebAdminGuides/EN/CP_R82.10_SecurityManagement_AdminGuide/Content/Topics-SECMG/Managing-Security-through-API.htm)).
+
 **Untested vendors**, built-in read-only roles:
 - Cisco NX-OS: role `network-operator`.
 - Juniper Junos: login class `read-only`.

@@ -1,0 +1,150 @@
+"""network-setup's management.py: a Check Point management server is shown first, saved only with --write, and its
+certificate is never accepted without the user's choice. Runs the real script; the only server is a local one.
+Run: python -m pytest (repo root)."""
+import datetime as dt
+import ipaddress
+import json
+import socket
+import ssl
+import sys
+import threading
+from pathlib import Path
+
+import pytest
+import yaml
+
+SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+import management  # noqa: E402
+import snapshotrepo  # noqa: E402
+from devicefacts import checkpoint  # noqa: E402
+
+INVENTORY = """# mine
+defaults: {username: svc-netops-ro}
+devices:
+  - {name: cp-01, host: 10.0.0.3, site: hq, device_type: checkpoint_gaia}   # branch firewall
+"""
+LINE = "- {name: cp-mgmt, host: 10.0.0.4, username: api-ro}"
+
+
+@pytest.fixture
+def repo(tmp_path):
+    folder = tmp_path / "snapshots"
+    snapshotrepo.set_repo(folder)
+    (folder / "inventory.yaml").write_text(INVENTORY, encoding="utf-8")
+    return folder
+
+
+@pytest.fixture
+def add(capsys):
+    def call(*extra, name="cp-mgmt", host="10.0.0.4", username="api-ro"):
+        management.main(["--name", name, "--host", host, "--username", username, *map(str, extra)])
+        return json.loads(capsys.readouterr().out)
+    return call
+
+
+@pytest.fixture
+def trusts(monkeypatch):
+    """Set what the certificate check answers."""
+    def is_(trusted, why=None):
+        monkeypatch.setattr(management, "certificate", lambda *a: {"trusted": trusted, "why": why})
+    return is_
+
+
+def text(repo):
+    return (repo / "inventory.yaml").read_text(encoding="utf-8")
+
+
+def test_it_is_shown_and_saved_only_with_write(repo, add, trusts):
+    trusts(True)
+    got = add()
+    assert got["status"] == "ready" and got["preview"] == ["checkpoint_mgmt:", "  " + LINE] and text(repo) == INVENTORY
+    got = add("--write")
+    assert got["status"] == "saved" and text(repo) == INVENTORY + "checkpoint_mgmt:\n  " + LINE + "\n"
+    entries, problems = checkpoint.entries(yaml.safe_load(text(repo)))
+    assert entries[0]["host"] == "10.0.0.4" and not problems            # what network-snapshot reads
+    assert add("--write")["status"] == "already"
+    assert add("--write", host="10.0.0.5")["status"] == "clash" and text(repo).count("cp-mgmt") == 1
+    assert add("--write", "--site", "hq", name="cp-mgmt-2", host="10.0.0.6")["status"] == "saved"
+    assert [e["name"] for e in checkpoint.entries(yaml.safe_load(text(repo)))[0]] == ["cp-mgmt", "cp-mgmt-2"]
+
+
+def test_a_certificate_nobody_vouches_for_is_the_users_choice(repo, add, trusts):
+    trusts(False, "self-signed certificate")
+    got = add("--write")
+    assert got["status"] == "ask_certificate" and got["certificate"]["why"] == "self-signed certificate" and text(repo) == INVENTORY
+    assert add("--write", "--accept-certificate")["status"] == "saved"
+    assert yaml.safe_load(text(repo))["checkpoint_mgmt"][0]["verify_tls"] is False
+
+
+def test_a_server_that_does_not_answer_can_still_be_saved(repo, add, trusts):
+    trusts(None, "10.0.0.4 port 443 did not answer with TLS: TimeoutError")
+    got = add("--write")
+    assert got["status"] == "saved" and got["certificate"]["trusted"] is None and "verify_tls" not in text(repo)
+
+
+@pytest.mark.parametrize("bad", [{"name": "../x"}, {"host": "10.0.0.256"}, {"username": ""}, {"username": "a\nb"}])
+def test_a_value_that_can_not_be_used_is_refused(repo, add, capsys, bad):
+    with pytest.raises(SystemExit) as e:
+        add("--write", **bad)
+    assert e.value.code == 3 and json.loads(capsys.readouterr().err)["error"] == "bad_value" and text(repo) == INVENTORY
+
+
+def test_no_inventory_yet_says_devices_come_first(repo, add, capsys):
+    (repo / "inventory.yaml").unlink()
+    with pytest.raises(SystemExit):
+        add()
+    assert "add the devices first" in capsys.readouterr().err
+
+
+# ---------- the certificate check itself, against a local server ----------
+@pytest.fixture
+def server(tmp_path):
+    """(port, its certificate file, what clients sent after the handshake)."""
+    pytest.importorskip("cryptography")
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    key, now = ec.generate_private_key(ec.SECP256R1()), dt.datetime.now(dt.timezone.utc)
+    who = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "cp-mgmt")])
+    cert = (x509.CertificateBuilder().subject_name(who).issuer_name(who).public_key(key.public_key()).serial_number(1)
+            .not_valid_before(now - dt.timedelta(days=1)).not_valid_after(now + dt.timedelta(days=1))
+            .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]), False)
+            .sign(key, hashes.SHA256()))
+    pem, private = tmp_path / "server.pem", tmp_path / "key.pem"
+    pem.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    private.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                          serialization.NoEncryption()))
+    context, sent = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER), []
+    context.load_cert_chain(pem, private)
+    listener = socket.create_server(("127.0.0.1", 0))
+
+    def serve():
+        while True:
+            try:
+                raw, _ = listener.accept()
+            except OSError:
+                return
+            try:
+                with context.wrap_socket(raw, server_side=True) as s:
+                    sent.append(s.recv(100))
+            except OSError:
+                pass
+    threading.Thread(target=serve, daemon=True).start()
+    yield listener.getsockname()[1], str(pem), sent
+    listener.close()
+
+
+def test_a_self_signed_certificate_is_trusted_only_with_its_own_file(server):
+    port, pem, sent = server
+    got = management.certificate("127.0.0.1", port)
+    assert got["trusted"] is False and "self" in got["why"]
+    assert management.certificate("127.0.0.1", port, pem) == {"trusted": True, "why": None}
+    assert not any(sent)                                                 # no login, no request
+
+
+def test_a_port_that_is_closed_is_no_verdict(server):
+    listener = socket.create_server(("127.0.0.1", 0))
+    port = listener.getsockname()[1]
+    listener.close()
+    assert management.certificate("127.0.0.1", port)["trusted"] is None

@@ -108,6 +108,26 @@ lists the choices) and each clash; never guess. After a yes, run it again with `
 devices. Never edit the file by hand. If it can't be read or added to, relay the error and let the
 user decide.
 
+## A Check Point's management server
+
+When the check lists `checkpoint_mgmt` as missing, the inventory has a Check Point gateway without the server that
+manages it. The gateway itself doesn't hold its VPN settings. Say that in one sentence and ask for the server's
+address and the username of a read-only administrator on it (recipe in [references/accounts.md](references/accounts.md)). It is
+optional: if they don't have one, go on. The password is stored like any other (`--set-credential USERNAME`). Then run
+
+```
+python <skill folder>/scripts/management.py --name NAME --host ADDRESS --username USER [--credential NAME]
+```
+
+with the same `--network` or `--repo`. It sends no login. Show `preview`, and after a yes run it again with `--write`.
+
+- `ask_certificate`: this computer doesn't trust the server's certificate, and the password would go to that server. Give the
+  `why` and let the user choose: a file with the server's certificate (`--ca-file FILE`), or no check (`--accept-certificate`), which fits a lab
+  or a management network they trust. Never choose for them.
+- `certificate.trusted` null: the server did not answer. Say so. It can still be saved.
+
+The first snapshot logs in to it. If that fails, `api_failures` says why.
+
 ## Test the logins
 
 After the inventory is saved, also when the check already says ready, run
@@ -130,7 +150,7 @@ before any rerun: more refused logins could lock the account.
 
 When the required items are ready, say setup is done and offer to take the first snapshot now with
 network-snapshot. After it, network-diagram, network-health-check, network-vuln-scan and network-pqc-readiness have what they
-need. Then mention only the optional items the check lists as missing, one line each with what it adds
+need. If the check lists `checkpoint_mgmt` as missing, offer it before that snapshot. Then mention only the other optional items it lists as missing, one line each with what it adds
 (`for`), and leave them there. One with a `fix` is a package: run that command only after a yes. Only if the user wants network-push: it uses a separate change account,
 stored in their own terminal with
 `python <skill folder>/../network-push/scripts/push.py --set-credential NAME`.

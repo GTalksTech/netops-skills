@@ -174,6 +174,31 @@ def test_optional_extras_fit_the_inventory_and_never_block(store, repo, capsys):
     assert all(items[i]["for"].startswith("vulnerability scan") for i in optional)
 
 
+CHECK_POINT = "  - {name: cp-01, host: 10.0.0.3, site: hq, device_type: checkpoint_gaia}\n"
+SERVER = "checkpoint_mgmt:\n  - {name: cp-mgmt, host: 10.0.0.4, username: api-ro}\n"
+
+
+def test_a_check_point_asks_for_its_management_server(store, repo, capsys):
+    store[("netops-skills", "svc-netops-ro")] = SECRET
+    logged_in(repo, "core-01")
+    (repo / "inventory.yaml").write_text(INVENTORY + CHECK_POINT, encoding="utf-8")
+    rep, items = run(capsys)
+    found = items["checkpoint_mgmt"]
+    assert rep["ready"] is True and (found["status"], found["required"]) == ("missing", False)
+    assert "not on the gateway" in found["for"]
+    (repo / "inventory.yaml").write_text(INVENTORY + CHECK_POINT + SERVER, encoding="utf-8")
+    rep, items = run(capsys)
+    assert items["checkpoint_mgmt"]["status"] == "ready" and rep["ready"] is True
+    assert items["password"]["not_found"] == ["api-ro"]          # the snapshot will need it
+
+
+def test_the_management_servers_password_alone_lets_no_device_in(store, repo, capsys):
+    store[("netops-skills", "api-ro")] = SECRET
+    (repo / "inventory.yaml").write_text(INVENTORY + CHECK_POINT + SERVER, encoding="utf-8")
+    rep, items = run(capsys)
+    assert items["password"]["status"] == "missing" and "svc-netops-ro" in items["password"]["fix"] and rep["next"] == "password"
+
+
 def test_a_login_is_needed_and_comes_after_the_password(store, repo, capsys):
     (repo / "inventory.yaml").write_text(INVENTORY, encoding="utf-8")
     rep, items = run(capsys)

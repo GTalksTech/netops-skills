@@ -137,9 +137,9 @@ The NX-OS, Junos, AOS-CX, PAN-OS, Huawei, Dell, ArubaOS-Switch, Nokia and ASA
 profiles collect config and stable structure only: no device state, and the host table reads
 nothing from them yet.
 
-## REST API collectors (FMC, FortiGate IPS log)
+## REST API collectors (FMC, Check Point management server, FortiGate IPS log)
 
-Every run also reads two management APIs, read-only, when the inventory asks for them. The
+Every run also reads three management APIs, read-only, when the inventory asks for them. The
 password or key comes from the same lookup as the SSH logins (`--set-credential <name>`,
 `NETOPS_SECRET_<NAME>`, or the inventory's `credentials: command:`), is never printed or saved,
 and redirects are never followed. network-vuln-scan reads what they save and contacts nothing.
@@ -153,6 +153,14 @@ and redirects are never followed. network-vuln-scan reads what they save and con
   when it was read and the last error, `.snapshot/api/<site>/<fmc>/fmc-status.json`. A read-only
   FMC role with Devices > Device Management is enough. `--site` keeps that site's FMCs; `--device`
   with an inventory device's name leaves them out, any other name may be an FTD, so they are read.
+- **Check Point management server (VPN settings)**, lab-tested on R82.10: each entry under `checkpoint_mgmt:` (name, host,
+  username; optional credential, site, port, ca_file, verify_tls, domain, gateways), read whenever the run has a
+  `checkpoint_gaia` device. One read-only login to its web API, then `show` commands only: gateways, interoperable devices and VPN
+  communities. **Committed:** `<site>/<gateway>/management-server-vpn-communities.txt`, one setting per line: each VPN community the
+  gateway is in, its far ends, its key exchange settings and whether HTTPS Inspection is on. A shared secret is
+  never written. **Not committed:** when it was read and the last error, `.snapshot/api/<site>/<server>/`. A gateway is
+  matched by name or address. When both differ, name it under `gateways: {<object name>: <inventory name>}`. The
+  account needs the profile Read Only All (network-setup's `references/accounts.md`). The rules, objects and NAT are not read.
 - **FortiGate IPS log**, lab-tested on FortiOS 8.0.1: each `fortinet` device with
   `api_credential` (and optionally `api_host`, `api_port`, `ca_file`, `verify_tls`,
   `api_log_source`, `api_vdom`; setup in network-vuln-scan's `references/fortinet.md`). GETs only:

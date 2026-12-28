@@ -187,6 +187,13 @@ the FTD's `exposure` tag (under the fmc entry's `ftd: {<name>: {criticality, exp
 a firewall's assumed edge. `cisco_ftd` in `platforms.yaml` has `source: fmc` and no `version` or
 `config` block; `read_device` on one listed under `devices:` returns a note saying to use `fmc:`.
 
+### Check Point management servers (`devicefacts.checkpoint`)
+
+A Check Point gateway doesn't hold its own VPN settings. `checkpoint.entries(inventory)` reads the servers under
+`checkpoint_mgmt:`, `checkpoint.in_scope(inventory, devices)` gives the ones a run reads: all of them when it has a
+`checkpoint_gaia` device. network-snapshot saves each gateway's VPN settings in that gateway's own folder
+(`snapshotfiles.CHECKPOINT_VPN`), where network-pqc-readiness reads them.
+
 Adding a platform: an entry in `devicefacts/platforms.yaml` (version file and regex, config file,
 `parser: none` until a reader exists). A new reader is a module with `read(text, dev)` added to
 `READERS` in `devicefacts/__init__.py`.

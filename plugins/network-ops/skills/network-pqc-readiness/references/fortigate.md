@@ -111,7 +111,7 @@ where 35 to 37 are ML-KEM and numbers from 1024 up are for private use.
 |---|---|
 | MACsec | `set wan-port-auth-macsec` in the FortiAP profiles (`wireless-controller wtp-profile`). Fortinet's reference shows no other MACsec setting on the FortiGate; the list was not read to its end |
 | Wi-Fi logins | `set security` and `set auth` of each `wireless-controller vap` entry. A FortiGate can hold a network nobody uses, such as `default-mesh`. With no entry in `wireless-controller wtp-profile` no access point sends it out: answer `not in use`, with `absent` `edit` in that file |
-| Wired logins | `set security-mode 802.1X` on an interface, or an entry in `switch-controller security-policy 802-1X` |
+| Wired logins | `set security-mode 802.1X` on an interface, or an entry in `switch-controller security-policy 802-1X`. The entry `802-1X-policy-default` is built in ([Fortinet](https://docs.fortinet.com/document/fortigate/6.2.0/cookbook/38580/port-based-802-1x-authentication)) and does nothing without a managed FortiSwitch. When it is the only entry and `get-switch-controller-managed-switch.txt` lists no switch, answer `not in use`, with `absent` `set security-mode 802.1X` in the interface file. No other command is needed |
 | SNMPv3 | each `system snmp user` entry: `set security-level`, `set auth-proto`, `set priv-proto` |
 | Routing authentication | `authentication`, `md5-keys` and `password` lines in the `router` sections |
 | NTP authentication | `set authentication` and `set key-type` in `system ntp`; `get-system-ntp.txt` |

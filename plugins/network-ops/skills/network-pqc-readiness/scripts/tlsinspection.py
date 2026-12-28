@@ -1,7 +1,7 @@
 # ============================================================
 # Script:       tlsinspection.py
-# Purpose:      Whether a FortiGate opens TLS traffic, from its saved config: an enabled policy has to use a profile that
-#               does. Every FortiGate has a built-in profile that opens traffic, so a profile alone proves nothing.
+# Purpose:      Whether a firewall opens TLS traffic. A FortiGate, from its saved config: an enabled policy has to use a
+#               profile that does. Every FortiGate has a built-in profile that opens traffic, so a profile alone proves nothing.
 # Usage:        got = tlsinspection.read("fortinet", folder)   # {"state", "why", "lines"}; None: no reader for the platform
 # Author:       G Talks Tech
 # Notes:        Reads files only. findings.py rejects an answer that does not agree with the state.
@@ -9,6 +9,7 @@
 #               at its default, so it can prove "on" and never "off".
 #               Words: https://docs.fortinet.com/document/fortigate/7.6.5/cli-reference/116695140/config-firewall-ssl-ssh-profile
 #               (read 2026-12-24 with a web tool). The three built-in names (BUILT_IN) are (unverified).
+#               A Check Point gateway's answer is one line that network-snapshot reads from its management server.
 #               A virtual server that ends TLS itself (firewall vip, ssl-mode) is not read here.
 # ============================================================
 import re
@@ -16,7 +17,7 @@ from pathlib import Path
 
 import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
 from devicefacts.mask import mask
-from snapshotfiles import is_current, slug
+from snapshotfiles import CHECKPOINT_VPN, is_current, slug
 
 ON, OFF, UNKNOWN = "on", "off", "unknown"
 SHOW = slug("show")
@@ -141,7 +142,24 @@ class _FortiGate:
         return f"{SHOW} has more policies than {full}" if shown > len(got[table]) else None
 
 
-READERS = {"fortinet": _FortiGate}
+class _CheckPoint:
+    """Whether a gateway has HTTPS Inspection on. Its own files don't say it: the management server does, in one line."""
+    def __init__(self, folder):
+        self.path = Path(folder) / slug(CHECKPOINT_VPN)
+
+    def read(self):
+        if not is_current(self.path):
+            return {"state": UNKNOWN, "why": f"{self.path.name} is not saved, and only the management server knows this", "lines": []}
+        for n, raw in enumerate(self.path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            m = re.fullmatch(r"\s*(https-inspection (true|false))\s*", raw)
+            if m:
+                on = m.group(2) == "true"
+                return {"state": ON if on else OFF, "why": f"HTTPS Inspection is {'on' if on else 'off'} on this gateway",
+                        "lines": [{"file": self.path.name, "line": n, "text": m.group(1)}]}
+        return {"state": UNKNOWN, "why": "the management server did not say whether HTTPS Inspection is on", "lines": []}
+
+
+READERS = {"fortinet": _FortiGate, "checkpoint_gaia": _CheckPoint}
 
 
 def read(platform, folder):

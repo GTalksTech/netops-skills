@@ -86,6 +86,26 @@ def test_host_must_be_https():
     assert fmc_api.base_url({**ENTRY, "port": 8443}) == "https://fmc.example.net:8443"
 
 
+def test_a_bare_ipv6_address_is_a_host():
+    assert fmc_api.base_url({**ENTRY, "host": "2001:db8::4", "port": 8443}) == "https://[2001:db8::4]:8443"
+    assert fmc_api.base_url({**ENTRY, "host": "https://[2001:db8::4]"}) == "https://[2001:db8::4]"
+
+
+@pytest.mark.parametrize("sent", [b"HTTP/1.1 200 OK\r\nContent-Length: 50\r\n\r\nshort", b"not http at all\r\n\r\n"])
+def test_an_answer_that_breaks_off_is_an_error_of_that_server_only(sent):
+    import socket
+    import threading
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        def serve():
+            with listener.accept()[0] as s:
+                s.recv(4096)
+                s.sendall(sent)
+        threading.Thread(target=serve, daemon=True).start()
+        with pytest.raises(fmc_api.FMCError) as e:
+            fmc_api.urllib_transport("GET", f"http://127.0.0.1:{listener.getsockname()[1]}/", {}, None)
+    assert e.value.kind == "unreachable"
+
+
 def test_a_redirect_is_never_followed_and_fails_the_token_request():
     assert fmc_api._NoRedirect().redirect_request(None, None, 302, "Found", {}, "http://evil.example") is None
     with pytest.raises(fmc_api.FMCError) as e:

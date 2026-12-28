@@ -1,0 +1,289 @@
+{
+ "about": "RECORDED from the lab's Check Point R82.10 (management server and gateway in one), 2026-12-24, read with a read-only administrator. Names of people, addresses, uids and times are replaced; keys no reader uses are left out",
+ "gateways": [
+  {
+   "uid": "00000000-0000-4000-8000-000000000001",
+   "name": "cp-r8210",
+   "type": "simple-gateway",
+   "domain": {
+    "uid": "00000000-0000-4000-8000-000000000002",
+    "name": "SMC User",
+    "domain-type": "domain"
+   },
+   "policy": {
+    "access-policy-installed": true,
+    "access-policy-name": "Standard",
+    "access-policy-installation-date": {
+     "posix": 1798145336422,
+     "iso-8601": "2026-12-24T20:48+0000"
+    },
+    "threat-policy-installed": false
+   },
+   "operating-system": "Gaia",
+   "hardware": "Open server",
+   "version": "R82.10",
+   "ipv4-address": "192.0.2.10",
+   "interfaces": [
+    {
+     "interface-name": "eth0",
+     "ipv4-address": "192.0.2.10",
+     "ipv4-mask-length": 24,
+     "dynamic-ip": false,
+     "topology": {
+      "leads-to-internet": false,
+      "ip-address-behind-this-interface": "not defined",
+      "leads-to-dmz": false
+     }
+    },
+    {
+     "interface-name": "eth1",
+     "ipv4-address": "198.51.100.1",
+     "ipv4-mask-length": 30,
+     "dynamic-ip": false,
+     "topology": {
+      "leads-to-internet": true
+     }
+    },
+    {
+     "interface-name": "eth2",
+     "ipv4-address": "203.0.113.1",
+     "ipv4-mask-length": 24,
+     "dynamic-ip": false,
+     "topology": {
+      "leads-to-internet": false,
+      "ip-address-behind-this-interface": "not defined",
+      "leads-to-dmz": false
+     }
+    }
+   ],
+   "network-security-blades": {
+    "firewall": true,
+    "site-to-site-vpn": true
+   },
+   "management-blades": {
+    "network-policy-management": true,
+    "logging-and-status": true
+   },
+   "vpn-encryption-domain": "manual",
+   "sic-status": "communicating",
+   "tags": [],
+   "meta-info": {
+    "lock": "unlocked",
+    "validation-state": "ok",
+    "last-modify-time": {
+     "posix": 1798144812348,
+     "iso-8601": "2026-12-24T20:47+0000"
+    },
+    "last-modifier": "admin",
+    "creation-time": {
+     "posix": 1798144812348,
+     "iso-8601": "2026-12-24T20:47+0000"
+    },
+    "creator": "admin"
+   },
+   "read-only": true
+  }
+ ],
+ "peers": [
+  {
+   "uid": "00000000-0000-4000-8000-000000000005",
+   "name": "fw-01",
+   "type": "interoperable-device",
+   "domain": {
+    "uid": "00000000-0000-4000-8000-000000000002",
+    "name": "SMC User",
+    "domain-type": "domain"
+   },
+   "ipv4-address": "198.51.100.2",
+   "interfaces": [],
+   "vpn-settings": {
+    "vpn-domain-type": "manual",
+    "vpn-domain": "net-fgt-inside"
+   },
+   "autonomous-system-number": "0",
+   "meta-info": {
+    "lock": "unlocked",
+    "validation-state": "ok",
+    "last-modify-time": {
+     "posix": 1798144667140,
+     "iso-8601": "2026-12-24T20:47+0000"
+    },
+    "last-modifier": "admin",
+    "creation-time": {
+     "posix": 1798144667140,
+     "iso-8601": "2026-12-24T20:47+0000"
+    },
+    "creator": "admin"
+   },
+   "read-only": true
+  }
+ ],
+ "meshed": [
+  {
+   "uid": "00000000-0000-4000-8000-000000000006",
+   "name": "PQC-fw-01",
+   "type": "vpn-community-meshed",
+   "domain": {
+    "uid": "00000000-0000-4000-8000-000000000002",
+    "name": "SMC User",
+    "domain-type": "domain"
+   },
+   "gateways": [
+    {
+     "uid": "00000000-0000-4000-8000-000000000005",
+     "name": "fw-01",
+     "type": "interoperable-device",
+     "domain": {
+      "uid": "00000000-0000-4000-8000-000000000002",
+      "name": "SMC User",
+      "domain-type": "domain"
+     }
+    },
+    {
+     "uid": "00000000-0000-4000-8000-000000000001",
+     "name": "cp-r8210",
+     "type": "simple-gateway",
+     "domain": {
+      "uid": "00000000-0000-4000-8000-000000000002",
+      "name": "SMC User",
+      "domain-type": "domain"
+     }
+    }
+   ],
+   "encrypted-traffic": {
+    "enabled": false
+   },
+   "advanced-properties": {
+    "use-aggressive-mode": false,
+    "support-ip-compression": false
+   },
+   "link-selection-mode": "legacy",
+   "override-interfaces": [],
+   "routing-mode": "domain_based",
+   "tunnel-granularity": "per_subnet",
+   "use-shared-secret": true,
+   "shared-secrets": [
+    {
+     "external-gateway": {
+      "uid": "00000000-0000-4000-8000-000000000005",
+      "name": "fw-01",
+      "type": "interoperable-device",
+      "domain": {
+       "uid": "00000000-0000-4000-8000-000000000002",
+       "name": "SMC User",
+       "domain-type": "domain"
+      }
+     }
+    }
+   ],
+   "encryption-method": "ikev2 only",
+   "encryption-suite": "custom",
+   "ike-phase-1": {
+    "encryption-algorithm": "aes-256",
+    "diffie-hellman-group": "group-20",
+    "use-standard-proposal": false,
+    "use-multiple-key-exchanges": true,
+    "multiple-key-exchanges": {
+     "uid": "00000000-0000-4000-8000-000000000007",
+     "name": "PQC-DH20-MLKEM768",
+     "type": "multiple-key-exchanges",
+     "domain": {
+      "uid": "00000000-0000-4000-8000-000000000002",
+      "name": "SMC User",
+      "domain-type": "domain"
+     },
+     "key-exchange-methods": [
+      "group-20"
+     ],
+     "additional-key-exchange-1-methods": [
+      "ml-kem-768"
+     ],
+     "additional-key-exchange-2-methods": [],
+     "additional-key-exchange-3-methods": [],
+     "additional-key-exchange-4-methods": [],
+     "additional-key-exchange-5-methods": [],
+     "additional-key-exchange-6-methods": [],
+     "additional-key-exchange-7-methods": [],
+     "meta-info": {
+      "lock": "unlocked",
+      "validation-state": "ok",
+      "last-modify-time": {
+       "posix": 1798144666732,
+       "iso-8601": "2026-12-24T20:47+0000"
+      },
+      "last-modifier": "admin",
+      "creation-time": {
+       "posix": 1798144666732,
+       "iso-8601": "2026-12-24T20:47+0000"
+      },
+      "creator": "admin"
+     },
+     "read-only": true
+    },
+    "ike-p1-rekey-time": 1440,
+    "data-integrity": "sha384"
+   },
+   "ike-phase-2": {
+    "encryption-algorithm": "aes-gcm-256",
+    "ike-p2-use-pfs": true,
+    "ike-p2-pfs-dh-grp": "group-20",
+    "use-standard-proposal": false,
+    "use-multiple-key-exchanges": true,
+    "multiple-key-exchanges": {
+     "uid": "00000000-0000-4000-8000-000000000007",
+     "name": "PQC-DH20-MLKEM768",
+     "type": "multiple-key-exchanges",
+     "domain": {
+      "uid": "00000000-0000-4000-8000-000000000002",
+      "name": "SMC User",
+      "domain-type": "domain"
+     },
+     "key-exchange-methods": [
+      "group-20"
+     ],
+     "additional-key-exchange-1-methods": [
+      "ml-kem-768"
+     ],
+     "additional-key-exchange-2-methods": [],
+     "additional-key-exchange-3-methods": [],
+     "additional-key-exchange-4-methods": [],
+     "additional-key-exchange-5-methods": [],
+     "additional-key-exchange-6-methods": [],
+     "additional-key-exchange-7-methods": [],
+     "meta-info": {
+      "lock": "unlocked",
+      "validation-state": "ok",
+      "last-modify-time": {
+       "posix": 1798144666732,
+       "iso-8601": "2026-12-24T20:47+0000"
+      },
+      "last-modifier": "admin",
+      "creation-time": {
+       "posix": 1798144666732,
+       "iso-8601": "2026-12-24T20:47+0000"
+      },
+      "creator": "admin"
+     },
+     "read-only": true
+    },
+    "ike-p2-rekey-time": 3600,
+    "data-integrity": "sha384"
+   },
+   "meta-info": {
+    "lock": "unlocked",
+    "validation-state": "ok",
+    "last-modify-time": {
+     "posix": 1798145258236,
+     "iso-8601": "2026-12-24T20:47+0000"
+    },
+    "last-modifier": "admin",
+    "creation-time": {
+     "posix": 1798145258236,
+     "iso-8601": "2026-12-24T20:47+0000"
+    },
+    "creator": "admin"
+   },
+   "read-only": true
+  }
+ ]
+}

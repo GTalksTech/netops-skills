@@ -190,6 +190,7 @@ def test_certificates_never_fill_the_top_five_even_with_room(switches):
     assert "Certificates and host keys" in section(got, "After those")
 
 
+@lab.needs_excel
 def test_the_same_step_on_many_devices_is_one_thing_to_do(switches):
     names = [f"sw-{n:02}" for n in range(1, 51)]
     got = switches({n: switch(n) for n in names}, *[a for n in names for a in fine(n) if a["use"] != "ssh"])

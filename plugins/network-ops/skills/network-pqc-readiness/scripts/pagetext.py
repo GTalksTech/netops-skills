@@ -15,6 +15,8 @@ MAX_BYTES = 20_000_000
 MIN_TEXT = 200              # characters: a page with less is an empty shell filled in by a browser
 MIN_QUOTE_WORDS = 4         # a shorter quote proves nothing ("is supported")
 _END = ".!?"
+# the text of a glossary pop-up: it sits inside a sentence and shows only under the mouse (MadCap Flare, so Check Point's guides)
+_POPUP = re.compile(r"(?<!\S)(MCTextPopupBody|popupBody|MCTextPopupArrow)(?!\S)")
 # a full stop that ends no sentence: the words around it can hold the "not" ("Do not ..., e.g. use X")
 _ABBREVIATION = re.compile(r"(?<![a-z0-9])(e\. ?g|i\. ?e|eg|ie|vs?|etc|figs?|nos?|cf|approx|incl|ver|inc|ltd)\.$", re.I)
 _INLINE = {"a", "abbr", "b", "bdi", "bdo", "cite", "code", "data", "del", "dfn", "em", "font", "i", "img", "ins",
@@ -74,10 +76,17 @@ class _Text(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.blocks, self.title, self.named, self._skip, self._in, self._body = [""], "", [], False, None, False
+        self._popup = []                    # the pop-up's own tag, and each one of the same name open inside it
 
     def handle_starttag(self, tag, attrs):
         a = {k: v or "" for k, v in attrs}
         self._in, self._body = tag, self._body or tag == "body"
+        if self._popup:
+            self._popup += [tag] if tag == self._popup[0] else []
+            return
+        if _POPUP.search(a.get("class", "")):
+            self._popup = [tag]
+            return
         if not self._body and tag == "link" and "canonical" in a.get("rel", "").lower().split():
             self.named.append(a.get("href", ""))
         if not self._body and tag == "meta" and a.get("property", "").lower() == "og:url":
@@ -89,6 +98,9 @@ class _Text(HTMLParser):
 
     def handle_endtag(self, tag):
         self._in = None
+        if self._popup:
+            self._popup = self._popup[:-1] if tag == self._popup[0] else self._popup
+            return
         if tag in ("script", "style"):
             self._skip = False
         if tag not in _INLINE:
@@ -97,7 +109,7 @@ class _Text(HTMLParser):
     def handle_data(self, data):
         if self._in == "title" and not self._body:
             self.title += data
-        if not self._skip:
+        if not self._skip and not self._popup:
             self.blocks[-1] += data
 
 

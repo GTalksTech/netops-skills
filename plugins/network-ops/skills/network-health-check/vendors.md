@@ -50,15 +50,16 @@ H `show-ip-ospf-neighbors-detail-vrf-all`, `show-bgp-sessions-vrf-all` · 6 H `s
 `show-interface-transceiver-details` · 14 H `show-system-resources` · 15 H `show-logging-logfile-last-index-500`
 · 16 H `show-ntp-peer-status`, `show-ntp-status`
 
-## arista_eos  · untested
+## arista_eos  · lab-tested (virtual switch: fans, power, temperature, optics, MLAG and NTP sync not proven)
 2 H `show-system-environment-all` · 3 H `show-mlag-detail`, `show-mlag-config-sanity` · 4 H
-`show-reload-cause`, `show-version-detail` · 5 S `show-ip-ospf-neighbor-vrf-all`,
+`show-reload-cause` · 5 S `show-ip-ospf-neighbor-vrf-all`,
 `show-ip-bgp-summary-vrf-all`; H `show-ip-ospf-neighbor-detail-vrf-all`, `show-ip-bgp-neighbors-vrf-all`
 · 6 H `show-vrrp-brief` · 7 S `show-interfaces-status`; H `show-interfaces-status-errdisabled` · 8 S
-`show-port-channel-summary` · 9/10/11 H `show-interfaces`, `show-interfaces-counters-errors`,
+`show-port-channel-dense` · 9/10/11 H `show-interfaces`, `show-interfaces-counters-errors`,
 `show-interfaces-counters-discards`, `show-interfaces-counters-rates` · 12 H `show-spanning-tree-detail`,
-`show-spanning-tree-inconsistentports` · 13 H `show-interfaces-transceiver-detail` · 14 H `show-processes-top-once`
-· 15 H `show-logging` · 16 H `show-ntp-status`, `show-ntp-associations`
+`show-spanning-tree-blockedports` · 13 H `show-interfaces-transceiver-detail` · 14 H `show-processes-top-once`
+· 15 H `show-logging` · 16 H `show-ntp-status`, `show-ntp-associations` · 17 S `show-running-config` vs
+`show-startup-config`
 
 ## juniper_junos (MX, EX, QFX, SRX)  · untested
 2 H `show-chassis-alarms`, `show-system-alarms`, `show-chassis-environment`, `show-chassis-fpc` · 3 H
@@ -94,11 +95,11 @@ H `show-ospf-neighbor-extensive`, `show-bgp-neighbor` · 6 H `show-vrrp-summary`
 `display-memory-usage` · 15 H `display-logbuffer` · 16 H `display-ntp-service-status` · 17 S
 `display-current-configuration` vs `display-saved-configuration`
 
-## extreme_exos  · untested
+## extreme_exos  · lab-tested (virtual switch: stacking, fans, power, temperature and optics not proven)
 2 H `show-fans`, `show-power`, `show-temperature` · 3 H `show-stacking`, `show-mlag-peer` · 5 S
 `show-ospf-neighbor`, `show-bgp-neighbor` · 6 S `show-vrrp` · 7 S `show-ports-no-refresh` · 8 S `show-sharing`
 · 9 H `show-ports-rxerrors-no-refresh`, `show-ports-txerrors-no-refresh` · 10 H
-`show-ports-utilization-no-refresh` · 12 H `show-stpd-detail` · 13 H `show-ports-transceiver-information-detail`
+`show-ports-utilization-bandwidth` · 12 H `show-stpd-detail` · 13 H `show-ports-transceiver-information-detail`
 · 14 H `show-cpu-monitoring`, `show-memory` · 15 H `show-log` · 16 H `show-ntp-sys-info`
 
 ## dell_os10  · untested
@@ -120,6 +121,24 @@ H `show-ospf-neighbor-extensive`, `show-bgp-neighbor` · 6 H `show-vrrp-summary`
 `show-ospf-neighbor`, `show-bgp-summary` · 7/9 S `show-interface-ip-brief`; H `show-interface` · 14 H
 `show-cpu-usage`, `show-memory`, `show-blocks`, `show-resource-usage` (Denied), `show-conn-count` · 15 H
 `show-logging` · 16 H `show-ntp-status`, `show-ntp-associations`
+
+## checkpoint_gaia (Check Point gateway)  · lab-tested (virtual gateway: clusters, logs, fans, power, temperature, optics and NTP sync not proven)
+2 H `show-sysenv-all` ("No hardware information available" on a virtual machine); S `show-asset-all` · 3 S
+`show-cluster-state` (one ACTIVE, the rest STANDBY; load sharing: all ACTIVE; "HA module not started" means it is
+no cluster member); H `show-cluster-members-pnotes-problem`, `show-cluster-members-interfaces-all`,
+`show-cluster-failover` · 5 S `show-ospf-neighbors` (FULL), `show-bgp-peers` (Established), `show-route`; H
+`show-bgp-peers-detailed`, `show-bgp-errors` · 6 S `show-vrrp-summary`; H `show-vrrp-interfaces` · 7 S
+`show-interfaces-all` · 8 S `show-bonding-groups` (settings and members, not link state) · 9 H
+`show-interfaces-all` (counters) · 13 H `show-interfaces-xcvr-detail` · 14 H
+`show-security-gateway-memory-statistics` (memory with its watermark, connections now and at the peak),
+`show-security-gateway-affinity-statistics` (connections per core), `show-system-memory-status` (one `vmstat` line:
+100 minus `id` is CPU use, averaged since boot), `show-system-disk-usage`, `show-system-lvm-overview` · 15 H
+`show-syslog-logs` (R82 take 779 refuses it for every account) · 16 H `show-ntp-current`, `show-ntp-active`,
+`show-ntp-servers`, `show-clock` · also H `show-license-status` (expiry),
+`show-security-gateway-policy-summary` (no policy, or `InitialPolicy` or `defaultfilter`, means the real one is
+not installed)
+Not checked on Check Point: unsaved config, because Gaia only tells its built-in roles. The security policy's rules are on
+the management server: this check says nothing about them, and the report must say so.
 
 ## paloalto_panos  · untested
 2 H `show-system-environmentals` · 3 H `show-high-availability-all` · 5 S

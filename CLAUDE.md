@@ -25,6 +25,10 @@ Every release that changes the plugin bumps its version: Claude Code caches plug
 an unchanged number never reaches installed users. (Learned 2026-12-11: the vuln scan merged as
 0.3.6, the same number users already had, so `/plugin` showed no update.)
 
+A middle-number release (0.4 to 0.5) gets release notes: a section at the top of `CHANGELOG.md`, and the same text as
+a GitHub release tagged `v<version>`. Write them for a network engineer: what they can do now, what changes for them,
+and what is not tested. (Garrett, 2026-12-28: "so people know what's new".)
+
 ## Tests
 
 Run tests with `py -m pytest` from the repo root; the root `pytest.ini` keeps

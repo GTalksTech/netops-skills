@@ -9,6 +9,7 @@ import snapshot  # noqa: E402
 
 IOS = snapshot.load_profile("cisco_ios")
 FGT = snapshot.load_profile("fortinet")
+GAIA = snapshot.load_profile("checkpoint_gaia")
 
 
 def same(before, after, prof=IOS, cmd=None):
@@ -67,6 +68,16 @@ def test_route_ages_in_every_vrf_are_masked():
          "O        10.30.0.0/24 [110/2] via 10.0.0.1, 2w0d, Ethernet0/1\n")
     assert same(a, a.replace("00:41:07", "00:43:09").replace("2w0d", "2w1d"))
     assert not same(a, a.replace("via 10.0.0.1, 00:41:07", "via 10.0.0.5, 00:41:07"))
+
+
+def test_gaia_route_age_and_interface_counters_are_hidden():
+    # route line: example in Check Point's R82 Gaia guide; counter line: made up, layout not confirmed
+    a = "S      0.0.0.0/0          via 192.168.3.1, eth0, cost 0, age 164115\n"
+    assert same(a, a.replace("164115", "7"), prof=GAIA)
+    assert not same(a, a.replace("192.168.3.1", "192.168.3.2"), prof=GAIA)
+    b = "mtu 1500\nTX bytes:10 packets:1 errors:0\n"
+    assert same(b, b.replace("bytes:10", "bytes:99"), prof=GAIA)
+    assert not same(b, b.replace("1500", "9000"), prof=GAIA)
 
 
 def test_fortigate_ospf_dead_time_is_masked():

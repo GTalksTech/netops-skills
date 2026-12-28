@@ -18,6 +18,8 @@
 # ============================================================
 import base64
 import datetime as dt
+import http.client
+import ipaddress
 import json
 import re
 import ssl
@@ -25,9 +27,9 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from pathlib import Path
 
 import pluginlib  # noqa: F401  (puts plugins/network-ops/lib on sys.path, for credentials)
+from devicelogin import tls
 
 TOKEN_PATH = "/api/fmc_platform/v1/auth/generatetoken"
 VERSION_PATH = "/api/fmc_platform/v1/info/serverversion"
@@ -52,11 +54,15 @@ class FMCError(Exception):
         self.kind = kind
 
 
-def base_url(entry):
-    """https://host[:port] from the entry's host (a bare name, or an https:// URL) and port."""
+def base_url(entry, what="fmc"):
+    """https://host[:port] from the entry's host (a bare name, or an https:// URL) and port. what: the word an error starts with."""
     host = str(entry["host"]).strip().rstrip("/")
-    bad = FMCError(API, f"fmc {entry.get('name')}: host must be a name or https://name and port a number, "
+    bad = FMCError(API, f"{what} {entry.get('name')}: host must be a name or https://name and port a number, "
                         f"not {entry['host']!r} / {entry.get('port')!r}")
+    try:
+        host = f"[{ipaddress.IPv6Address(host)}]"           # a bare IPv6 address: its colons are not a port
+    except ValueError:
+        pass
     try:
         u = urllib.parse.urlsplit(host if "://" in host else f"https://{host}")
         port = int(entry.get("port") or u.port or 0)
@@ -64,7 +70,7 @@ def base_url(entry):
         raise bad from None
     if u.scheme != "https" or not u.hostname or u.path or u.query or not 0 <= port < 65536:
         raise bad
-    return f"https://{u.hostname}" + (f":{port}" if port else "")
+    return "https://" + (f"[{u.hostname}]" if ":" in u.hostname else u.hostname) + (f":{port}" if port else "")
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -74,7 +80,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def tls_context(entry):
+def tls_context(entry, what="fmc"):
     """Certificates are checked against the system's CAs, or ca_file. verify_tls: false (labs with
     a self-signed certificate) turns the check off; the report says so."""
     if entry.get("verify_tls") is False:
@@ -84,29 +90,33 @@ def tls_context(entry):
         return ctx
     ca = entry.get("ca_file")
     try:
-        return ssl.create_default_context(cafile=str(Path(ca).expanduser()) if ca else None)
+        return tls.context(ca)
     except (OSError, ssl.SSLError) as e:
-        raise FMCError(TLS, f"fmc {entry.get('name')}: ca_file {ca} could not be read ({type(e).__name__})") from None
+        raise FMCError(TLS, f"{what} {entry.get('name')}: ca_file {ca} could not be read ({type(e).__name__})") from None
 
 
-def urllib_transport(method, url, headers, context):
-    """(status, headers, body) for one HTTPS request; HTTP errors are returned, not raised.
-    Raises FMCError for a TLS failure or when FMC cannot be reached."""
+def urllib_transport(method, url, headers, context, data=None):
+    """(status, headers, body) for one HTTPS request; HTTP errors are returned, not raised. data: the body of a POST; only
+    then an error keeps its answer's body, for the error code in it.
+    Raises FMCError for a TLS failure or when the server cannot be reached."""
     req = urllib.request.Request(url, method=method, headers={"User-Agent": UA, **headers},
-                                 data=b"" if method == "POST" else None)
+                                 data=data if data is not None else b"" if method == "POST" else None)
     opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=context), _NoRedirect())
     try:
         with opener.open(req, timeout=TIMEOUT) as r:
             return r.status, dict(r.headers.items()), r.read()
     except urllib.error.HTTPError as e:
-        return e.code, dict((e.headers or {}).items()), b""
+        try:
+            return e.code, dict((e.headers or {}).items()), e.read(65536) if data is not None else b""
+        except (OSError, http.client.HTTPException):        # the status is what counts
+            return e.code, dict((e.headers or {}).items()), b""
     except urllib.error.URLError as e:
         if isinstance(e.reason, ssl.SSLError):
             raise FMCError(TLS, f"{urllib.parse.urlsplit(url).hostname}: TLS failed "
                                 f"({getattr(e.reason, 'reason', None) or type(e.reason).__name__})") from None
         raise FMCError(UNREACHABLE, f"{urllib.parse.urlsplit(url).hostname}: {type(e.reason).__name__}: "
                                     f"{e.reason}"[:200]) from None
-    except (OSError, ValueError) as e:      # timeout, reset
+    except (OSError, ValueError, http.client.HTTPException) as e:      # timeout, reset, cut short, not HTTP
         raise FMCError(UNREACHABLE, f"{urllib.parse.urlsplit(url).hostname}: {type(e).__name__}"[:200]) from None
 
 

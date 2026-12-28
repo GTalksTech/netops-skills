@@ -121,7 +121,7 @@ def _ends(f, network):
                     "ike_version": e.get("ike_version"), "support": e["support"], "stopgap": e.get("stopgap"),
                     "evidence": e["evidence"] or [], "first_exchange_set": on.get("first_exchange", False),
                     "data_tunnel_set": on.get("data_tunnel", False) or follows,
-                    "can": {DIRECT: direct, STOPGAP: gap},
+                    "can": {DIRECT: direct, STOPGAP: gap}, "needs_too": (saved or {}).get("plan_needs") or [],
                     "set": {DIRECT: bool(on) and all(on.values()) or e["post_quantum"] in (fd.IN_USE, fd.SET),
                             STOPGAP: psk in ("required", "optional")}})
     return out
@@ -191,6 +191,8 @@ def _fragmentation(device, saved, platform):
     if not facts:
         return {"state": plancheck.NOT_KNOWN, "why": "This skill does not know how this platform shows it.", "turn_on": None,
                 "turn_off": None, "check_with": "the vendor's command that shows IKEv2 fragmentation"}
+    if facts.get("no_setting"):
+        return {"state": plancheck.NOT_KNOWN, "why": facts["no_setting"], "turn_on": None, "turn_off": None, "check_with": facts["check_with"]}
     lines = [" ".join(ln.split()) for ln in _own_lines(device, saved, facts) or []]
     hits = [(ln, state) for ln in lines for state in (plancheck.ON, plancheck.OFF) if re.search(facts[f"is_{state}"], ln)]
     command = next((c for c in platform["uses"]["vpn"]["commands"] if slug(c) == facts["where"]), None)

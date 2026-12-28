@@ -23,6 +23,8 @@ _NAMES = {
     "arista_eos": (("arista",), ("eos", "veos", "ceos"), ("arista", "arista networks")),
     "aruba_aoscx": (("aruba", "hpe", "hpe aruba", "hp aruba"),
                     ("cx", "aos cx", "aoscx", "arubaos cx", "arubaoscx"), ()),
+    "checkpoint_gaia": (("check point", "checkpoint"), ("gaia", "gaia os", "quantum"),
+                        ("check point", "checkpoint", "check point gateway", "checkpoint gateway")),
     "cisco_asa": (("cisco", "cisco systems"), ("asa", "asav", "adaptive security appliance"), ()),
     "cisco_ios": (("cisco", "cisco systems"),
                   ("ios", "ios xe", "iosxe", "xe", "catalyst", "catalyst ios xe", "catalyst ios"), ()),

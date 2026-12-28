@@ -2,7 +2,7 @@
 # Script:       tables.py
 # Purpose:      Read the host and link tables a snapshot saves (ARP, MAC address table,
 #               trunk ports, CDP and LLDP neighbors, DHCP snooping and server bindings,
-#               FortiGate ARP) into plain rows. Used by the host table join (lib/hosttable)
+#               FortiGate ARP; the Arista EOS forms of these) into plain rows. Used by the host table join (lib/hosttable)
 #               and open to any skill that needs the same rows.
 # Usage:        from devicefacts import tables
 #               rows = tables.ios_arp(text)        # [{ip, mac, age, interface, own}]
@@ -21,7 +21,7 @@ _IFNAMES = (  # long name prefix -> the short form Cisco prints in the MAC and t
     ("TenGigabitEthernet", "Te"), ("FiveGigabitEthernet", "Fi"), ("TwoGigabitEthernet", "Tw"),
     ("AppGigabitEthernet", "Ap"), ("GigabitEthernet", "Gi"), ("FastEthernet", "Fa"),
     ("Ethernet", "Et"), ("Port-channel", "Po"), ("Vlan", "Vl"), ("Loopback", "Lo"),
-    ("Tunnel", "Tu"),
+    ("Tunnel", "Tu"), ("Port-Channel", "Po"), ("Management", "Ma"),     # the last two: EOS
 )
 _MAC_DOTTED = r"[0-9a-fA-F]{4}\.[0-9a-fA-F]{4}\.[0-9a-fA-F]{4}"
 _MAC_COLON = r"[0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5}"
@@ -188,4 +188,55 @@ def fortios_arp(text):
         if m:
             rows.append({"ip": m.group(1), "mac": norm_mac(m.group(3)), "age": m.group(2),
                          "interface": m.group(4), "own": False})
+    return rows
+
+
+def eos_arp(text):
+    """`show ip arp [vrf X]`: [{ip, mac, age, interface, own}]. For a VLAN interface EOS adds the port
+    behind it ('Vlan10, Ethernet1'): the interface is the first. It lists no own addresses."""
+    rows = []
+    for l in _lines(text):
+        m = re.match(rf"^(\d+\.\d+\.\d+\.\d+)\s+(\S.*?)\s+({_MAC_DOTTED})\s+([^\s,]+)", l)
+        if m:
+            rows.append({"ip": m.group(1), "mac": norm_mac(m.group(3)), "age": m.group(2),
+                         "interface": short_if(m.group(4)), "own": False})
+    return rows
+
+
+def eos_mac_table(text):
+    """`show mac address-table`: [{vlan, mac, type, port}], without the multicast table under it."""
+    return ios_mac_table((text or "").split("Multicast Mac Address Table")[0])
+
+
+def eos_lldp(text):
+    """`show lldp neighbors detail`: [{local_port, name, remote_port, macs, network}], one row per
+    neighbor (a port can have several). A phone or AP is not a network device, though it bridges."""
+    rows = []
+    for b in _blocks(text, r"^Interface \S+ detected"):
+        local = short_if(b[0].split()[1])
+        for n in _blocks("\n".join(b), r"^\s+Neighbor "):
+            body = "\n".join(n)
+            name = re.search(r'System Name: "([^"]+)"', body)
+            port = re.search(r'^\s+Port ID\s*: "([^"]+)"', body, re.M)
+            chassis = re.search(rf"^\s+Chassis ID\s*: ({_MAC_DOTTED})", body, re.M)
+            caps = re.search(r"Enabled Capabilities:[ \t]*(.*)$", body, re.M)
+            edge = bool(caps and re.search(r"Telephone|WLAN", caps.group(1)))
+            rows.append({"local_port": local, "name": name.group(1) if name else None,
+                         "remote_port": short_if(port.group(1)) if port else None,
+                         "macs": [norm_mac(chassis.group(1))] if chassis else [],
+                         "network": not edge and _is_network(caps, r"\b(Bridge|Router)\b")})
+    return rows
+
+
+def eos_interfaces(text):
+    """The interface addresses in `show running-config`: [{name, ip, vrf}]. The interface tables do not
+    say which VRF an address is in; the config does."""
+    rows = []
+    for b in _blocks(text, r"^(?!\s)"):
+        if not b[0].startswith("interface "):
+            continue
+        body = "\n".join(b)
+        vrf = re.search(r"^\s+vrf (?:forwarding )?(\S+)", body, re.M)
+        for ip in re.findall(r"^\s+ip (?:address (?:virtual )?|virtual-router address )(\d+\.\d+\.\d+\.\d+)", body, re.M):
+            rows.append({"name": short_if(b[0].split()[1]), "ip": ip, "vrf": vrf.group(1) if vrf else "default"})
     return rows

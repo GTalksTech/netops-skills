@@ -162,3 +162,11 @@ def test_device_text_cannot_become_a_spreadsheet_formula(tmp_path):
     hosttable.write_csv(rows, p)
     line = p.read_text().splitlines()[1]
     assert "'=HYPERLINK" in line and ",'+1," in line and "'@x" in line and line.endswith("'-2")
+
+
+def test_a_host_behind_vxlan_is_placed_on_the_switch_it_is_plugged_into():
+    mac = "  20    0050.56b3.a2c7    DYNAMIC     {}        1       0:01:00 ago\n"
+    leaves = [{"name": n, "platform": "arista_eos", "outputs": [out("show mac address-table", mac.format(port))]}
+              for n, port in (("leaf1", "Et5"), ("leaf2", "Vx1"))]
+    [r] = hosttable.build(leaves)
+    assert (r["device"], r["port"], r["note"]) == ("leaf1", "Et5", "")

@@ -10,7 +10,7 @@ you get every skill, including the ones that ship with future videos.
 | network-push | Puts an approved change on the network: shows every switch command in the approval prompt, pushes one device at a time (descriptions can batch) with a separate change account, stops on errors, logs what it sent |
 | network-health-check | Is the network healthy right now: whole network, one site or one device. Read-only; findings worst first with evidence and fix, then what checked out healthy |
 | network-vuln-scan | Read-only vulnerability scan from your snapshots: CVEs on the versions you run, whether the affected feature faces the internet, and what to patch first (preview) |
-| network-pqc-readiness | Read-only audit of how ready the network is for post-quantum encryption, from your snapshots: where encryption is used, what each model and release supports, and what to do first (preview; Cisco IOS XE and FortiGate) |
+| network-pqc-readiness | Read-only audit of how ready the network is for post-quantum encryption, from your snapshots: where encryption is used, what each model and release supports, and what to do first (preview; Cisco IOS XE, FortiGate and Check Point) |
 | network-diagram | Editable draw.io diagram from your snapshots and/or a spreadsheet of links: physical, subnet and VLAN pages, including the firewalls and tunnels CDP/LLDP can't see, spanning-tree roots and blocked ports, and OSPF/EIGRP/BGP adjacencies. Read-only; kept in git next to the snapshots |
 
 First time? Run `/network-ops:network-setup`.
@@ -166,9 +166,11 @@ it could not check and why. A command the device refuses is never counted as hea
 your workspace's `reviews/` folder, one file per run, and each run is compared with the one
 before. Why each check is in, and its sources: [docs/health-check-research.md](../../docs/health-check-research.md).
 
-Vendor coverage: every profile has health commands. Cisco IOS/IOS-XE and FortiGate are lab-tested.
-FortiGate can't report interface errors, load, NTP sync or logs, because those need `diagnose`
-or `execute`, which a read-only account can't run. The other profiles are untested: they were
+Vendor coverage: every profile has health commands. Cisco IOS/IOS-XE, FortiGate, Arista EOS,
+Check Point Gaia and Extreme EXOS are lab-tested. The Arista, Check Point and EXOS images are virtual, so their
+fan, power, temperature and optics checks are not proven, nor are Arista MLAG, Check Point clusters and logs, and
+EXOS stacking. FortiGate can't report interface errors, load, NTP sync or logs, because those need
+`diagnose` or `execute`, which a read-only account can't run. The other profiles are untested: they were
 written from vendor documentation, and anything that doesn't parse is listed as not checked.
 
 ## Install
@@ -317,12 +319,13 @@ it.
 | Fortinet FortiGate | `fortinet` | Lab-tested (FortiGate-VM 8.0.1) |
 | Cisco NX-OS | `cisco_nxos` | Untested: written from Cisco docs |
 | Cisco ASA | `cisco_asa` | Untested: written from Cisco docs |
-| Arista EOS | `arista_eos` | Untested: written from Arista docs |
+| Arista EOS | `arista_eos` | Lab-tested (Arista cEOS-lab 4.36.4M). Not proven there: fans, power, temperature, optics, an MLAG pair, a synced clock |
 | Juniper Junos | `juniper_junos` | Untested: written from Juniper docs |
 | HPE Aruba AOS-CX | `aruba_aoscx` | Untested: written from HPE Aruba docs |
 | Palo Alto PAN-OS | `paloalto_panos` | Untested: written from Palo Alto docs |
+| Check Point Gaia | `checkpoint_gaia` | Lab-tested (R82 take 779, VMware image). Not proven there: a cluster, logs, fans, power, temperature, optics, a synced clock |
 | Huawei VRP | `huawei_vrp` | Untested: written from Huawei docs |
-| Extreme EXOS | `extreme_exos` | Untested: written from Extreme docs |
+| Extreme EXOS | `extreme_exos` | Lab-tested (Extreme EXOS-VM 33.6.1.14). Not proven there: stacking, fans, power, temperature, optics |
 | Dell EMC OS10 | `dell_os10` | Untested: written from Dell docs |
 | HPE ArubaOS-Switch | `hp_procurve` | Untested: written from HPE Aruba docs |
 | Nokia SR OS | `nokia_sros` | Untested: written from Nokia docs |
@@ -345,6 +348,7 @@ device is still added and you name its neighbors.
 | HPE ArubaOS-Switch (`hp_procurve`) | Public sample output | Public sample output | Not yet |
 | Dell EMC OS10 (`dell_os10`) | Documented output | Unconfirmed | Not yet |
 | Extreme EXOS (`extreme_exos`) | Documented output | Unconfirmed | Not yet |
+| Check Point Gaia (`checkpoint_gaia`) | Lab output | Unconfirmed | Not yet |
 | Huawei VRP (`huawei_vrp`) | Public sample output | Public sample output | Not yet |
 | Nokia SR OS (`nokia_sros`) | Documented output | Unconfirmed | Not yet |
 
@@ -355,6 +359,12 @@ Untested means the commands come from the vendor's documentation but haven't run
 Lab-tested means they ran on a virtual image (CML, containerlab, a vendor VM). Tested means real
 hardware. If you run a skill on any of these, a [test report](../../CONTRIBUTING.md) moves the
 platform up, and "it just worked" counts.
+
+**Check Point:** a gateway snapshot does not contain the security policy (rules, objects, NAT). That
+lives on the management server, and this plugin does not read it. You get
+the gateway's own Gaia config, version, installed hotfixes, interfaces, routes and neighbors (LLDP, OSPF, BGP). Its VPN settings
+also live on the management server. Those are read, over its web API with a read-only account, when the server is in your
+inventory. network-setup adds it for you.
 
 **Add a vendor** by adding one file to `skills/network-snapshot/platforms/`, named after its
 Netmiko device type. No Python changes. Every command in a profile has to start with `show`,
@@ -457,7 +467,7 @@ change.
 
 Limits:
 
-- Cisco IOS XE and FortiGate only. Every other platform is listed as not covered yet.
+- Cisco IOS XE, FortiGate and Check Point gateways only. A Check Point needs its management server in the inventory. Every other platform is listed as not covered yet.
 - It may not find every use of encryption. VPN far ends and neighbors outside your inventory are listed
   as seen but not audited.
 - Some vendor pages refuse scripts (some on www.cisco.com do), so the script can't check those quotes. The
@@ -465,9 +475,9 @@ Limits:
   a page either, the report says which page to look it up on.
 - Text in your saved files never proves that a VPN used post-quantum encryption, unless it is the output of
   a command that shows the live session. Until then the report says "set up, not proven".
-- Lab-tested on 11 virtual Cisco IOS XE devices and a FortiGate, with one live VPN from the FortiGate to a
-  Check Point firewall. Its change plan and rollback worked on that FortiGate. Not tested yet: a live Cisco VPN, a
-  VPN between two FortiGates, and Cisco hardware.
+- Lab-tested on 11 virtual Cisco IOS XE devices, a FortiGate and a Check Point on R82.10, with one live VPN between
+  the two firewalls. A change plan and its rollback worked on each of the two. Not tested yet: Check Point clusters and
+  star communities, a live Cisco VPN, a VPN between two FortiGates, and Cisco hardware.
 
 Two optional packages: `pip install cryptography` to read certificates, and `pip install openpyxl` for the
 workbook (CSV files instead until then). The files go in the skill's own folder next to the snapshot repo,

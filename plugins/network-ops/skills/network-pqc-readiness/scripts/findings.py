@@ -221,7 +221,7 @@ def _by_script(device, use, out, problems):
     elif out["answer"] == FOUND:
         shown, x = {(x["file"], x["text"]) for x in got["lines"]}, got["lines"][0]
         if not shown & {(e["file"], e["text"]) for e in out["evidence"]}:
-            problems.append(f"quote the line of the policy that uses it: {x['file']}: \"{x['text']}\"")
+            problems.append(f"quote the line that shows it: {x['file']}: \"{x['text']}\"")
 
 
 def _entry(device, e):
@@ -627,6 +627,8 @@ def _finding(f, device, use, platform, rules, vendor, wrong_pair, problems):
                     and out["support"]["running"]["answer"] == "yes"
                     and not any(cfg.get("decides") and re.search(cfg["decides"], e["text"]) for e in out["evidence"])):
                 problems.append(f"{cfg['on_by_itself']}: answer unconfirmed")
+        if not problems and pq == NOT_SET and out["support"] and out["support"]["running"]["answer"] == "yes":
+            _how(f, problems, True)
         if not problems:
             out.update(_status(pq, out["support"], device["release"], wrong_pair))
     return out

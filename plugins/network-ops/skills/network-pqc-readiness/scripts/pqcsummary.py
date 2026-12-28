@@ -80,6 +80,8 @@ def vpn_table(findings):
                                "protects the data, not the first key exchange"),
             pqcrank.OLD: ("No", "It is set up, but live output shows the VPN up without ML-KEM"),
             pqcrank.OPEN: ("Not known", "The saved output does not settle it")}.get(has) or ("No", (
+                f"{names(having)} offers ML-KEM and {names(without)} does not. {names(having)} takes no older method, so with these "
+                "settings the VPN should not come up" if having and not vpn["may_fall_back"] and not vpn["live"] else
                 f"{names(having)} offers ML-KEM and {names(without)} does not, so they use the old method" if having else
                 "Neither end has ML-KEM" if len(without) == 2 else f"{names(without)} has no ML-KEM"))
         if has == pqcrank.OPTIONAL:

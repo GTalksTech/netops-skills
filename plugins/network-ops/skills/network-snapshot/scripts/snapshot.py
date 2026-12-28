@@ -10,8 +10,9 @@
 #               run beside it, and joins it into a host table (.snapshot/hosts.csv).
 #               Writes a JSON report: failures first, reboots, changed files, hosts.
 #               Also runs the read-only REST API collectors (api_collectors.py): FTD versions
-#               from each FMC under the inventory's fmc: (committed), and the IPS log of each
-#               FortiGate with an api_credential (kept outside git), GET only.
+#               from each FMC under the inventory's fmc: (committed), the VPN settings of Check Point
+#               gateways from checkpoint_mgmt: (committed), and the IPS log of each
+#               FortiGate with an api_credential (kept outside git).
 # Usage:        python snapshot.py [--repo PATH | --network NAME] [--site S | --device D]
 #                                  [--no-state] [--full] [--health] [--inventory FILE]
 #               python snapshot.py --set-repo PATH [--network NAME] [--replace]
@@ -57,11 +58,11 @@ import credentials  # noqa: E402
 import devicelogin  # noqa: E402
 import hosttable  # noqa: E402
 import snapshotrepo  # noqa: E402
-from snapshotfiles import slug, state_dir as device_state_dir  # noqa: E402  (the file each command's output is saved to)
+from snapshotfiles import CHECKPOINT_VPN, slug, state_dir as device_state_dir  # noqa: E402  (the file each command's output is saved to)
 # the read-only rule, shared with the skills that ask this script to run a command
 from snapshotfiles import check_command  # noqa: E402
 # the read-only login every skill that reads a device uses
-from devicelogin import conn_params, connect, is_unsupported  # noqa: E402
+from devicelogin import conn_params, connect, is_unsupported, send_read  # noqa: E402
 from devicefacts.mask import hide_session_keys, redact  # noqa: E402
 
 # a VRF name comes from device output, so it is untrusted text until it matches this
@@ -195,7 +196,7 @@ def collect_asked(dev, prof, password, commands):
         for cmd in commands:
             check_command(cmd)
             try:
-                out = hide_session_keys(conn.send_command(cmd, read_timeout=90))
+                out = hide_session_keys(send_read(conn, prof, cmd, 90))
             except Exception as e:
                 result["command_errors"].append(
                     {"cmd": cmd, "error": (str(e).strip().splitlines() or [type(e).__name__])[0]})
@@ -236,7 +237,7 @@ def collect(dev, prof, password, health=False, state=False, full=False):
         if cmd in cache:
             return cache[cmd]
         try:
-            out = hide_session_keys(conn.send_command(cmd, read_timeout=timeout))
+            out = hide_session_keys(send_read(conn, prof, cmd, timeout))
         except Exception as e:
             result["command_errors"].append(
                 {"cmd": cmd, "error": (str(e).strip().splitlines() or [type(e).__name__])[0]})
@@ -286,7 +287,7 @@ def collect(dev, prof, password, health=False, state=False, full=False):
         return cache.get(prof["commands"][0]["cmd"]) or ""
 
     try:
-        up_raw = conn.send_command(prof["uptime"]["cmd"], read_timeout=60)
+        up_raw = send_read(conn, prof, prof["uptime"]["cmd"], 60)
         cache[prof["uptime"]["cmd"]] = up_raw
         result["uptime"] = uptime_seconds(up_raw, prof["uptime"]["regex"])
         if prof["uptime"].get("reload_reason"):
@@ -329,7 +330,7 @@ def retired(folder, prof, vrfs, vrfs_read):
     live = {slug(c["cmd"].replace("{vrf}", v)) for c in prof["commands"] if "{vrf}" in c["cmd"] for v in vrfs}
     out = []
     for f in sorted(folder.glob("*.txt")):
-        if f.name in plain or f.name in live:
+        if f.name in plain or f.name in live or f.name == slug(CHECKPOINT_VPN):     # that one is an API collector's
             continue
         if not vrfs_read and any(t.match(f.name) for t in templates):
             continue
@@ -422,13 +423,13 @@ def run(args):
     repo = loc["path"]
     inv_path, inv = load_inventory(args, repo, skill)
     defaults = inv.get("defaults", {})
-    devices = [{**defaults, **d} for d in inv.get("devices") or []]
+    listed = devices = [{**defaults, **d} for d in inv.get("devices") or []]
     if args.site:
         devices = [d for d in devices if d.get("site") == args.site]
     if args.device:
         devices = [d for d in devices if d["name"] == args.device]
-    # the REST API collectors: FMCs (FTD versions) and FortiGate IPS logs (api_collectors.py)
-    fmcs, fgts, api_problems = api_collectors.targets(inv, devices, args.site, args.device)
+    # the REST API collectors: FMCs (FTD versions), FortiGate IPS logs and Check Point VPN settings (api_collectors.py)
+    fmcs, fgts, mgmts, api_problems = api_collectors.targets(inv, devices, args.site, args.device)
     if not devices and not fmcs:
         sys.exit("no devices match that target")
 
@@ -538,7 +539,7 @@ def run(args):
         except Exception as e:
             hosts = {"error": f"host table not built: {type(e).__name__}: {e}"}
 
-    api = api_collectors.run(fmcs, fgts, repo, creds) if fmcs or fgts else None
+    api = api_collectors.run(fmcs, fgts, repo, creds, mgmts=mgmts, devices=devices, listed=listed)
 
     # a health run has moved the last run's files by now: name each file where it is
     held_keys = [moved if (repo / (moved := f.replace(".snapshot/health/", ".snapshot/health-prev/", 1))).exists() else f
@@ -592,10 +593,10 @@ def run(args):
         report["hosts"] = hosts
     if args.health:
         report["health"] = health
-    if api or api_problems:
-        report["api_failures"] = (api or {}).get("failures", [])
-        report["api"] = {"fmc": (api or {}).get("fmc", []), "fortigate_logs": (api or {}).get("fortigate_logs", []),
-                         "problems": api_problems}
+    if any(api.values()) or api_problems:
+        report["api_failures"] = api.pop("failures")
+        report["api"] = {"fmc": api.pop("fmc"), "fortigate_logs": api.pop("fortigate_logs"), "problems": api_problems,
+                         **{k: v for k, v in api.items() if v}}
     (state_dir / "last-report.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
     print(json.dumps(report, indent=1))
 

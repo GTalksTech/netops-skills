@@ -21,6 +21,7 @@
 #     entries:       {of, work_through}: two config tables. While the first has entries, "not in use" holds only when the
 #                    second is saved and has none
 #
+#   not_saved:       {command, note}: a file most answers rest on, and what the report says of a device without it
 #   before_upgrade:  what an upgrade can take away, so the report and a change plan say to check it first
 #                    (scripts/beforeupgrade.py). It names no release: the warning sends the engineer to page and to the
 #                    release notes of the release they upgrade to

@@ -83,7 +83,8 @@ def make(tmp_path):
         rows = []
         for name, files in devices.items():
             name = name.replace("_", "-")
-            kind = "fortinet" if "get-system-status.txt" in files else "cisco_ios"
+            kind = "fortinet" if "get-system-status.txt" in files else "checkpoint_gaia" if "show-version-all.txt" in files \
+                else "cisco_ios"
             rows.append(f"  - {{name: {name}, site: hq, device_type: {kind}}}")
             (repo / "hq" / name).mkdir(parents=True)
             for fn, text in files.items():
@@ -647,6 +648,12 @@ def supply(make):
         os.utime(path, (t, t))
         return repo
     return write
+
+
+def test_a_vpn_that_does_not_come_up_is_read_as_not_up(supply, first):
+    down = gateway().replace("status: established 2818-2818s ago = 50ms", "  status: connecting, state 3, started 12s ago")
+    got = first(supply(down))[FW]
+    assert not got["supply"]["problem"] and got["vpns"][0]["live"] == {}
 
 
 def test_the_engineer_gets_the_filtered_command_and_where_to_save_it(make, first):

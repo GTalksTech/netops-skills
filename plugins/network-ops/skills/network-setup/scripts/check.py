@@ -118,10 +118,13 @@ def found_by_discovery(repo):
 
 
 def check_passwords(inv, devices, extra):
-    """One item for every password the devices need (and any asked for by name)."""
+    """One item for every password the devices and their management servers need (and any asked for by name)."""
     import credentials
+    from devicefacts import checkpoint
+    servers = [str(e.get("credential") or e["username"]) for e in checkpoint.in_scope(inv, devices)[0]]
     names = [str(d.get("credential") or d["username"]) for d in devices if d.get("credential") or d.get("username")]
-    names = list(dict.fromkeys(names + extra))
+    own = names + extra
+    names = list(dict.fromkeys(own + servers))
     nameless = [str(d.get("name")) for d in devices if not (d.get("credential") or d.get("username"))]
     if not names and not nameless:
         return item("password", "waiting", "to check it before there is an inventory, add --credential USERNAME")
@@ -129,18 +132,19 @@ def check_passwords(inv, devices, extra):
         creds = credentials.Credentials(inv.get("credentials"))
     except credentials.CredentialError as e:
         return item("password", "missing", f"the inventory's credentials block: {e}", "correct that block")
-    found, lost = [], []
+    found, lost, usable = [], [], False
     for n in names:
         try:
             creds.get(n)
             found.append(f"'{n}' found in {creds.source(n)}")
+            usable = usable or n in own
         except credentials.CredentialError:
             lost.append(n)
     detail = found + [f"'{n}' not found" for n in lost]
     if nameless:
         detail.append("no username for " + ", ".join(nameless))
-    # like a snapshot, setup works with the devices it can reach: one usable password is enough
-    if not found:
+    # like a snapshot, setup works with the devices it can reach: one usable password for a device is enough
+    if not usable:
         fix = "; ".join(quoted(sys.executable, SNAPSHOT, "--set-credential", n) for n in lost)
         return item("password", "missing", "; ".join(detail), fix or "add a username to the inventory")
     return {**item("password", "ready", "; ".join(detail)), "not_found": lost}
@@ -167,7 +171,7 @@ def check_login(folder, devices, repo, network):
 def extras(inv, devices):
     """The optional items that fit this inventory."""
     import credentials
-    from devicefacts import fortigate_api
+    from devicefacts import checkpoint, fortigate_api
     types = {str(d.get("device_type") or "") for d in devices}
     out = []
     try:
@@ -195,6 +199,11 @@ def extras(inv, devices):
         "https://nvd.nist.gov/developers/request-an-api-key (environment variable NVD_API_KEY)",
         "vulnerability scan: faster advisory downloads")
     forti = [d for d in devices if d.get("device_type") == "fortinet"]
+    if any(t == checkpoint.PLATFORM for t in types):
+        listed, problems = checkpoint.entries(inv)
+        add("checkpoint_mgmt", listed, "; ".join(problems) or (f"{len(listed)} management server(s) listed" if listed else
+            "the Check Point management server is not in the inventory"),
+            "post-quantum check: a Check Point's VPN settings, which are kept on its management server and not on the gateway")
     if forti:
         add("fortigate_api_user", any(fortigate_api.configured(d) for d in forti), "read-only FortiGate API user",
             "vulnerability scan: reads the FortiGate's attack log")

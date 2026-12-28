@@ -35,6 +35,7 @@ CMD = {
     "lldp": ("show lldp neighbors detail", "show lldp neighbor-info detail"),
     "config": ("show running-config view full", "show running-config"),
     "fortios": "show",
+    "gaia": "show configuration",
     "descriptions": "show interfaces description",
     "trunks": "show interfaces trunk",
     "vlans": "show vlan brief",
@@ -116,7 +117,7 @@ def _read_device(dev, folder, topo):
         dev["lldp"] = p.lldp_enabled(text)
         dev["neighbors"] += [dict(n, source="lldp") for n in p.lldp(text)]
         dev["seen_files"].append("lldp")
-    forti = _read(folder, CMD["fortios"])
+    forti, gaia = _read(folder, CMD["fortios"]), _read(folder, CMD["gaia"])
     if forti and "config system interface" in forti:
         dev["ips"] = p.fortios_ips(forti)
         dev["descriptions"] = {k: {"status": "", "protocol": "", "description": v}
@@ -126,6 +127,11 @@ def _read_device(dev, folder, topo):
         dev["routing_config"] = {proto for proto, pat in (("ospf", r"^\s*config router ospf\s*$"),
                                                           ("bgp", r"^\s*set as [1-9]"))
                                  if re.search(pat, forti, re.M)}
+    elif gaia and re.search(r"^set interface \S+ (state|ipv4-address) ", gaia, re.M):
+        dev["ips"] = p.gaia_ips(gaia)
+        dev["descriptions"] = {k: {"status": "", "protocol": "", "description": v} for k, v in p.gaia_comments(gaia).items()}
+        if not dev["role"]:
+            dev["role"], dev["role_source"] = "firewall", "Gaia config (a Check Point gateway is a firewall)"
     else:
         cfg = _read(folder, CMD["config"])
         if cfg:

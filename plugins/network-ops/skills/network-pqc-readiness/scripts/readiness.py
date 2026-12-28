@@ -37,7 +37,7 @@
 #               vpnprivacy.py how long a VPN's data must stay private, pqcrank.py the order,
 #               beforeupgrade.py what an upgrade can take away, pqcfolder.py the data folder,
 #               pqcsummary.py the verdict and what to do next,
-#               tlsinspection.py whether a FortiGate opens TLS traffic,
+#               tlsinspection.py whether a firewall opens TLS traffic,
 #               vpnpolicy.py a FortiGate VPN that no firewall policy uses,
 #               seenneighbors.py neighbors outside the inventory, pqcreport.py the page and the other
 #               report files, pqcworkbook.py the workbook,

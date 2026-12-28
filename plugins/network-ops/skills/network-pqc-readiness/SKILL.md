@@ -1,6 +1,6 @@
 ---
 name: network-pqc-readiness
-description: Read-only audit of how ready a network is for post-quantum encryption (PQC, ML-KEM, "harvest now, decrypt later"), from network-snapshot files. Finds where routers, switches and firewalls use encryption, checks the vendor's own pages for the exact model and release, and says in plain words what is affected, what to fix first and how. Use when someone asks if their network is post-quantum or quantum ready, which devices support ML-KEM, or where to start with PQC. Today it covers Cisco IOS XE and FortiGate, for VPN, SSH, web admin, MACsec, Wi-Fi and wired logins, SNMPv3, routing and NTP authentication, log and login servers, TLS inspection, control connections (SD-WAN, FortiManager, HA), and certificates.
+description: Read-only audit of how ready a network is for post-quantum encryption (PQC, ML-KEM, "harvest now, decrypt later"), from network-snapshot files. Finds where routers, switches and firewalls use encryption, checks the vendor's own pages for the exact model and release, and says in plain words what is affected, what to fix first and how. Use when someone asks if their network is post-quantum or quantum ready, which devices support ML-KEM, or where to start with PQC. Today it covers Cisco IOS XE, FortiGate and Check Point, for VPN, SSH, web admin, MACsec, Wi-Fi and wired logins, SNMPv3, routing and NTP authentication, log and login servers, TLS inspection, control connections (SD-WAN, FortiManager, HA), and certificates.
 ---
 
 # Network post-quantum readiness
@@ -9,8 +9,9 @@ You read the saved output and the vendor's pages and answer. A bundled script ch
 writes the report. It works from saved files. When an answer needs output the snapshot lacks, it asks
 the user, and only after a yes does network-snapshot run those read-only commands.
 
-It covers Cisco IOS XE and FortiGate today, for every use of encryption in its list. A VPN is one
-finding with two ends, and the weaker end decides. Every other platform is listed as not covered yet.
+It covers Cisco IOS XE, FortiGate and Check Point gateways today, for every use of encryption in its list. A VPN is one
+finding with two ends, and the weaker end decides. Every other platform is listed as not covered yet. A Check Point's
+VPN settings come from its management server: when a note says that server's file is missing, offer network-setup to add it.
 
 ## Rules
 

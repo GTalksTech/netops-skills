@@ -11,7 +11,8 @@ the device reporting on itself (its own alarm, its own state word) and no thresh
 Per-vendor detail, with the commands, healthy states, noise and source of every row, is in
 `docs/health-check-research/`. Those notes were gathered by research agents and say for each row
 whether the source was read ([V]) or cited from knowledge ([C]/[K]); rows of the second kind are
-not relied on alone below.
+not relied on alone below. Check Point Gaia was added later, for snapshot and health check
+together: `docs/health-check-research/checkpoint.md`.
 
 ## Principles
 

@@ -42,7 +42,7 @@ import check
 import credentials
 import logins
 import snapshotrepo
-from devicelogin import is_unsupported
+from devicelogin import is_unsupported, send_read
 from snapshotfiles import check_command, read_json, slug
 
 RESULTS = Path(".snapshot") / "setup" / "access.json"
@@ -103,7 +103,7 @@ def quick_check(conn, job):
     if not ask:
         return None
     try:
-        out = conn.send_command(check_command(ask["cmd"]), read_timeout=20)
+        out = send_read(conn, job.profile, check_command(ask["cmd"]), 20)
     except Exception:  # the login worked, which is what was asked
         return None
     m = None if is_unsupported(out, job.profile) else re.search(ask["regex"], out)
@@ -166,7 +166,7 @@ def allowed_elsewhere(refused, jobs, workers):
         taken = []
         for cmd in refused:
             try:
-                if not is_unsupported(conn.send_command(check_command(cmd), read_timeout=60), job.profile):
+                if not is_unsupported(send_read(conn, job.profile, check_command(cmd), 60), job.profile):
                     taken.append(cmd)
             except Exception:  # no answer proves nothing: the command stays refused
                 if not conn.is_alive():

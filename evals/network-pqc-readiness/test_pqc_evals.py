@@ -74,7 +74,7 @@ def stand_in(case, first):
             if use == "vpn" and d["vpns"] and (case != "missing" or name != "cedar-fw-01"):
                 found += [vpn_end(d, v, base) for v in d["vpns"]]
             elif want in ("not configured", "found"):
-                found.append({**base, "answer": "found", "post_quantum": "not configured", "support": supported(d, use),
+                found.append({**base, "answer": "found", "post_quantum": "not configured", "how": "Turn ML-KEM on.", "support": supported(d, use),
                               "evidence": lines or [{"file": "show-ip-ssh.txt", "text": lab.KEX}]})
                 if name == "salem-edge-01":
                     del found[-1]["support"]

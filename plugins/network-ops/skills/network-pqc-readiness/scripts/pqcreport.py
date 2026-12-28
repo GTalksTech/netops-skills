@@ -298,9 +298,12 @@ def _checks_left(cut, book):
 def _line(label, found, titles, why=""):
     """Findings that ask nothing of the engineer: one line that names each use and where. A use found in
     more than three places gives their number."""
-    where = {}
+    where, pairs = {}, [say.devices(f) for f in found if f.get("vpn")]
     for f in found:
-        where.setdefault(f["use"], []).append(" and ".join(say.devices(f)) + (f" {f['name']}" if f["name"] else ""))
+        on = say.devices(f)
+        # two devices name their VPN, unless they have more than one
+        named = f["name"] and not (f.get("vpn") and len(on) == 2 and pairs.count(on) == 1)
+        where.setdefault(f["use"], []).append(" and ".join(on) + (f" {f['name']}" if named else ""))
     said = ", ".join(f"{titles[u]} ({', '.join(w) if len(w) <= 3 else f'in {len(w)} places'})" for u, w in where.items())
     return f"<p class=line><strong>{label}:</strong> {escape(said) or 'none'}. {escape(why + '. ' if why else '')}</p>"
 

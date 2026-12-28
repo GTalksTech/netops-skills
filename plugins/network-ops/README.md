@@ -475,10 +475,9 @@ Limits:
   a page either, the report says which page to look it up on.
 - Text in your saved files never proves that a VPN used post-quantum encryption, unless it is the output of
   a command that shows the live session. Until then the report says "set up, not proven".
-- Lab-tested on 11 virtual Cisco IOS XE devices and a FortiGate, with one live VPN from the FortiGate to a
-  Check Point firewall. Its change plan and rollback worked on that FortiGate. The Check Point side was
-  written from output recorded on our lab's R82.10. Not tested yet: a Check Point change plan, a live Cisco VPN, a
-  VPN between two FortiGates, and Cisco hardware.
+- Lab-tested on 11 virtual Cisco IOS XE devices, a FortiGate and a Check Point on R82.10, with one live VPN between
+  the two firewalls. A change plan and its rollback worked on each of the two. Not tested yet: Check Point clusters and
+  star communities, a live Cisco VPN, a VPN between two FortiGates, and Cisco hardware.
 
 Two optional packages: `pip install cryptography` to read certificates, and `pip install openpyxl` for the
 workbook (CSV files instead until then). The files go in the skill's own folder next to the snapshot repo,

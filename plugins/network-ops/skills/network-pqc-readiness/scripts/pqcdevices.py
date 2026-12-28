@@ -71,6 +71,7 @@ def _controller_mode(folder, platform):
     return None
 
 
+NO_READER = "the script does not read this platform's interfaces"
 PRIVATE = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
 
 
@@ -103,6 +104,20 @@ def _vty_limit(text):
     return (list(dict.fromkeys(said)), list(dict.fromkeys(shown))) if said else None
 
 
+def _tagged(rec):
+    """Whether the inventory's exposure tag says if the device faces the internet."""
+    return str(rec.get("exposure_reason") or "").startswith("set in inventory")
+
+
+def _notes(rec):
+    """The reader's notes. The one on a platform it reads no config of becomes what that means here, or goes when the
+    inventory has answered it."""
+    assumed, other = ("facing", "internal") if rec.get("internet_facing") else ("not facing", "public")
+    said = [] if _tagged(rec) else [f"{NO_READER}, so it is taken as {assumed} the internet. If that is wrong, set exposure: "
+                                    f"{other} for it in the inventory"]
+    return [x for n in rec["notes"] for x in (said if n.startswith("no config parser") else [n])]
+
+
 def _management(rec):
     """{use: {answer, why, evidence}}: whether SSH and web admin can be reached from the internet, as far as
     the saved interfaces and settings tell. A session an engineer opens from there can be recorded."""
@@ -114,7 +129,8 @@ def _management(rec):
         out = says("no", f"the device does not face the internet: {rec['exposure_reason']}")
         return {"ssh": out, "web_admin": out}
     if not facts or not facing:
-        out = says("unknown", f"it is not known what can reach the device: {rec.get('exposure_reason') or 'no saved output'}")
+        out = says("unknown", "the inventory says that this device faces the internet, but the script can't tell what is open there"
+                   if _tagged(rec) else NO_READER if not facts else "the script can't tell which of its interfaces faces the internet")
         return {"ssh": out, "web_admin": out}
     names, shown = ", ".join(i["name"] for i in facing), [t for i in facing for t in i["evidence"]]
     ssh = web = says("unknown", f"{names} faces the internet, and the script can't tell whether this is closed there", shown)
@@ -161,7 +177,7 @@ def read(repo, inventory, platforms, site=None, device=None):
                         "answer_for": _answer_for(folder, cfg), "management": _management(rec),
                         "by_script": {"tls_inspection": inspection} if inspection else {}, "controller_mode": mode,
                         "certificates": pqccerts.saved(folder, cfg.get("saved_keys")),
-                        "notes": rec["notes"] + _not_saved(folder, cfg) + ([cfg["controller_mode"]["note"]] if mode and not mode["saved"] else [])})
+                        "notes": _notes(rec) + _not_saved(folder, cfg) + ([cfg["controller_mode"]["note"]] if mode and not mode["saved"] else [])})
     return covered, others
 
 

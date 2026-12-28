@@ -128,6 +128,7 @@ def ssh(device=LAB, **fields):
     """The model's answer for SSH on a device whose saved algorithms hold no ML-KEM."""
     return copy.deepcopy({"device": device, "use": "ssh", "answer": "found", "post_quantum": "not configured",
                           "evidence": [{"file": "show-ip-ssh.txt", "text": KEX}], "support": support(),
+                          "how": "Allow mlkem768x25519-sha256.",
                           "reasoning": "SSH is on and none of its key exchange algorithms is ML-KEM.", **fields})
 
 

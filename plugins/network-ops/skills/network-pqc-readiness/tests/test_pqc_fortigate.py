@@ -87,6 +87,7 @@ def found(use, post_quantum, *evidence, name=None, running="yes"):
     s = [lab.source(quote, NOTES)]
     return {"device": FW, "use": use, "name": name, "answer": "found", "post_quantum": post_quantum,
             "evidence": [{"file": f, "text": t} for f, t in evidence], "reasoning": "Read from the saved output.",
+            "how": "Turn ML-KEM on.",
             "support": {"release": "8.0.1", "running": {"answer": running, "sources": s},
                         "first_release": {"answer": release, "sources": s},
                         "planned": {"answer": "nothing found", "pages_checked": [NOTES, lab.FORTI_NEWS]}}}

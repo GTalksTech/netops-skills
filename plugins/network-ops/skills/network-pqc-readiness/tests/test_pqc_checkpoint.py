@@ -200,6 +200,23 @@ def test_ssh_without_ml_kem_and_ntrup_that_is_off(make, audit):
     assert ssh["status"] == "Unconfirmed"        # no Check Point page says yes or no
 
 
+def test_the_report_says_in_plain_words_what_the_script_cannot_read(make, audit):
+    got = run(audit, make(cp_r8210=gateway(), fw_01=fortigate()), cp_end(), v.fw_end("to-cp"), simple(
+        "ssh", "found", "set ssh server kex curve25519-sha256 on", post_quantum="not configured", how="Turn it on.",
+        support=support()))
+    ssh, = [f for f in got["findings"] if f["use"] == "ssh" and f["device"] == CP]
+    assert "What it crosses is not known (the script does not read this platform's interfaces), so it ranks" in ssh["rank_reason"]
+    note, = [n for n in got["notes"] if "interfaces" in n and CP in n]
+    assert "taken as facing the internet" in note and "exposure: internal" in note
+    assert "no config parser" not in str(got["notes"]) + v.page_of(got)
+
+
+def test_a_change_the_running_release_supports_needs_the_setting(make, audit):
+    answer = simple("ssh", "found", "set ssh server kex curve25519-sha256 on", post_quantum="not configured", support=support())
+    got = run(audit, make(cp_r8210=gateway()), answer)
+    assert got["status"] == "rejected" and "say how to fix it (how)" in lab.reasons(got, CP, "ssh")
+
+
 def test_syslog_and_snmp_in_the_clear_are_named(make, audit):
     config = "add syslog log-remote-address 192.0.2.50 level info\n"
     got = run(audit, make(cp_r8210=gateway(config=config)), simple(
@@ -273,6 +290,11 @@ def test_the_vpn_log_proves_both_key_exchanges(supply, audit):
     got = run(audit, supply(GOOD), proven(), v.fw_end("to-cp"))
     vpn, = v.vpns(got)
     assert vpn["status"] == "Confirmed in use"
+
+
+def test_a_proven_vpn_is_named_by_its_two_devices(supply, audit):
+    got = run(audit, supply(GOOD), proven(), v.fw_end("to-cp"))
+    assert f"VPN ({CP} and {FW})" in v.page_of(got)
 
 
 def live(first, repo):

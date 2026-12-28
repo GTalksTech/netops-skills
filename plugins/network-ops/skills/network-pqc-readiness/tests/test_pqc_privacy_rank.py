@@ -237,7 +237,7 @@ def lab_network(make):  # noqa: F811
     third[CFG] = third[CFG].replace("interface Tunnel30\n", "interface Tunnel30\n description only inside the data center\n")
     hq["show-ip-ssh.txt"] = third["show-ip-ssh.txt"] = lab.KEX + "\n"
     repo = make(hq_rtr=hq, third_rtr=third, fw_01=fw)
-    ssh = {"device": HQ, "use": "ssh", "answer": "found", "post_quantum": "not configured", "reasoning": "No ML-KEM.",
+    ssh = {"device": HQ, "use": "ssh", "answer": "found", "post_quantum": "not configured", "reasoning": "No ML-KEM.", "how": "Turn ML-KEM on.",
            "evidence": [{"file": "show-ip-ssh.txt", "text": lab.KEX}], "support": vpn.sup(HQ)}
     fw_ssh = {**ssh, "device": FW, "support": vpn.sup(FW),
               "evidence": [{"file": "show-full-configuration-system-ssh-config.txt", "text": "set ssh-kex-algo curve25519-sha256"}]}
@@ -330,7 +330,7 @@ def test_unprotected_ssh_ranks_above_what_only_lacks_proof(make, skill):  # noqa
     on = "KEX Algorithms:mlkem768x25519-sha256,ecdh-sha2-nistp256"
     routers = {n: {**cisco(n, f"9.9.9.{i}", [(10, "8.8.4.4", "10.9.0.1")] if n == HQ else []), "show-ip-ssh.txt": text + "\n"}
                for i, (n, text) in enumerate(((HQ, on), (BRANCH, on), (THIRD, lab.KEX)), 1)}
-    ssh = [{"device": n, "use": "ssh", "answer": "found", "reasoning": "Read.", "support": vpn.sup(n), "post_quantum": said,
+    ssh = [{"device": n, "use": "ssh", "answer": "found", "reasoning": "Read.", "support": vpn.sup(n), "post_quantum": said, "how": "Turn ML-KEM on.",
             "evidence": [{"file": "show-ip-ssh.txt", "text": text}]}
            for n, said, text in ((HQ, "configured", on), (BRANCH, "configured", on), (THIRD, "not configured", lab.KEX))]
     repo = make(**{n.replace("-", "_"): f for n, f in routers.items()})

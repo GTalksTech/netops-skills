@@ -41,7 +41,8 @@ def made_up(tmp_path, config=CONFIG, **extra):
 
 def found(use, line, post_quantum="not configured", file=CFG, device=HW, **fields):
     f = {"device": device, "use": use, "answer": "found", "post_quantum": post_quantum,
-         "evidence": [{"file": file, "text": line}], "reasoning": f"This line shows {use}.", **fields}
+         "evidence": [{"file": file, "text": line}], "reasoning": f"This line shows {use}.",
+         "how": "Turn ML-KEM on.", **fields}
     if post_quantum != "not needed":
         f.setdefault("support", lab.support("17.12.1", running=NOTHING, first_release=NOTHING, planned=NOTHING))
     return f

@@ -53,7 +53,7 @@ read 2026-12-28 with a web tool. "Lab" means one gateway on R82.10, which was it
 - `set ssh server kex <method> on|off`, one line per method. Quote an `on` line as proof that SSH offers the older methods, and an
   `mlkem...` line when one is there. No Check Point page that was read lists ML-KEM for SSH: search again.
 - `sntrup761x25519-sha512@openssh.com` was there and `off` in the lab. It resists quantum computers but is not the standardized ML-KEM, so it
-  never makes this `configured`. `reasoning` may name it. Never put it in `how`: Check Point's list of methods does not hold it
+  never makes this `configured`. When it is there, name it in `reasoning` and say why it does not count: the engineer sees it in the config. Never put it in `how`: Check Point's list of methods does not hold it
   ([Check Point, SSH MAC and KEX](https://sc1.checkpoint.com/documents/R82.20/WebAdminGuides/EN/CP_R82.20_Gaia_AdminGuide/Content/Topics-GAG/Advanced-Gaia-Configuration-SSH-MAC-KEX.htm)).
 
 ## The other uses

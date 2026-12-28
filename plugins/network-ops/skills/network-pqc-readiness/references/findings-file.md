@@ -49,7 +49,7 @@ saved on each. Never for a VPN. On a large network, write the file with a short 
 | `answer` | `found`, `not in use` or `unconfirmed`. |
 | `reasoning` | One or two plain sentences. Always required. It is shown in the report. |
 | `evidence` | Saved lines: `file` is a file name in the device's `folder`, `text` is the whole line, word for word. Keep `<hidden>` as shown. When the same line is there for several entries, quote the line that names the entry (`edit "to-branch"`) just before it. |
-| `how` | How to fix it on this device, for an engineer who never did it: the setting and its value, with the real names from the saved config ("in phase 2 `to-hq-p2`, set `addke1 ml-kem-768`"). One to three short sentences, 400 characters at most. Give what can be done today; when nothing can, what to do in the meantime. Required on a VPN end that lacks ML-KEM. Give it for every other `not configured` use that the running release supports. Take the setting from a vendor page, never from memory, and never write a key: `<NEW-KEY>`. |
+| `how` | How to fix it on this device, for an engineer who never did it: the setting and its value, with the real names from the saved config ("in phase 2 `to-hq-p2`, set `addke1 ml-kem-768`"). One to three short sentences, 400 characters at most. Give what can be done today; when nothing can, what to do in the meantime. Required on a VPN end that lacks ML-KEM, and on every other `not configured` use that the running release supports. Take the setting from a vendor page, never from memory, and never write a key: `<NEW-KEY>`. |
 
 **`found`** also needs:
 

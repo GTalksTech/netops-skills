@@ -650,6 +650,12 @@ def supply(make):
     return write
 
 
+def test_a_vpn_that_does_not_come_up_is_read_as_not_up(supply, first):
+    down = gateway().replace("status: established 2818-2818s ago = 50ms", "  status: connecting, state 3, started 12s ago")
+    got = first(supply(down))[FW]
+    assert not got["supply"]["problem"] and got["vpns"][0]["live"] == {}
+
+
 def test_the_engineer_gets_the_filtered_command_and_where_to_save_it(make, first):
     got = first(make(fw_01=forti(B, {"to-hq": (A, "10.9.0.2", "10.9.0.1")})))[FW]["supply"]
     assert got["command"] == r"diagnose vpn ike gateway list | grep 'name:\|addr:\|status:\|PQC-KEM\|PPK:'"

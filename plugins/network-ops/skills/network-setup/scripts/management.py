@@ -50,6 +50,14 @@ def _print(pem):
     return ":".join(re.findall("..", hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest().upper()))
 
 
+def _saved(path):
+    """The text of a saved certificate, or None."""
+    try:
+        return Path(path).read_text(encoding="ascii")
+    except (OSError, ValueError):
+        return None
+
+
 def _own(host, port, fingerprint):
     """The certificate the server sends, when it has this fingerprint."""
     try:
@@ -121,7 +129,7 @@ def plan(repo, name, host, username, credential=None, site=None, port=None, ca_f
             entry, out["replaces"] = {**{k: v for k, v in x.items() if k != drop}, **entry}, x
         if same:
             out["with"] = {"name": x.get("name"), "host": x.get("host"), "same": same}
-            if len(same) == 1 or entry == x and not pem:
+            if len(same) == 1 or entry == x and (not pem or _saved(ca_file) == pem):
                 return {**out, "status": "clash" if len(same) == 1 else "already", "replaces": None}
             out["status"] = "change"
             break

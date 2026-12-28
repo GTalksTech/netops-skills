@@ -199,6 +199,9 @@ def test_the_certificate_with_the_fingerprint_the_user_compared_is_saved_and_tru
     assert got["status"] == "ready" and not saved.exists() and "pem" not in got
     assert add("--write", "--port", port, "--fingerprint", "SHA256: " + own, host="127.0.0.1")["status"] == "saved"
     assert saved.read_text() == Path(pem).read_text() and Path(yaml.safe_load(text(repo))["checkpoint_mgmt"][0]["ca_file"]) == saved
+    assert add("--write", "--port", port, "--fingerprint", own, host="127.0.0.1")["status"] == "already"
+    saved.write_text("an older one")
+    assert add("--write", "--port", port, "--fingerprint", own, host="127.0.0.1")["status"] == "saved"
     assert management.certificate("127.0.0.1", port, saved)["trusted"] and not any(sent)
 
 

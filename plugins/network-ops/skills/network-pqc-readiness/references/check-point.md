@@ -121,7 +121,10 @@ mgmt_cli set vpn-community-meshed name "<COMMUNITY>" ike-phase-1.multiple-key-ex
   gateway may try to send it through the VPN (lab). Say that in `expect`, and that the post-check then shows it, with the rollback ready.
 - A policy install keeps the old session. To make a new one, the engineer runs `vpn tu` on the gateway and deletes the tunnels to that peer
   *(unverified)*. Then run the proof command.
-- Backup: a revision or a management export *(unverified)* before the change. Rollback: set `use-multiple-key-exchanges false` in both phases, publish and install the policy.
+- Backup: a revision or a management export *(unverified)* before the change. Rollback: set `use-multiple-key-exchanges false` in both phases, publish and install the policy. Where
+  `use-standard-proposal` is false, set it to `true` for both phases in the same command, or the server refuses (lab).
+- For `not_back` or a proof that fails: when the log still shows the old proposal after the policy install said "succeeded", install the policy once more.
+  In the lab the gateway kept the old settings once for about 3 minutes, until a second install.
 
 ## Finding Check Point's support pages
 

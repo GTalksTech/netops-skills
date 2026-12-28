@@ -129,6 +129,7 @@ def test_certificates_are_not_counted_as_open_questions(tmp_path, monkeypatch, c
     assert "Certificates and host keys can wait." in got["verdict"]
 
 
+@lab.needs_excel
 def test_the_workbook_and_the_page_count_the_same(tmp_path, monkeypatch, capsys):
     lab.serve(monkeypatch)
     _, got = lab.audit(monkeypatch, capsys, lab.network(tmp_path, only=(lab.LAB,)), lab.ssh())

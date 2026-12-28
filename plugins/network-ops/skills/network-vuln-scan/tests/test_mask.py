@@ -109,6 +109,11 @@ def test_names_and_non_secrets_are_kept(line):
     assert mask(line) == line
 
 
+def test_a_key_exchange_is_no_key():
+    text = "These are the supported SSH Key Exchange Algorithms:"
+    assert mask(text, prose=True) == text
+
+
 def test_detail_is_masked_but_prose_is_kept():
     r = result("X", "fail", "line vty 0 4: password 7 Sx60detail; VTP mode server with no password on a switch",
                ["password 7 Sx61evidence"])

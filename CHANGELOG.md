@@ -16,9 +16,13 @@ encryption first.
 Take a snapshot, then ask "is my network ready for post-quantum?". You get:
 
 - **A one-page report:** a table of your VPNs, what to fix first and how, and what can wait.
-- **An Excel workbook:** every finding with its proof and a link to the vendor's page.
+- **An Excel workbook:** every finding with its proof and a link to the vendor's page. It needs `pip install openpyxl`; you
+  get CSV files without it.
 - **A change plan for the finding you pick:** checks before and after, and a rollback. You make the change; the skill
   never does.
+
+A saved config can't prove that a VPN really uses post-quantum encryption. For a FortiGate or a Check Point, the skill
+gives you a command to run and tells you where to save its output.
 
 It covers Cisco IOS XE, FortiGate and Check Point. It also calls out GRE tunnels that have no encryption at all.
 

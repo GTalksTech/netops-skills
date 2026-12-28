@@ -8,6 +8,7 @@
 import copy
 import datetime as dt
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -272,7 +273,7 @@ def test_the_case_files_build_their_workspace_in_a_staged_suite(tmp_path):
         folder = plugin / "evals" / f"pqc-{case}"
         ws = tmp_path / case
         ws.mkdir()
-        subprocess.run(["bash", str(folder / "scaffold.sh")], cwd=ws, check=True, capture_output=True)
+        subprocess.run([shutil.which("bash") or "bash", str(folder / "scaffold.sh")], cwd=ws, check=True, capture_output=True)
         assert (ws / "net" / "inventory.yaml").exists() and (ws / "answers.json").exists() == (case == "support")
         doc = yaml.safe_load((folder / "case.yaml").read_text(encoding="utf-8"))
         assert g.words(doc["execution"]["prompt"]) == g.words(kit.prompt(case, "plain") + " " + kit.USE_INSTALLED)

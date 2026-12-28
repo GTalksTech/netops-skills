@@ -48,7 +48,7 @@ _FHRP = {"standby", "vrrp", "glbp"}
 # "VTP mode server with no password on a switch" losing the word "on".
 _PROSE = {"a", "an", "and", "as", "at", "by", "for", "from", "in", "is", "it", "no", "not", "of", "on", "or",
           "the", "to", "with", "was", "are", "be", "only", "set", "line", "lines", "string", "strings", "types",
-          "name", "names", "list", "lists"}
+          "name", "names", "list", "lists", "exchange"}
 
 
 def _hide_after(w, i, out, prose):

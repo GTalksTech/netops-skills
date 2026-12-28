@@ -51,10 +51,15 @@ read 2026-12-28 with a web tool. "Lab" means one gateway on R82.10, which was it
 ## SSH
 
 - `set ssh server kex <method> on|off`, one line per method. Quote an `on` line as proof that SSH offers the older methods, and an
-  `mlkem...` line when one is there. No Check Point page that was read lists ML-KEM for SSH: search again.
+  `mlkem...` line when one is there.
+- The Gaia guide lists every method the release supports. Open the page of the running release first ([R82.10](https://sc1.checkpoint.com/documents/R82.10/WebAdminGuides/EN/CP_R82.10_Gaia_AdminGuide/Content/Topics-GAG/Advanced-Gaia-Configuration-SSH-MAC-KEX.htm),
+  [R82.20](https://sc1.checkpoint.com/documents/R82.20/WebAdminGuides/EN/CP_R82.20_Gaia_AdminGuide/Content/Topics-GAG/Advanced-Gaia-Configuration-SSH-MAC-KEX.htm);
+  another release has its own number in the address). The list is complete, so no ML-KEM on it means `running` is `no`, not `nothing found`:
+  quote "These are the supported SSH Key Exchange Algorithms". Look at the newest release's page and for announcements before you answer
+  `first_release` and `planned`.
 - `sntrup761x25519-sha512@openssh.com` was there and `off` in the lab. It resists quantum computers but is not the standardized ML-KEM, so it
-  never makes this `configured`. When it is there, name it in `reasoning` and say why it does not count: the engineer sees it in the config. Never put it in `how`: Check Point's list of methods does not hold it
-  ([Check Point, SSH MAC and KEX](https://sc1.checkpoint.com/documents/R82.20/WebAdminGuides/EN/CP_R82.20_Gaia_AdminGuide/Content/Topics-GAG/Advanced-Gaia-Configuration-SSH-MAC-KEX.htm)).
+  never makes this `configured`. When it is there, name it in `reasoning` and say why it does not count: the engineer sees it in the config.
+  Never put it in `how`: that list does not hold it.
 
 ## The other uses
 

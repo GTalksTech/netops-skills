@@ -177,6 +177,16 @@ def test_a_use_is_off_only_when_every_section_that_can_hold_it_is_saved(network,
     assert code == 1 and f"{gone} is not saved for this device" in lab.reasons(got, FW, use)
 
 
+def test_the_built_in_policy_for_switch_ports_is_no_wired_login(network, audit):
+    """The proof references/fortigate.md asks for."""
+    nics, policies = WIRED
+    built_in = ('config switch-controller security-policy 802-1X\n    edit "802-1X-policy-default"\n        set security-mode 802.1X\n'
+                "    next\nend\n")
+    code, got = audit(network(saved(**{**WIRED, policies: built_in})),
+                      off("wired_login", absent=[{"file": nics, "text": "set security-mode 802.1X"}]))
+    assert code == 0 and status(got, "wired_login") is None, got
+
+
 @pytest.mark.parametrize("use, command", [
     ("macsec", "wireless-controller wtp-profile"), ("wifi_login", "wireless-controller vap"),
     ("snmpv3", "system snmp user"), ("ntp_auth", "system ntp")])

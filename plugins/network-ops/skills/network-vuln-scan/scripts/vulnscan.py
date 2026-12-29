@@ -567,15 +567,17 @@ def fixed_releases(hits, version, pcfg, cache=None, platform=None):
     hits. The candidates are every release the hits' advisory data names as a fix (Cisco's Software
     Checker first fixed releases, the end of an affected range); each CVE keeps those its own data
     clears: Cisco's first fixed on the same train, a cross-train candidate proven clear by cached
-    openVuln data, else its record lists the release as not affected. [] when its data names none
-    (the report then shows its workaround)."""
+    openVuln data, else its record lists the release as not affected. Releases built for other hardware
+    are left out (versions.fits_hardware). [] when its data names none (the report then shows its workaround)."""
     def named(h):
         if h.get("first_fixed"):
             return h["first_fixed"]
         rec = h["record"]
         return versions.fix_points((rec.get("affected") or []) + (rec.get("cve_org_affected") or []),
                                    pcfg["cna_product"], rec.get("cpe"), pcfg.get("cpe", []))
-    pool = list(dict.fromkeys(r for h in hits for r in named(h) if versions.cmp(r, version) > 0))
+    every = list(dict.fromkeys(r for h in hits for r in named(h)))
+    pool = [r for r in every if versions.cmp(r, version) > 0
+            and versions.fits_hardware(r, version, pcfg.get("hardware_lock"), every)]
     out = {}
     for h in hits:
         ok = [r for r in pool if _clears_candidate(r, h, pcfg, cache, platform)]
@@ -926,7 +928,20 @@ def refresh_advisories(args, platforms):
                   today=_today())
     return advisories.fetch(platforms, used, Path(args.out).expanduser() / "advisories", args.cves,
                             args.max_age_days, log=log, versions_in_use=cisco_versions(devices, repo, platforms, ftd),
-                            creds=credential_lookup(repo, log))
+                            creds=credential_lookup(repo, log), running=running_versions(devices, repo, platforms))
+
+
+def running_versions(devices, repo, platforms):
+    """{platform: [software versions]} of the inventory's devices whose vendor reader takes the fixed
+    releases from the advisory (advisories.FIXES_SOURCES). Only compared here, never sent."""
+    out = {}
+    for d in devices:
+        p = d.get("device_type")
+        if (platforms.get(p) or {}).get("advisory_source") in advisories.FIXES_SOURCES:
+            v = devicefacts.read_device(d, repo, platforms).get("version")
+            if v:
+                out.setdefault(p, []).append(v)
+    return out
 
 
 def cisco_versions(devices, repo, platforms, ftd=()):

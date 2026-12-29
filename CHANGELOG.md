@@ -5,6 +5,24 @@ What's new in the network-ops plugin, newest first.
 To update, run `/plugin` in Claude Code, open the **Marketplaces** tab, select `netops-skills` and choose **Update
 marketplace**. Then start Claude Code again.
 
+## 0.5.2 (2026-12-29)
+
+**Vuln scan: upgrade targets for Fortinet, HPE Aruba and SonicWall**
+
+The scan now reads which release fixes each CVE from these vendors' own advisories, so it can name an upgrade target for
+FortiGate, Aruba AOS-CX, ArubaOS-Switch, ArubaOS and SonicWall devices. Before, it often had none to give.
+
+- **It stays on your hardware:** a Gen 6 SonicWall is never told to install Gen 7 software, and an Aruba switch is never
+  offered a build made for another switch family. If no fix exists for your hardware, the scan doesn't invent one.
+- **Unreleased fixes are skipped:** a release the vendor only calls "upcoming" is never your target.
+- **No waiting after the update:** your next scan with internet access reads the advisories that affect your devices
+  again, instead of using saved copies for up to 30 days. If a vendor's site can't be reached, the saved copy is kept.
+
+The Aruba and SonicWall parts are tested on the vendors' advisories, not on a real device.
+
+Thank you to [willowquant](https://github.com/willowquant) for these fixes
+([#145](https://github.com/GTalksTech/netops-skills/pull/145), [#147](https://github.com/GTalksTech/netops-skills/pull/147)).
+
 ## 0.5.1 (2026-12-28)
 
 **Vuln scan: no more blank upgrade target when the fixes are on different trains**

@@ -365,6 +365,7 @@ hp_procurve:
   # so the HPE Aruba CSAF comes first; its ranges keep the hardware trains
   # ("KB/WC/YA.16.11.0012"), which the scan splits off and matches against the device's train.
   cpe: ['hpe:arubaos-switch', 'hp:procurve_switch_software']
+  hardware_lock: letters      # WB.16.10.0024 is built for WB switches only (versions.fits_hardware)
   cna_product: 'ArubaOS-Switch|ArubaOS-S\b|Aruba ?OS-S\b|AOS-S\b|AOS-Switch'
   nvd_keyword: 'ArubaOS-Switch'
   kev: '(HP|Aruba).*(ProCurve|ArubaOS-Switch)'
@@ -402,6 +403,9 @@ sonicwall_sonicos:
   label: SonicWall SonicOS
   # SonicWall firewalls (Gen5 to Gen8). SonicWall's CVE.org records write versions as prose
   # ("7.0.1-5035 and older versions"), read as a range within that major version.
+  # Each hardware generation runs its own major version (Gen 6: 6.5, Gen 7: 7.x, Gen 8: 8.x, per SonicWall's
+  # release notes), so a fix on another major is never an upgrade target.
+  hardware_lock: major
   cpe: ['sonicwall:sonicos']
   cna_product: '^SonicOS$'
   nvd_keyword: 'SonicOS'

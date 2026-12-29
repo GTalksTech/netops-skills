@@ -7,22 +7,23 @@ marketplace**. Then start Claude Code again.
 
 ## 0.5.4 (2026-12-29)
 
-**Vuln scan: Check Point Gaia advisories and Jumbo Hotfix takes**
+**Vuln scan: Check Point gateways**
 
-The vulnerability scan now covers Check Point Gaia Security Gateways (`checkpoint_gaia`), matching both major version
-and Jumbo Hotfix take against Check Point's public Security Advisories index with CVE.org as cross-check and fallback.
+The scan now covers Check Point Gaia Security Gateways. It matches your version and Jumbo Hotfix take against Check
+Point's own security advisories, with CVE.org as a cross-check.
 
-- **Jumbo Hotfix takes without expert mode:** reads the installed Jumbo Hotfix take from saved clish output
-  (`show installer cpinfo`, fallback `show installer packages installed`), reporting `Take 0` when no Jumbo Hotfix is
-  installed instead of guessing. When `show version all` is absent, falls back to the Management API output for the
-  major version.
-- **Clear coverage gap when the take can't be read:** if neither clish command is saved or allowed, the report opens
-  with a coverage gap naming the read-only Gaia clish `installer` role permission and Management API read-only login.
-- **Advisory index and fixed takes:** reads Check Point's public `getAllActive` index for affected ranges, fixed Jumbo
-  Hotfix takes (`Prior to JHF Take N` / `Below take N`), vendor severity and CVSS. Each advisory's `sk` article is read for its solution (the workaround) and check commands; when the index only says `Details in SK` or gives bare take numbers, the fixed Jumbo Hotfix takes named in the `sk` article are used.
+- **No expert mode:** the take comes from the saved output of `show installer cpinfo` or
+  `show installer packages installed`.
+- **If the take can't be read:** the report says so and names the read-only permission to grant. It never guesses.
+- **Fixes and workarounds:** each advisory's article is read for the fixed takes and the solution text.
 
-Tested on saved copies of Check Point's advisory index, CVE.org records and the R82 lab VM recording (not yet tested
-against a gateway with an installed Jumbo Hotfix Accumulator).
+Tested on saved copies of Check Point's advisories and a recording of an R82 lab gateway. Not tested on a gateway with a
+Jumbo Hotfix installed.
+
+**Reports:** two scans that finish in the same minute now keep their own reports. The second gets `_2` in its name.
+
+Thank you to [willowquant](https://github.com/willowquant) for the Check Point work
+([#152](https://github.com/GTalksTech/netops-skills/pull/152)).
 
 ## 0.5.3 (2026-12-29)
 

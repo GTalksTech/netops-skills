@@ -429,6 +429,16 @@ def gaps(facts, devices, unconfirmed, cache, platforms, snap, repo, no_cves=Fals
     # advisory data
     in_scope = [d for d in facts if d.get("version")]
     if not no_cves:
+        for d in in_scope:
+            skipped = (d.get("cve_stats") or {}).get("not_listed") or []
+            if skipped:
+                n, vendor = d["name"], (platforms.get(d.get("platform")) or {}).get("vendor", d.get("platform"))
+                g = out.add(f"advisories:not_listed:{n}", "advisories", [n], f"{len(skipped)} CVE(s) could not be "
+                            f"decided for {n}: {vendor}'s list leaves out {d['version']} without saying it is not "
+                            "affected", f"check them in {vendor}'s advisories, or move {n} to a release {vendor} "
+                            "still supports")
+                for cid in skipped:
+                    out.cve(g["key"], cid)
         if cache is None:
             out.add("advisories:cache", "advisories", [], "no advisory cache: no CVE was matched",
                     "run 'vulnscan.py fetch' (needs HTTPS to CVE.org, NVD, CISA KEV, FIRST EPSS)")

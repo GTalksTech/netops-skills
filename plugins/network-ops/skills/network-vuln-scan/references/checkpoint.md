@@ -59,7 +59,9 @@ To check a call by hand:
   take. Where the article fixes a later take than the index range ends at, the range
   runs up to that take; where they disagree, the wider range is kept (the index has had takes swapped
   between releases). A release the index leaves out but the article has a hotfix for is affected
-  (R80.40 for CVE-2024-24919). One that is skipped by both, other than a release newer than the list, is never called not affected: CVE.org and NVD decide, else it counts as no version data.
+  (R80.40 for CVE-2024-24919). One that is skipped by both, other than a release newer than the list, is
+  never called not affected: it matches if CVE.org or NVD lists it, else the report names the CVE in a
+  coverage gap.
   If a release is unreadable in both, the CVE falls back to CVE.org. If the `sk` page cannot be read, the index data
   is kept and the article is asked for again on the next fetch.
 - The Management API returns the gateway's major version only and has no Jumbo Hotfix take field;

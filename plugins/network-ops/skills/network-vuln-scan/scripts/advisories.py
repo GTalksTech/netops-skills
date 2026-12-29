@@ -2560,17 +2560,21 @@ def match(device, pcfg, cache):
         how = rec.get("source") or "vendor CVE record"     # caches from before the source was kept
         if state == "affected" and versions.affected_only_by_eom(ver, rec["affected"], pcfg["cna_product"]):
             how += " (release train not listed: HPE presumes End of Maintenance releases affected)"
+        # the vendor's list skips this release: another list that leaves it out rules nothing out either
+        skipped = state == "unknown" and any(b.get("x_listed") for b in rec["affected"])
         alt = rec.get("cve_org_affected")
         if alt is not None:
             alt_state, alt_product = versions.affected_by(ver, alt, pcfg["cna_product"])
-            if state == "unknown":
+            if state == "unknown" and not (skipped and alt_state != "affected"):
                 state, product, how = alt_state, alt_product, "CVE.org record"
-            elif alt_state not in ("unknown", state):
+            elif state != "unknown" and alt_state not in ("unknown", state):
                 disagree.append(f"{how} lists {ver} as {_word(state)}; {CVE_ORG}'s copy lists it as "
                                 f"{_word(alt_state)}: {how} is used")
         if state == "unknown":
             state = versions.affected_by_cpe(ver, rec.get("cpe", []), [cpe_part(c)[1] for c in pcfg.get("cpe", [])])
             how = "NVD CPE data"
+            if skipped and state != "affected":
+                state = "unknown"
         if ov is not None:
             sc = "Cisco's Software Checker (openVuln)"
             if adv and state == "unaffected" and how.startswith("Cisco CSAF"):
@@ -2590,6 +2594,8 @@ def match(device, pcfg, cache):
             stats["disagree"].append(cid)
         if state == "unknown":
             stats["no_version_data"] += 1
+            if skipped:
+                stats.setdefault("not_listed", []).append(cid)
         ranges = affected_ranges(rec, pcfg, how, ver) if state == "unaffected" else ""
         if ranges:      # no range for this product at all: another product's CVE, not a version rule-out
             stats["ruled_out"].append({"cve": cid, "record": rec, "ruled_out_by": how, "affected": ranges})

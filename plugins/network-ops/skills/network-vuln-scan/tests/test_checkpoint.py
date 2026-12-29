@@ -559,3 +559,26 @@ def test_an_entry_with_only_none_rows_takes_nothing_from_the_article():
     item = {"products": [{"name": "Security Gateway", "version": "R81.20", "affected": "None"}]}
     sk = {"fixed_takes": {"R81": 51}, "hotfix_releases": ["R80.40"]}
     assert advisories.checkpoint_from_sk(sk, item, cp_rx()) == []
+
+
+def test_cves_the_list_skips_a_release_for_are_a_coverage_gap(tmp_path, monkeypatch):
+    skips = {"CVE-2026-85102": {"id": "CVE-2026-85102", "source": "Check Point", "cpe": [], "affected": [
+        {"product": "Security Gateway", "x_listed": ["R81.20", "R82"], "defaultStatus": "unaffected",
+         "versions": [{"version": "R82", "lessThan": "R82 Take 126", "status": "affected"}]}],
+        # CVE.org leaves the release out as well: that does not rule it out
+        "cve_org_affected": [{"product": "Security Gateway", "defaultStatus": "unaffected",
+                              "versions": [{"version": "R82 with Jumbo Hotfix Take 125 or below", "status": "affected"}]}]}}
+    cache = {"platform_cves": {"checkpoint_gaia": list(skips)}, "records": skips}
+    pcfg = vulnscan.load_platforms()["checkpoint_gaia"]
+    hits, stats = advisories.match({"platform": "checkpoint_gaia", "version": "R80.40 Take 0"}, pcfg, cache)
+    assert hits == [] and stats["ruled_out"] == [] and stats["not_listed"] == ["CVE-2026-85102"]
+    hits, stats = advisories.match({"platform": "checkpoint_gaia", "version": "R82 Take 0"}, pcfg, cache)
+    assert [h["cve"] for h in hits] == ["CVE-2026-85102"] and "not_listed" not in stats
+
+    monkeypatch.setattr(advisories, "match", lambda *a, **k: ([], {
+        "checked": 1, "no_version_data": 1, "disagree": [], "ruled_out": [], "not_listed": ["CVE-2026-85102"]}))
+    devs = [{"name": "cp-old", "host": "192.0.2.10", "site": "lab", "device_type": "checkpoint_gaia"}]
+    rep = build_scan(tmp_path, monkeypatch, devs, {"cp-old": lab_files()})
+    gap = next(g for g in rep["coverage"]["gaps"] if g["key"] == "advisories:not_listed:cp-old")
+    assert gap["cves"] == ["CVE-2026-85102"] and "1 CVE(s) could not be decided for cp-old" in gap["what"]
+    assert "could not be decided for cp-old" in vulnscan.report.html_report(rep, [])

@@ -666,17 +666,51 @@ class _Once:
             return self.done[key]
 
 
+class _Gate:
+    """One request at a time to a host that turns away a client asking too fast, with a pause between
+    requests. After GIVE_UP failures in a row the host is not asked again this run: more requests only
+    keep the refusal going, and the next run asks for what is missing."""
+    GIVE_UP = 3
+
+    def __init__(self, name, pause, log):
+        self.name, self.pause, self.log = name, pause, log
+        self.lock, self.last, self.failures, self.closed = threading.Lock(), None, 0, None
+
+    def ask(self, fn):
+        with self.lock:
+            if self.closed:
+                raise RuntimeError(self.closed)
+            if self.last is not None:
+                time.sleep(max(0.0, self.last + self.pause - time.monotonic()))
+            try:
+                got = fn()
+                self.failures = 0
+                return got
+            except (OSError, RuntimeError) as e:
+                self.failures += 1
+                if self.failures >= self.GIVE_UP:
+                    self.closed = f"{self.name} refused {self.failures} requests in a row, not asked again this run"
+                    self.log(f"{self.closed} (last: {e}). The next run asks for the rest.")
+                raise
+            finally:
+                self.last = time.monotonic()
+
+
 class _Fortinet:
     """Finds and caches one CSAF per advisory for a fetch run: RSS first, else the advisory page.
     The advisory page itself (Fortinet's condition and workaround text) is read once per advisory;
-    page_errors keeps why a page could not be."""
+    page_errors keeps why a page could not be. FortiGuard started refusing connections about 20
+    seconds into a first scan that asked six at a time (2026-12-29), hence the gates."""
+    PAUSE = 1.0     # seconds between two FortiGuard requests
 
     def __init__(self, log=print):
         self.once, self.log, self.page_errors, self.down = _Once(), log, {}, set()
+        self.site = _Gate("FortiGuard (fortiguard.fortinet.com)", self.PAUSE, log)
+        self.files = _Gate("Fortinet's file store (filestore.fortinet.com)", 0, log)
 
     def _page(self, aid):
         try:
-            body = http_get(FORTINET_ADVISORY + aid)
+            body = self.site.ask(lambda: http_get(FORTINET_ADVISORY + aid, tries=2))
         except (OSError, RuntimeError) as e:
             self.page_errors[aid] = str(e)
             self.down.add(aid)      # the advisories whose page could not be reached (a 404 is not one)
@@ -691,7 +725,7 @@ class _Fortinet:
 
     def _links(self, _):
         try:
-            body = http_get(FORTINET_RSS)
+            body = self.site.ask(lambda: http_get(FORTINET_RSS, tries=2))
             return fortinet_csaf_links(body.decode("utf-8")) if body else {}
         except (OSError, RuntimeError, ET.ParseError) as e:
             self.log(f"Fortinet PSIRT RSS unreadable ({e}); using the advisory pages")
@@ -704,7 +738,7 @@ class _Fortinet:
             if aid in self.down:
                 raise RuntimeError(self.page_errors[aid])
             url = fortinet_csaf_url_from_page(page) if page else None
-        return http_json(url) if url else None
+        return self.files.ask(lambda: http_json(url, tries=2)) if url else None
 
     def csaf(self, aid):
         return self.once.get(aid, self._csaf)
@@ -1940,21 +1974,33 @@ def fetch(platforms, used, out_dir, only=None, max_age_days=30, log=print, versi
         # a record cached before the advisory text was kept is fetched once more for it
         return not rec.get("vendor_retry") and ("advisory" in rec or "advisory_unread" in rec)
 
-    def get_one(cid):
+    def saved_record(f):
+        """The cached record when it holds a vendor's own data, whatever its age, else {}."""
+        try:
+            rec = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return rec if rec.get("source") and not rec["source"].startswith(CVE_ORG) else {}
+
+    def read(cid):
+        """(CVE ID, CVE.org's record, the saved vendor record, whether that one is still good and only
+        read again for its fixed releases), or None when there is nothing to fetch."""
         f = rec_dir / f"{cid}.json"
-        old = None      # a good record, read again only for its fixed releases: kept if that fails
-        if fresh(f):
-            old = json.loads(f.read_text(encoding="utf-8"))
-            if not outdated(cid, old):
-                return
+        old, again = saved_record(f), fresh(f)
+        if again and not outdated(cid, old):
+            return None
         try:
             rec = http_json(CVE_URL + cid)
         except (OSError, RuntimeError):
-            if old:
-                return
+            if again:
+                return None
             raise
         if rec and rec.get("cveMetadata", {}).get("state") != "PUBLISHED":
-            return      # rejected or reserved
+            return None     # rejected or reserved
+        return cid, rec, old, again
+
+    def store(cid, rec, old, again):
+        """Ask the CVE's vendor and write its cache record."""
         vendor, failed, owners = None, [], []      # owners: the sources that failed or answered for it
         for source, pcfg in vendor_for.get(cid, []):
             try:
@@ -1965,10 +2011,9 @@ def fetch(platforms, used, out_dir, only=None, max_age_days=30, log=print, versi
             if vendor:
                 owners.append(source)
                 break
-        if old and not vendor:
-            if failed:
-                with lock:
-                    sources["errors"] += failed[:max(0, 5 - len(sources["errors"]))]
+        if old and not vendor and (failed or again):    # never swap the vendor's saved data for CVE.org's
+            with lock:                                  # because the vendor could not be reached
+                sources["errors"] += failed[:max(0, 5 - len(sources["errors"]))]
             return
         own = (vendor or {}).pop("record", None)
         unread = (vendor or {}).pop("advisory_unread", None)    # the vendor's data was read, its text was not
@@ -1985,17 +2030,45 @@ def fetch(platforms, used, out_dir, only=None, max_age_days=30, log=print, versi
         out = trim(rec, nvd_cpe.get(cid), vendor)
         if vendor and source in FIXES_SOURCES:
             out["reader"] = FIXES_READER
-        if old and unread and "advisory" in old:    # its text is young enough: no need to ask again
-            out["advisory"], unread = old["advisory"], None
+        if unread and "advisory" in old:
+            out["advisory"] = old["advisory"]
+            unread = None if again else unread      # young enough text: no need to ask again
         if (failed and not vendor) or unread:
             out["vendor_retry"] = True      # the next fetch asks the vendor again
         # a source that had no advisory for the CVE (another vendor's) does not decide the fallback
         keep_text(out, rec, owners or [s for s, _ in vendor_for.get(cid, [])], unread, failed)
-        f.write_text(json.dumps(out), encoding="utf-8")
+        (rec_dir / f"{cid}.json").write_text(json.dumps(out), encoding="utf-8")
 
+    def get_one(cid):
+        got = read(cid)
+        if got:
+            store(*got)
+
+    def likely(got):
+        """Sort key: the CVEs CVE.org lists for a running version first, then the ones it is unclear
+        on, then the rest, newest first. Only an order: CVE.org leaves out versions Fortinet lists as
+        affected, so every advisory is still read."""
+        cid, rec = got[:2]
+        blocks = ((rec or {}).get("containers", {}).get("cna") or {}).get("affected") or []
+        said = {versions.affected_by(v, blocks, pcfg["cna_product"])[0]
+                for p, pcfg in ((p, platforms[p]) for p in used if cid in plat_ids[p])
+                for v in (running or {}).get(p, [])}
+        _, year, num = cid.split("-")
+        return 0 if "affected" in said else 1 if "unknown" in said else 2, -int(year), -int(num)
+
+    # Fortinet refuses a client that asks fast: its advisories are read one at a time (_Gate)
+    paced = [c for c in wanted if any(s == "fortinet_csaf" for s, _ in vendor_for.get(c, []))]
     log(f"CVE.org: {len(wanted)} records (cached ones younger than {max_age_days} days are kept) ...")
     with ThreadPoolExecutor(max_workers=6) as pool:
-        list(pool.map(get_one, wanted))
+        list(pool.map(get_one, sorted(set(wanted) - set(paced))))
+        todo = sorted(filter(None, pool.map(read, paced)), key=likely)
+    if len(todo) > 20:
+        log(f"Fortinet: advisories for {len(todo)} CVEs, one at a time so Fortinet doesn't refuse them: about "
+            f"{max(1, round(len(todo) * 1.5 / 60))} minute(s). Each is saved as it is read ...")
+    for n, got in enumerate(todo, 1):
+        store(*got)
+        if n % 50 == 0:
+            log(f"Fortinet: {n} of {len(todo)} ...")
     if vendor_for:
         log("vendor sources: " + ", ".join(f"{s} {n}" for s, n in sorted(sources["vendor"].items()))
             + f"; CVE.org fallback {sources['cve_org_fallback']}"

@@ -177,7 +177,10 @@ One command does the whole scan, in this order:
 2. **Advisory data**, refreshed on every run (needs HTTPS to the public sources). Offline, or a
    source down, it uses the last cache and the report says how old it is. `--offline` skips the
    refresh. The first fetch for a vendor
-   takes several minutes (NVD allows 5 requests per 30 seconds without a key). If the user has an
+   takes several minutes (NVD allows 5 requests per 30 seconds without a key; Fortinet's advisories
+   are read one at a time, 5 minutes or more, because its site refuses a client that asks fast).
+   Run it in the background or with a long timeout. If it is cut off, or Fortinet refuses, run it
+   again later: it goes on with the advisories still missing. If the user has an
    NVD API key, they can set `NVD_API_KEY` in their own shell. Never ask them for the key.
    With Cisco devices, a free Cisco PSIRT key makes Cisco matching exact and adds Cisco's own
    severity rating and first fixed releases. Each optional key that would help (PSIRT, NVD) is

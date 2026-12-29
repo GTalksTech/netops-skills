@@ -14,6 +14,11 @@ Profile status for this scan: **lab-tested** on FortiOS 8.0 (G Talks Tech lab v2
   are found through NVD (`fortinet:fortios`). Each call says which source listed the version
   (`matched_by`, for example `Fortinet PSIRT CSAF FG-IR-24-015`). The CSAF also gives Fortinet's
   severity word (kept as `vendor_severity`), the workaround text and the exploitation note.
+- Pace: FortiGuard starts refusing connections when asked fast (seen 2026-12-29), so the scan
+  asks one at a time, a second apart, the CVEs CVE.org lists for your version first. After three
+  refusals in a row it stops asking for that run. A CVE it could not read keeps Fortinet's saved
+  data, or uses CVE.org's versions and is listed as a coverage gap; the next run asks again.
+  CVE.org only sets the order: it leaves out some versions Fortinet lists as affected.
 - Advisory text: the CSAF carries no condition text, so the scan also reads the advisory page
   (`https://fortiguard.fortinet.com/psirt/FG-IR-YY-NNN`, once per advisory): the summary and
   notes as the condition, the workaround whole, each with its source. A page it cannot read

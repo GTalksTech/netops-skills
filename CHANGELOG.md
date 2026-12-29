@@ -5,6 +5,18 @@ What's new in the network-ops plugin, newest first.
 To update, run `/plugin` in Claude Code, open the **Marketplaces** tab, select `netops-skills` and choose **Update
 marketplace**. Then start Claude Code again.
 
+## 0.5.3 (2026-12-29)
+
+**Vuln scan: a first FortiGate scan no longer gets your PC refused by Fortinet**
+
+The first scan asked Fortinet for hundreds of advisories, six at a time, and Fortinet's site started refusing the PC
+partway through. The scan now asks for one at a time, starting with the CVEs most likely to affect your FortiGates.
+
+- **The first scan takes longer:** allow 5 minutes or more for Fortinet's advisories. Later scans reuse them.
+- **If Fortinet still refuses:** the scan stops asking, the report says how many advisories are missing, and your next
+  scan carries on from there.
+- **Good data stays:** a refusal never replaces Fortinet advisories you already have with less exact data.
+
 ## 0.5.2 (2026-12-29)
 
 **Vuln scan: upgrade targets for Fortinet, HPE Aruba and SonicWall**

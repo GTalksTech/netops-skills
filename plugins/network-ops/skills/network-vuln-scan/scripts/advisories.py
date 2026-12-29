@@ -297,6 +297,62 @@ def fortinet_versions(expr):
     return {**out, "status": "affected"}
 
 
+FORTINET_FIX = re.compile(r"(?:^|:\s*)Upgrade to\s+(?:version\s+)?(\d+(?:\.\d+)+)\b", re.I)
+FORTINET_UNRELEASED = re.compile(r"\b(?:upcoming|not released)\b", re.I)
+
+
+def fortinet_fixes(details, product=None):
+    """Fixed releases from a Fortinet CSAF vendor_fix remediation's details text: [(train, version)].
+    Fortinet writes one line per train: 'FortiOS 7.4: Upgrade to 7.4.3 or above'; 'Migrate to a
+    fixed release', 'Not Applicable' and 'Upgrade to upcoming 7.2.14 or above' name no released
+    fix. train is the line's release train (or () when none is written)."""
+    out, seen = [], set()
+    for line in str(details or "").splitlines():
+        if FORTINET_UNRELEASED.search(line):
+            continue
+        head, sep, _ = line.partition(":")
+        head = head.strip() if sep else ""
+        if product and head and re.match(r"[A-Za-z]", head) \
+                and not re.match(rf"{re.escape(product)}(?:\s+v?\d|\s*$)", head, re.I):
+            continue
+        m = FORTINET_FIX.search(line)
+        if not m:
+            continue
+        ver = m.group(1)
+        tail = re.sub(rf"^{re.escape(product)}\s*", "", head, flags=re.I) if product else head
+        lt = versions.train(tail) if tail else ()
+        if (lt, ver) not in seen:
+            seen.add((lt, ver))
+            out.append((lt, ver))
+    return out
+
+
+def _fortinet_attach_fixes(entries, fixes):
+    """Attach vendor_fix releases as CVE 5 changes[{at, status: unaffected}] on the matching
+    affected entry so versions.fix_points() reads them without altering affected bounds."""
+    def upper(e):
+        return e.get("lessThanOrEqual") or e.get("lessThan") or e["version"]
+
+    for line_train, fix in fixes:
+        ft = versions.train(fix)
+        cands = [e for e in entries if _entry_train(e) == ft
+                 and not str(e.get("version", "")).lower().endswith(".x")
+                 and versions.cmp(fix, upper(e)) > 0]
+        if not cands and line_train and line_train != ft:
+            cands = [e for e in entries if _entry_train(e) == line_train and versions.cmp(fix, upper(e)) > 0]
+        if not cands:
+            continue
+        target = cands[0]
+        for c in cands[1:]:
+            if versions.cmp(upper(c), upper(target)) > 0:
+                target = c
+        if target.get("lessThan") and versions.same(target["lessThan"], fix):
+            continue
+        changes = target.setdefault("changes", [])
+        if not any(versions.same(c["at"], fix) for c in changes):
+            changes.append({"at": fix, "status": "unaffected"})
+
+
 def _csaf_products(tree):
     """product_id -> (product name, version expression) from a CSAF product tree."""
     out = {}
@@ -318,15 +374,17 @@ def _csaf_products(tree):
 def from_fortinet_csaf(csaf, cid, product_rx, page=None):
     """Fortinet PSIRT CSAF 2.0 for one advisory (one vulnerability entry per CVE and product).
     Only known_affected product IDs count: Fortinet also lists whole trains ('7.2 all versions')
-    under known_not_affected. Any expression that cannot be read exactly means None, so the CVE
-    falls back to CVE.org rather than matching on a guess. page: the advisory page's HTML, where
-    Fortinet's condition and workaround text is read for the run-time path ("advisory",
-    fortinet_advisory); the CSAF carries the versions only."""
+    under known_not_affected. Released fixes from vendor_fix remediations are attached as CVE 5
+    changes on the matching affected entry so versions.fix_points() reads them. Any expression
+    that cannot be read exactly means None, so the CVE falls back to CVE.org rather than matching
+    on a guess. page: the advisory page's HTML, where Fortinet's condition and workaround text is
+    read for the run-time path ("advisory", fortinet_advisory); the CSAF carries the versions only."""
     vulns = [v for v in csaf.get("vulnerabilities", []) if v.get("cve") == cid]
     rx = re.compile(product_rx, re.I)
     prods = _csaf_products(csaf.get("product_tree", {}))
     blocks = {}
     for v in vulns:
+        v_blocks = {}
         for pid in (v.get("product_status") or {}).get("known_affected", []):
             if pid not in prods:
                 return None
@@ -334,7 +392,16 @@ def from_fortinet_csaf(csaf, cid, product_rx, page=None):
             entry = fortinet_versions(expr)
             if entry is None:
                 return None
-            blocks.setdefault(name, []).append(entry)
+            v_blocks.setdefault(name, []).append(entry)
+        for r in v.get("remediations") or []:
+            if r.get("category") != "vendor_fix":
+                continue
+            targets = {(prods[p][0] if p in prods else p).lower() for p in r.get("product_ids") or []}
+            for name, entries in v_blocks.items():
+                if not targets or name.lower() in targets:
+                    _fortinet_attach_fixes(entries, fortinet_fixes(r.get("details"), name))
+        for name, entries in v_blocks.items():
+            blocks.setdefault(name, []).extend(entries)
     if not any(rx.search(p) for p in blocks):
         return None
     aid = (csaf.get("document", {}).get("tracking", {}).get("id") or "").upper()

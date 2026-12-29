@@ -27,10 +27,10 @@ PLATFORMS = yaml.safe_load((HERE.parent / "settings" / "platforms.yaml").read_te
 CID = sh.CID
 
 # What the scan's readers cannot give yet, found by this test on the recordings (2026-12-09): the
-# vendors publish fixed releases (Fortinet's vendor_fix text, HPE's `fixed` product status,
-# SonicWall's fixed_software table), but the readers keep only the affected ranges, which end
-# at "<=" bounds, so no fixed release is read. The first weekly run opens an issue for each.
-KNOWN_GAPS = {"fortinet_csaf/csaf": ["fixed_releases"], "hpe_aruba_csaf/csaf": ["fixed_releases"],
+# vendors publish fixed releases (HPE's `fixed` product status, SonicWall's fixed_software table),
+# but the readers keep only the affected ranges, which end at "<=" bounds, so no fixed release is
+# read. The first weekly run opens an issue for each.
+KNOWN_GAPS = {"hpe_aruba_csaf/csaf": ["fixed_releases"],
               "sonicwall_psirt/detail": ["fixed_releases"]}
 
 
@@ -131,6 +131,7 @@ def test_the_fields_the_scan_needs_are_checked_on_the_vendor_feeds():
     assert results["paloalto_json/json"]["fields"]["fixed_releases"] == "ok"
     assert results["paloalto_json/json"]["fields"]["severity"] == "ok"
     assert results["sonicwall_psirt/detail"]["fields"]["severity"] == "ok"
+    assert results["fortinet_csaf/csaf"]["fields"]["fixed_releases"] == "ok"
     assert results["fortinet_csaf/csaf"]["fields"]["signatures"] == "ok"
 
 

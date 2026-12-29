@@ -503,3 +503,26 @@ def test_an_unreadable_release_the_sk_article_does_not_fix_is_never_called_unaff
     assert advisories.checkpoint_from_sk({"fixed_takes": {"R82": 126}}, item, cp_rx()) is None     # CVE.org decides
     none = {"products": [{**row, "version": "R82", "affected": "None"}]}
     assert advisories.checkpoint_from_sk({"fixed_takes": {"R82": 126}}, none, cp_rx()) == []       # 'None' stands
+
+
+def test_the_sk_article_corrects_an_index_range_that_ends_too_early():
+    # CVE-2026-62145 (sk185153), seen live 2026-12-29: the index had the two releases' takes swapped
+    item = {"cveId": "CVE-2026-62145", "skId": "sk185153", "summary": "x", "products": [
+        {"name": "Security Gateway", "version": "R81.20", "affected": "Take 36 or below"},
+        {"name": "Security Gateway", "version": "R82.10", "affected": "Take 158 or below"},
+        {"name": "Security Gateway", "version": "R81", "affected": "All"}]}
+    rec = advisories.from_checkpoint(item, "CVE-2026-62145", cp_rx())
+    assert advisories.checkpoint_reconcile(rec["affected"], {"fixed_takes": {"R81.20": 158, "R82.10": 36, "R81": 99}})
+    for ver, want in (("R81.20 Take 37", "affected"), ("R81.20 Take 157", "affected"), ("R81.20 Take 158", "unaffected"),
+                      ("R82.10 Take 35", "affected"), ("R82.10 Take 100", "affected"),   # they disagree: not cleared
+                      ("R81 Take 120", "affected")):
+        assert state(rec, ver) == want, ver
+
+
+def test_a_take_and_below_range_gets_the_fixed_take_the_sk_article_names(monkeypatch):
+    monkeypatch.setattr(advisories, "http_get", FakeNet().get)
+    monkeypatch.setattr(advisories.time, "sleep", lambda s: None)
+    vendor = advisories._CheckPoint(log=lambda *a: None).vendor("CVE-2026-109618", cp_rx())
+    assert vendor["source"] == "Check Point Security Advisories sk1000302 (index and sk article)"
+    assert sorted(versions.fix_points(vendor["affected"], cp_rx())) == [
+        "R81.20 Take 174", "R82 Take 132", "R82.10 Take 52", "R82.20 Take 14"]

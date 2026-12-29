@@ -433,7 +433,7 @@ checkpoint_gaia:
   # comes from show-version-all.txt (fallback: Management API output) and the Jumbo Hotfix take
   # from show-installer-cpinfo.txt or show-installer-packages-installed.txt (never expert mode).
   cpe: ['checkpoint:gaia_os', 'checkpoint:gaia']
-  cna_product: '^(?:Quantum\s+)?Security Gateways?$|^Check Point Firewall$|^CloudGuard Network(?:\s+for\s+\w+)?$|^Quantum\s+(?:Maestro|Scalable Chassis|Appliances)$|^Scalable Platforms$|^Mobile Access(?:\s*/\s*SSL VPN)?$|^Gaia(?:\s+OS)?$'
+  cna_product: '^(?:Quantum\s+)?Security Gateways?$|^Check Point Firewall$|^CloudGuard Network(?:\s+for\s+\w+)?$|^Quantum\s+(?:Maestro|Scalable Chassis|Appliances)$|^Scalable Platforms$|^Mobile Access(?:\s*/\s*SSL VPN)?$|^SSL Network Extender$|^Gaia(?:\s+OS)?$'
   nvd_keyword: 'Check Point Quantum Security Gateway'
   kev: 'Check Point:'
   features:

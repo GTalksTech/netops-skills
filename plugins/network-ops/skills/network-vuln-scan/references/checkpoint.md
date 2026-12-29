@@ -56,7 +56,9 @@ To check a call by hand:
   (`Jumbo Hotfix Accumulator for R82 starting from Take 126`, or the older `The fix is included in
   these Jumbo Hotfix Accumulators` table) are used for those releases, and for releases the index
   does not list. Rows the index states plainly stand: `All` on an end-of-support release means every
-  take. If a release is unreadable in both, the CVE falls back to CVE.org. If the `sk` page cannot be read, the index data
+  take. Where the article fixes a later take than the index range ends at, the range
+  runs up to that take; where they disagree, the wider range is kept (the index has had takes swapped
+  between releases). If a release is unreadable in both, the CVE falls back to CVE.org. If the `sk` page cannot be read, the index data
   is kept and the article is asked for again on the next fetch.
 - The Management API returns the gateway's major version only and has no Jumbo Hotfix take field;
   clish read-only access with the `installer` feature (uid 0, shell `/etc/cli.sh`) is required for

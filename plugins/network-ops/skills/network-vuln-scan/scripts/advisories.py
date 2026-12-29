@@ -1552,6 +1552,26 @@ def checkpoint_from_sk(sk, item, product_rx):
     return [{"product": "Security Gateway", "versions": vers, "defaultStatus": "unaffected"}] if vers else []
 
 
+def checkpoint_reconcile(affected, sk):
+    """Move the end of each index range up to the fixed take the sk article names for that release, in
+    place. 'Take 130 or below' with a fix in Take 132 then carries that fix. Where the two disagree the
+    wider range is kept, so a device is never called unaffected on the index alone: on 2026-12-29 it had
+    the R81.20 and R82.10 takes of CVE-2026-62145 swapped. Returns True when a range changed."""
+    changed = False
+    for block in affected:
+        for e in block["versions"]:
+            take = sk["fixed_takes"].get(e["version"])
+            m = re.search(r" Take (\d+)$", e.get("lessThan") or e.get("lessThanOrEqual") or "")
+            if take is None or not m:       # no fix named, or every take is affected ('Take *')
+                continue
+            first_clear = int(m.group(1)) + (0 if "lessThan" in e else 1)
+            if take > first_clear or (take == first_clear and "lessThan" not in e):
+                e.pop("lessThanOrEqual", None)
+                e["lessThan"] = f"{e['version']} Take {take}"
+                changed = True
+    return changed
+
+
 class _CheckPoint:
     """Reads Check Point's public advisory index once per fetch run."""
 
@@ -1591,7 +1611,8 @@ class _CheckPoint:
     def vendor(self, cid, product_rx):
         """The index entry for one CVE, with the sk article's workaround and check commands laid on
         its advisory. The fixed Jumbo Hotfix takes the sk article names fill in the releases the
-        index cannot state ('Details in SK', bare take numbers) or does not list."""
+        index cannot state ('Details in SK', bare take numbers) or does not list, and extend its
+        ranges where the article fixes a later take (checkpoint_reconcile)."""
         item = self.advisory(cid)
         if not item:
             return None
@@ -1601,6 +1622,8 @@ class _CheckPoint:
         sk = parse_checkpoint_sk(page) if page else None
         if sk and sk["fixed_takes"] and _checkpoint_gateway_rows(item, product_rx):
             built = checkpoint_from_sk(sk, item, product_rx)
+            if out and checkpoint_reconcile(out["affected"], sk):
+                out["source"] = f"{CP_NAME} {aid} (index and sk article)"
             if built:
                 out = out or from_checkpoint(item, cid, product_rx, ignore_unreadable=True)
                 out["affected"] += built

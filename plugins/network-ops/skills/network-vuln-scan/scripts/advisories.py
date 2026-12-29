@@ -297,6 +297,62 @@ def fortinet_versions(expr):
     return {**out, "status": "affected"}
 
 
+FORTINET_FIX = re.compile(r"(?:^|:\s*)Upgrade to\s+(?:version\s+)?(\d+(?:\.\d+)+)\b", re.I)
+FORTINET_UNRELEASED = re.compile(r"\b(?:upcoming|not released)\b", re.I)
+
+
+def fortinet_fixes(details, product=None):
+    """Fixed releases from a Fortinet CSAF vendor_fix remediation's details text: [(train, version)].
+    Fortinet writes one line per train: 'FortiOS 7.4: Upgrade to 7.4.3 or above'; 'Migrate to a
+    fixed release', 'Not Applicable' and 'Upgrade to upcoming 7.2.14 or above' name no released
+    fix. train is the line's release train (or () when none is written)."""
+    out, seen = [], set()
+    for line in str(details or "").splitlines():
+        if FORTINET_UNRELEASED.search(line):
+            continue
+        head, sep, _ = line.partition(":")
+        head = head.strip() if sep else ""
+        if product and head and re.match(r"[A-Za-z]", head) \
+                and not re.match(rf"{re.escape(product)}(?:\s+v?\d|\s*$)", head, re.I):
+            continue
+        m = FORTINET_FIX.search(line)
+        if not m:
+            continue
+        ver = m.group(1)
+        tail = re.sub(rf"^{re.escape(product)}\s*", "", head, flags=re.I) if product else head
+        lt = versions.train(tail) if tail else ()
+        if (lt, ver) not in seen:
+            seen.add((lt, ver))
+            out.append((lt, ver))
+    return out
+
+
+def _fortinet_attach_fixes(entries, fixes):
+    """Attach vendor_fix releases as CVE 5 changes[{at, status: unaffected}] on the matching
+    affected entry so versions.fix_points() reads them without altering affected bounds."""
+    def upper(e):
+        return e.get("lessThanOrEqual") or e.get("lessThan") or e["version"]
+
+    for line_train, fix in fixes:
+        ft = versions.train(fix)
+        cands = [e for e in entries if _entry_train(e) == ft
+                 and not str(e.get("version", "")).lower().endswith(".x")
+                 and versions.cmp(fix, upper(e)) > 0]
+        if not cands and line_train and line_train != ft:
+            cands = [e for e in entries if _entry_train(e) == line_train and versions.cmp(fix, upper(e)) > 0]
+        if not cands:
+            continue
+        target = cands[0]
+        for c in cands[1:]:
+            if versions.cmp(upper(c), upper(target)) > 0:
+                target = c
+        if target.get("lessThan") and versions.same(target["lessThan"], fix):
+            continue
+        changes = target.setdefault("changes", [])
+        if not any(versions.same(c["at"], fix) for c in changes):
+            changes.append({"at": fix, "status": "unaffected"})
+
+
 def _csaf_products(tree):
     """product_id -> (product name, version expression) from a CSAF product tree."""
     out = {}
@@ -318,15 +374,17 @@ def _csaf_products(tree):
 def from_fortinet_csaf(csaf, cid, product_rx, page=None):
     """Fortinet PSIRT CSAF 2.0 for one advisory (one vulnerability entry per CVE and product).
     Only known_affected product IDs count: Fortinet also lists whole trains ('7.2 all versions')
-    under known_not_affected. Any expression that cannot be read exactly means None, so the CVE
-    falls back to CVE.org rather than matching on a guess. page: the advisory page's HTML, where
-    Fortinet's condition and workaround text is read for the run-time path ("advisory",
-    fortinet_advisory); the CSAF carries the versions only."""
+    under known_not_affected. Released fixes from vendor_fix remediations are attached as CVE 5
+    changes on the matching affected entry so versions.fix_points() reads them. Any expression
+    that cannot be read exactly means None, so the CVE falls back to CVE.org rather than matching
+    on a guess. page: the advisory page's HTML, where Fortinet's condition and workaround text is
+    read for the run-time path ("advisory", fortinet_advisory); the CSAF carries the versions only."""
     vulns = [v for v in csaf.get("vulnerabilities", []) if v.get("cve") == cid]
     rx = re.compile(product_rx, re.I)
     prods = _csaf_products(csaf.get("product_tree", {}))
     blocks = {}
     for v in vulns:
+        v_blocks = {}
         for pid in (v.get("product_status") or {}).get("known_affected", []):
             if pid not in prods:
                 return None
@@ -334,7 +392,16 @@ def from_fortinet_csaf(csaf, cid, product_rx, page=None):
             entry = fortinet_versions(expr)
             if entry is None:
                 return None
-            blocks.setdefault(name, []).append(entry)
+            v_blocks.setdefault(name, []).append(entry)
+        for r in v.get("remediations") or []:
+            if r.get("category") != "vendor_fix":
+                continue
+            targets = {(prods[p][0] if p in prods else p).lower() for p in r.get("product_ids") or []}
+            for name, entries in v_blocks.items():
+                if not targets or name.lower() in targets:
+                    _fortinet_attach_fixes(entries, fortinet_fixes(r.get("details"), name))
+        for name, entries in v_blocks.items():
+            blocks.setdefault(name, []).extend(entries)
     if not any(rx.search(p) for p in blocks):
         return None
     aid = (csaf.get("document", {}).get("tracking", {}).get("id") or "").upper()
@@ -680,18 +747,125 @@ def _hpe_note(doc, title):
     return next((n.get("text", "") for n in doc.get("notes", []) if (n.get("title") or "").lower() == title), "")
 
 
+# HPE Aruba fixed release names: optional product prefix ("AOS-CX 10.10.1170", "AOS-S 16.11.0032",
+# "AOS-10.8.0.1"), optional ArubaOS-Switch hardware trains ("KB/WC/YA/YB/YC.16.11.0013",
+# "WB.16.10.0024"), then a dotted numeric release (at least major.minor.patch). Rejects ranges,
+# wildcards ("AOS-8.13.x"), compound builds ("6.4.4.8-4.2.4.21"), FIPS ("AOS-8.13.3.2-FIPS") and
+# restricted-model suffixes ("10.4.0.2_restricted_models").
+ARUBA_FIX = re.compile(r"^(?:(?:AOS-CX|AOS-S|AOS)[-\s]+)?"
+                       r"((?:[A-Za-z]{1,3}/)*[A-Za-z]{1,3}\.)?(\d+(?:\.\d+){2,})$", re.I)
+
+
+def _aruba_fixed_products(tree):
+    """product_id -> (product name, branch name) for HPE Aruba CSAF fixed-release lookups.
+    Unlike _csaf_products, keeps the full branch name (ArubaOS-Switch hardware trains contain
+    '/', as in 'KB/WC/YA/YB/YC.16.11.0013') and accepts leaf nodes whose category HPE left as
+    'product_name' (HPESBNW04722)."""
+    out, seen = {}, set()
+    root_branches = (tree or {}).get("branches")
+    stack = [(b, None) for b in reversed(root_branches)] if isinstance(root_branches, list) else []
+    while stack:
+        b, product = stack.pop()
+        if not isinstance(b, dict) or id(b) in seen:
+            continue
+        seen.add(id(b))
+        cat, subs = b.get("category"), b.get("branches")
+        if "product" in b and not subs:
+            if cat in ("product_version", "product_version_range", "product_name"):
+                p = b["product"]
+                if isinstance(p, dict) and p.get("product_id"):
+                    out[p["product_id"]] = (product or p.get("name", ""), b.get("name", ""))
+        elif isinstance(subs, list) and subs:
+            next_prod = b.get("name") if cat in ("product_name", "product") else product
+            stack.extend((sub, next_prod) for sub in reversed(subs))
+    return out
+
+
+def _aruba_fix_release(branch_name, product_id):
+    """Parse one HPE Aruba fixed release into (at, version, trains), or None when unreadable or
+    unsafe (compound builds, FIPS, restricted models). Falls back to product_id only when the
+    branch name is generic ('AOS-8.13.x', 'AOS-10 GW') and carries no concrete release."""
+    bn = str(branch_name or "").strip()
+    candidates = [bn] if re.search(r"\d+(?:\.\d+){2,}", bn) else [bn, str(product_id or "").strip()]
+    for s in candidates:
+        m = ARUBA_FIX.fullmatch(s)
+        if not m:
+            continue
+        trains = sorted(set(versions.train_prefixes(m.group(1) + "0")) - {"A"}) if m.group(1) else []
+        ver = m.group(2)
+        at = f"{'/'.join(trains)}.{ver}" if trains else ver
+        return at, ver, trains
+    return None
+
+
+def _aruba_entry_upper(entry):
+    return entry.get("lessThanOrEqual") or entry.get("lessThan") or entry["version"]
+
+
+def _aruba_trains_overlap(fix_trains, entry):
+    et = entry.get("x_trains") or []
+    return not fix_trains or not et or bool(set(fix_trains) & set(et))
+
+
+def _aruba_match_entry(entries, ver, trains):
+    """The affected entry that fixed release ver (with hardware trains) closes, or None. Matches
+    same-train upper bounds first, else a newer train of the same major version."""
+    ft = versions.train(ver)
+    if len(ft) < 2:
+        return None
+    cands = [e for e in entries if _aruba_trains_overlap(trains, e)
+             and versions.train(_aruba_entry_upper(e)) == ft
+             and versions.cmp(ver, _aruba_entry_upper(e)) > 0]
+    if not cands:
+        same_major = [e for e in entries if versions.train(_aruba_entry_upper(e))[:1] == ft[:1]]
+        if same_major and ft > max(versions.train(_aruba_entry_upper(e)) for e in same_major):
+            cands = [e for e in same_major if _aruba_trains_overlap(trains, e)
+                     and versions.cmp(ver, _aruba_entry_upper(e)) > 0]
+    if not cands:
+        return None
+    target = cands[0]
+    for c in cands[1:]:
+        if versions.cmp(_aruba_entry_upper(c), _aruba_entry_upper(target)) > 0:
+            target = c
+    return target
+
+
+def _aruba_attach_fixes(block, fixes):
+    """Attach HPE Aruba product_status.fixed releases as CVE 5 changes[{at, status: 'unaffected'}]
+    on the matching affected entry so versions.fix_points() reads them without altering affected
+    bounds. Skips any release still affected by block, mismatches in hardware train or major
+    version, and entries that already name the same fix."""
+    entries = block["versions"]
+    for at, ver, trains in fixes:
+        if any(versions.status_in_entry(at, e) == "affected" for e in entries) \
+                or versions.eom_presumed(at, block):
+            continue
+        target = _aruba_match_entry(entries, ver, trains)
+        if target is None or (target.get("lessThan") and versions.same(target["lessThan"], ver)):
+            continue
+        changes = target.setdefault("changes", [])
+        if not any(c["at"] == at or (versions.same(c["at"], at)
+                   and versions.train_prefixes(c["at"]) == versions.train_prefixes(at)) for c in changes):
+            changes.append({"at": at, "status": "unaffected"})
+
+
 def from_aruba_csaf(csaf, cid, product_rx):
-    """HPE Aruba Networking CSAF 2.0 for one advisory. Only known_affected product IDs count (HPE
-    copies every range of the advisory into each CVE's scores, so those are not used). Any range
-    that cannot be read exactly means None, so the CVE falls back to CVE.org. Where the advisory
-    says End of Maintenance software is presumed affected, an unlisted older train is presumed
-    affected too (versions.eom_presumed)."""
+    """HPE Aruba Networking CSAF 2.0 for one advisory. Only known_affected product IDs count for
+    affected bounds (HPE copies every range of the advisory into each CVE's scores, so those are
+    not used). Each CVE's own product_status.fixed releases are attached as CVE 5 changes on the
+    matching affected entry so versions.fix_points() reads them. Any affected range that cannot be
+    read exactly means None, so the CVE falls back to CVE.org; unreadable optional fixed entries
+    are ignored. Where the advisory says End of Maintenance software is presumed affected, an
+    unlisted older train is presumed affected too (versions.eom_presumed)."""
     vulns = [v for v in csaf.get("vulnerabilities", []) if v.get("cve") == cid]
     rx = re.compile(product_rx, re.I)
-    prods = _csaf_products(csaf.get("product_tree", {}))
-    blocks = {}
+    tree = csaf.get("product_tree") or {}
+    prods = _csaf_products(tree)
+    fixed_prods = _aruba_fixed_products(tree)
+    blocks, fixed_by_prod = {}, {}
     for v in vulns:
-        for pid in (v.get("product_status") or {}).get("known_affected", []):
+        ps = v.get("product_status") or {}
+        for pid in ps.get("known_affected") or []:
             if pid not in prods:
                 return None
             name, expr = prods[pid]
@@ -699,6 +873,13 @@ def from_aruba_csaf(csaf, cid, product_rx):
             if entry is None:
                 return None
             blocks.setdefault(name, []).append(entry)
+        for pid in ps.get("fixed") or []:
+            if pid not in fixed_prods:
+                continue
+            pname, bname = fixed_prods[pid]
+            parsed = _aruba_fix_release(bname, pid)
+            if parsed:
+                fixed_by_prod.setdefault(pname, []).append(parsed)
     if not any(rx.search(p) for p in blocks):
         return None
     doc = csaf.get("document", {})
@@ -721,6 +902,7 @@ def from_aruba_csaf(csaf, cid, product_rx):
                                  for e in [aruba_versions(prods[pid][1])] if e and _entry_train(e)})
             b.update({"x_eom_presumed": True, "x_maintained": [list(t) for t in maintained],
                       "x_newest_train": list(newest)})
+        _aruba_attach_fixes(b, fixed_by_prod.get(name, []))
         affected.append(b)
     mine = vulns[0]
     score = next((s["cvss_v3"] for s in mine.get("scores", []) if "cvss_v3" in s), None)

@@ -104,6 +104,54 @@ def test_fortinet_range_expressions():
     assert v("7.0 some versions") is None
 
 
+def test_fortinet_csaf_reads_fixed_releases_from_vendor_fix():
+    # FG-IR-24-015: six FortiOS trains with Upgrade to lines; FortiProxy leaves out 1.x Migrate lines
+    rec = fortios_record("CVE-2024-21762")
+    assert versions.fix_points(rec["affected"], "^FortiOS$") == [
+        "7.4.3", "7.2.7", "7.0.14", "6.4.15", "6.2.16", "6.0.18"]
+    assert versions.fix_points(rec["affected"], "^FortiProxy$") == ["7.4.3", "7.2.9", "7.0.15", "2.0.14"]
+    # FG-IR-22-377: Not Applicable trains left out; single affected version (FortiProxy 7.2.0) keeps its fix
+    rec22 = fortios_record("CVE-2022-40684")
+    assert versions.fix_points(rec22["affected"], "^FortiOS$") == ["7.2.2", "7.0.7"]
+    assert versions.fix_points(rec22["affected"], "^FortiProxy$") == ["7.2.1", "7.0.7"]
+    assert state(rec22, "7.2.0", "^FortiProxy$") == "affected"
+    assert state(rec22, "7.2.1", "^FortiProxy$") == "unaffected"
+    # FG-IR-24-036: 6.x "Migrate to a fixed release" names no fix; 7.x trains do
+    assert versions.fix_points(fortios_record("CVE-2024-26010")["affected"], "^FortiOS$") == [
+        "7.4.4", "7.2.8", "7.0.15"]
+    # FG-IR-24-535: only 7.0 is affected and fixed
+    assert versions.fix_points(fortios_record("CVE-2024-55591")["affected"], "^FortiOS$") == ["7.0.17"]
+    # upgrade_target and vulnscan.fixed_releases use the vendor_fix releases directly
+    pcfg = vulnscan.load_platforms()["fortinet"]
+    fixed = vulnscan.fixed_releases([{"cve": "CVE-2024-21762", "record": rec}], "7.4.2", pcfg)
+    assert fixed == {"CVE-2024-21762": ["7.4.3"]}
+    assert versions.upgrade_target("7.4.2", fixed)["target"] == "7.4.3"
+
+
+def test_fortinet_fixes_skips_unreleased_and_other_products():
+    details = (
+        "FortiOS 8.0: Not Applicable\n"
+        "FortiOS 7.6: Upgrade to 7.6.5 or above\n"
+        "FortiOS 7.4: Upgrade to 7.4.10 or above\n"
+        "FortiOS 7.2: Upgrade to upcoming  7.2.14 or above\n"
+        "FortiOS 7.0: Migrate to a fixed release\n"
+        "FortiProxy 7.4: Upgrade to 7.4.99 or above\n"
+    )
+    assert advisories.fortinet_fixes(details, "FortiOS") == [((7, 6), "7.6.5"), ((7, 4), "7.4.10")]
+    # product prefix matching keeps "FortiAnalyzer" distinct from "FortiAnalyzer Cloud"
+    faz = "FortiAnalyzer 8.0: Upgrade to 8.0.2 or above\nFortiAnalyzer Cloud 8.0: Upgrade to 8.0.9 or above\n"
+    assert advisories.fortinet_fixes(faz, "FortiAnalyzer") == [((8, 0), "8.0.2")]
+    assert advisories.fortinet_fixes(faz, "FortiAnalyzer Cloud") == [((8, 0), "8.0.9")]
+    # an upcoming fix in a CSAF remediation is never emitted as a fixed release
+    doc = csaf("FG-IR-24-015")
+    doc["vulnerabilities"][0]["remediations"][0]["details"] = (
+        "FortiOS 7.4: Upgrade to 7.4.3 or above\n"
+        "FortiOS 7.2: Upgrade to upcoming  7.2.7 or above\n"
+    )
+    view = advisories.from_fortinet_csaf(doc, "CVE-2024-21762", "^FortiOS$")
+    assert versions.fix_points(view["affected"], "^FortiOS$") == ["7.4.3"]
+
+
 def test_unreadable_fortinet_range_falls_back_to_cve_org():
     doc = csaf("FG-IR-24-015")
     for b in doc["product_tree"]["branches"][0]["branches"][0]["branches"]:

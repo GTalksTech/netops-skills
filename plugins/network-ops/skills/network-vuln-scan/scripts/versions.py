@@ -339,6 +339,24 @@ def first_per_train(releases):
     return [per[t] for t in sorted(per)]
 
 
+def fits_hardware(release, running, lock=None, named=()):
+    """False when the vendor's version numbers show that release is built for other hardware than the
+    device on running. lock is the platform's hardware_lock setting. None: the numbers say nothing about
+    hardware. 'major' (SonicOS): each hardware generation has its own major version. 'letters'
+    (ArubaOS-Switch): 'WB.16.10.0024' is for WB switches only. A release HPE writes without hardware
+    letters ('16.11.0032') fits on the running train, or on a train where another release in named
+    lists this device's letters: 16.11 was never built for K, KA or RA switches."""
+    if lock == "major":
+        return tokens(release)[:1] == tokens(running)[:1]
+    mine = set(train_prefixes(running))
+    if lock != "letters" or not mine or mine & set(train_prefixes(release)):
+        return True
+    if train_prefixes(release):
+        return False
+    return train(release) == train(running) or any(
+        train(r) == train(release) and mine & set(train_prefixes(r)) for r in named)
+
+
 def clears(release, fixed):
     """True when this release is at or past a fixed release on its own train. fixed: one CVE's
     first fixed release per train."""

@@ -98,7 +98,7 @@ It covers Cisco IOS XE, FortiGate and Check Point. It also calls out GRE tunnels
 
 **Good to know**
 
-- The new skill is a preview. It is lab-tested on 11 virtual Cisco IOS XE devices, a FortiGate and a Check Point on
+- The new skill is lab-tested on 11 virtual Cisco IOS XE devices, a FortiGate and a Check Point on
   R82.10, with a live post-quantum VPN between the two firewalls.
 - Not tested yet: Cisco hardware, a live Cisco VPN, a VPN between two FortiGates, and Check Point clusters and star
   communities.

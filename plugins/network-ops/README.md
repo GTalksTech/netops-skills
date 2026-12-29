@@ -10,7 +10,7 @@ you get every skill, including the ones that ship with future videos.
 | network-push | Puts an approved change on the network: shows every switch command in the approval prompt, pushes one device at a time (descriptions can batch) with a separate change account, stops on errors, logs what it sent |
 | network-health-check | Is the network healthy right now: whole network, one site or one device. Read-only; findings worst first with evidence and fix, then what checked out healthy |
 | network-vuln-scan | Read-only vulnerability scan from your snapshots: CVEs on the versions you run, whether the affected feature faces the internet, and what to patch first (preview) |
-| network-pqc-readiness | Read-only audit of how ready the network is for post-quantum encryption, from your snapshots: where encryption is used, what each model and release supports, and what to do first (preview; Cisco IOS XE, FortiGate and Check Point) |
+| network-pqc-readiness | Read-only audit of how ready the network is for post-quantum encryption, from your snapshots: where encryption is used, what each model and release supports, and what to do first (Cisco IOS XE, FortiGate and Check Point) |
 | network-diagram | Editable draw.io diagram from your snapshots and/or a spreadsheet of links: physical, subnet and VLAN pages, including the firewalls and tunnels CDP/LLDP can't see, spanning-tree roots and blocked ports, and OSPF/EIGRP/BGP adjacencies. Read-only; kept in git next to the snapshots |
 
 First time? Run `/network-ops:network-setup`.
@@ -449,7 +449,7 @@ The release evals and the answer-key eval live in the repo's `evals/` folder, ou
 Claude Code installs a plugin's whole folder, and the evals hold expected results. How to run them:
 `evals/release/README.md` in the [repo](https://github.com/GTalksTech/netops-skills).
 
-## network-pqc-readiness (preview)
+## network-pqc-readiness
 
 Someone can record encrypted traffic today and read it years from now, once a quantum computer can break
 the key exchange. You don't need to know post-quantum encryption to use this skill. It answers four questions: what on your

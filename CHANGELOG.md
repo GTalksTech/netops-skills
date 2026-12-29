@@ -15,6 +15,8 @@ FortiGate, Aruba AOS-CX, ArubaOS-Switch, ArubaOS and SonicWall devices. Before, 
 - **It stays on your hardware:** a Gen 6 SonicWall is never told to install Gen 7 software, and an Aruba switch is never
   offered a build made for another switch family. If no fix exists for your hardware, the scan doesn't invent one.
 - **Unreleased fixes are skipped:** a release the vendor only calls "upcoming" is never your target.
+- **No waiting after the update:** your next scan with internet access reads the advisories that affect your devices
+  again, instead of using saved copies for up to 30 days. If a vendor's site can't be reached, the saved copy is kept.
 
 The Aruba and SonicWall parts are tested on the vendors' advisories, not on a real device.
 

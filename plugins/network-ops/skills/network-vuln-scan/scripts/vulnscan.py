@@ -928,7 +928,20 @@ def refresh_advisories(args, platforms):
                   today=_today())
     return advisories.fetch(platforms, used, Path(args.out).expanduser() / "advisories", args.cves,
                             args.max_age_days, log=log, versions_in_use=cisco_versions(devices, repo, platforms, ftd),
-                            creds=credential_lookup(repo, log))
+                            creds=credential_lookup(repo, log), running=running_versions(devices, repo, platforms))
+
+
+def running_versions(devices, repo, platforms):
+    """{platform: [software versions]} of the inventory's devices whose vendor reader takes the fixed
+    releases from the advisory (advisories.FIXES_SOURCES). Only compared here, never sent."""
+    out = {}
+    for d in devices:
+        p = d.get("device_type")
+        if (platforms.get(p) or {}).get("advisory_source") in advisories.FIXES_SOURCES:
+            v = devicefacts.read_device(d, repo, platforms).get("version")
+            if v:
+                out.setdefault(p, []).append(v)
+    return out
 
 
 def cisco_versions(devices, repo, platforms, ftd=()):

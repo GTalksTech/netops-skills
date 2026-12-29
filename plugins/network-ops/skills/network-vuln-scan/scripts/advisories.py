@@ -43,6 +43,10 @@ import versions
 UA = "Mozilla/5.0 (compatible; netops-skills network-vuln-scan)"
 SETTINGS = Path(__file__).resolve().parent.parent / "settings"
 CVE_ORG = "CVE.org"
+# The vendor sources whose reader learned to take the fixed releases from the advisory, and the number
+# written on each record it makes. A cached record without it was made by the older reader.
+FIXES_READER = 2
+FIXES_SOURCES = ("fortinet_csaf", "hpe_aruba_csaf", "sonicwall_psirt")
 FALLBACK = "cve_org"    # the sources.yaml entry of a platform with no vendor source
 
 
@@ -1854,10 +1858,13 @@ def trim(record, cpe=None, vendor=None):
     return out
 
 
-def fetch(platforms, used, out_dir, only=None, max_age_days=30, log=print, versions_in_use=None, creds=None):
+def fetch(platforms, used, out_dir, only=None, max_age_days=30, log=print, versions_in_use=None, creds=None,
+          running=None):
     """Refresh the cache for the platforms in use. only: list of CVE IDs (for tests/fixtures).
     versions_in_use: {platform: [software versions]} (Cisco's openVuln is asked per version);
-    creds: the shared credential lookup (credentials.Credentials), where the Cisco PSIRT key is read."""
+    creds: the shared credential lookup (credentials.Credentials), where the Cisco PSIRT key is read.
+    running: {platform: [software versions]} of every device, kept on this machine: a record from an
+    older reader (FIXES_READER) is read again only where it affects one of them, never the whole cache."""
     out_dir = Path(out_dir)
     rec_dir = out_dir / "cve"
     rec_dir.mkdir(parents=True, exist_ok=True)
@@ -1914,6 +1921,15 @@ def fetch(platforms, used, out_dir, only=None, max_age_days=30, log=print, versi
     lock = threading.Lock()
     cutoff = time.time() - max_age_days * 86400
 
+    def outdated(cid, rec):
+        """A young record that affects a running version, made before the fixed releases were read."""
+        if rec.get("reader", 0) >= FIXES_READER or str(rec.get("source")).startswith(CVE_ORG):
+            return False
+        return any(platforms[p].get("advisory_source") in FIXES_SOURCES and cid in plat_ids[p]
+                   and any(versions.affected_by(v, rec.get("affected") or [], platforms[p]["cna_product"])[0]
+                           == "affected" for v in (running or {}).get(p, []))
+                   for p in used)
+
     def fresh(f):
         if not f.exists() or f.stat().st_mtime <= cutoff:
             return False
@@ -1926,9 +1942,17 @@ def fetch(platforms, used, out_dir, only=None, max_age_days=30, log=print, versi
 
     def get_one(cid):
         f = rec_dir / f"{cid}.json"
+        old = None      # a good record, read again only for its fixed releases: kept if that fails
         if fresh(f):
-            return
-        rec = http_json(CVE_URL + cid)
+            old = json.loads(f.read_text(encoding="utf-8"))
+            if not outdated(cid, old):
+                return
+        try:
+            rec = http_json(CVE_URL + cid)
+        except (OSError, RuntimeError):
+            if old:
+                return
+            raise
         if rec and rec.get("cveMetadata", {}).get("state") != "PUBLISHED":
             return      # rejected or reserved
         vendor, failed, owners = None, [], []      # owners: the sources that failed or answered for it
@@ -1941,6 +1965,11 @@ def fetch(platforms, used, out_dir, only=None, max_age_days=30, log=print, versi
             if vendor:
                 owners.append(source)
                 break
+        if old and not vendor:
+            if failed:
+                with lock:
+                    sources["errors"] += failed[:max(0, 5 - len(sources["errors"]))]
+            return
         own = (vendor or {}).pop("record", None)
         unread = (vendor or {}).pop("advisory_unread", None)    # the vendor's data was read, its text was not
         rec = rec or own    # Palo Alto's JSON is a CVE record itself: enough when CVE.org has none
@@ -1954,6 +1983,10 @@ def fetch(platforms, used, out_dir, only=None, max_age_days=30, log=print, versi
                     sources["cve_org_fallback"] += 1
                 sources["errors"] += failed[:max(0, 5 - len(sources["errors"]))]
         out = trim(rec, nvd_cpe.get(cid), vendor)
+        if vendor and source in FIXES_SOURCES:
+            out["reader"] = FIXES_READER
+        if old and unread and "advisory" in old:    # its text is young enough: no need to ask again
+            out["advisory"], unread = old["advisory"], None
         if (failed and not vendor) or unread:
             out["vendor_retry"] = True      # the next fetch asks the vendor again
         # a source that had no advisory for the CVE (another vendor's) does not decide the fallback

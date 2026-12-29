@@ -5,6 +5,24 @@ What's new in the network-ops plugin, newest first.
 To update, run `/plugin` in Claude Code, open the **Marketplaces** tab, select `netops-skills` and choose **Update
 marketplace**. Then start Claude Code again.
 
+## 0.5.1 (2026-12-28)
+
+**Vuln scan: no more blank upgrade target when the fixes are on different trains**
+
+With a Cisco PSIRT key, the scan could leave "upgrade to" blank when one CVE was fixed on an in-between release train and
+another on a later one. On IOS XE 17.16.1a, for example, it never saw that 17.18.4 fixes them all.
+
+- **The scan now checks with Cisco:** it asks about the fix releases Cisco's advisories name, and picks one only when
+  Cisco's data shows it is clear of your CVEs.
+- **If no single release can be shown to fix everything,** the report tells you which releases it looked at and which CVEs
+  are in the way.
+
+Tested with real Cisco data on saved snapshots of 11 virtual IOS XE 17.16.1a devices. The "no single release" message is
+covered by offline tests only.
+
+Thank you to [willowquant](https://github.com/willowquant), our first community contributor, for this fix
+([#143](https://github.com/GTalksTech/netops-skills/pull/143)).
+
 ## 0.5.0 (2026-12-28)
 
 **New skill: is your network ready for post-quantum encryption?**

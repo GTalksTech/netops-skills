@@ -32,6 +32,7 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
+from functools import cmp_to_key
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -1009,6 +1010,18 @@ class _Aruba:
 
 SNWL_ID = re.compile(r"SNWLID-\d{4}-\d{4}", re.I)
 SNWL_VER = r"\d+(?:\.\d+){2,3}-\d+[a-z]?"
+SNWL_FIX_VER = re.compile(
+    r"\b(?:\d+(?:\.\d+){2,3}-\s*\d+[a-z]?(?:-\d+-\d+)?|\d+(?:\.\d+){3}\.\d+[a-z]"
+    r"|\d+\.\d+\.\d+\.v[-_]\d+[a-z]?[-_]RC\d+)\b",
+    re.I,
+)
+SNWL_OTHER_PRODUCT = re.compile(
+    r"\b(?:sma\s*1000?|sra|switch|sws\d|sonicwave|capture|email\s+security|"
+    r"netextender|connect\s+tunnel|mobile\s+connect|global\s+vpn|nsm|gms|analytics)\b",
+    re.I,
+)
+SNWL_SONICOS_PLATFORM = re.compile(r"\b(?:sonicos|gen\s*[5678]|firewall|tz\s*(?:\d|series)|ns[avsp]\b|soho)\b", re.I)
+SNWL_BEFORE_NONFIX = re.compile(r"\b(?:higher|greater|newer|older|earlier)\s+than(?:\s+\w+){0,4}\s*$", re.I)
 CVE_ID = re.compile(r"CVE-\d{4}-\d{4,}", re.I)
 
 
@@ -1051,6 +1064,100 @@ def _sonicwall_rows(html_text):
     return rows
 
 
+def _sonicwall_fixed_releases(fixed_html, cid):
+    """Candidate (release, model_specific) pairs from a SonicWall advisory's fixed_software field."""
+    if not isinstance(fixed_html, str) or not fixed_html.strip():
+        return []
+    rows, cells_list = _sonicwall_rows(fixed_html), []
+    if rows:
+        section, scope = "", None
+        for cells in rows:
+            if not cells:
+                continue
+            named = CVE_ID.findall(cells[0])
+            if named:
+                scope, cells = {c.upper() for c in named}, cells[1:]
+            if not cells or not re.search(r"\d+\.\d+\.\d+", cells[-1]):
+                if len(cells) >= 2 and re.search(r"\bfixed\b|\bversion", cells[-1], re.I):
+                    section = "" if re.search(r"\b(?:platform|product)s?\b", cells[0], re.I) else cells[0]
+                continue
+            if scope is not None and cid.upper() not in scope:
+                continue
+            cells_list.append((f"{section} " + " ".join(cells[:-1]), cells[-1]))
+    else:
+        cells_list.append(("", _text(fixed_html)))
+    out = []
+    for plat, cell in cells_list:
+        if (SNWL_OTHER_PRODUCT.search(plat) and not SNWL_SONICOS_PLATFORM.search(plat)) \
+                or re.search(r"\bnot reproducible\b", cell, re.I):
+            continue
+        ms = list(SNWL_FIX_VER.finditer(cell))
+        for i, m in enumerate(ms):
+            if SNWL_BEFORE_NONFIX.search(cell[:m.start()]):
+                continue
+            ver = re.sub(r"-\s+", "-", m.group(0))
+            tail = cell[m.end() : ms[i + 1].start() if i + 1 < len(ms) else len(cell)]
+            out.append((ver, bool(re.search(r"\(\s*for\b", tail, re.I))))
+    return out
+
+
+def _entry_bound(entry):
+    return entry.get("lessThanOrEqual") or entry.get("lessThan") or entry.get("version", "")
+
+
+def _covers_train(entry, target_train):
+    et = versions.train(_entry_bound(entry))
+    if len(et) != 2:
+        return False
+    if entry.get("lessThanOrEqual") or entry.get("lessThan"):
+        st = versions.train(entry.get("version", ""))
+        start_t = (st[0], 0) if len(st) == 1 else st
+        return len(start_t) == 2 and start_t[0] == et[0] == target_train[0] and start_t <= target_train <= et
+    return et == target_train
+
+
+def _attach_sonicwall_fixes(entries, fixed_html, cid):
+    """Attach SonicWall fixed_software releases as CVE 5 changes[{at, status: 'unaffected'}] on
+    matching affected entries without altering any affected bound."""
+    cands = _sonicwall_fixed_releases(fixed_html, cid)
+    if not cands:
+        return entries
+    out = [{**e, **({"changes": list(e["changes"])} if "changes" in e else {})} for e in entries]
+    by_ver = {}
+    for v, ms in cands:
+        by_ver[v] = by_ver.get(v, True) and ms
+    per_train = {}
+    for v, ms in by_ver.items():
+        t = versions.train(v)
+        if len(t) == 2 and not any(versions.status_in_entry(v, e) == "affected" for e in out):
+            per_train.setdefault(t, []).append((v, ms))
+    by_train = {}
+    for idx, e in enumerate(out):
+        et = versions.train(_entry_bound(e))
+        if len(et) == 2 and (et not in by_train or versions.cmp(_entry_bound(e), _entry_bound(out[by_train[et]])) > 0):
+            by_train[et] = idx
+    cmp_key = cmp_to_key(versions.cmp)
+    for t, items in per_train.items():
+        if len(items) > 1:
+            newest = max((v for v, _ in items), key=cmp_key)
+            items = [(v, ms) for v, ms in items if not (ms and versions.cmp(v, newest) < 0)]
+        target_idx = by_train.get(t)
+        if target_idx is None and not any(_covers_train(e, t) for e in out):
+            below = [tr for tr in by_train if tr[0] == t[0] and tr < t]
+            if below:
+                target_idx = by_train[max(below)]
+        if target_idx is None:
+            continue
+        target = out[target_idx]
+        bound = _entry_bound(target)
+        for v, _ in items:
+            if versions.cmp(v, bound) > 0:
+                changes = target.setdefault("changes", [])
+                if not any(c.get("at") == v and c.get("status") == "unaffected" for c in changes):
+                    changes.append({"at": v, "status": "unaffected"})
+    return out
+
+
 def _sonicwall_cve_section(summary, cid):
     """The part of a multi-CVE advisory summary about one CVE ('2) CVE-2024-53704 - ...')."""
     parts = re.split(r"(?:^|\s)\d+\)\s+(?=CVE-)", summary)
@@ -1087,6 +1194,7 @@ def from_sonicwall(detail, cid):
     entries = [e for i, e in enumerate(entries) if e not in entries[:i]]    # Gen7 hardware and NSv rows repeat
     if not entries:
         return None
+    entries = _attach_sonicwall_fixes(entries, detail.get("fixed_software"), cid)
     aid = (detail.get("advisory_id") or "").upper()
     summary = _text(detail.get("summary"))
     mine = _sonicwall_cve_section(summary, cid) if len(CVE_ID.findall(detail.get("cve") or "")) > 1 else summary

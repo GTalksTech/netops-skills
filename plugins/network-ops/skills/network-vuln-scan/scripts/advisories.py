@@ -1529,12 +1529,27 @@ def parse_checkpoint_sk(page):
             "symptoms": _sk_text(data.get("symptoms")), "solution": solution, "fixed_takes": fixed}
 
 
-def checkpoint_from_sk(sk, product="Security Gateway"):
-    """CVE 5 affected entries from the fixed Jumbo Hotfix takes an sk article's solution names:
-    fixed in Take N means affected below Take N. [] when the article names none."""
+def checkpoint_from_sk(sk, item, product_rx):
+    """CVE 5 affected entries from the fixed Jumbo Hotfix takes an sk article names (fixed in Take N
+    means affected below Take N), only for the releases the index has no readable gateway row for: a
+    row that says 'All' (an end-of-support release) or 'None' stands. None when the index has an
+    unreadable row for a release the article names no fixed take for: nothing then says which takes of
+    it are affected, and leaving the release out would call it not affected."""
+    rx, readable, unreadable = re.compile(product_rx, re.I), set(), set()
+    for p in item.get("products") or []:
+        if not rx.search(str(p.get("name") or "").strip()):
+            continue
+        ver = str(p.get("version") or "").strip()
+        m = CP_GAIA_REL.match(ver)
+        rel = "R" + m.group(1)[1:] if m else ver
+        got = checkpoint_versions(ver, p.get("affected"))
+        (unreadable if got is None else readable).add(rel)
+    if unreadable - set(sk["fixed_takes"]):
+        return None
     vers = [{"version": rel, "lessThan": f"{rel} Take {take}", "status": "affected"}
-            for rel, take in sorted(sk["fixed_takes"].items(), key=lambda x: versions._key(x[0]))]
-    return [{"product": product, "versions": vers, "defaultStatus": "unaffected"}] if vers else []
+            for rel, take in sorted(sk["fixed_takes"].items(), key=lambda x: versions._key(x[0]))
+            if rel in unreadable or rel not in readable]
+    return [{"product": "Security Gateway", "versions": vers, "defaultStatus": "unaffected"}] if vers else []
 
 
 class _CheckPoint:
@@ -1542,6 +1557,7 @@ class _CheckPoint:
 
     def __init__(self, log=print):
         self.once, self.log = _Once(), log
+        self.site = _Gate("Check Point (support.checkpoint.com)", 0.5, log)     # one sk page at a time
 
     def _items(self, _):
         try:
@@ -1567,15 +1583,15 @@ class _CheckPoint:
         if not aid:
             return None
         try:
-            return self.once.get("sk:" + aid, lambda _: http_get(CP_ADVISORY + aid, tries=2))
+            return self.once.get("sk:" + aid, lambda _: self.site.ask(lambda: http_get(CP_ADVISORY + aid, tries=2)))
         except (OSError, RuntimeError) as e:
             self.log(f"Check Point {aid} unreadable ({e}); its workaround is not read this run")
             return None
 
     def vendor(self, cid, product_rx):
         """The index entry for one CVE, with the sk article's workaround and check commands laid on
-        its advisory. When the index cannot state the gateway ranges ('Details in SK', bare take
-        numbers), the fixed Jumbo Hotfix takes the sk article names are used instead."""
+        its advisory. The fixed Jumbo Hotfix takes the sk article names fill in the releases the
+        index cannot state ('Details in SK', bare take numbers) or does not list."""
         item = self.advisory(cid)
         if not item:
             return None
@@ -1583,13 +1599,12 @@ class _CheckPoint:
         aid = str(item.get("skId") or "").strip()
         page = self.sk_page(aid)
         sk = parse_checkpoint_sk(page) if page else None
-        if out is None and sk and sk["fixed_takes"] and _checkpoint_gateway_rows(item, product_rx):
-            out = from_checkpoint(item, cid, product_rx, ignore_unreadable=True)
-            if out is not None:
-                built = checkpoint_from_sk(sk)
-                if built:
-                    out["affected"] = built
-                    out["source"] = f"{CP_NAME} {aid} (sk article)"
+        if sk and sk["fixed_takes"] and _checkpoint_gateway_rows(item, product_rx):
+            built = checkpoint_from_sk(sk, item, product_rx)
+            if built:
+                out = out or from_checkpoint(item, cid, product_rx, ignore_unreadable=True)
+                out["affected"] += built
+                out["source"] = f"{CP_NAME} {aid} (sk article)"
         if out is None:
             return None
         if sk:

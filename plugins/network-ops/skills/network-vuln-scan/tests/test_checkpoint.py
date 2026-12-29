@@ -468,7 +468,10 @@ def test_sk_fixed_takes_used_when_index_gives_bare_numbers(monkeypatch):
     assert state(rec, "R82.10 Take 43") == "affected" and state(rec, "R82.10 Take 44") == "unaffected"
     assert state(rec, "R81.20 Take 165") == "affected" and state(rec, "R81.20 Take 166") == "unaffected"
     assert sorted(versions.fix_points(rec["affected"], cp_rx())) == [
-        "R81.10 Take 190", "R81.20 Take 166", "R82 Take 126", "R82.10 Take 44"]
+        "R81.20 Take 166", "R82 Take 126", "R82.10 Take 44"]
+    # the index rows it can read stand: every take of the end-of-support releases is affected
+    for ver in ("R81 Take 0", "R81 Take 99", "R81.10 Take 189", "R81.10 Take 190"):
+        assert state(rec, ver) == "affected", ver
     # management-server-only advisory stays unmatched even with its sk article saved
     assert cp.vendor("CVE-2026-93616", cp_rx()) is None
 
@@ -483,3 +486,20 @@ def test_unreadable_sk_page_keeps_index_data_and_asks_again(tmp_path, monkeypatc
     assert rec["source"] == "Check Point Security Advisories sk1000117"
     assert rec["vendor_retry"] is True
     assert state(rec, "R82 Take 125") == "affected"
+
+
+def test_a_release_only_the_sk_article_names_is_affected_below_its_fixed_take(monkeypatch):
+    # sk182336 fixes R81 in Take 99; the index lists only R81.10 and R81.20 for this CVE
+    monkeypatch.setattr(advisories, "http_get", FakeNet().get)
+    vendor = advisories._CheckPoint(log=lambda *a: None).vendor("CVE-2024-24919", cp_rx())
+    rec = {"affected": vendor["affected"]}
+    assert state(rec, "R81 Take 98") == "affected" and state(rec, "R81 Take 99") == "unaffected"
+    assert state(rec, "R81.20 Take 64") == "affected" and state(rec, "R81.20 Take 65") == "unaffected"
+
+
+def test_an_unreadable_release_the_sk_article_does_not_fix_is_never_called_unaffected():
+    row = {"name": "Security Gateway", "affected": "Details in SK"}
+    item = {"products": [{**row, "version": "R82"}, {**row, "version": "R81.20"}]}
+    assert advisories.checkpoint_from_sk({"fixed_takes": {"R82": 126}}, item, cp_rx()) is None     # CVE.org decides
+    none = {"products": [{**row, "version": "R82", "affected": "None"}]}
+    assert advisories.checkpoint_from_sk({"fixed_takes": {"R82": 126}}, none, cp_rx()) == []       # 'None' stands

@@ -981,13 +981,28 @@ def fetch(args, platforms):
                       "platforms": {p: len(v) for p, v in idx["platform_cves"].items()}}, indent=1))
 
 
+def free_name(folder, name):
+    """name, or name_2, name_3 ... (sorted after name) when that one is taken: two scans can end in the same
+    minute. The name is taken at once (an empty .json), so scans running side by side never share it."""
+    for n in range(1, 1000):
+        got = name if n == 1 else f"{name}_{n}"
+        if any((folder / f"{got}.{kind}").exists() for kind in ("html", "xlsx", "csv")):
+            continue
+        try:
+            (folder / f"{got}.json").open("x").close()
+            return got
+        except FileExistsError:
+            continue
+    raise RuntimeError(f"{folder}: no free report name for {name}")
+
+
 def write_reports(rep, checks, out_dir, history=True):
     """The JSON and HTML reports and the Excel workbook (a CSV without openpyxl), all from rep.
     history=False (a run still waiting for the model's calls): the coverage-gap history is left
     as the last finished run wrote it. Returns (folder, stamp, workbook.write's answer)."""
     out = Path(out_dir).expanduser() / "reports"
     out.mkdir(parents=True, exist_ok=True)
-    stamp = dt.datetime.now().strftime("%Y-%m-%d-%H%M")
+    stamp = free_name(out, dt.datetime.now().strftime("%Y-%m-%d-%H%M"))
     data = json.dumps(report.ordered(rep), indent=1, default=str)    # keys in the report's section order
     (out / f"{stamp}.json").write_text(data, encoding="utf-8")
     (out / f"{stamp}.html").write_text(report.html_report(rep, checks), encoding="utf-8")

@@ -163,6 +163,19 @@ NVD_FIX = ("Request a key at https://nvd.nist.gov/developers/request-an-api-key,
 TIPS_SHOWN = Path("history") / "tips-shown.json"
 
 
+def fallback_gap(out, platform, names, pcfg, cache):
+    """A gap for the CVEs whose vendor could not be reached (vendor_retry), so that their versions
+    are CVE.org's: it leaves out some versions the vendor lists as affected."""
+    recs = cache.get("records") or {}
+    left = [c for c in cache["platform_cves"][platform]
+            if (recs.get(c) or {}).get("vendor_retry") and str(recs[c].get("source")).startswith("CVE.org")]
+    if left:
+        vendor = pcfg.get("vendor", platform)
+        out.add(f"advisories:fallback:{platform}", "advisories", names, f"{vendor}'s own advisories for {len(left)} "
+                f"CVE(s) could not be read, so their versions come from CVE.org, which can leave out a version "
+                f"{vendor} lists as affected", "scan again later: the next run asks only for the missing ones")
+
+
 def setup_tips(facts, cache):
     """The optional keys that would improve this scan ({id, text, fix}), listed in the report's
     closing section 'Ways to improve this scan' while they apply: the Cisco PSIRT key whenever Cisco
@@ -424,6 +437,8 @@ def gaps(facts, devices, unconfirmed, cache, platforms, snap, repo, no_cves=Fals
                     out.add(f"advisories:{p}", "advisories", names, f"no {pcfg.get('vendor', p)} advisory data in "
                             "the cache: no CVE was matched on these devices", "run 'vulnscan.py fetch' (it fetches "
                             "the platforms in the inventory)")
+                elif pcfg.get("advisory_source") == "fortinet_csaf":    # the source seen refusing a whole run
+                    fallback_gap(out, p, names, pcfg, cache)
             cisco = _cisco_devices(in_scope)
             if cisco and psirt_status(cache) not in KEY_OK:
                 out.add("key:cisco-psirt", "key", cisco, "no usable Cisco PSIRT API key: Cisco CVEs were matched "

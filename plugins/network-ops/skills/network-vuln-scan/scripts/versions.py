@@ -177,9 +177,10 @@ def status_in_entry(version, entry):
 
 def affected_by(version, affected_blocks, product_regex):
     """Return (state, product) where state is 'affected', 'unaffected' or 'unknown'.
-    affected_blocks: the CNA 'affected' list from a CVE 5 record (plus our x_affectedList)."""
+    affected_blocks: the CNA 'affected' list from a CVE 5 record (plus our x_affectedList, and
+    x_listed: the releases the vendor's list covers; one it skips, other than a newer one, is 'unknown')."""
     rx = re.compile(product_regex, re.I)
-    seen_product = None
+    seen_product, unlisted = None, False
     for blk in affected_blocks:
         if not rx.search(blk.get("product", "")):
             continue
@@ -208,7 +209,10 @@ def affected_by(version, affected_blocks, product_regex):
             return "affected", seen_product
         if result is None and (blk.get("defaultStatus") == "affected" or eom_presumed(version, blk)):
             return "affected", seen_product
-    if seen_product:
+        on = [train(r) for r in blk.get("x_listed") or []]
+        if on and result is None and train(version) not in on and train(version) < max(on):
+            unlisted = True     # the vendor's list skips this release: it says nothing about it
+    if seen_product and not unlisted:
         return "unaffected", seen_product
     return "unknown", None
 

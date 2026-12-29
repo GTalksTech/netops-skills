@@ -526,3 +526,36 @@ def test_a_take_and_below_range_gets_the_fixed_take_the_sk_article_names(monkeyp
     assert vendor["source"] == "Check Point Security Advisories sk1000302 (index and sk article)"
     assert sorted(versions.fix_points(vendor["affected"], cp_rx())) == [
         "R81.20 Take 174", "R82 Take 132", "R82.10 Take 52", "R82.20 Take 14"]
+
+
+def test_a_release_the_index_leaves_out_is_not_called_unaffected(monkeypatch):
+    # The index lists R81.10 and R81.20 only; sk182336 has separate hotfixes for R80.40 and older
+    monkeypatch.setattr(advisories, "http_get", FakeNet().get)
+    monkeypatch.setattr(advisories.time, "sleep", lambda s: None)
+    rec = {"affected": advisories._CheckPoint(log=lambda *a: None).vendor("CVE-2024-24919", cp_rx())["affected"]}
+    for ver in ("R80.40", "R80.40 Take 0", "R80.40 Take 211", "R80.20 Take 5", "R77.30"):
+        assert state(rec, ver) == "affected", ver
+    assert state(rec, "R80 Take 0") == "unknown"            # skipped by the list and the article
+    assert state(rec, "R82.20 Take 0") == "unaffected"      # newer than the list
+    # the same with no hotfix named: CVE.org and NVD decide, not a missing row
+    rec = {"affected": advisories._CheckPoint(log=lambda *a: None).vendor("CVE-2026-109618", cp_rx())["affected"]}
+    assert state(rec, "R81 Take 0") == "unknown" and state(rec, "R81.20 Take 174") == "unaffected"
+
+
+def test_an_sk_article_with_several_fixes_uses_the_last_take_and_reads_the_apache_table():
+    def page(solution):
+        data = {"props": {"pageProps": {"data": {"id": "sk1", "solution": solution}}}}
+        return f'<script id="__NEXT_DATA__" type="application/json">{json.dumps(data)}</script>'
+    two = "<p>Jumbo Hotfix Accumulator for R81.20 starting from Take 89</p>" \
+          "<p>Jumbo Hotfix Accumulator for R81.20 starting from Take 90</p>"             # sk182516
+    assert advisories.parse_checkpoint_sk(page(two))["fixed_takes"] == {"R81.20": 90}
+    table = "<p>This upgraded Apache HTTP Server is integrated into Jumbo Hotfix Accumulators:</p><p>Check Point Version</p>" \
+            "<p>Jumbo Hotfix Take</p><p>R81</p><p>Take 51</p><p>R80.40</p><p>Take 138</p><p>R80.30 3.10</p>" \
+            "<p>Take 241</p><p>For lower takes a hotfix is offered:</p><p>R81</p><p>Take 44</p>"    # sk176113
+    assert advisories.parse_checkpoint_sk(page(table))["fixed_takes"] == {"R81": 51, "R80.40": 138, "R80.30": 241}
+
+
+def test_an_entry_with_only_none_rows_takes_nothing_from_the_article():
+    item = {"products": [{"name": "Security Gateway", "version": "R81.20", "affected": "None"}]}
+    sk = {"fixed_takes": {"R81": 51}, "hotfix_releases": ["R80.40"]}
+    assert advisories.checkpoint_from_sk(sk, item, cp_rx()) == []

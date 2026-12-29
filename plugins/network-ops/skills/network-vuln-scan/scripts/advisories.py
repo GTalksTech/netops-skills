@@ -1471,6 +1471,8 @@ def _checkpoint_gateway_rows(item, product_rx):
 # fixed Jumbo Hotfix takes ("Jumbo Hotfix Accumulator for R82 starting from Take 126"). The page is a
 # Next.js document whose <script id="__NEXT_DATA__"> holds the article fields.
 SK_NEXT = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.S)
+SK_NAMED = re.compile(r"(?<![\w.])(R\d+(?:\.\d+)?)(?:\s+Kernel [\d.]+)?\s+(?:with\s+)?Jumbo Hotfix Accumulator\s+Take\s+\d+", re.I)
+SK_TABLE = re.compile(r"(?:fix is included in these|integrated into) Jumbo Hotfix Accumulators", re.I)
 SK_FIXED = re.compile(r"Jumbo Hotfix Accumulator for\s+(R\d+(?:\.\d+)?)\s+starting from\s+Take\s+(\d+)", re.I)
 
 
@@ -1506,27 +1508,41 @@ def parse_checkpoint_sk(page):
         return None
     solution = _sk_text(data.get("solution"))
     fixed = {}
-    for rel, take in SK_FIXED.findall(solution):
-        fixed.setdefault("R" + rel[1:], int(take))
+    for rel, take in SK_FIXED.findall(solution):    # several fixes in one article: the last take has them all
+        rel = "R" + rel[1:]
+        fixed[rel] = max(int(take), fixed.get(rel, 0))
     # Older articles list the fixes as a table: "The fix is included in these Jumbo Hotfix
-    # Accumulators", then "R81.20 Jumbo Hotfix Accumulator" / "Take 65" pairs.
+    # Accumulators" (or "integrated into"), then "R81.20 Jumbo Hotfix Accumulator" (or "R81") / "Take 65" pairs.
     lines = solution.split("\n")
     for n, ln in enumerate(lines):
-        if not re.search(r"fix is included in these Jumbo Hotfix Accumulators", ln, re.I):
+        if not SK_TABLE.search(ln):
             continue
         rel = None
         for nxt in lines[n + 1:n + 30]:
-            m2 = re.fullmatch(r"(R\d+(?:\.\d+)?) Jumbo Hotfix Accumulator", nxt, re.I)
+            m2 = re.fullmatch(r"(R\d+(?:\.\d+)?)(?: \d\.\d+)?(?: Jumbo Hotfix Accumulator)?", nxt, re.I)
             m3 = re.fullmatch(r"Take\s+(\d+)", nxt, re.I)
             if m2:
                 rel = "R" + m2.group(1)[1:]
             elif m3 and rel:
                 fixed.setdefault(rel, int(m3.group(1)))
                 rel = None
-            elif rel is None and not re.fullmatch(r"Take\s*#|Version", nxt, re.I):
+            elif rel is None and not re.fullmatch(r"Take\s*#|(?:Check Point )?Version|Jumbo Hotfix Take", nxt, re.I):
                 break
     return {"id": str(data.get("id")), "title": data.get("title"), "updated": data.get("lastModified") or "",
-            "symptoms": _sk_text(data.get("symptoms")), "solution": solution, "fixed_takes": fixed}
+            "symptoms": _sk_text(data.get("symptoms")), "solution": solution, "fixed_takes": fixed,
+            "hotfix_releases": sorted({"R" + r[1:] for r in SK_NAMED.findall(solution)} - set(fixed))}
+
+
+def rx_matches(product_rx, row):
+    return bool(re.search(product_rx, str(row.get("name") or "").strip(), re.I))
+
+
+def checkpoint_listed(item, affected, product_rx):
+    """The Gaia releases an index entry, with what its article added (affected), says something about.
+    Check Point often leaves end-of-support releases out without saying they are not affected."""
+    names = [str(p.get("version") or "").strip() for p in item.get("products") or [] if rx_matches(product_rx, p)]
+    names += [e["version"] for b in affected for e in b["versions"]]
+    return sorted({"R" + m.group(1)[1:] for m in map(CP_GAIA_REL.match, names) if m}, key=versions._key)
 
 
 def checkpoint_from_sk(sk, item, product_rx):
@@ -1534,7 +1550,13 @@ def checkpoint_from_sk(sk, item, product_rx):
     means affected below Take N), only for the releases the index has no readable gateway row for: a
     row that says 'All' (an end-of-support release) or 'None' stands. None when the index has an
     unreadable row for a release the article names no fixed take for: nothing then says which takes of
-    it are affected, and leaving the release out would call it not affected."""
+    it are affected, and leaving the release out would call it not affected. A release the index does not
+    list and the article offers only a separate hotfix for is affected on every take (CVE-2024-24919:
+    R80.40). An index entry with only 'None' rows is not Check Point's flaw: the article adds nothing."""
+    said = [str(p.get("affected") or "").strip().lower() for p in item.get("products") or []
+            if rx_matches(product_rx, p)]
+    if all(x in ("", "none") for x in said):
+        return []
     rx, readable, unreadable = re.compile(product_rx, re.I), set(), set()
     for p in item.get("products") or []:
         if not rx.search(str(p.get("name") or "").strip()):
@@ -1549,6 +1571,8 @@ def checkpoint_from_sk(sk, item, product_rx):
     vers = [{"version": rel, "lessThan": f"{rel} Take {take}", "status": "affected"}
             for rel, take in sorted(sk["fixed_takes"].items(), key=lambda x: versions._key(x[0]))
             if rel in unreadable or rel not in readable]
+    vers += [{"version": rel, "lessThanOrEqual": f"{rel} Take *", "status": "affected"}
+             for rel in sk.get("hotfix_releases") or [] if rel not in readable]
     return [{"product": "Security Gateway", "versions": vers, "defaultStatus": "unaffected"}] if vers else []
 
 
@@ -1620,7 +1644,7 @@ class _CheckPoint:
         aid = str(item.get("skId") or "").strip()
         page = self.sk_page(aid)
         sk = parse_checkpoint_sk(page) if page else None
-        if sk and sk["fixed_takes"] and _checkpoint_gateway_rows(item, product_rx):
+        if sk and (sk["fixed_takes"] or sk["hotfix_releases"]) and _checkpoint_gateway_rows(item, product_rx):
             built = checkpoint_from_sk(sk, item, product_rx)
             if out and checkpoint_reconcile(out["affected"], sk):
                 out["source"] = f"{CP_NAME} {aid} (index and sk article)"
@@ -1630,6 +1654,9 @@ class _CheckPoint:
                 out["source"] = f"{CP_NAME} {aid} (sk article)"
         if out is None:
             return None
+        listed = checkpoint_listed(item, out["affected"], product_rx)
+        for block in out["affected"]:
+            block["x_listed"] = listed
         if sk:
             url = CP_ADVISORY + aid
             adv = out.get("advisory") or advisory_fields(aid, url, "", sk["updated"], None, None)

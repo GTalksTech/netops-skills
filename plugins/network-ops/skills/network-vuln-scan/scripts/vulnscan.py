@@ -428,7 +428,7 @@ def cve_findings(facts, platforms, cache, attacked, notes, judge, ranking="prior
         d["cve_stats"] = stats
         if ruled_out is not None and ruled:
             ruled_out.append(version_rule_outs(d, pcfg, ruled))
-        fixed = fixed_releases(hits, d["version"], pcfg)
+        fixed = fixed_releases(hits, d["version"], pcfg, cache, d["platform"])
         for h in hits:
             cid = h["cve"]
             c = judge.decide(h, d, pcfg)
@@ -540,12 +540,35 @@ def _release_state(release, rec, pcfg):
     return state
 
 
-def fixed_releases(hits, version, pcfg):
+def _clears_candidate(release, hit, pcfg, cache=None, platform=None):
+    """Whether a candidate release named by the advisory data is proven to clear one hit.
+    When Cisco's Software Checker gave first_fixed releases, same-train releases follow
+    versions.clears(); a release on another train is cleared only when cached openVuln data for
+    that release does not list the CVE (and the CVE's own record does not mark it affected).
+    Without first_fixed (no key, or another vendor), the CVE's own affected list decides
+    (_release_state == 'unaffected'), never overriding an openVuln answer that lists the CVE."""
+    cid, rec = hit["cve"], hit["record"]
+    ov = advisories.openvuln_answer({"platform": platform, "version": release}, cache) \
+        if (cache and platform) else None
+    if hit.get("first_fixed"):
+        own = versions.first_per_train(hit["first_fixed"])
+        if any(versions.train(f) == versions.train(release) for f in own):
+            return versions.clears(release, own)
+        if ov is None or cid in ov:
+            return False
+        return _release_state(release, rec, pcfg) != "affected"
+    if ov is not None and cid in ov:
+        return False
+    return _release_state(release, rec, pcfg) == "unaffected"
+
+
+def fixed_releases(hits, version, pcfg, cache=None, platform=None):
     """{CVE: its first fixed release per train, newer than the running version} for one device's
     hits. The candidates are every release the hits' advisory data names as a fix (Cisco's Software
     Checker first fixed releases, the end of an affected range); each CVE keeps those its own data
-    clears: Cisco's first fixed on the same train, else its record lists the release as not
-    affected. [] when its data names none (the report then shows its workaround)."""
+    clears: Cisco's first fixed on the same train, a cross-train candidate proven clear by cached
+    openVuln data, else its record lists the release as not affected. [] when its data names none
+    (the report then shows its workaround)."""
     def named(h):
         if h.get("first_fixed"):
             return h["first_fixed"]
@@ -555,11 +578,7 @@ def fixed_releases(hits, version, pcfg):
     pool = list(dict.fromkeys(r for h in hits for r in named(h) if versions.cmp(r, version) > 0))
     out = {}
     for h in hits:
-        if h.get("first_fixed"):
-            own = versions.first_per_train(h["first_fixed"])
-            ok = [r for r in pool if versions.clears(r, own)]
-        else:
-            ok = [r for r in pool if _release_state(r, h["record"], pcfg) == "unaffected"]
+        ok = [r for r in pool if _clears_candidate(r, h, pcfg, cache, platform)]
         out[h["cve"]] = versions.first_per_train(ok)
     return out
 
@@ -577,7 +596,46 @@ def support_warning(d, look, platforms):
     return support.warning(d, look.device(d, pc, advisories.platform_label(pc, d)))
 
 
-def upgrade_plan(findings, facts, platforms, ranking="priority", today=None, look=None, paths=None):
+def _no_target_reason(device, with_fix, pcfg, cache):
+    """Plain-English reason why no single named release could be proven to clear every CVE in
+    with_fix ({cve: [fixed releases newer than running]})."""
+    by_train = {}
+    for rs in with_fix.values():
+        for r in rs:
+            tr = versions.train(r)
+            if tr not in by_train or versions.cmp(r, by_train[tr]) > 0:
+                by_train[tr] = r
+    parts = []
+    for tr in sorted(by_train):
+        cand = by_train[tr]
+        unclear = sorted(c for c, rs in with_fix.items() if not versions.clears(cand, rs))
+        if not unclear:
+            continue
+        entry = advisories.openvuln_entry(device.get("platform"), cand, cache)
+        ov = advisories.openvuln_answer({"platform": device.get("platform"), "version": cand}, cache) \
+            if cache else None
+        affected, unverified = [], []
+        for c in unclear:
+            rec = ((cache or {}).get("records") or {}).get(c)
+            if (ov is not None and c in ov) or (rec and _release_state(cand, rec, pcfg) == "affected"):
+                affected.append(c)
+            else:
+                unverified.append(c)
+        bits = []
+        if affected:
+            bits.append(f"is still affected by {', '.join(affected)}")
+        if unverified:
+            err = (entry or {}).get("error")
+            bits.append(f"could not be verified for {', '.join(unverified)} ({err})" if err else
+                        f"is not proven to clear {', '.join(unverified)}")
+        parts.append(f"{cand} {' and '.join(bits)}")
+    trains = ", ".join(".".join(map(str, tr)) for tr in sorted(by_train))
+    if not parts:
+        return "no single named release can be proven to clear every CVE"
+    return f"no single named release can be proven to clear every CVE (fixes span trains {trains}: {'; '.join(parts)})"
+
+
+def upgrade_plan(findings, facts, platforms, ranking="priority", today=None, look=None, paths=None, cache=None):
     """Per device: how many CVEs, how many in KEV, the worst priority (or deadline) among them, and
     one upgrade target: the release that fixes every affected CVE on it (versions.upgrade_target),
     with the per-CVE fixed releases as proof, the workaround of each CVE no fixed release covers,
@@ -605,10 +663,16 @@ def upgrade_plan(findings, facts, platforms, ranking="priority", today=None, loo
                 for f, x in mine}
         cves = {f["id"]: f for f, _ in mine}
         target_past = state(t["target"]) == "past" if t["target"] else False
+        with_fix = {c: [r for r in rs if versions.cmp(r, d["version"]) > 0] for c, rs in fixed.items()}
+        with_fix = {c: rs for c, rs in with_fix.items() if rs}
+        no_target = None if t["target"] else (
+            f"no fixed release in the advisory data: check {platforms[d['platform']].get('psirt') or 'the vendor advisory'}"
+            if not with_fix else _no_target_reason(d, with_fix, pc, cache))
         rollup.append({"device": d["name"], "version": d["version"], "model": d.get("model"), "cves": len(mine),
                        "kev": sum(1 for f, _ in mine if f["kev"]), f"by_{field}": by, "worst": worst,
                        "feature_off": sum(1 for _, x in mine if x["feature_off"]),
                        "upgrade_to": t["target"],
+                       "no_target_reason": no_target,
                        "clears": len(mine) - len(t["no_fix"]) if t["target"] else 0,
                        "upgrade_options": t["options"],
                        "upgrade_to_past_support": target_past,
@@ -688,7 +752,7 @@ def build(args):
     if look.document():     # vendor pages for the model to read, in the same to-judge.json
         args.to_judge["end_of_support"] = look.document()
     paths = fixoptions.UpgradePaths(out_dir, today)
-    plan = upgrade_plan(findings, facts, platforms, today=today, look=look, paths=paths)
+    plan = upgrade_plan(findings, facts, platforms, today=today, look=look, paths=paths, cache=cache)
     notes += trade.problems + paths.problems
     if trade.document() or paths.document():    # trade-offs to write and upgrade-path pages to read
         args.to_judge["advisories"] = {**args.to_judge.get("advisories", {}), **trade.advisories}

@@ -210,3 +210,107 @@ def test_placeholder_only_version_data_is_unknown_not_unaffected():
 def test_iosxe_3x_rebuild_with_dotted_letters_matches_cisco_form():
     import versions
     assert versions.same("03.16.04b.S", "3.16.4bS") and versions.same("03.08.05.E", "3.8.5E")
+
+
+# ---------- issue #80: in-between train fixes, evidence-based cross-train clearing, and why-no-target ----------
+def test_upgrade_target_uses_cross_train_evidence_without_overriding_same_train():
+    fixed = {"CVE-2025-20338": ["17.17.1"], "CVE-2025-20352": ["17.18.1a"], "CVE-2026-20272": ["17.18.4"]}
+    # without evidence, same-train semantics stay: no single release clears them all
+    assert versions.upgrade_target("17.16.1a", fixed) == {"target": None, "options": [], "no_fix": []}
+    # with evidence proving 17.18.4 clears CVE-2025-20338: 17.18.4 wins
+    t = versions.upgrade_target("17.16.1a", fixed, cleared=lambda c, r: c == "CVE-2025-20338" and r == "17.18.4")
+    assert t == {"target": "17.18.4", "options": ["17.18.4"], "no_fix": []}
+    # a later-train release that is still affected (evidence returns False) is not chosen
+    t = versions.upgrade_target("17.16.1a", fixed, cleared=lambda c, r: False)
+    assert t == {"target": None, "options": [], "no_fix": []}
+    # cross-train evidence never overrides a same-train first_fixed (17.18.1a < 17.18.4 for CVE-2026-20272)
+    t = versions.upgrade_target("17.16.1a", fixed, cleared=lambda c, r: True)
+    assert t["options"] == ["17.17.1", "17.18.4"] and "17.18.1a" not in t["options"]
+
+
+def test_fixed_releases_without_key_checks_affected_list_for_later_trains():
+    """Without a PSIRT key (no first_fixed), fixed_releases uses each CVE's own affected list:
+    a later-train candidate clears an in-between-train CVE only when the record marks it unaffected."""
+    pcfg = PLATFORMS["cisco_ios"]
+
+    def make_hit(cid, affected_versions):
+        return {"cve": cid, "record": {"id": cid, "source": "Cisco CSAF test", "cpe": [],
+                "affected": [{"product": "Cisco IOS XE Software", "defaultStatus": "unaffected",
+                              "versions": affected_versions}]}}
+
+    # 17.18.4 is NOT affected by CVE-2025-20338 -> 17.18.4 clears all three
+    hits = [
+        make_hit("CVE-2025-20338", [{"version": "17.16.1a", "lessThan": "17.17.1", "status": "affected"}]),
+        make_hit("CVE-2025-20352", [{"version": "17.16.1a", "lessThan": "17.18.1a", "status": "affected"}]),
+        make_hit("CVE-2026-20272", [{"version": "17.16.1a", "lessThan": "17.18.4", "status": "affected"}]),
+    ]
+    fixed = vulnscan.fixed_releases(hits, "17.16.1a", pcfg)
+    assert fixed["CVE-2025-20338"] == ["17.17.1", "17.18.1a"]
+    assert versions.upgrade_target("17.16.1a", fixed)["target"] == "17.18.4"
+
+    # Regression: later-train release 17.18.4 IS still affected by CVE-2025-20338 -> not chosen
+    hits_affected = [
+        make_hit("CVE-2025-20338", [
+            {"version": "17.16.1a", "lessThan": "17.17.1", "status": "affected"},
+            {"version": "17.18.1a", "status": "affected"},
+            {"version": "17.18.4", "status": "affected"},
+        ]),
+        make_hit("CVE-2025-20352", [
+            {"version": "17.16.1a", "lessThan": "17.18.1a", "status": "affected"},
+            {"version": "17.17.1", "status": "affected"},
+        ]),
+        make_hit("CVE-2026-20272", [
+            {"version": "17.16.1a", "lessThan": "17.18.4", "status": "affected"},
+            {"version": "17.17.1", "status": "affected"},
+        ]),
+    ]
+    fixed_bad = vulnscan.fixed_releases(hits_affected, "17.16.1a", pcfg)
+    assert fixed_bad["CVE-2025-20338"] == ["17.17.1"]
+    assert versions.upgrade_target("17.16.1a", fixed_bad)["target"] is None
+
+
+def test_no_single_release_report_explains_why():
+    """When no named release can be proven to clear every CVE, the JSON, Markdown, HTML and
+    workbook all say why instead of leaving the target blank."""
+    import workbook
+    facts = [{"name": "sw-1", "platform": "cisco_ios", "os": "ios_xe", "version": "17.16.1a",
+              "model": "C9300", "kind": "switch", "site": "hq", "internet_facing": False}]
+    findings = [
+        {"type": "cve", "id": "CVE-2025-20338", "title": "In-between fix", "kev": None,
+         "priority": "P4", "score": 30, "links": {"advisory": "https://example.com/a"},
+         "devices": [{"device": "sw-1", "version": "17.16.1a", "priority": "P4", "score": 30,
+                      "feature_off": False, "fixed_releases": ["17.17.1"]}]},
+        {"type": "cve", "id": "CVE-2025-20352", "title": "Later train fix", "kev": None,
+         "priority": "P3", "score": 60, "links": {"advisory": "https://example.com/b"},
+         "devices": [{"device": "sw-1", "version": "17.16.1a", "priority": "P3", "score": 60,
+                      "feature_off": False, "fixed_releases": ["17.18.1a"]}]},
+    ]
+    cache = {
+        "records": {},
+        "openvuln": {"cisco_ios": {
+            "17.17.1": {"os": "iosxe", "advisories": [{"id": "a2", "cves": ["CVE-2025-20352"]}]},
+            "17.18.1a": {"os": "iosxe", "error": "Cisco's Software Checker does not know iosxe version 17.18.1a (INVALID_IOS_VERSION)"},
+        }},
+    }
+    rows = vulnscan.upgrade_plan(findings, facts, PLATFORMS, today=TODAY, cache=cache)
+    (r,) = rows
+    assert r["upgrade_to"] is None and r["clears"] == 0
+    assert "17.17, 17.18" in r["no_target_reason"]
+    assert "17.17.1 is still affected by CVE-2025-20352" in r["no_target_reason"]
+    assert "17.18.1a could not be verified for CVE-2025-20338" in r["no_target_reason"]
+    rep = {"kind": "vuln-scan", "ranking": "priority", "generated": "2026-12-10T10:00:00",
+           "devices": facts, "counts": {"P1": 0, "P2": 0, "P3": 1, "P4": 1},
+           "counts_unique": {"P1": 0, "P2": 0, "P3": 1, "P4": 1},
+           "upgrade_plan": rows, "end_of_security_support": [], "findings": findings,
+           "findings_unique": findings, "unconfirmed": [], "not_affected": [],
+           "not_affected_by_version": [], "hygiene": [], "accepted_risk": [], "exceptions": None, "notes": []}
+    import html as _html
+    md = vulnscan.report.markdown(rep, vulnscan.load_checks())
+    page = vulnscan.report.html_report(rep, vulnscan.load_checks())
+    assert r["no_target_reason"] in md and _html.escape(r["no_target_reason"], quote=True) in page
+    assert "no single release proven to fix them all: see the upgrade plan" in md
+    assert workbook.upgrade_rows(rep)[0]["Upgrade to"] == r["no_target_reason"]
+    # Fallback when _upgrade_headline is called on a row without precomputed no_target_reason
+    fallback = vulnscan.report._upgrade_headline({k: v for k, v in r.items() if k != "no_target_reason"})
+    assert "17.17.1 is not proven to clear CVE-2025-20352" in fallback
+    assert "17.18.1a is not proven to clear CVE-2025-20338" in fallback

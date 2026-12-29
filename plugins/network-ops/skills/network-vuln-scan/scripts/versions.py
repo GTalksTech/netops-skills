@@ -345,11 +345,13 @@ def clears(release, fixed):
     return any(train(f) == train(release) and cmp(release, f) >= 0 for f in fixed or [])
 
 
-def upgrade_target(running, fixed, support=None):
+def upgrade_target(running, fixed, support=None, cleared=None):
     """One release that fixes every CVE that has a fixed release, never older than the running one.
 
     fixed: {CVE: its first fixed release per train ([] or None when the advisory data names none)}.
     support: release -> 'supported', 'past' (no more security fixes) or None (not known).
+    cleared: optional (cve, release) -> bool, evidence for a candidate release on a train that
+    fixed[cve] does not name (never overrides a same-train fixed release).
     The candidates are the fixed releases themselves; the earliest one that clears every CVE wins,
     on a train still receiving security fixes (or the running train, when its end is not known)
     before one not known, before one past its end.
@@ -360,7 +362,13 @@ def upgrade_target(running, fixed, support=None):
     no_fix = sorted(c for c, rs in newer.items() if not rs)
     with_fix = {c: rs for c, rs in newer.items() if rs}
     pool = list(dict.fromkeys(r for rs in with_fix.values() for r in rs))
-    options = first_per_train([r for r in pool if all(clears(r, rs) for rs in with_fix.values())]) \
+
+    def fixes(r, c, rs):
+        if any(train(f) == train(r) for f in rs):
+            return clears(r, rs)
+        return bool(cleared(c, r)) if cleared else False
+
+    options = first_per_train([r for r in pool if all(fixes(r, c, rs) for c, rs in with_fix.items())]) \
         if with_fix else []
     rank = {"supported": 0, None: 1, "past": 2}
 

@@ -5,6 +5,25 @@ What's new in the network-ops plugin, newest first.
 To update, run `/plugin` in Claude Code, open the **Marketplaces** tab, select `netops-skills` and choose **Update
 marketplace**. Then start Claude Code again.
 
+## 0.5.4 (2026-12-29)
+
+**Vuln scan: Check Point Gaia advisories and Jumbo Hotfix takes**
+
+The vulnerability scan now covers Check Point Gaia Security Gateways (`checkpoint_gaia`), matching both major version
+and Jumbo Hotfix take against Check Point's public Security Advisories index with CVE.org as cross-check and fallback.
+
+- **Jumbo Hotfix takes without expert mode:** reads the installed Jumbo Hotfix take from saved clish output
+  (`show installer cpinfo`, fallback `show installer packages installed`), reporting `Take 0` when no Jumbo Hotfix is
+  installed instead of guessing. When `show version all` is absent, falls back to the Management API output for the
+  major version.
+- **Clear coverage gap when the take can't be read:** if neither clish command is saved or allowed, the report opens
+  with a coverage gap naming the read-only Gaia clish `installer` role permission and Management API read-only login.
+- **Advisory index and fixed takes:** reads Check Point's public `getAllActive` index for affected ranges, fixed Jumbo
+  Hotfix takes (`Prior to JHF Take N` / `Below take N`), vendor severity and CVSS. Each advisory's `sk` article is read for its solution (the workaround) and check commands; when the index only says `Details in SK` or gives bare take numbers, the fixed Jumbo Hotfix takes named in the `sk` article are used.
+
+Tested on saved copies of Check Point's advisory index, CVE.org records and the R82 lab VM recording (not yet tested
+against a gateway with an installed Jumbo Hotfix Accumulator).
+
 ## 0.5.3 (2026-12-29)
 
 **Vuln scan: a first FortiGate scan no longer gets your PC refused by Fortinet**

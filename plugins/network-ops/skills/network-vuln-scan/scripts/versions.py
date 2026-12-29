@@ -20,6 +20,11 @@ import re
 TRAIN_PREFIX = re.compile(r"^((?:[A-Za-z]{1,3}/)*[A-Za-z]{1,3})\.(?=\d)")
 PROSE_OLDER = re.compile(r"^(?:version\s+)?(\d+(?:\.\d+)+(?:-\d+[a-z]?)?)\s+and\s+(?:older|earlier|below|lower|prior)"
                          r"(?:\s+versions?)?\.?$", re.I)
+PROSE_CP_LE = re.compile(r"^(R\d+(?:\.\d+)?)\s+(?:with\s+)?(?:Jumbo\s+Hotfix\s+|JHF\s+)?Take\s+(\d+)\s+"
+                         r"(?:or|and)\s+(?:below|lower|older|earlier)\.?$", re.I)
+PROSE_CP_LT = re.compile(r"^(R\d+(?:\.\d+)?)\s+(?:with\s+)?(?:prior\s+to|below|before)\s+"
+                         r"(?:Jumbo\s+Hotfix\s+|JHF\s+)?Take\s+(\d+)\.?$", re.I)
+PROSE_CP_NO_JHF = re.compile(r"^(R\d+(?:\.\d+)?)\s+(?:with\s+)?no\s+(?:Jumbo\s+Hotfix|Jumbo|JHF)\.?$", re.I)
 
 
 def train_prefixes(v):
@@ -34,6 +39,7 @@ def tokens(v):
     v = str(v).strip().lower()
     v = TRAIN_PREFIX.sub("", v)                  # platform prefix: FL.10.10.1000, WC.16.10.0012, KB/WC.16.11.0012
     v = re.sub(r"^(pan-os|fortios|junos|eos)\s+", "", v)
+    v = re.sub(r"^r(?=\d)", "", v)               # Check Point Gaia: R82 Take 126, R82.10 Take 44
     out = []
     v = re.sub(r"(?<=[a-z])\.(?=[a-z])", "", v)    # IOS-XE 3.x: '03.16.04b.S' is Cisco's '3.16.4bS'
     for t in re.findall(r"\d+|[a-z]+", v):
@@ -106,19 +112,36 @@ def status_per_release(version, entry):
 
 
 def train(v):
-    """The release train: the first two numbers. 'FL.10.13.1090' -> (10, 13), '8.10.0.20' -> (8, 10)."""
-    return tuple(x for x in tokens(v) if isinstance(x, int))[:2]
+    """The release train: the first two numbers (before a Check Point Jumbo Hotfix take). 'FL.10.13.1090' -> (10, 13),
+    '8.10.0.20' -> (8, 10), 'R82 Take 126' -> (82,), 'R82.10 Take 44' -> (82, 10)."""
+    t = tokens(v)
+    i = t.index("take") if "take" in t else len(t)     # Check Point: the Jumbo Hotfix take is not the train
+    return tuple(x for x in t[:i] if isinstance(x, int))[:2]
 
 
 def from_prose(entry):
     """A CVE 5 entry whose version is prose ('7.0.1-5035 and older versions', SonicWall's CVE.org
-    records) as a range from the start of the same major version up to that release. The same
-    major only: vendors write one such line per train (Gen6 6.5.4.x, Gen7 7.0.1-x), so an older
-    major is not covered by a newer one's line. Other entries are returned as they are."""
-    m = PROSE_OLDER.match(str(entry.get("version", "")).strip())
-    if not m or entry.get("lessThan") or entry.get("lessThanOrEqual"):
+    records; 'R82.10 with Jumbo Hotfix Take 43 or below', Check Point's CVE.org records) as a range.
+    Other entries are returned as they are."""
+    if entry.get("lessThan") or entry.get("lessThanOrEqual"):
         return entry
-    return {**entry, "version": str(tokens(m.group(1))[0]), "lessThanOrEqual": m.group(1)}
+    raw = str(entry.get("version", "")).strip()
+    m = PROSE_OLDER.match(raw)
+    if m:
+        return {**entry, "version": str(tokens(m.group(1))[0]), "lessThanOrEqual": m.group(1)}
+    m = PROSE_CP_LE.match(raw)
+    if m:
+        rel = "R" + m.group(1)[1:]
+        return {**entry, "version": rel, "lessThanOrEqual": f"{rel} Take {int(m.group(2))}"}
+    m = PROSE_CP_LT.match(raw)
+    if m:
+        rel = "R" + m.group(1)[1:]
+        return {**entry, "version": rel, "lessThan": f"{rel} Take {int(m.group(2))}"}
+    m = PROSE_CP_NO_JHF.match(raw)
+    if m:
+        rel = "R" + m.group(1)[1:]
+        return {**entry, "version": rel, "lessThanOrEqual": f"{rel} Take 0"}
+    return entry
 
 
 def status_in_entry(version, entry):

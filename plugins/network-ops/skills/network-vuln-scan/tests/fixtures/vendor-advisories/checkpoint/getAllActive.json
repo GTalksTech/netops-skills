@@ -1,0 +1,722 @@
+[
+  {
+    "id": 200,
+    "cvss": 9.2,
+    "cpSeverity": "High",
+    "summary": "PHP vulnerability in Apache module (mod_php) may allow a denial of service or arbitrary code execution",
+    "url": "https://support.checkpoint.com/results/sk/sk1000538",
+    "skId": "sk1000538",
+    "published": 1797778585000,
+    "updated": 1797779265000,
+    "enable": true,
+    "attackVector": "AV:N/AC:H/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+    "cveId": "CVE-2026-151113",
+    "products": [
+      {
+        "securityAdvisoryId": 200,
+        "name": "Security Gateway",
+        "version": "R81.20",
+        "affected": "All"
+      },
+      {
+        "securityAdvisoryId": 200,
+        "name": "Security Gateway",
+        "version": "R82",
+        "affected": "All"
+      },
+      {
+        "securityAdvisoryId": 200,
+        "name": "Security Gateway",
+        "version": "R82.10",
+        "affected": "All"
+      },
+      {
+        "securityAdvisoryId": 200,
+        "name": "Security Gateway",
+        "version": "R82.20",
+        "affected": "All"
+      }
+    ]
+  },
+  {
+    "id": 198,
+    "cvss": 3.8,
+    "cpSeverity": "Low",
+    "summary": "Administrator with policy and NAT permissions can bypass Sync network protection on Scalable Platforms",
+    "url": "https://support.checkpoint.com/results/sk/sk1000364",
+    "skId": "sk1000364",
+    "published": 1794490296000,
+    "updated": 1794492162000,
+    "enable": true,
+    "attackVector": "AV:N/AC:L/PR:H/UI:N/S:U/C:L/I:L/A:N",
+    "cveId": "CVE-2026-120490",
+    "products": [
+      {
+        "securityAdvisoryId": 198,
+        "name": "Scalable Platforms",
+        "version": "R81.20",
+        "affected": "Take 173 and below"
+      },
+      {
+        "securityAdvisoryId": 198,
+        "name": "Scalable Platforms",
+        "version": "R82",
+        "affected": "Take 130 and below"
+      }
+    ]
+  },
+  {
+    "id": 195,
+    "cvss": 9.2,
+    "cpSeverity": "Critical",
+    "summary": "PHP vulnerabilities may allow Remote Code Execution through Firewall web interfaces",
+    "url": "https://support.checkpoint.com/results/sk/sk1000302",
+    "skId": "sk1000302",
+    "published": 1794410329000,
+    "updated": 1794410359000,
+    "enable": true,
+    "attackVector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+    "cveId": "CVE-2026-109618",
+    "products": [
+      {
+        "securityAdvisoryId": 195,
+        "name": "Check Point Firewall",
+        "version": "R81.20",
+        "affected": "take 173 and below"
+      },
+      {
+        "securityAdvisoryId": 195,
+        "name": "Check Point Firewall",
+        "version": "R82",
+        "affected": "take 130 and below"
+      },
+      {
+        "securityAdvisoryId": 195,
+        "name": "Check Point Firewall",
+        "version": "R82.10",
+        "affected": "take 50 and below"
+      },
+      {
+        "securityAdvisoryId": 195,
+        "name": "Check Point Firewall",
+        "version": "R82.20",
+        "affected": "take 10 and below"
+      },
+      {
+        "securityAdvisoryId": 195,
+        "name": "Spark Firewall (Locally Managed)",
+        "version": "R81.10.X",
+        "affected": "R81.10.16 and below"
+      },
+      {
+        "securityAdvisoryId": 195,
+        "name": "Spark Firewall (Locally Managed)",
+        "version": "R82.00.X",
+        "affected": "R82.00.10 and below"
+      }
+    ]
+  },
+  {
+    "id": 191,
+    "cvss": 9.8,
+    "cpSeverity": "Critical",
+    "summary": "Improper validation of certificate data during VPN negotiation may allow an unauthenticated remote attacker to execute arbitrary code on the Gateway",
+    "url": "https://support.checkpoint.com/results/sk/sk1000117",
+    "skId": "sk1000117",
+    "published": 1788854365000,
+    "updated": 1792924249000,
+    "enable": true,
+    "attackVector": "AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+    "cveId": "CVE-2026-85102",
+    "products": [
+      {
+        "securityAdvisoryId": 191,
+        "name": "Security Gateway",
+        "version": "R80 (EOS)",
+        "affected": "All"
+      },
+      {
+        "securityAdvisoryId": 191,
+        "name": "Security Gateway",
+        "version": "R80.10 (EOS)",
+        "affected": "All"
+      },
+      {
+        "securityAdvisoryId": 191,
+        "name": "Security Gateway",
+        "version": "R80.20 (EOS)",
+        "affected": "All"
+      },
+      {
+        "securityAdvisoryId": 191,
+        "name": "Security Gateway",
+        "version": "R80.30 (EOS)",
+        "affected": "All"
+      },
+      {
+        "securityAdvisoryId": 191,
+        "name": "Security Gateway",
+        "version": "R80.40 (EOS)",
+        "affected": "All"
+      },
+      {
+        "securityAdvisoryId": 191,
+        "name": "Security Gateway",
+        "version": "R81 (EOS)",
+        "affected": "All"
+      },
+      {
+        "securityAdvisoryId": 191,
+        "name": "Security Gateway",
+        "version": "R81.10 (EOS)",
+        "affected": "All"
+      },
+      {
+        "securityAdvisoryId": 191,
+        "name": "Security Gateway",
+        "version": "R81.10.X",
+        "affected": "17"
+      },
+      {
+        "securityAdvisoryId": 191,
+        "name": "Security Gateway",
+        "version": "R81.20",
+        "affected": "Below take 166"
+      },
+      {
+        "securityAdvisoryId": 191,
+        "name": "Security Gateway",
+        "version": "R82",
+        "affected": "Below take 126"
+      },
+      {
+        "securityAdvisoryId": 191,
+        "name": "Security Gateway",
+        "version": "R82.00.X",
+        "affected": "10"
+      },
+      {
+        "securityAdvisoryId": 191,
+        "name": "Security Gateway",
+        "version": "R82.10",
+        "affected": "Below take 44"
+      }
+    ]
+  },
+  {
+    "id": 194,
+    "cvss": 9.8,
+    "cpSeverity": "Critical",
+    "summary": "Directory traversal and file upload vulnerability allows an unauthenticated attacker to upload and execute arbitrary scripts on Management Server",
+    "url": "https://support.checkpoint.com/results/sk/sk1000171",
+    "skId": "sk1000171",
+    "published": 1790065948000,
+    "updated": 1790082023000,
+    "enable": true,
+    "attackVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+    "cveId": "CVE-2026-93616",
+    "products": [
+      {
+        "securityAdvisoryId": 194,
+        "name": "Security Management Server",
+        "version": "R80 (EOS)",
+        "affected": "All"
+      },
+      {
+        "securityAdvisoryId": 194,
+        "name": "Security Management Server",
+        "version": "R80.10 (EOS)",
+        "affected": "All"
+      },
+      {
+        "securityAdvisoryId": 194,
+        "name": "Security Management Server",
+        "version": "R80.20 (EOS)",
+        "affected": "All"
+      },
+      {
+        "securityAdvisoryId": 194,
+        "name": "Security Management Server",
+        "version": "R80.30 (EOS)",
+        "affected": "All"
+      },
+      {
+        "securityAdvisoryId": 194,
+        "name": "Security Management Server",
+        "version": "R80.40 (EOS)",
+        "affected": "All"
+      },
+      {
+        "securityAdvisoryId": 194,
+        "name": "Security Management Server",
+        "version": "R81 (EOS)",
+        "affected": "All"
+      },
+      {
+        "securityAdvisoryId": 194,
+        "name": "Security Management Server",
+        "version": "R81.10 (EOS)",
+        "affected": "Take 190 or lower"
+      },
+      {
+        "securityAdvisoryId": 194,
+        "name": "Security Management Server",
+        "version": "R81.20",
+        "affected": "Take 166 or lower"
+      },
+      {
+        "securityAdvisoryId": 194,
+        "name": "Security Management Server",
+        "version": "R82",
+        "affected": "Take 126 or lower"
+      },
+      {
+        "securityAdvisoryId": 194,
+        "name": "Security Management Server",
+        "version": "R82.10",
+        "affected": "Take 44 or lower"
+      },
+      {
+        "securityAdvisoryId": 194,
+        "name": "Security Management Server",
+        "version": "R82.20",
+        "affected": "No Jumbo"
+      }
+    ]
+  },
+  {
+    "id": 192,
+    "cvss": 9.8,
+    "cpSeverity": "Critical",
+    "summary": "A heap overflow in the VPN certificate ASN.1 decoding may allow a remote attacker to remotely execute arbitrary code on the management and Gateway.",
+    "url": "https://support.checkpoint.com/results/sk/sk1000118",
+    "skId": "sk1000118",
+    "published": 1788854773000,
+    "updated": 1788958983000,
+    "enable": true,
+    "attackVector": "AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+    "cveId": "CVE-2026-85103",
+    "products": [
+      {
+        "securityAdvisoryId": 192,
+        "name": "Security Gateway",
+        "version": "R81 (EOS)",
+        "affected": "All"
+      },
+      {
+        "securityAdvisoryId": 192,
+        "name": "Security Gateway",
+        "version": "R81.10 (EOS)",
+        "affected": "All"
+      },
+      {
+        "securityAdvisoryId": 192,
+        "name": "Security Gateway",
+        "version": "R81.20",
+        "affected": "166"
+      },
+      {
+        "securityAdvisoryId": 192,
+        "name": "Security Gateway",
+        "version": "R82",
+        "affected": "126"
+      },
+      {
+        "securityAdvisoryId": 192,
+        "name": "Security Gateway",
+        "version": "R82.10",
+        "affected": "44"
+      },
+      {
+        "securityAdvisoryId": 192,
+        "name": "Security Management Server",
+        "version": "R81 (EOS)",
+        "affected": "All"
+      },
+      {
+        "securityAdvisoryId": 192,
+        "name": "Security Management Server",
+        "version": "R81.10 (EOS)",
+        "affected": "All"
+      },
+      {
+        "securityAdvisoryId": 192,
+        "name": "Security Management Server",
+        "version": "R81.20",
+        "affected": "166"
+      },
+      {
+        "securityAdvisoryId": 192,
+        "name": "Security Management Server",
+        "version": "R82",
+        "affected": "126"
+      },
+      {
+        "securityAdvisoryId": 192,
+        "name": "Security Management Server",
+        "version": "R82.10",
+        "affected": "44"
+      },
+      {
+        "securityAdvisoryId": 192,
+        "name": "Spark Firewall (Centrally Managed)",
+        "version": "R81.10.X",
+        "affected": "17"
+      },
+      {
+        "securityAdvisoryId": 192,
+        "name": "Spark Firewall (Centrally Managed)",
+        "version": "R82.00.X",
+        "affected": "10"
+      },
+      {
+        "securityAdvisoryId": 192,
+        "name": "Spark Firewall (Locally Managed)",
+        "version": "R81.10.X",
+        "affected": "17"
+      },
+      {
+        "securityAdvisoryId": 192,
+        "name": "Spark Firewall (Locally Managed)",
+        "version": "R82.00.X",
+        "affected": "10"
+      }
+    ]
+  },
+  {
+    "id": 185,
+    "cvss": 9.3,
+    "cpSeverity": "Critical",
+    "summary": "User Authentication Bypass in VPN Remote Access and Mobile Access",
+    "url": "https://support.checkpoint.com/results/sk/sk185033",
+    "skId": "sk185033",
+    "published": 1780905683000,
+    "updated": 1780983945000,
+    "enable": true,
+    "attackVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:L/SC:N/SI:N/SA:N",
+    "cveId": "CVE-2026-50751",
+    "products": [
+      {
+        "securityAdvisoryId": 185,
+        "name": "Security Gateways",
+        "version": "R80.40 (EOS)",
+        "affected": "All"
+      },
+      {
+        "securityAdvisoryId": 185,
+        "name": "Security Gateways",
+        "version": "R81 (EOS)",
+        "affected": "All"
+      },
+      {
+        "securityAdvisoryId": 185,
+        "name": "Security Gateways",
+        "version": "R81.10 (EOS)",
+        "affected": "All"
+      },
+      {
+        "securityAdvisoryId": 185,
+        "name": "Security Gateways",
+        "version": "R81.20",
+        "affected": "Take 141 or below"
+      },
+      {
+        "securityAdvisoryId": 185,
+        "name": "Security Gateways",
+        "version": "R82",
+        "affected": "Take 103 or below"
+      },
+      {
+        "securityAdvisoryId": 185,
+        "name": "Security Gateways",
+        "version": "R82.10",
+        "affected": "Take 19 or below"
+      }
+    ]
+  },
+  {
+    "id": 184,
+    "cvss": 4.1,
+    "cpSeverity": "Medium",
+    "summary": "Authenticated Administrator Role-Based Access Control Bypass in Compliance",
+    "url": "https://support.checkpoint.com/results/sk/sk184992",
+    "skId": "sk184992",
+    "published": 1779805276000,
+    "updated": 1779805418000,
+    "enable": true,
+    "attackVector": "CVSS:3.1/AV:N/AC:H/PR:H/UI:N/S:U/C:L/I:L/A:L",
+    "cveId": "CVE-2026-48136",
+    "products": [
+      {
+        "securityAdvisoryId": 184,
+        "name": "Security Gateways",
+        "version": "Other",
+        "affected": "All releases from R81.10 and below"
+      },
+      {
+        "securityAdvisoryId": 184,
+        "name": "Security Gateways",
+        "version": "R81.20",
+        "affected": "Prior to JHF Take 141"
+      },
+      {
+        "securityAdvisoryId": 184,
+        "name": "Security Gateways",
+        "version": "R82",
+        "affected": "Prior to JHF Take 103"
+      },
+      {
+        "securityAdvisoryId": 184,
+        "name": "Security Gateways",
+        "version": "R82.10",
+        "affected": "Prior to JHF Take 19"
+      }
+    ]
+  },
+  {
+    "id": 169,
+    "cvss": 3.5,
+    "cpSeverity": "Low",
+    "summary": "Self-XSS vulnerability in Mobile Access Native Applications 'favorites' dialog",
+    "url": "",
+    "skId": "sk183054",
+    "published": 1745916273000,
+    "updated": 1745916281000,
+    "enable": true,
+    "attackVector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:R/S:U/C:N/I:L/A:N\u00a0",
+    "cveId": "CVE-2024-52887",
+    "products": [
+      {
+        "securityAdvisoryId": 169,
+        "name": "Mobile Access / SSL VPN",
+        "version": "R81.10",
+        "affected": "Prior to JHF Take 173"
+      },
+      {
+        "securityAdvisoryId": 169,
+        "name": "Mobile Access / SSL VPN",
+        "version": "R81.20",
+        "affected": "Prior to JHF Take 99"
+      },
+      {
+        "securityAdvisoryId": 169,
+        "name": "Mobile Access / SSL VPN",
+        "version": "R82",
+        "affected": "Prior to JHF Take 14"
+      }
+    ]
+  },
+  {
+    "id": 146,
+    "cvss": 8.9,
+    "cpSeverity": "Low",
+    "summary": "NVIDIA ConnectX Firmware Insufficient Privileges Vulnerability Leading to DoS and Data Tampering",
+    "url": "",
+    "skId": "sk182839",
+    "published": 1732485600000,
+    "updated": 1733954400000,
+    "enable": true,
+    "attackVector": "CVSS:3.1/AV:A/AC:L/PR:L/UI:N/S:C/C:L/I:H/A:H",
+    "cveId": "CVE-2024-0105",
+    "products": [
+      {
+        "securityAdvisoryId": 146,
+        "name": "CloudGuard Network for Azure",
+        "version": "R81.10",
+        "affected": "Details in SK"
+      },
+      {
+        "securityAdvisoryId": 146,
+        "name": "CloudGuard Network for Azure",
+        "version": "R81.20",
+        "affected": "Details in SK"
+      },
+      {
+        "securityAdvisoryId": 146,
+        "name": "CloudGuard Network for Azure",
+        "version": "R82",
+        "affected": "Details in SK"
+      },
+      {
+        "securityAdvisoryId": 146,
+        "name": "Quantum Appliances",
+        "version": "R81.10",
+        "affected": "Details in SK"
+      },
+      {
+        "securityAdvisoryId": 146,
+        "name": "Quantum Appliances",
+        "version": "R81.20",
+        "affected": "Details in SK"
+      },
+      {
+        "securityAdvisoryId": 146,
+        "name": "Quantum Appliances",
+        "version": "R82",
+        "affected": "Details in SK"
+      },
+      {
+        "securityAdvisoryId": 146,
+        "name": "Quantum Maestro",
+        "version": "R81.10",
+        "affected": "Details in SK"
+      },
+      {
+        "securityAdvisoryId": 146,
+        "name": "Quantum Maestro",
+        "version": "R81.20",
+        "affected": "Details in SK"
+      },
+      {
+        "securityAdvisoryId": 146,
+        "name": "Quantum Maestro",
+        "version": "R82",
+        "affected": "Details in SK"
+      },
+      {
+        "securityAdvisoryId": 146,
+        "name": "Quantum Security Gateways",
+        "version": "R81.10",
+        "affected": "Details in SK"
+      },
+      {
+        "securityAdvisoryId": 146,
+        "name": "Quantum Security Gateways",
+        "version": "R81.20",
+        "affected": "Details in SK"
+      },
+      {
+        "securityAdvisoryId": 146,
+        "name": "Quantum Security Gateways",
+        "version": "R82",
+        "affected": "Details in SK"
+      }
+    ]
+  },
+  {
+    "id": 148,
+    "cvss": 8.6,
+    "cpSeverity": "Information",
+    "summary": "File descriptor leak in runc allows container escape and host filesystem access",
+    "url": "",
+    "skId": "sk182145",
+    "published": 1711404000000,
+    "updated": 1731189600000,
+    "enable": true,
+    "attackVector": "CVSS:3.1/AV:L/AC:L/PR:N/UI:R/S:C/C:H/I:H/A:H",
+    "cveId": "CVE-2024-21626",
+    "products": [
+      {
+        "securityAdvisoryId": 148,
+        "name": "Quantum Security Gateways",
+        "version": "R81.10",
+        "affected": "None"
+      },
+      {
+        "securityAdvisoryId": 148,
+        "name": "Quantum Security Gateways",
+        "version": "R81.20",
+        "affected": "None"
+      },
+      {
+        "securityAdvisoryId": 148,
+        "name": "Quantum Security Gateways",
+        "version": "R82",
+        "affected": "None"
+      },
+      {
+        "securityAdvisoryId": 148,
+        "name": "Quantum Security Management",
+        "version": "R81.10",
+        "affected": "None"
+      },
+      {
+        "securityAdvisoryId": 148,
+        "name": "Quantum Security Management",
+        "version": "R81.20",
+        "affected": "None"
+      },
+      {
+        "securityAdvisoryId": 148,
+        "name": "Quantum Security Management",
+        "version": "R82",
+        "affected": "None"
+      }
+    ]
+  },
+  {
+    "id": 31,
+    "cvss": 8.6,
+    "cpSeverity": "High",
+    "summary": "Remote Access VPN enables attackers to read sensitive data on Security Gateways.",
+    "url": "https://support.checkpoint.com/results/sk/sk182336",
+    "skId": "sk182336",
+    "published": 1716843600000,
+    "updated": 1719262800000,
+    "enable": true,
+    "attackVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:N/A:N",
+    "cveId": "CVE-2024-24919",
+    "products": [
+      {
+        "securityAdvisoryId": 31,
+        "name": "CloudGuard Network",
+        "version": "R81.10",
+        "affected": "Prior to JHF Take 150"
+      },
+      {
+        "securityAdvisoryId": 31,
+        "name": "CloudGuard Network",
+        "version": "R81.20",
+        "affected": "Prior to JHF Take 65"
+      },
+      {
+        "securityAdvisoryId": 31,
+        "name": "Quantum Maestro",
+        "version": "R81.10",
+        "affected": "Prior to JHF Take 150"
+      },
+      {
+        "securityAdvisoryId": 31,
+        "name": "Quantum Maestro",
+        "version": "R81.20",
+        "affected": "Prior to JHF Take 65"
+      },
+      {
+        "securityAdvisoryId": 31,
+        "name": "Quantum Scalable Chassis",
+        "version": "R81.10",
+        "affected": "Prior to JHF Take 150"
+      },
+      {
+        "securityAdvisoryId": 31,
+        "name": "Quantum Scalable Chassis",
+        "version": "R81.20",
+        "affected": "Prior to JHF Take 65"
+      },
+      {
+        "securityAdvisoryId": 31,
+        "name": "Quantum Security Gateways",
+        "version": "R81.10",
+        "affected": "Prior to JHF Take 150"
+      },
+      {
+        "securityAdvisoryId": 31,
+        "name": "Quantum Security Gateways",
+        "version": "R81.20",
+        "affected": "Prior to JHF Take 65"
+      },
+      {
+        "securityAdvisoryId": 31,
+        "name": "Quantum Spark Appliances",
+        "version": "R80.20.x",
+        "affected": "Prior to Build 992002903"
+      },
+      {
+        "securityAdvisoryId": 31,
+        "name": "Quantum Spark Appliances",
+        "version": "R81.10.x",
+        "affected": "Details in SK"
+      }
+    ]
+  }
+]

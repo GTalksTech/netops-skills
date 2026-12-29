@@ -142,9 +142,63 @@ def _version(out, folder, vcfg):
             out["model_evidence"] = f"{mf.name}: {_line_at(mtxt, mm.start())}" if mm else None
             if not mm:
                 out["notes"].append(f"model not found in {mf.name}")
+    if not out["version"] and vcfg.get("fallback_file") and vcfg.get("fallback_regex"):
+        ff = folder / vcfg["fallback_file"]
+        if ff.exists():
+            ftxt = ff.read_text(encoding="utf-8", errors="replace")
+            fm = re.search(vcfg["fallback_regex"], ftxt, re.M)
+            if fm:
+                g = next(i for i, x in enumerate(fm.groups(), 1) if x)
+                out["version"] = fm.group(g)
+                out["version_evidence"] = f"{ff.name}: {_line_at(ftxt, fm.start(g))}"
+    if out["version"] and vcfg.get("jumbo_files"):
+        _jumbo_take(out, folder, vcfg["jumbo_files"])
     if not out["version"]:
         out["notes"].append(f"software version not found in {vf.name}: nothing can be matched by version "
                             "(CVEs, end of support)")
+
+
+_JUMBO_ERR = re.compile(r"CLINFR|Permission denied|command not found", re.I)
+_JUMBO_CPINFO = re.compile(r"^[^\n]*(?<![A-Za-z])JUMBO(?![A-Za-z])[^\n]*\bTake:\s*(\d+)\b[^\n]*", re.I | re.M)
+_JUMBO_PKG = re.compile(r"^[^\n]*(?<![A-Za-z])JUMBO(?![A-Za-z])[^\n]*(?:_T|Take[\s_:]*)(\d+)(?!\d)[^\n]*", re.I | re.M)
+_JUMBO_NOT_INSTALLED = re.compile(r"\b(?:Available|Downloaded|Uninstalled|Installing)\b", re.I)
+
+
+def _jumbo_take(out, folder, files):
+    """Check Point Gaia Jumbo Hotfix Accumulator take from saved clish output (show-installer-cpinfo.txt,
+    show-installer-packages-installed.txt). Autoupdate bundles under [CPUpdates] are ignored. When a valid
+    output lists no Jumbo Hotfix, the take is 0; when neither file is present or readable, the major version
+    stays as-is and a note records the missing take so the scan reports a coverage gap."""
+    found, confirmed_zero = [], None
+    for fname in files:
+        p = folder / fname
+        if not p.exists():
+            continue
+        txt = p.read_text(encoding="utf-8", errors="replace")
+        if not txt.strip() or _JUMBO_ERR.search(txt):
+            continue
+        rx = _JUMBO_CPINFO if "cpinfo" in fname else _JUMBO_PKG
+        for m in rx.finditer(txt):
+            line = m.group(0).strip()
+            if "cpinfo" not in fname and _JUMBO_NOT_INSTALLED.search(line):
+                continue
+            found.append((int(m.group(1)), fname, line))
+        if confirmed_zero is None:
+            if "cpinfo" in fname and any(tok in txt for tok in ("[CPUpdates]", "Check Point CPinfo", "[FW1]")):
+                confirmed_zero = fname
+            elif "cpinfo" not in fname and (re.search(r"no packages to display|\bInstalled\b", txt, re.I)):
+                confirmed_zero = fname
+    if found:
+        take, fname, line = max(found, key=lambda x: x[0])
+        out["version"] += f" Take {take}"
+        out["version_evidence"] += f"; {fname}: {line}"
+    elif confirmed_zero:
+        out["version"] += " Take 0"
+        out["version_evidence"] += f"; {confirmed_zero}: no Jumbo Hotfix installed (Take 0)"
+    else:
+        out["notes"].append("Jumbo Hotfix take not found (neither show-installer-cpinfo.txt nor "
+                            "show-installer-packages-installed.txt could be read): CVEs fixed in a Jumbo Hotfix "
+                            "take cannot be ruled out by take")
 
 
 def _suffix(out, txt, scfg):

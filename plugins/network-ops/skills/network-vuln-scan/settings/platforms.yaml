@@ -27,6 +27,7 @@
 #                page; the page also gives the condition and workaround text, which the CSAF
 #                does not carry), hpe_aruba_csaf (csaf.arubanetworking.hpe.com, found through index.txt) or
 #                sonicwall_psirt (psirtapi.global.sonicwall.com advisory list and detail JSON) or
+#                checkpoint_advisories (Check Point's public Security Advisories index JSON) or
 #                cisco_csaf (each Cisco advisory's CSAF from sec.cloudapps.cisco.com: the releases
 #                it lists, or for IOS XR and ISE, whose CSAF names the product only, Cisco's text
 #                with CVE.org's versions). Without it, CVE.org only. scripts/advisories.py.
@@ -423,6 +424,35 @@ sonicwall_sonicos:
   end_of_support: {vendor_page: 'https://www.sonicwall.com/support/product-lifecycle-tables'}
   advisory_source: sonicwall_psirt
   advisory_ref: 'psirt\.global\.sonicwall\.com/vuln-detail/SNWLID-'
+  checks: none
+
+checkpoint_gaia:
+  label: Check Point Gaia
+  # Security Gateway running Gaia OS (R81.20, R82, R82.10, R82.20). Matching uses Check Point's
+  # public Security Advisories index first, with CVE.org as cross-check and fallback. Version
+  # comes from show-version-all.txt (fallback: Management API output) and the Jumbo Hotfix take
+  # from show-installer-cpinfo.txt or show-installer-packages-installed.txt (never expert mode).
+  cpe: ['checkpoint:gaia_os', 'checkpoint:gaia']
+  cna_product: '^(?:Quantum\s+)?Security Gateways?$|^Check Point Firewall$|^CloudGuard Network(?:\s+for\s+\w+)?$|^Quantum\s+(?:Maestro|Scalable Chassis|Appliances)$|^Scalable Platforms$|^Mobile Access(?:\s*/\s*SSL VPN)?$|^Gaia(?:\s+OS)?$'
+  nvd_keyword: 'Check Point Quantum Security Gateway'
+  kev: 'Check Point:'
+  features:
+    ike:
+      match: 'site-to-site vpn|\bike(v2)?\b|ipsec|vpn negotiation'
+      check: ['show vpn tunnels', 'show configuration']
+      turn_off: 'Restrict IPsec / IKE VPN negotiation to trusted peers in SmartConsole and disable unused VPN communities.'
+    sslvpn:
+      match: 'remote access vpn|mobile access|\bssl vpn\b'
+      check: ['show configuration']
+      turn_off: 'Disable unused Remote Access / Mobile Access blades and portals in SmartConsole.'
+    mgmt_web:
+      match: 'gaia portal|web[- ]?(?:ui|interface|portal)|captive portal|usercheck'
+      check: ['show configuration | grep web']
+      turn_off: 'Restrict Gaia Portal and firewall web portals to trusted management networks.'
+  psirt: https://support.checkpoint.com/security-advisories
+  end_of_support: {vendor_page: 'https://www.checkpoint.com/support-services/support-life-cycle-policy/'}
+  advisory_source: checkpoint_advisories
+  advisory_ref: 'support\.checkpoint\.com/results/sk/sk\d+'
   checks: none
 
 huawei_vrp:

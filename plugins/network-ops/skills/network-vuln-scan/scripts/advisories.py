@@ -1403,9 +1403,36 @@ def psirt_key(creds):
         return None, str(e)
 
 
+def _candidate_releases(version, advs):
+    """Candidate fixed releases to verify with openVuln when no single release clears every
+    advisory of version under the same-train rule: the latest named first_fixed release on each
+    train (newer than version). Only releases Cisco's advisories name are returned."""
+    fixed = {}
+    for i, a in enumerate(advs or []):
+        rs = [r for r in (a.get("first_fixed") or []) if versions.cmp(r, version) > 0]
+        if rs:
+            fixed[str(i)] = versions.first_per_train(rs)
+    if not fixed or versions.upgrade_target(version, fixed)["target"] is not None:
+        return []
+    by_train = {}
+    for rs in fixed.values():
+        for r in rs:
+            t = versions.train(r)
+            if t not in by_train or versions.cmp(r, by_train[t]) > 0:
+                by_train[t] = r
+    return [by_train[t] for t in sorted(by_train)]
+
+
+def _already_fetched(by_ver, os_, version):
+    want = openvuln_version(os_, version)
+    return any(got.get("os") == os_ and openvuln_version(os_, k) == want for k, got in by_ver.items())
+
+
 def _openvuln_fetch(platforms, versions_in_use, creds, log):
-    """Cisco's answer for every Cisco software version in use: ({platform: {version: {os,
-    advisories} or {os, error}}}, status). status: {status: used | no key | failed, why}."""
+    """Cisco's answer for every Cisco software version in use, plus any candidate fixed releases
+    needed to verify cross-train upgrade targets: ({platform: {version: {os, advisories} or
+    {os, error}}}, status). Candidate entries carry candidate: True. status: {status: used |
+    no key | failed, why}."""
     if not any(asks_openvuln(c) for c in platforms.values()):     # no Cisco gear the Software Checker covers
         return {}, None
     cisco = {p: vs for p, vs in (versions_in_use or {}).items() if asks_openvuln(platforms.get(p)) and vs}
@@ -1431,9 +1458,33 @@ def _openvuln_fetch(platforms, versions_in_use, creds, log):
                 out.setdefault(p, {})[v] = {"os": os_, "error": str(e)}
             except (OSError, RuntimeError) as e:
                 failed.append(f"{os_} {v}: {type(e).__name__}: {e}"[:200])
-    log(f"Cisco openVuln: {sum(len(v) for v in out.values())} version(s) checked"
+    # When a running version's fixes sit on disjoint trains so no same-train release clears them
+    # all, check each named candidate release with openVuln so the offline scan has proof.
+    checked_candidates = 0
+    for p, by_ver in sorted(out.items()):
+        cands = []
+        for v, got in sorted(by_ver.items()):
+            if "advisories" in got:
+                cands += _candidate_releases(v, got["advisories"])
+        for r in dict.fromkeys(cands):
+            os_ = openvuln_os(platforms[p], r)
+            if not os_ or _already_fetched(by_ver, os_, r):
+                continue
+            try:
+                by_ver[r] = {"os": os_, "advisories": ov.version(os_, r), "candidate": True}
+                checked_candidates += 1
+            except ValueError as e:
+                by_ver[r] = {"os": os_, "error": str(e), "candidate": True}
+                checked_candidates += 1
+            except (OSError, RuntimeError) as e:
+                err = f"{type(e).__name__}: {e}"[:200]
+                by_ver[r] = {"os": os_, "error": err, "candidate": True}
+                failed.append(f"{os_} {r}: {err}")
+    running = sum(1 for by_ver in out.values() for got in by_ver.values() if not got.get("candidate"))
+    log(f"Cisco openVuln: {running} version(s) checked"
+        + (f", {checked_candidates} candidate fix release(s)" if checked_candidates else "")
         + (f", {len(failed)} failed (first: {failed[0]})" if failed else ""))
-    return out, {"status": "used" if out else "failed", "why": failed[0] if failed else None}
+    return out, {"status": "used" if running else "failed", "why": failed[0] if failed else None}
 
 
 def _vendor(source, cid, rec, pcfg, ctx):
@@ -1556,7 +1607,8 @@ def fetch(platforms, used, out_dir, only=None, max_age_days=30, log=print, versi
     openvuln, psirt = _openvuln_fetch({p: platforms[p] for p in used}, versions_in_use, creds, log)
     if not only:
         for p, by_ver in openvuln.items():
-            extra = {c for got in by_ver.values() for a in got.get("advisories", []) for c in a["cves"]}
+            extra = {c for got in by_ver.values() if not got.get("candidate")
+                     for a in got.get("advisories", []) for c in a["cves"]}
             plat_ids[p] = sorted(set(plat_ids[p]) | extra)
 
     wanted = sorted({c for ids in plat_ids.values() for c in ids})
@@ -1675,10 +1727,20 @@ def cpe_part(cpe):
     return (m.group(1), m.group(2)) if m else ("o", cpe)
 
 
+def openvuln_entry(platform, version, cache):
+    """The cached openVuln entry ({os, advisories} or {os, error}) for one platform and version
+    (exact key, else versions.same), or None when the cache has none."""
+    by_ver = ((cache or {}).get("openvuln") or {}).get(platform) or {}
+    got = by_ver.get(version)
+    if got is None and version:
+        got = next((v for k, v in by_ver.items() if versions.same(k, version)), None)
+    return got
+
+
 def openvuln_answer(device, cache):
     """Cisco's openVuln answer for this device's version as {CVE: advisory}, or None when the cache
     has none for it (no PSIRT key, not a Cisco platform, or Cisco does not know the version)."""
-    got = ((cache.get("openvuln") or {}).get(device.get("platform")) or {}).get(device.get("version"))
+    got = openvuln_entry(device.get("platform"), device.get("version"), cache)
     if not got or "advisories" not in got:
         return None
     out = {}

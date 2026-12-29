@@ -433,3 +433,124 @@ def test_a_record_cached_before_the_advisory_text_was_kept_is_fetched_once_more(
     assert recs["CVE-2023-20198"]["advisory"]["condition"]["text"]      # young, but it had no vendor text
     assert recs["CVE-2017-6742"] == asked                               # already asked for it: kept
     assert not any(u.endswith("CVE-2017-6742") for u in net.seen)
+
+
+# ---------- issue #80: openVuln candidate-release verification for in-between train fixes ----------
+def _ov_adv(aid, cves, first_fixed):
+    return {"advisoryId": aid, "advisoryTitle": aid, "cves": list(cves), "cvssBaseScore": "7.5",
+            "sir": "High", "firstFixed": list(first_fixed), "firstPublished": "2025-09-01T00:00:00",
+            "publicationUrl": f"https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/{aid}"}
+
+
+def _mock_openvuln(monkeypatch, responses):
+    """Patch http_get, _post_form and time.sleep for an offline _openvuln_fetch test.
+    responses: {'iosxe 17.16.1a': {'advisories': [...]} | None}. Returns (asked_versions, sleeps)."""
+    asked, sleeps = [], []
+
+    def fake_get(url, headers=None, tries=4):
+        assert url.startswith(advisories.OPENVULN_API), url
+        os_, q = url[len(advisories.OPENVULN_API) + len("OSType/"):].split("?", 1)
+        ver = dict(p.split("=", 1) for p in q.split("&"))["version"]
+        key = f"{os_} {ver}"
+        asked.append(key)
+        body = responses.get(key)
+        return json.dumps(body).encode() if body is not None else None
+
+    monkeypatch.setattr(advisories, "http_get", fake_get)
+    monkeypatch.setattr(advisories, "_post_form", lambda url, fields: {"access_token": "tok"})
+    monkeypatch.setattr(advisories.time, "sleep", sleeps.append)
+    return asked, sleeps
+
+
+def test_openvuln_in_between_train_fetches_candidates_and_picks_17_18_4(monkeypatch, no_store):
+    """Issue #80: IOS XE 17.16.1a with fixes on 17.17.1, 17.18.1a and 17.18.4. fetch() checks the
+    named candidate releases with openVuln (respecting OPENVULN_PAUSE) and stores the answers in
+    the cache; the offline scan proves 17.18.4 clears all three CVEs."""
+    with_key(monkeypatch)
+    adv_20338 = _ov_adv("cisco-sa-20338", ["CVE-2025-20338"], ["17.17.1"])
+    adv_20352 = _ov_adv("cisco-sa-20352", ["CVE-2025-20352"], ["17.18.1a"])
+    adv_20272 = _ov_adv("cisco-sa-20272", ["CVE-2026-20272"], ["17.18.4"])
+    asked, sleeps = _mock_openvuln(monkeypatch, {
+        "iosxe 17.16.1a": {"advisories": [adv_20338, adv_20352, adv_20272]},
+        "iosxe 17.17.1": {"advisories": [adv_20352, adv_20272]},
+        "iosxe 17.18.4": {"advisories": []},
+    })
+    platforms = vulnscan.load_platforms()
+    ov, status = advisories._openvuln_fetch({"cisco_ios": platforms["cisco_ios"]},
+                                            {"cisco_ios": ["17.16.1a"]}, credentials.Credentials(), lambda *a: None)
+    assert status == {"status": "used", "why": None}
+    # running version first, then only the named candidate releases (latest per train), rate-limited
+    assert asked == ["iosxe 17.16.1a", "iosxe 17.17.1", "iosxe 17.18.4"]
+    assert sleeps == [advisories.OPENVULN_PAUSE, advisories.OPENVULN_PAUSE]
+    assert ov["cisco_ios"]["17.17.1"]["candidate"] is True and ov["cisco_ios"]["17.18.4"]["candidate"] is True
+
+    # Offline scan from cache
+    cache = {"platform_cves": {"cisco_ios": []}, "records": {}, "openvuln": ov}
+    dev = {"name": "core-1", "platform": "cisco_ios", "os": "ios_xe", "version": "17.16.1a",
+           "model": "C9300", "kind": "switch", "site": "hq", "internet_facing": False}
+    hits, _ = advisories.match(dev, platforms["cisco_ios"], cache)
+    fixed = vulnscan.fixed_releases(hits, "17.16.1a", platforms["cisco_ios"], cache, "cisco_ios")
+    assert fixed == {"CVE-2025-20338": ["17.17.1", "17.18.4"],
+                     "CVE-2025-20352": ["17.18.1a"],
+                     "CVE-2026-20272": ["17.18.4"]}
+    findings = [{"type": "cve", "id": h["cve"], "title": h["cve"], "kev": None, "priority": "P3", "score": 50,
+                 "links": {"advisory": (h["record"].get("refs") or [None])[0]},
+                 "devices": [{"device": "core-1", "version": "17.16.1a", "priority": "P3", "score": 50,
+                              "feature_off": False, "fixed_releases": fixed[h["cve"]]}]} for h in hits]
+    (plan_row,) = vulnscan.upgrade_plan(findings, [dev], platforms, today=dt.date(2026, 12, 10), cache=cache)
+    assert plan_row["upgrade_to"] == "17.18.4" and plan_row["clears"] == 3
+    assert plan_row["no_target_reason"] is None and plan_row["no_fixed_release"] == []
+    assert plan_row["fixed_per_cve"] == fixed
+
+
+def test_openvuln_later_train_still_affected_is_not_chosen_and_unnamed_release_ignored(monkeypatch, no_store):
+    """Regression: when a later-train candidate is still affected by an earlier-train CVE, it must
+    not be chosen; an empty openVuln answer for an unnamed release (17.18.5) is never used; and the
+    report explains why no single release clears every CVE."""
+    with_key(monkeypatch)
+    adv_20338 = _ov_adv("cisco-sa-20338", ["CVE-2025-20338"], ["17.17.1"])
+    adv_20352 = _ov_adv("cisco-sa-20352", ["CVE-2025-20352"], ["17.18.1a"])
+    _mock_openvuln(monkeypatch, {
+        "iosxe 17.16.1a": {"advisories": [adv_20338, adv_20352]},
+        "iosxe 17.17.1": {"advisories": [adv_20352]},
+        "iosxe 17.18.1a": {"advisories": [adv_20338]},        # later train still affected!
+    })
+    platforms = vulnscan.load_platforms()
+    ov, _ = advisories._openvuln_fetch({"cisco_ios": platforms["cisco_ios"]},
+                                       {"cisco_ios": ["17.16.1a"]}, credentials.Credentials(), lambda *a: None)
+    # Even if an unnamed release 17.18.5 returned 0 advisories in the cache, it is never chosen
+    ov["cisco_ios"]["17.18.5"] = {"os": "iosxe", "advisories": [], "candidate": True}
+    cache = {"platform_cves": {"cisco_ios": []}, "records": {}, "openvuln": ov}
+    dev = {"name": "core-1", "platform": "cisco_ios", "os": "ios_xe", "version": "17.16.1a",
+           "model": "C9300", "kind": "switch", "site": "hq", "internet_facing": False}
+    hits, _ = advisories.match(dev, platforms["cisco_ios"], cache)
+    fixed = vulnscan.fixed_releases(hits, "17.16.1a", platforms["cisco_ios"], cache, "cisco_ios")
+    assert fixed == {"CVE-2025-20338": ["17.17.1"], "CVE-2025-20352": ["17.18.1a"]}
+    findings = [{"type": "cve", "id": h["cve"], "title": h["cve"], "kev": None, "priority": "P3", "score": 50,
+                 "links": {}, "devices": [{"device": "core-1", "version": "17.16.1a", "priority": "P3", "score": 50,
+                                           "feature_off": False, "fixed_releases": fixed[h["cve"]]}]} for h in hits]
+    (plan_row,) = vulnscan.upgrade_plan(findings, [dev], platforms, today=dt.date(2026, 12, 10), cache=cache)
+    assert plan_row["upgrade_to"] is None and plan_row["clears"] == 0
+    assert "17.17.1 is still affected by CVE-2025-20352" in plan_row["no_target_reason"]
+    assert "17.18.1a is still affected by CVE-2025-20338" in plan_row["no_target_reason"]
+    headline = vulnscan.report._upgrade_headline(plan_row)
+    assert "17.18.1a is still affected by CVE-2025-20338" in headline
+
+
+def test_csaf_affected_blocks_empty_openvuln_candidate():
+    """If openVuln omits a CVE for a cross-train candidate but the CVE's own CSAF lists that
+    candidate as affected, the candidate must not be counted as clearing the CVE."""
+    pcfg = vulnscan.load_platforms()["cisco_ios"]
+    hits = [
+        {"cve": "CVE-2025-20338", "first_fixed": ["17.17.1"],
+         "record": {"id": "CVE-2025-20338", "source": "Cisco CSAF test", "cpe": [],
+                    "affected": [{"product": "Cisco IOS XE Software", "defaultStatus": "unaffected",
+                                  "versions": [{"version": "17.16.1a", "status": "affected"},
+                                               {"version": "17.18.4", "status": "affected"}]}]}},
+        {"cve": "CVE-2026-20272", "first_fixed": ["17.18.4"],
+         "record": {"id": "CVE-2026-20272", "source": "Cisco CSAF test", "cpe": [], "affected": []}},
+    ]
+    cache = {"openvuln": {"cisco_ios": {"17.18.4": {"os": "iosxe", "advisories": [], "candidate": True}}}}
+    fixed = vulnscan.fixed_releases(hits, "17.16.1a", pcfg, cache, "cisco_ios")
+    assert fixed["CVE-2025-20338"] == ["17.17.1"]
+    assert versions.upgrade_target("17.16.1a", fixed)["target"] is None

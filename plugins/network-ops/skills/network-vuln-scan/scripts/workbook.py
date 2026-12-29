@@ -181,7 +181,7 @@ def upgrade_rows(rep):
         w = r.get("end_of_security_support") or eos.get(r["device"]) or {}
         out.append({"Device": r["device"], "Version": r.get("version") or "", "Model": r.get("model") or "",
                     "Worst": r.get("worst") or "", "Affected CVEs": r.get("cves", 0), "In CISA KEV": r.get("kev", 0),
-                    "Upgrade to": r.get("upgrade_to") or "none named in the advisory data",
+                    "Upgrade to": r.get("upgrade_to") or r.get("no_target_reason") or "none named in the advisory data",
                     "Clears": r.get("clears", 0), "Other trains that fix them all": ", ".join(r.get("upgrade_options") or []),
                     "Upgrade path": (r.get("upgrade_path") or {}).get("line") or "",
                     "No fixed release": _join(f"{n['cve']}: see {n.get('advisory') or 'the vendor advisory'}"

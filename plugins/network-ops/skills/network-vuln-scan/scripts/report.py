@@ -20,6 +20,7 @@ import accepted_risk
 import advisories
 import freshness
 import scoring
+import versions
 from common import mask
 from coverage import KIND_LABEL
 
@@ -202,6 +203,8 @@ def target_hint(rows):
         return ""
     targets = {r.get("upgrade_to") for r in rows}
     if None in targets:
+        if any(r.get("fixed_per_cve") for r in rows):
+            return "no single release proven to fix them all: see the upgrade plan"
         return ""
     if len(targets) > 1:
         return "target per device: see the upgrade plan"
@@ -926,6 +929,28 @@ UPGRADE_INTRO = ("One release per device that fixes every affected CVE on it, ch
                  "Unconfirmed CVEs are not counted.")
 
 
+def _explain_no_target(r):
+    """Fallback explanation when a report row has no upgrade_to and no precomputed no_target_reason."""
+    fixed = r.get("fixed_per_cve") or {}
+    by_train = {}
+    for rs in fixed.values():
+        for rel in rs:
+            tr = versions.train(rel)
+            if tr not in by_train or versions.cmp(rel, by_train[tr]) > 0:
+                by_train[tr] = rel
+    parts = []
+    for tr in sorted(by_train):
+        cand = by_train[tr]
+        unclear = sorted(c for c, rs in fixed.items() if not versions.clears(cand, rs))
+        if unclear:
+            parts.append(f"{cand} is not proven to clear {', '.join(unclear)}")
+    if not parts:
+        return "no single release in the advisory data fixes them all: see the fixed releases per CVE"
+    trains = ", ".join(".".join(map(str, tr)) for tr in sorted(by_train))
+    return (f"no single named release can be proven to clear every CVE "
+            f"(fixes span trains {trains}: {'; '.join(parts)}); see the fixed releases per CVE")
+
+
 def _upgrade_headline(r):
     n, rest = r["cves"], len(r.get("no_fixed_release") or [])
     t = r.get("upgrade_to")
@@ -939,7 +964,9 @@ def _upgrade_headline(r):
         return head + (f". Also fixes them all: {', '.join(also)}" if also else "")
     if rest == n:
         return f"no fixed release in the advisory data: check {r.get('check_fixed_release') or 'the vendor advisory'}"
-    return "no single release in the advisory data fixes them all: see the fixed releases per CVE"
+    if r.get("no_target_reason"):
+        return f"{r['no_target_reason']}; see the fixed releases per CVE"
+    return _explain_no_target(r)
 
 
 def support_level(w):

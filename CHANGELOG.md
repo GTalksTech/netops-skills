@@ -5,6 +5,26 @@ What's new in the network-ops plugin, newest first.
 To update, run `/plugin` in Claude Code, open the **Marketplaces** tab, select `netops-skills` and choose **Update
 marketplace**. Then start Claude Code again.
 
+## 0.5.4 (2026-12-29)
+
+**Vuln scan: Check Point gateways**
+
+The scan now covers Check Point Gaia Security Gateways. It matches your version and Jumbo Hotfix take against Check
+Point's own security advisories, with CVE.org as a cross-check.
+
+- **No expert mode:** the take comes from the saved output of `show installer cpinfo` or
+  `show installer packages installed`.
+- **If the take can't be read:** the report says so and names the read-only permission to grant. It never guesses.
+- **Fixes and workarounds:** each advisory's article is read for the fixed takes and the solution text.
+
+Tested on saved copies of Check Point's advisories and a recording of an R82 lab gateway. Not tested on a gateway with a
+Jumbo Hotfix installed.
+
+**Reports:** two scans that finish in the same minute now keep their own reports. The second gets `_2` in its name.
+
+Thank you to [willowquant](https://github.com/willowquant) for the Check Point work
+([#152](https://github.com/GTalksTech/netops-skills/pull/152)).
+
 ## 0.5.3 (2026-12-29)
 
 **Vuln scan: a first FortiGate scan no longer gets your PC refused by Fortinet**

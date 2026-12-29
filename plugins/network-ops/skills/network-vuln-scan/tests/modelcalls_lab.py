@@ -62,6 +62,10 @@ def records():
 
 def pin_clock(monkeypatch):
     """Dated fixtures pin the clock: every 'now' and 'today' the scan reads is NOW."""
+    try:        # loaded first: openpyxl keeps the datetime class it finds, and must not find Fixed
+        import openpyxl  # noqa: F401
+    except ImportError:
+        pass
     class Fixed(dt.datetime):
         @classmethod
         def now(cls, tz=None):

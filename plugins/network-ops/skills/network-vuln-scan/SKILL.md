@@ -298,6 +298,7 @@ see. Mention those limits when they affect a finding.
 | `juniper_junos` | `references/juniper.md` |
 | `aruba_aoscx`, `hp_procurve` (ArubaOS-Switch), `aruba_os` (ArubaOS 8 / AOS 10) | `references/hpe-aruba.md` |
 | `sonicwall_sonicos` | `references/sonicwall.md` |
+| `checkpoint_gaia` | `references/checkpoint.md` |
 | `arista_eos`, `dell_os10`, `extreme_exos`, `huawei_vrp`, `nokia_sros` | `references/version-only.md` |
 
 ### FMC and FTD
@@ -325,7 +326,7 @@ long as network-snapshot keeps them. A FortiGate with no `api_credential`, no st
 API that refused or could not be reached is a coverage gap with its fix. Never ask the user for
 the key and never call the FortiGate API yourself.
 
-Other vendors (Check Point, SonicWall, Sophos, pfSense/OPNsense, Ubiquiti) are not covered
+Other vendors (Sophos, pfSense/OPNsense, Ubiquiti) are not covered
 yet. Say so if the inventory has them.
 
 How each finding gets its priority P1 to P4 and score (CISA BOD 26-04 and SSVC factors, NIST

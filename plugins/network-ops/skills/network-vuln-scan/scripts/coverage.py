@@ -312,7 +312,8 @@ def gaps(facts, devices, unconfirmed, cache, platforms, snap, repo, no_cves=Fals
         dev, pcfg = inv.get(n, {"name": n}), platforms.get(p) or {}
         folder = Path(repo) / str(d.get("site")) / n
         vcfg, ccfg = pcfg.get("version") or {}, pcfg.get("config") or {}
-        files = {f for f in (vcfg.get("file"), vcfg.get("model_file"), ccfg.get("file")) if f}
+        files = {f for f in (vcfg.get("file"), vcfg.get("model_file"), ccfg.get("file"),
+                             *(vcfg.get("jumbo_files") or ())) if f}
         files |= {slug(base(c)) for f in modelcalls.general_features(pcfg).values() for c in f["check"]}
         saved = saved_for(p) or []
         notes = d.get("notes") or []
@@ -400,6 +401,19 @@ def gaps(facts, devices, unconfirmed, cache, platforms, snap, repo, no_cves=Fals
                 key = out.add(f"parser:{n}", "parser", [n], _parser_what(n, d, dev, pcfg, p),
                               _parser_fix(n, p, cmd_for(cfg_file) or cfg_file,
                                           manual=pcfg.get("cve_matching") == "manual"), commands=[])["key"]
+            elif x.startswith("Jumbo Hotfix take not found"):
+                jfiles = vcfg.get("jumbo_files") or []
+                if not (jfiles and all(gone(f) for f in jfiles)):
+                    out.add(f"output:{n}:jumbo-take", "output", [n],
+                            f"Jumbo Hotfix take of {n} ({d['version']}) could not be read from the snapshot "
+                            "(show-installer-cpinfo.txt and show-installer-packages-installed.txt missing or "
+                            "unreadable, and the Management API returns only the major version): CVEs fixed in a "
+                            "Jumbo Hotfix take cannot be ruled out by take",
+                            "grant the snapshot account a read-only Gaia clish role with uid 0, shell /etc/cli.sh and "
+                            "readonly-features including 'installer' so it can run 'show installer packages installed' "
+                            "and 'show installer cpinfo' (never expert mode), or configure a Management API read-only "
+                            "login (Read Only All profile; Management API Login enabled for Smart-1 Cloud) for the "
+                            "major version plus clish installer access for the take, then run network-snapshot again")
             elif x.startswith("config parser failed"):
                 key = out.add(f"output:{n}:{cfg_file}", "output", [n], f"the config reader failed on {n}: {x}",
                               f"report it with a sanitized copy of {cfg_file}; until it is fixed, check the "
@@ -415,6 +429,16 @@ def gaps(facts, devices, unconfirmed, cache, platforms, snap, repo, no_cves=Fals
     # advisory data
     in_scope = [d for d in facts if d.get("version")]
     if not no_cves:
+        for d in in_scope:
+            skipped = (d.get("cve_stats") or {}).get("not_listed") or []
+            if skipped:
+                n, vendor = d["name"], (platforms.get(d.get("platform")) or {}).get("vendor", d.get("platform"))
+                g = out.add(f"advisories:not_listed:{n}", "advisories", [n], f"{len(skipped)} CVE(s) could not be "
+                            f"decided for {n}: {vendor}'s list leaves out {d['version']} without saying it is not "
+                            "affected", f"check them in {vendor}'s advisories, or move {n} to a release {vendor} "
+                            "still supports")
+                for cid in skipped:
+                    out.cve(g["key"], cid)
         if cache is None:
             out.add("advisories:cache", "advisories", [], "no advisory cache: no CVE was matched",
                     "run 'vulnscan.py fetch' (needs HTTPS to CVE.org, NVD, CISA KEV, FIRST EPSS)")

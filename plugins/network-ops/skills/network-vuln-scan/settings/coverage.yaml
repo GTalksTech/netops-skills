@@ -19,5 +19,9 @@ role_hint:
   juniper_junos: >-
     add the permission '{cmd}' needs to the snapshot account's login class
     (set system login class <class> permissions view view-configuration)
+  checkpoint_gaia: >-
+    give the snapshot account a read-only Gaia clish role with uid 0, shell /etc/cli.sh and
+    readonly-features including installer (add rba role netops-ro domain-type System
+    readonly-features ...,installer) so it can run '{cmd}' (never expert mode)
   default: >-
     let the snapshot account run '{cmd}' (its role or privilege level)

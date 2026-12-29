@@ -130,6 +130,20 @@ sonicwall_psirt:
       kind: fallback
       provides: [affected_versions, cvss, condition, workaround]
 
+checkpoint_advisories:
+  vendor: Check Point
+  sources:
+    - id: index
+      name: Check Point Security Advisories
+      kind: api
+      url: https://iapi-services-ucs.checkpoint.com/public/api/support-center-mms/api/securityAdvisories/getAllActive
+      advisory_url: https://support.checkpoint.com/results/sk/
+      provides: [cve_ids, affected_versions, fixed_releases, severity, cvss, condition]
+    - id: cve_org
+      name: CVE.org
+      kind: fallback
+      provides: [affected_versions, cvss, condition]
+
 cve_org:
   vendor: the vendor (its own CVE record)
   sources:

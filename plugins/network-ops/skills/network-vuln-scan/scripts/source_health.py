@@ -56,6 +56,7 @@ FORTINET = ("FG-IR-24-015", "CVE-2024-21762")              # FortiOS SSL VPN; ex
 FORTINET_PAGE = ("FG-IR-24-036", "CVE-2024-26010")         # its page gives a config example (check command)
 ARUBA = ("HPESBNW04888", "CVE-2025-37155")                 # AOS-CX
 SONICWALL = ("SNWLID-2024-0015", "CVE-2024-40766")         # SonicOS access control
+CHECKPOINT = ("sk1000117", "CVE-2026-85102")               # Gaia Security Gateway VPN RCE
 CISCO = ("cisco-sa-iosxe-webui-privesc-j22SaA4z", "CVE-2023-20198")    # IOS XE web UI
 JUNIPER = "CVE-2023-36844"                                 # Junos J-Web: a vendor with no source of its own
 
@@ -239,6 +240,15 @@ def sonicwall_detail(get, post, platforms):
     return vendor_fields(view, _rx(platforms, "sonicwall_sonicos"))
 
 
+def checkpoint_index(get, post, platforms):
+    aid, cid = CHECKPOINT
+    by_cve = advisories.checkpoint_advisory_map(_json(get, advisories.CP_INDEX))
+    rx = _rx(platforms, "checkpoint_gaia")
+    item = _read(by_cve.get(cid), f"entry for {cid} ({aid}) in getAllActive")
+    view = _read(advisories.from_checkpoint(item, cid, rx), f"Security Gateway versions for {cid}")
+    return {"cve_ids": cid in by_cve, **vendor_fields(view, rx)}
+
+
 def cisco_csaf(get, post, platforms):
     aid, cid = CISCO
     rx = _rx(platforms, "cisco_ios")
@@ -292,6 +302,9 @@ PROBES = [
      "not_in_sample": {"check_commands": "the advisory names no CLI command"}},
     {"source": "sonicwall_psirt/cve_org", "sample": SONICWALL[1], "run": vendor_record("sonicwall_sonicos", SONICWALL[1]),
      "not_in_sample": {"workaround": "SonicWall's CVE record has no workarounds field"}},
+    {"source": "checkpoint_advisories/index", "sample": " / ".join(CHECKPOINT), "run": checkpoint_index},
+    {"source": "checkpoint_advisories/cve_org", "sample": CHECKPOINT[1],
+     "run": vendor_record("checkpoint_gaia", CHECKPOINT[1])},
     {"source": "cisco_csaf/openvuln", "sample": "the token service", "run": cisco_openvuln_token,
      "unchecked": {f: NO_KEY for f in ("cve_ids", "affected_versions", "fixed_releases", "severity")}},
     {"source": "cisco_csaf/csaf", "sample": " / ".join(CISCO), "run": cisco_csaf},

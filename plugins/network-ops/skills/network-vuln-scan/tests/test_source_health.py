@@ -58,9 +58,10 @@ def recorded_web():
         advisories.ARUBA_CSAF + aruba_path: raw("aruba", "HPESBNW04888.json"),
         advisories.SNWL_LIST: raw("sonicwall", "list.json"),
         advisories.SNWL_DETAIL + "SNWLID-2024-0015": raw("sonicwall", "SNWLID-2024-0015.json"),
+        advisories.CP_INDEX: raw("checkpoint", "getAllActive.json"),
         advisories.CISCO_CSAF.format(id="cisco-sa-iosxe-webui-privesc-j22SaA4z"): raw("cisco", "j22SaA4z.json"),
     }
-    for cid in (CID, sh.FORTINET[1], sh.ARUBA[1], sh.SONICWALL[1], sh.CISCO[1], sh.JUNIPER):
+    for cid in (CID, sh.FORTINET[1], sh.ARUBA[1], sh.SONICWALL[1], sh.CHECKPOINT[1], sh.CISCO[1], sh.JUNIPER):
         web[advisories.CVE_URL + cid] = raw("cveorg", f"{cid}.json")
     return web
 
@@ -133,6 +134,9 @@ def test_the_fields_the_scan_needs_are_checked_on_the_vendor_feeds():
     assert results["sonicwall_psirt/detail"]["fields"]["severity"] == "ok"
     assert results["fortinet_csaf/csaf"]["fields"]["fixed_releases"] == "ok"
     assert results["sonicwall_psirt/detail"]["fields"]["fixed_releases"] == "ok"
+    assert results["checkpoint_advisories/index"]["fields"]["fixed_releases"] == "ok"
+    assert results["checkpoint_advisories/index"]["fields"]["severity"] == "ok"
+    assert results["checkpoint_advisories/index"]["fields"]["condition"] == "ok"
     assert results["fortinet_csaf/csaf"]["fields"]["signatures"] == "ok"
 
 
@@ -597,6 +601,6 @@ def vendor_sources(path):
 
 def test_sources_table_names_at_least_two_sources_per_vendor():
     rows = vendor_sources(HERE.parent / "research" / "sources.md")
-    assert {"Cisco", "Fortinet", "Palo Alto Networks", "HPE Aruba Networking", "SonicWall"} <= set(rows)
-    short = {v: s for v, s in rows.items() if len(s) < 2 and v != "Check Point"}
+    assert {"Cisco", "Fortinet", "Palo Alto Networks", "HPE Aruba Networking", "SonicWall", "Check Point"} <= set(rows)
+    short = {v: s for v, s in rows.items() if len(s) < 2}
     assert short == {}

@@ -46,8 +46,12 @@ HOW = ("For each entry of to_read: open vendor_page with your web fetch and find
 
 def train(version):
     """First two numbers of a version: 17.09.04a -> '17.9', v7.4.2 -> '7.4', 21.4R3-S5 -> '21.4',
-    9.18(3)56 -> '9.18'. Junos special trains (15.1X49) return None: no vendor lists them by train."""
+    9.18(3)56 -> '9.18', R82 Take 126 -> 'R82', R82.10 Take 44 -> 'R82.10'. Junos special trains
+    (15.1X49) return None: no vendor lists them by train."""
     v = str(version or "").strip()
+    m = re.match(r"^(R\d+(?:\.\d+)?)\b", v, re.I)
+    if m:
+        return "R" + m.group(1)[1:]
     if re.search(r"^\D*\d+\.\d+X\d", v, re.I):
         return None
     nums = re.findall(r"\d+", v)

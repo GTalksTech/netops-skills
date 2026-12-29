@@ -98,6 +98,9 @@ SNWL_API = source("sonicwall_psirt", "detail")["api_url"]
 SNWL_DETAIL = source("sonicwall_psirt", "detail")["url"]
 SNWL_ADVISORY = source("sonicwall_psirt", "detail")["advisory_url"]
 SNWL_NAME = source("sonicwall_psirt", "detail")["name"]
+CP_INDEX = source("checkpoint_advisories", "index")["url"]
+CP_ADVISORY = source("checkpoint_advisories", "index")["advisory_url"]
+CP_NAME = source("checkpoint_advisories", "index")["name"]
 EXPLOITED = re.compile(r"aware of (?:[\w-]+ ){0,8}exploit|actively exploited|exploited in the wild|"
                        r"confirmed that (?:this|these) vulnerabilit(?:y|ies) (?:has|have) been exploited|"
                        r"(?:limited|malicious|active) exploitation|attempts? to exploit .* in the wild", re.I)
@@ -1325,6 +1328,364 @@ class _SonicWall:
         return self.once.get(aid, lambda a: http_json(SNWL_DETAIL + a)) if aid else None
 
 
+# ---------- Check Point Security Advisories (Gaia) ----------
+# Public advisory index (getAllActive) returns every active advisory with skId, cveId, summary,
+# url, cvss, cpSeverity, attackVector, published, updated and products[{name, version, affected}].
+CP_GAIA_REL = re.compile(r"^(R\d+(?:\.\d+)?)(?:\s*\(EOS\))?$", re.I)
+CP_SKIP_VER = re.compile(r"^(?:R\d+\.\d+\.x|E\d+|Hardware|Cloud)$", re.I)
+CP_OTHER_LE = re.compile(r"^All releases from\s+(R\d+(?:\.\d+)?)\s+and\s+(?:below|lower|older|earlier)$", re.I)
+CP_PRIOR_TAKE = re.compile(r"^(?:prior\s+to|below|before)\s+(?:(?:jhf|jumbo\s+hotfix)\s+)?take\s+(\d+)$", re.I)
+CP_LE_TAKE = re.compile(r"^(?:(?:jhf|jumbo\s+hotfix)\s+)?take\s+(\d+)\s+(?:and|or)\s+(?:below|lowe?r?|older|earlier)$", re.I)
+CP_NO_JUMBO = re.compile(r"^no\s+(?:jumbo(?:\s+hotfix)?|jhf)$", re.I)
+
+
+def checkpoint_versions(version_str, affected_str):
+    """CVE 5 versions[] entries from one Check Point index product row, [] when explicitly
+    unaffected ('None') or non-Gaia (Spark .x, Endpoint E8x, Hardware, Cloud), or None when a Gaia
+    row cannot be read cleanly ('Details in SK', ambiguous bare take numbers) so the CVE falls back
+    to CVE.org."""
+    ver = str(version_str or "").strip()
+    aff = str(affected_str or "").strip()
+    if not aff or aff.lower() == "none" or CP_SKIP_VER.match(ver):
+        return []
+    if ver.lower() == "other":
+        m = CP_OTHER_LE.match(aff)
+        if m:
+            rel = "R" + m.group(1)[1:]
+            return [{"version": "0", "lessThanOrEqual": f"{rel} Take *", "status": "affected"}]
+        return None
+    rm = CP_GAIA_REL.match(ver)
+    if not rm:
+        return None
+    rel = "R" + rm.group(1)[1:]
+    if aff.lower() == "all":
+        return [{"version": rel, "lessThanOrEqual": f"{rel} Take *", "status": "affected"}]
+    m = CP_PRIOR_TAKE.match(aff)
+    if m:
+        return [{"version": rel, "lessThan": f"{rel} Take {int(m.group(1))}", "status": "affected"}]
+    m = CP_LE_TAKE.match(aff)
+    if m:
+        return [{"version": rel, "lessThanOrEqual": f"{rel} Take {int(m.group(1))}", "status": "affected"}]
+    if CP_NO_JUMBO.match(aff):
+        return [{"version": rel, "lessThanOrEqual": f"{rel} Take 0", "status": "affected"}]
+    return None
+
+
+def _checkpoint_cvss(item):
+    raw_score = item.get("cvss")
+    if raw_score in (None, ""):
+        return None
+    try:
+        score = float(raw_score)
+    except (TypeError, ValueError):
+        return None
+    vec = str(item.get("attackVector") or "").strip() or None
+    ver = None
+    if vec:
+        m = re.match(r"^CVSS:(\d\.\d)/", vec)
+        if m:
+            ver = m.group(1)
+        elif vec.startswith("AV:"):
+            ver = "4.0" if ("/VC:" in vec or "/AT:" in vec) else "3.1"
+            vec = f"CVSS:{ver}/{vec}"
+    return {"version": ver, "score": score, "vector": vec, "severity": _cvss_rating(score)}
+
+
+def checkpoint_advisory(item, aid, url):
+    """What the run-time path (ADR 0004) reads from one Check Point Security Advisories index
+    entry: the summary as condition text (with sk URL and revision timestamp). Workaround and
+    sk-article check commands are not in the index JSON."""
+    summary = _advisory_text(item.get("summary"))
+    if not summary:
+        return None
+    src = f"{CP_NAME} {aid}" if aid else CP_NAME
+    ts = item.get("updated") or item.get("published")
+    updated = dt.datetime.fromtimestamp(ts / 1000, dt.timezone.utc).strftime("%Y-%m-%d") \
+        if isinstance(ts, (int, float)) and ts > 0 else ""
+    revision = str(int(ts)) if isinstance(ts, (int, float)) and ts > 0 else ""
+    return advisory_fields(aid or str(item.get("cveId") or ""), url, revision, updated,
+                           text_field(summary, f"{src}, summary", url), None)
+
+
+def from_checkpoint(item, cid, product_rx, ignore_unreadable=False):
+    """Check Point Security Advisories index entry (getAllActive) for one CVE and product regex.
+    'Prior to JHF Take N' / 'Below take N' sets lessThan '<rel> Take N' (giving the fixed take).
+    'Take N and below' / 'Take N or below' sets lessThanOrEqual without inventing Take N+1.
+    An unreadable Gaia row ('Details in SK', ambiguous bare number) returns None so the CVE falls
+    back to CVE.org. A matching product whose rows are all 'None' returns unaffected."""
+    if not isinstance(item, dict) or cid.upper() not in {c.upper() for c in CVE_ID.findall(str(item.get("cveId") or ""))}:
+        return None
+    rx = re.compile(product_rx, re.I)
+    blocks, seen = {}, set()
+    for p in item.get("products") or []:
+        name = str(p.get("name") or "").strip()
+        if not name or not rx.search(name):
+            continue
+        seen.add(name)
+        got = checkpoint_versions(p.get("version"), p.get("affected"))
+        if got is None:
+            if ignore_unreadable:       # the sk article supplies the ranges instead
+                continue
+            return None
+        dest = blocks.setdefault(name, [])
+        for e in got:
+            if e not in dest:
+                dest.append(e)
+    if not seen:
+        return None
+    aid = str(item.get("skId") or "").strip()
+    url = str(item.get("url") or "").strip() or (CP_ADVISORY + aid if aid else None)
+    raw_sev = str(item.get("cpSeverity") or "").strip()
+    rating = "Informational" if raw_sev.lower() == "information" else raw_sev.capitalize() if raw_sev else None
+    src = f"{CP_NAME} {aid}" if aid else CP_NAME
+    return {"source": src,
+            "affected": [{"product": name, "versions": blocks.get(name, []), "defaultStatus": "unaffected"}
+                         for name in sorted(seen)],
+            "cvss": _checkpoint_cvss(item),
+            "severity": {"rating": rating, "source": src} if rating else None,
+            "configurations": "", "workarounds": "",
+            "title": None,
+            "exploited": exploited_text(item.get("summary")),
+            "refs": [url] if url else [],
+            "advisory": checkpoint_advisory(item, aid, url)}
+
+
+def checkpoint_advisory_map(items):
+    """CVE -> index entry from Check Point's getAllActive list."""
+    out = {}
+    for item in items or []:
+        if not isinstance(item, dict):
+            continue
+        for c in CVE_ID.findall(str(item.get("cveId") or "")):
+            out.setdefault(c.upper(), item)
+    return out
+
+
+def _checkpoint_gateway_rows(item, product_rx):
+    """True when the index entry has a row for this platform's product."""
+    rx = re.compile(product_rx, re.I)
+    return any(rx.search(str(p.get("name") or "")) for p in (item or {}).get("products") or [])
+
+
+# sk articles (SecureKnowledge) carry the workaround / solution text, the check commands and the
+# fixed Jumbo Hotfix takes ("Jumbo Hotfix Accumulator for R82 starting from Take 126"). The page is a
+# Next.js document whose <script id="__NEXT_DATA__"> holds the article fields.
+SK_NEXT = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.S)
+SK_NAMED = re.compile(r"(?<![\w.])(R\d+(?:\.\d+)?)(?:\s+Kernel [\d.]+)?\s+(?:with\s+)?Jumbo Hotfix Accumulator\s+Take\s+\d+", re.I)
+SK_TABLE = re.compile(r"(?:fix is included in these|integrated into) Jumbo Hotfix Accumulators", re.I)
+SK_FIXED = re.compile(r"Jumbo Hotfix Accumulator for\s+(R\d+(?:\.\d+)?)\s+starting from\s+Take\s+(\d+)", re.I)
+
+
+def _sk_text(value):
+    """Plain text of an sk field (HTML, or a list of HTML parts)."""
+    if isinstance(value, list):
+        value = "\n".join(str(x) for x in value)
+    text = str(value or "")
+    text = re.sub(r"(?i)<br\s*/?>|</(?:p|li|h\d|tr|div|ul|ol|table)>", "\n", text)
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = _html.unescape(text).replace("\xa0", " ")
+    lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in text.split("\n")]
+    return "\n".join(ln for ln in lines if ln)
+
+
+def parse_checkpoint_sk(page):
+    """Fields of one saved or fetched sk article page: id, title, last modified, symptoms, solution,
+    and fixed Jumbo Hotfix takes per Gaia release. None when the page is not an sk article
+    (for example the maintenance page support.checkpoint.com served on 2026-12-29)."""
+    if isinstance(page, bytes):
+        if page[:2] == b"\x1f\x8b":
+            import gzip
+            page = gzip.decompress(page)
+        page = page.decode("utf-8", "replace")
+    m = SK_NEXT.search(page or "")
+    if not m:
+        return None
+    try:
+        data = ((json.loads(m.group(1)).get("props") or {}).get("pageProps") or {}).get("data") or {}
+    except ValueError:
+        return None
+    if not isinstance(data, dict) or not data.get("id"):
+        return None
+    solution = _sk_text(data.get("solution"))
+    fixed = {}
+    for rel, take in SK_FIXED.findall(solution):    # several fixes in one article: the last take has them all
+        rel = "R" + rel[1:]
+        fixed[rel] = max(int(take), fixed.get(rel, 0))
+    # Older articles list the fixes as a table: "The fix is included in these Jumbo Hotfix
+    # Accumulators" (or "integrated into"), then "R81.20 Jumbo Hotfix Accumulator" (or "R81") / "Take 65" pairs.
+    lines = solution.split("\n")
+    for n, ln in enumerate(lines):
+        if not SK_TABLE.search(ln):
+            continue
+        rel = None
+        for nxt in lines[n + 1:n + 30]:
+            m2 = re.fullmatch(r"(R\d+(?:\.\d+)?)(?: \d\.\d+)?(?: Jumbo Hotfix Accumulator)?", nxt, re.I)
+            m3 = re.fullmatch(r"Take\s+(\d+)", nxt, re.I)
+            if m2:
+                rel = "R" + m2.group(1)[1:]
+            elif m3 and rel:
+                fixed.setdefault(rel, int(m3.group(1)))
+                rel = None
+            elif rel is None and not re.fullmatch(r"Take\s*#|(?:Check Point )?Version|Jumbo Hotfix Take", nxt, re.I):
+                break
+    return {"id": str(data.get("id")), "title": data.get("title"), "updated": data.get("lastModified") or "",
+            "symptoms": _sk_text(data.get("symptoms")), "solution": solution, "fixed_takes": fixed,
+            "hotfix_releases": sorted({"R" + r[1:] for r in SK_NAMED.findall(solution)} - set(fixed))}
+
+
+def rx_matches(product_rx, row):
+    return bool(re.search(product_rx, str(row.get("name") or "").strip(), re.I))
+
+
+def checkpoint_listed(item, affected, product_rx):
+    """The Gaia releases an index entry, with what its article added (affected), says something about.
+    Check Point often leaves end-of-support releases out without saying they are not affected."""
+    names = [str(p.get("version") or "").strip() for p in item.get("products") or [] if rx_matches(product_rx, p)]
+    names += [e["version"] for b in affected for e in b["versions"]]
+    return sorted({"R" + m.group(1)[1:] for m in map(CP_GAIA_REL.match, names) if m}, key=versions._key)
+
+
+def checkpoint_from_sk(sk, item, product_rx):
+    """CVE 5 affected entries from the fixed Jumbo Hotfix takes an sk article names (fixed in Take N
+    means affected below Take N), only for the releases the index has no readable gateway row for: a
+    row that says 'All' (an end-of-support release) or 'None' stands. None when the index has an
+    unreadable row for a release the article names no fixed take for: nothing then says which takes of
+    it are affected, and leaving the release out would call it not affected. A release the index does not
+    list and the article offers only a separate hotfix for is affected on every take (CVE-2024-24919:
+    R80.40). An index entry with only 'None' rows is not Check Point's flaw: the article adds nothing."""
+    said = [str(p.get("affected") or "").strip().lower() for p in item.get("products") or []
+            if rx_matches(product_rx, p)]
+    if all(x in ("", "none") for x in said):
+        return []
+    rx, readable, unreadable = re.compile(product_rx, re.I), set(), set()
+    for p in item.get("products") or []:
+        if not rx.search(str(p.get("name") or "").strip()):
+            continue
+        ver = str(p.get("version") or "").strip()
+        m = CP_GAIA_REL.match(ver)
+        rel = "R" + m.group(1)[1:] if m else ver
+        got = checkpoint_versions(ver, p.get("affected"))
+        (unreadable if got is None else readable).add(rel)
+    if unreadable - set(sk["fixed_takes"]):
+        return None
+    vers = [{"version": rel, "lessThan": f"{rel} Take {take}", "status": "affected"}
+            for rel, take in sorted(sk["fixed_takes"].items(), key=lambda x: versions._key(x[0]))
+            if rel in unreadable or rel not in readable]
+    vers += [{"version": rel, "lessThanOrEqual": f"{rel} Take *", "status": "affected"}
+             for rel in sk.get("hotfix_releases") or [] if rel not in readable]
+    return [{"product": "Security Gateway", "versions": vers, "defaultStatus": "unaffected"}] if vers else []
+
+
+def checkpoint_reconcile(affected, sk):
+    """Move the end of each index range up to the fixed take the sk article names for that release, in
+    place. 'Take 130 or below' with a fix in Take 132 then carries that fix. Where the two disagree the
+    wider range is kept, so a device is never called unaffected on the index alone: on 2026-12-29 it had
+    the R81.20 and R82.10 takes of CVE-2026-62145 swapped. Returns True when a range changed."""
+    changed = False
+    for block in affected:
+        for e in block["versions"]:
+            take = sk["fixed_takes"].get(e["version"])
+            m = re.search(r" Take (\d+)$", e.get("lessThan") or e.get("lessThanOrEqual") or "")
+            if take is None or not m:       # no fix named, or every take is affected ('Take *')
+                continue
+            first_clear = int(m.group(1)) + (0 if "lessThan" in e else 1)
+            if take > first_clear or (take == first_clear and "lessThan" not in e):
+                e.pop("lessThanOrEqual", None)
+                e["lessThan"] = f"{e['version']} Take {take}"
+                changed = True
+    return changed
+
+
+class _CheckPoint:
+    """Reads Check Point's public advisory index once per fetch run."""
+
+    def __init__(self, log=print):
+        self.once, self.log = _Once(), log
+        self.site = _Gate("Check Point (support.checkpoint.com)", 0.5, log)     # one sk page at a time
+
+    def _items(self, _):
+        try:
+            data = http_json(CP_INDEX)
+            if not isinstance(data, list):
+                raise RuntimeError(f"{CP_INDEX}: expected JSON list")
+            return data
+        except (OSError, RuntimeError, ValueError) as e:
+            self.log(f"Check Point Security Advisories index unreadable ({e}); Check Point CVEs use CVE.org this run")
+            return e
+
+    def _map(self):
+        items = self.once.get("index", self._items)
+        if isinstance(items, Exception):
+            raise RuntimeError(f"Check Point Security Advisories index: {items}")
+        return checkpoint_advisory_map(items)
+
+    def advisory(self, cid):
+        return self._map().get(cid.upper())
+
+    def sk_page(self, aid):
+        """The sk article page, or None when it cannot be read (404, maintenance page, network error)."""
+        if not aid:
+            return None
+        try:
+            return self.once.get("sk:" + aid, lambda _: self.site.ask(lambda: http_get(CP_ADVISORY + aid, tries=2)))
+        except (OSError, RuntimeError) as e:
+            self.log(f"Check Point {aid} unreadable ({e}); its workaround is not read this run")
+            return None
+
+    def vendor(self, cid, product_rx):
+        """The index entry for one CVE, with the sk article's workaround and check commands laid on
+        its advisory. The fixed Jumbo Hotfix takes the sk article names fill in the releases the
+        index cannot state ('Details in SK', bare take numbers) or does not list, and extend its
+        ranges where the article fixes a later take (checkpoint_reconcile)."""
+        item = self.advisory(cid)
+        if not item:
+            return None
+        out = from_checkpoint(item, cid, product_rx)
+        aid = str(item.get("skId") or "").strip()
+        page = self.sk_page(aid)
+        sk = parse_checkpoint_sk(page) if page else None
+        if sk and (sk["fixed_takes"] or sk["hotfix_releases"]) and _checkpoint_gateway_rows(item, product_rx):
+            built = checkpoint_from_sk(sk, item, product_rx)
+            if out and checkpoint_reconcile(out["affected"], sk):
+                out["source"] = f"{CP_NAME} {aid} (index and sk article)"
+            if built:
+                out = out or from_checkpoint(item, cid, product_rx, ignore_unreadable=True)
+                out["affected"] += built
+                out["source"] = f"{CP_NAME} {aid} (sk article)"
+        if out is None:
+            return None
+        listed = checkpoint_listed(item, out["affected"], product_rx)
+        for block in out["affected"]:
+            block["x_listed"] = listed
+        if sk:
+            url = CP_ADVISORY + aid
+            adv = out.get("advisory") or advisory_fields(aid, url, "", sk["updated"], None, None)
+            if sk["solution"]:
+                adv = {**adv, "workaround": text_field(sk["solution"], f"{CP_NAME} {aid}, sk solution", url)}
+                out["workarounds"] = sk["solution"]
+            if sk["symptoms"] and not adv.get("condition"):
+                adv = {**adv, "condition": text_field(sk["symptoms"], f"{CP_NAME} {aid}, sk symptoms", url)}
+            adv = {**adv, "check_commands": text_commands(adv.get("condition"), adv.get("workaround"))}
+            out["advisory"] = adv
+        elif sk is None and aid:
+            out["advisory_unread"] = f"checkpoint_advisories {cid}: {aid} page not read"
+        return out
+
+    def cves_for(self, product_rx):
+        """Candidate CVE IDs in the Check Point index that name a matching product (or [] if index is down)."""
+        items = self.once.get("index", self._items)
+        if isinstance(items, Exception):
+            return []
+        rx = re.compile(product_rx, re.I)
+        out = set()
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            if any(rx.search(str(p.get("name") or "")) for p in item.get("products") or []):
+                out.update(c.upper() for c in CVE_ID.findall(str(item.get("cveId") or "")))
+        return sorted(out)
+
+
 # ---------- Cisco: CSAF (no key) and the PSIRT openVuln API (with the user's key) ----------
 # Cisco's CSAF lists every affected release one by one (no ranges, no fixed releases, and no
 # Security Impact Rating: SIR is only in openVuln). www.cisco.com/.well-known/csaf answers plain
@@ -1835,6 +2196,8 @@ def _vendor(source, cid, rec, pcfg, ctx):
         return from_aruba_csaf(doc, cid, pcfg.get("cna_product", ".")) if doc else None
     if source == "sonicwall_psirt":
         return from_sonicwall(ctx["sonicwall"].detail(cid, rec), cid)
+    if source == "checkpoint_advisories":
+        return ctx["checkpoint"].vendor(cid, pcfg.get("cna_product", "."))
     if source == "cisco_csaf":
         aid = cisco_advisory_id(rec)
         doc = ctx["cisco"].csaf(aid) if aid else None
@@ -1951,7 +2314,20 @@ def fetch(platforms, used, out_dir, only=None, max_age_days=30, log=print, versi
                 vendor_for.setdefault(cid, []).append((platforms[p]["advisory_source"], platforms[p]))
     sources = {"vendor": {s: 0 for s in {platforms[p].get("advisory_source") for p in used} - {None}},
                "cve_org_fallback": 0, "errors": []}
-    ctx = {"fortinet": _Fortinet(log), "aruba": _Aruba(log), "sonicwall": _SonicWall(log), "cisco": _Cisco()}
+    ctx = {"fortinet": _Fortinet(log), "aruba": _Aruba(log), "sonicwall": _SonicWall(log),
+           "checkpoint": _CheckPoint(log), "cisco": _Cisco()}
+    if not only:
+        for p in used:
+            if platforms[p].get("advisory_source") == "checkpoint_advisories":
+                extra = ctx["checkpoint"].cves_for(platforms[p].get("cna_product", "."))
+                if extra:
+                    plat_ids[p] = sorted(set(plat_ids[p]) | set(extra))
+        wanted = sorted({c for ids in plat_ids.values() for c in ids})
+        for p in used:
+            if platforms[p].get("advisory_source") == "checkpoint_advisories":
+                for cid in plat_ids[p]:
+                    if (platforms[p]["advisory_source"], platforms[p]) not in vendor_for.get(cid, []):
+                        vendor_for.setdefault(cid, []).append((platforms[p]["advisory_source"], platforms[p]))
     lock = threading.Lock()
     cutoff = time.time() - max_age_days * 86400
 
@@ -2184,17 +2560,21 @@ def match(device, pcfg, cache):
         how = rec.get("source") or "vendor CVE record"     # caches from before the source was kept
         if state == "affected" and versions.affected_only_by_eom(ver, rec["affected"], pcfg["cna_product"]):
             how += " (release train not listed: HPE presumes End of Maintenance releases affected)"
+        # the vendor's list skips this release: another list that leaves it out rules nothing out either
+        skipped = state == "unknown" and any(b.get("x_listed") for b in rec["affected"])
         alt = rec.get("cve_org_affected")
         if alt is not None:
             alt_state, alt_product = versions.affected_by(ver, alt, pcfg["cna_product"])
-            if state == "unknown":
+            if state == "unknown" and not (skipped and alt_state != "affected"):
                 state, product, how = alt_state, alt_product, "CVE.org record"
-            elif alt_state not in ("unknown", state):
+            elif state != "unknown" and alt_state not in ("unknown", state):
                 disagree.append(f"{how} lists {ver} as {_word(state)}; {CVE_ORG}'s copy lists it as "
                                 f"{_word(alt_state)}: {how} is used")
         if state == "unknown":
             state = versions.affected_by_cpe(ver, rec.get("cpe", []), [cpe_part(c)[1] for c in pcfg.get("cpe", [])])
             how = "NVD CPE data"
+            if skipped and state != "affected":
+                state = "unknown"
         if ov is not None:
             sc = "Cisco's Software Checker (openVuln)"
             if adv and state == "unaffected" and how.startswith("Cisco CSAF"):
@@ -2214,6 +2594,8 @@ def match(device, pcfg, cache):
             stats["disagree"].append(cid)
         if state == "unknown":
             stats["no_version_data"] += 1
+            if skipped:
+                stats.setdefault("not_listed", []).append(cid)
         ranges = affected_ranges(rec, pcfg, how, ver) if state == "unaffected" else ""
         if ranges:      # no range for this product at all: another product's CVE, not a version rule-out
             stats["ruled_out"].append({"cve": cid, "record": rec, "ruled_out_by": how, "affected": ranges})

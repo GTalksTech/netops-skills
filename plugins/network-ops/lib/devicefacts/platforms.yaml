@@ -60,13 +60,18 @@ paloalto_panos:
 
 checkpoint_gaia:
   # A Security Gateway's Gaia OS. Example line: 'Product version Check Point Gaia R82.20'. The Jumbo
-  # Hotfix take is in show-installer-cpinfo.txt and is not read yet. Both lines below match R82 take 779;
-  # its model is the virtual platform's name.
+  # Hotfix take is read from show-installer-cpinfo.txt or show-installer-packages-installed.txt (never
+  # expert mode); when neither lists a Jumbo Hotfix Accumulator (as on the R82 lab VM), the take is 0.
+  # Without show-version-all.txt, the major version falls back to management-server-vpn-communities.txt
+  # (from the Management API, which returns major version only and no Jumbo Hotfix field).
   vendor: Check Point
   kind: firewall
   version:
     file: show-version-all.txt
     regex: '^Product version\s+Check Point Gaia\s+(\S+)'
+    fallback_file: management-server-vpn-communities.txt
+    fallback_regex: '^\s*version\s+(R\d+(?:\.\d+)?)\b'
+    jumbo_files: [show-installer-cpinfo.txt, show-installer-packages-installed.txt]
     model_file: show-asset-all.txt
     model: '^Platform:\s*(.+?)\s*$'
   config: {file: show-configuration.txt, parser: none}

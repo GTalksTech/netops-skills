@@ -50,7 +50,8 @@ user its `message`. When it names `/network-ops:network-setup`, start that skill
    settle an answer, name the exact command in its `commands`.
    - Look up support in the order `findings_format` gives: VPNs first. When your web tool runs out, go on with what you
      have: say which pages you could not read, and never turn a use the config shows into `unconfirmed`.
-   - The reader may be new to this. In `how`, name the exact setting to change, with the names from their config.
+   - The reader may be new to this. In `how`, name the exact setting to change, with the names from their config. Where a VPN
+     without ML-KEM allows an IKE group other than 14 to 18, 20 or 21, `how` also names the line that sets that group.
    - Each device's `vpns` lists the VPN ends the script found, which ends it paired and why not. Compare the settings
      of the two ends (`settings_match`): a VPN that can't come up again is worth more to know than its ML-KEM.
    - Where a device has a `supply` that is not `saved`, and it has a VPN with ML-KEM configured, offer
@@ -138,10 +139,13 @@ comes before everything, and never repeat what the file holds.
 2. **What is affected, and what is not?** One or two sentences on why it matters now: traffic recorded today can be
    read later. Which VPNs that hits, then SSH and web admin. Then what needs no change, by name ("No change needed"
    findings rest on shared keys). Name what `unprotected` holds in one sentence: it runs with no encryption or no key, which
-   is no quantum risk but a weak spot today, so never call it fine. Then say that certificates and host keys can wait,
-   because a recording does not expose them.
+   is no quantum risk but a weak spot today, so never call it fine. Then say what the page says of
+   certificates and host keys: a recording does not expose them, so they come after the links, but some have a date
+   (P-256 and Ed25519 keys: the end of 2027), and a DSA key has to go now.
 3. **What to do first?** `top_five`, in order: `what`, `when` and `why` in short. An item about the inventory comes
    first when a model is listed on a release it never ran: nothing else about that device counts until it is corrected.
+   Where `next_step` replaces a Diffie-Hellman group, say why in one sentence: NSA and NIST want the older algorithms gone before
+   the rest (the page links both). Never call group 20 or 21 post-quantum: it is a stopgap until ML-KEM is on.
    Links with no protection come before links that are set up. So also name the VPNs in `after_those` with `when` "Check
    that it works": they are set up and lack only proof, a quick check.
 4. **How to fix each?** With each item its `check_first`, then `next_step`, then `how` with the setting itself. A VPN

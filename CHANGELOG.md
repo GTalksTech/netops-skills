@@ -5,6 +5,29 @@ What's new in the network-ops plugin, newest first.
 To update, run `/plugin` in Claude Code, open the **Marketplaces** tab, select `netops-skills` and choose **Update
 marketplace**. Then start Claude Code again.
 
+## 0.5.6 (not released yet)
+
+**Post-quantum check: in line with the new NSA and NIST guidance**
+
+On December 30, 2026, NSA, CISA and NIST asked everyone to
+[replace some older algorithms before the rest](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4687735/usg-follow-up-joint-statement-on-post-quantum-cryptography/).
+The check now reads which Diffie-Hellman groups each VPN allows and ranks by that too.
+
+- **Replace now:** groups 22, 23 and 24, which NSA names, and 1, 2, 5 and 25, which NIST no longer allows. These come first,
+  with a step you can do today, even where ML-KEM needs an upgrade.
+- **Replace soon:** elliptic curves other than P-384 and P-521, such as group 19 (P-256). On a VPN that crosses the internet they
+  now rank ahead of how long its data must stay private.
+- **Groups 20 and 21 are a stopgap.** NIST [deprecates them after 2028](https://csrc.nist.gov/projects/crypto-transitions). ML-KEM is
+  still the goal.
+- **Certificates and host keys** no longer all "can wait": P-256 and Ed25519 keys are due by the end of 2027, and a DSA key goes to
+  the top of the list.
+
+What changes for you: the order in your next report can differ. The workbook has a new column with the groups of each VPN, and
+one for certificates.
+
+Not covered: the groups of a remote-access VPN, and a group your saved output leaves out, such as a default. The report never
+guesses those. Neither agency names Curve25519 key exchange (group 31), so the report says that too.
+
 ## 0.5.5 (2026-12-31)
 
 **Snapshot: a device that refuses its config command is no longer counted as OK**

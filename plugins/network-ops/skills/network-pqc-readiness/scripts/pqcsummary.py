@@ -10,7 +10,7 @@
 # Notes:        Decides no status and no order: findings.py, vpnjudge.py and pqcrank.py do.
 #               - The verdict is about what was checked, never about the whole network.
 #               - Certificates and host keys never fill the top five, also when it has room: they are their
-#                 own list, and nothing recorded today is exposed by them later.
+#                 own list, and nothing recorded today is exposed by them later. A DSA key is the exception (classic.py).
 #               - The same step for the same use on several devices is one thing to do, in the place of its
 #                 first finding. So are VPNs with the same step on the same platform: twelve branches that need one
 #                 setting are one job, and would hide every other job in the top five. A VPN whose two ends do not
@@ -91,6 +91,8 @@ def vpn_table(findings):
             why += ". Live output shows a session without the post-quantum pre-shared key (PPK) that is set"
         if has not in (None, pqcrank.SET) and any(e["ike_version"] == 1 for e in vpn["ends"]):
             why += ". It uses the older IKEv1"
+        if (f.get("classical") or {}).get("say"):
+            why += f". {f['classical']['say'].rstrip('.')}"
         out.append({"vpn": " and ".join([e["device"] for e in vpn["ends"]] + ([far or "an unknown far end"] if len(vpn["ends"]) == 1 else [])),
                     "name": f["name"], "today": today, "why": why + ".", "when": f["when"], "key": f["key"]})
     return out
@@ -186,7 +188,7 @@ def _verdict(checked, covered, gaps):
     if to_change or keyed or any(f["status"] in TO_CONFIRM for f in used):
         # the VPNs have their own sentence, and so do certificates: that they have to change is known, and they come last
         rest = [f for f in used if not f.get("vpn") and f["use"] != "certificates"]
-        certs = any(f["use"] == "certificates" and is_open(f) for f in used)
+        certs = [(f.get("classical") or {}).get("class") for f in used if f["use"] == "certificates" and is_open(f)]
         change, set_up, confirm = (sum(f["status"] in s for f in rest) for s in (TO_CHANGE, (fd.CONFIGURED,), (fd.UNCONFIRMED,)))
         left = [f"{change} {'needs' if change == 1 else 'need'} a change"] if change else []
         left += [f"{set_up} {'is' if set_up == 1 else 'are'} set up but not proven in use"] if set_up else []
@@ -195,7 +197,8 @@ def _verdict(checked, covered, gaps):
                 + _vpns_in_short(checked)
                 + (f"Of the {_n(len(rest), 'other place' if len(rest) < len(used) else 'place')} where encryption is used{_such_as(rest)} {where}, "
                    f"{names(left) or 'none needs a change'}. " if rest else "")
-                + ("Certificates and host keys can wait. " if certs else "")
+                + ("" if not certs else "A DSA key has to be replaced now. " if "now" in certs else "Certificates and host keys come "
+                   "after that, some of them before the end of 2027. " if "soon" in certs else "Certificates and host keys can wait. ")
                 + ("The end of the report lists what was not checked." if gaps else "")).strip()
     fine = f"nothing is left to change in the {_n(len(used), 'use')} of encryption checked {where}"
     return (f"Not known for the whole network: {fine}, but other parts were not checked." if gaps else
@@ -320,7 +323,7 @@ def top_items(findings, wrong_pairs, titles, plain=()):
                       "keys": [], "findings": []})
     items += [i for i in [_encrypt(plain)] if i]
     for f in findings:
-        if not f["rank"] or f["use"] == "certificates" or f["next_step"] == fd.FIX_PAIR:
+        if not f["rank"] or f["use"] == "certificates" and f["rank_step"] != 1 or f["next_step"] == fd.FIX_PAIR:
             continue
         same = nextstep.COLLECT if f["when"] == nextstep.COLLECT else (f["use"], f["status"], f["rank_step"], f["next_step"], f["lead"])
         if f.get("vpn") and same != nextstep.COLLECT:

@@ -1,0 +1,49 @@
+# The classical key exchanges and keys that NSA and NIST want replaced before the rest. The script reads which ones a device
+# allows; this file says what the two agencies say about each. It holds no vendor or release data.
+#
+# Read at the source on 2026-12-31, both dated 2026-12-30:
+#   nsa   the joint statement of NSA, ODNI, ONCD, CISA and NIST. It has no dates. Most vulnerable, "should be mitigated immediately":
+#         DSA, deprecated Diffie-Hellman groups "such as IKE groups 22, 23 and 24", pairing-based. "Quickly": "Prime Field Elliptic
+#         Curves other than P-384 or P-521 (such as EC DH P-256, EC DSA P-256, or Ed25519)"
+#   nist  NIST's transition page and its tables, which "supersede" the dates in SP 800-131A and NIST IR 8547
+#
+# class: now   = NSA wants it mitigated immediately, or NIST already disallows it
+#        soon  = NSA wants it replaced quickly
+#        later = still approved. NIST deprecates RSA, groups 14 to 18, P-384 and P-521 after 2028, and plans to disallow all after 2032
+# by:    nsa   = the statement names it
+#        nist  = the statement does not name it, NIST's tables disallow it (now), or disallow it after 2027 (soon)
+#        curve = neither names it. It is an elliptic curve other than P-384 and P-521, so the statement's wording covers it. No date
+sources:
+  nsa: https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4687735/usg-follow-up-joint-statement-on-post-quantum-cryptography/
+  nist: https://csrc.nist.gov/projects/crypto-transitions
+# Numbers: https://www.iana.org/assignments/ikev2-parameters (Transform Type 4)
+groups:
+  1: {class: now, by: nist}
+  2: {class: now, by: nist}
+  5: {class: now, by: nist}
+  14: {class: later}
+  15: {class: later}
+  16: {class: later}
+  17: {class: later}
+  18: {class: later}
+  19: {class: soon, by: nsa, name: P-256}
+  20: {class: later, name: P-384}
+  21: {class: later, name: P-521}
+  22: {class: now, by: nsa}
+  23: {class: now, by: nsa}
+  24: {class: now, by: nsa}
+  25: {class: now, by: nist, name: P-192}
+  26: {class: soon, by: nist, name: P-224}
+  27: {class: soon, by: curve, name: Brainpool}
+  28: {class: soon, by: curve, name: Brainpool}
+  29: {class: soon, by: curve, name: Brainpool}
+  30: {class: soon, by: curve, name: Brainpool}
+  31: {class: soon, by: curve, name: Curve25519}
+  32: {class: soon, by: curve, name: Curve448}
+# SSH key exchange names (RFC 4253, 4419, 5656, 8268, 8731), the part before any @. The gex names leave the size to the session,
+# so they are not here
+ssh:
+  diffie-hellman-group1-sha1: {class: now, by: nist}
+  ecdh-sha2-nistp256: {class: soon, by: nsa}
+  curve25519-sha256: {class: soon, by: curve}
+  curve448-sha512: {class: soon, by: curve}

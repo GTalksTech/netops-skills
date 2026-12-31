@@ -231,7 +231,21 @@ def is_stopgap(text):
 
 
 def of(f):
-    """(when, text) for one finding. when is None when there is nothing to do."""
+    """(when, text) for one finding. when is None when there is nothing to do. A classical key exchange that NSA or NIST want
+    replaced first (classic.py) is part of it: one that has to go now is something to do now, whatever ML-KEM waits for."""
+    when, text = _of(f)
+    old = f.get("classical") or {}
+    if not when or not old.get("fix") or fd.FIX_PAIR in text:
+        return when, text
+    if old["class"] == "now":
+        ask = f.get("vpn") and f["vpn"]["far_end"]
+        return FAR if ask else NOW, " ".join(x for x in (old["fix"], "Agree on it with the far end first." if ask else "", text) if x)
+    own, later, rest = text.partition(" Later: ")
+    return when, f"{own} {old['fix']}{later}{rest}"
+
+
+def _of(f):
+    """The part of it that is about post-quantum encryption."""
     status = f["status"]
     if status in (None, fd.CONFIRMED, fd.NO_CHANGE):
         return None, KEEP_WPA3 if f["use"] == "wifi_login" and status == fd.NO_CHANGE else \

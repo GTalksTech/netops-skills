@@ -48,7 +48,8 @@ own:
 
 No target means every device. Use the same Python that runs snapshots. The run also takes a
 normal snapshot and commits it; that is expected. The JSON report (also in
-`<repo>/.snapshot/last-report.json`) gives `failures`, `reboots`, `up_less_than_24h`,
+`<repo>/.snapshot/last-report.json`) gives `failures`, `warnings` (only when a device refused its config
+command, so its config was not saved: say so), `reboots`, `up_less_than_24h`,
 `unsupported_commands`, `command_errors`, `commit`, and `health`. Per device, `health` gives
 `dir` (raw output of this run), `rejected` (health commands the device refused) and `previous`
 (the last run's raw output and when it was taken, or null on a first run). Read the previous

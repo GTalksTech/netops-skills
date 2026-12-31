@@ -85,7 +85,8 @@ the device's profile, so asked output never goes stale in the repo.
 
 1. **Failures first**, with the likely fix. A FortiGate refused for paging or VDOMs is a failure
    with a one-line fix the user makes; say it plainly. Then `api_failures` (an FMC, Check Point management server or
-   FortiGate API read that failed), each with its fix.
+   FortiGate API read that failed), each with its fix. Then `warnings`: devices that logged in but refused the
+   config command, so this run saved no config for them. Never call these OK.
 2. **Reboots.**
 3. **What changed, per device**, from `git -C <repo> diff HEAD~1 HEAD -- <site>/<device>/`, in
    network terms, quoting the key lines.

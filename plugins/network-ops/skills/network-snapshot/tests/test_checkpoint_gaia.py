@@ -350,6 +350,16 @@ def test_half_an_answer_from_a_weak_account_is_rejected_not_saved(gaia, capsys, 
     assert not committed(gaia, snapshot.slug(cmd))
 
 
+def test_a_rejected_config_warns_and_is_not_counted_as_ok(gaia, capsys):
+    FakeGaia.outputs["show configuration"] = CONFIG + "I/O error : Permission denied\n"
+    rep = take(gaia, capsys)
+    assert "show configuration was rejected" in rep["warnings"]["cp-gw-01"]
+    assert "accounts.md" in rep["warnings"]["cp-gw-01"]
+    msg = subprocess.run(["git", "-C", str(gaia.repo), "log", "-1", "--format=%s"],
+                         capture_output=True, text=True, encoding="utf-8").stdout.strip()
+    assert msg.endswith("0 ok, 0 failed, 1 with rejected config")
+
+
 def test_a_gateway_that_is_no_cluster_and_runs_no_routing_is_no_data(gaia, capsys):
     FakeGaia.outputs.update({"show cluster state": "HA module not started.\nThis gateway not configured as cluster\n",
                              "show ospf neighbors": "RTGRTG0019  OSPF is not configured.\n",

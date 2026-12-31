@@ -5,7 +5,7 @@ What's new in the network-ops plugin, newest first.
 To update, run `/plugin` in Claude Code, open the **Marketplaces** tab, select `netops-skills` and choose **Update
 marketplace**. Then start Claude Code again.
 
-## 0.5.6 (not released yet)
+## 0.5.6 (2026-12-31)
 
 **Post-quantum check: in line with the new NSA and NIST guidance**
 

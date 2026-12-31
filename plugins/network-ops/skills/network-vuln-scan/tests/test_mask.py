@@ -118,7 +118,9 @@ def test_a_vpn_communitys_name_stays_in_prose_and_an_snmp_community_does_not():
     kept = "In VPN community `PQC-fw-01`, use group 20."
     assert mask(kept, prose=True) == kept
     assert "s3cr3t-Str1ng" not in mask("the SNMP community s3cr3t-Str1ng is on the VPN router", prose=True)
-    assert "s3cr3t-Str1ng" not in mask("snmp-server community s3cr3t-Str1ng RO", prose=True)
+    for line in ("snmp-server community s3cr3t-Str1ng RO", "snmp-server host 192.0.2.1 vrf vpn community s3cr3t-Str1ng",
+                 "host 192.0.2.1 vrf vpn community s3cr3t-Str1ng"):
+        assert "s3cr3t-Str1ng" not in mask(line, prose=True)
 
 
 def test_detail_is_masked_but_prose_is_kept():

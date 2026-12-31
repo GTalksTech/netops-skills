@@ -89,7 +89,7 @@ def test_a_group_nsa_wants_gone_is_something_to_do_now(make, audit):  # noqa: F8
     assert row["why"].endswith("It uses Diffie-Hellman group 24, which NSA wants replaced immediately and NIST no longer allows.")
     assert f["when"] == "You can do this now" and f["next_step"].startswith("Take group 24 out at both ends now, and use group 20 or 21 as a "
                                                                             "stopgap. ") and "ML-KEM" in f["next_step"]
-    assert f["rank_step"] == 1 and "What to replace before the rest" in page_of(got) and classic.RULES["sources"]["nist"] in page_of(got)
+    assert f["rank_step"] == 1 and "NSA and NIST:" in page_of(got) and classic.RULES["sources"]["nist"] in page_of(got)
 
 
 def test_old_groups_nsa_does_not_name_are_put_on_nist_only(make, audit):  # noqa: F811
@@ -107,7 +107,7 @@ def test_p_256_and_curve25519_each_get_their_own_reason(make, audit):  # noqa: F
     got = audit(pair(make, "19 31"), *answers("19 31"))[1]
     f, row = one(got)
     assert "group 19 (P-256), which NSA wants replaced quickly and NIST disallows after 2027" in row["why"]
-    assert "group 31 (Curve25519), one of the elliptic curves NSA wants replaced quickly, though not named by it" in row["why"]
+    assert "group 31 (Curve25519), a type of elliptic curve NSA wants replaced quickly, though its statement does not name this one" in row["why"]
     assert "As a stopgap, move both ends from groups 19 and 31 to group 20 or 21 soon." in f["next_step"]
 
 
@@ -116,7 +116,7 @@ def test_an_approved_group_or_a_weak_one_only_one_end_allows_says_nothing(make, 
     got = audit(pair(make, *both), *[end(d, f"Tunnel10 to {ip}", "not configured", ike=f"group {g}", ipsec=OFF["ipsec"])
                                      for d, ip, g in ((HQ, B, both[0]), (BRANCH, A, both[-1]))])[1]
     f, row = one(got)
-    assert "Diffie-Hellman" not in row["why"] + f["next_step"] + f["rank_reason"] and "What to replace before the rest" not in page_of(got)
+    assert "Diffie-Hellman" not in row["why"] + f["next_step"] + f["rank_reason"] and "NSA and NIST:" not in page_of(got)
 
 
 def test_a_vpn_with_ml_kem_may_keep_its_group(make, audit):  # noqa: F811
@@ -157,14 +157,25 @@ def test_the_algorithm_goes_before_the_privacy_answer(cls, private, before):
 # ---------- SSH and keys ----------
 def test_ssh_with_a_curve_stays_in_its_place_and_an_old_group_does_not():
     def f(text):
-        got = {"use": "ssh", "status": lab.readiness.findings.SUPPORTED, "post_quantum": "not configured",
-               "evidence": [{"file": "x", "text": text}]}
-        return classic.of(got, [])
+        return classic.of({"use": "ssh", "status": lab.readiness.findings.SUPPORTED, "post_quantum": "not configured"}, [], [text])
     soon = f(lab.KEX)
     assert soon["class"] == "soon" and soon["fix"] is None and soon["what"] == ["curve25519-sha256", "ecdh-sha2-nistp256"]
     assert f("set ssh server kex diffie-hellman-group1-sha1 off") is None and f("KEX Algorithms:diffie-hellman-group14-sha256") is None
     old = f("KEX Algorithms:ecdh-sha2-nistp256,diffie-hellman-group1-sha1")
     assert old["class"] == "now" and old["fix"].startswith("Take diffie-hellman-group1-sha1 out")
+
+
+def test_every_saved_ssh_line_counts_not_only_the_quoted_one(make, audit):  # noqa: F811
+    """The lab's Check Point, 2026-12-31: the answer quoted curve25519, and the config also turns P-256 on."""
+    repo = make(cp_r8210=cp.gateway(), hq_rtr={**router(HQ, A, []), "show-ip-ssh.txt": lab.KEX + "\n"})
+    platforms = lab.readiness.catalog.load_platforms()
+    for name, kind_ in ((cp.CP, "checkpoint_gaia"), (HQ, "cisco_ios")):
+        d = {"answer_for": lab.readiness.pqcdevices._answer_for(repo / "hq" / name, platforms[kind_]), "folder": str(repo / "hq" / name), "live_files": {}}
+        got = classic.of({"use": "ssh", "status": lab.readiness.findings.SUPPORTED, "post_quantum": "not configured"}, [],
+                         classic.ssh_lines(d, platforms[kind_]))
+        assert got["what"] == ["curve25519-sha256", "ecdh-sha2-nistp256"], name
+    page = page_of(audit(repo, lab.ssh(HQ, support=lab.support("26.1.1")))[1])
+    assert "SSH on 2 devices also offers P-256 or a similar curve" in page
 
 
 @pytest.mark.parametrize("kind, size, cls", [("DSA", 1024, "now"), ("RSA", 1024, "now"), ("RSA", 2048, None), ("ECDSA", 256, "soon"),

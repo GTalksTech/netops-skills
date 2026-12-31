@@ -145,7 +145,7 @@ comes before everything, and never repeat what the file holds.
 3. **What to do first?** `top_five`, in order: `what`, `when` and `why` in short. An item about the inventory comes
    first when a model is listed on a release it never ran: nothing else about that device counts until it is corrected.
    Where `next_step` replaces a Diffie-Hellman group, say why in one sentence: NSA and NIST want the older algorithms gone before
-   the rest (the page links both). Never call group 20 or 21 post-quantum: it is a stopgap until ML-KEM is on.
+   the rest (the page links both). Where the page names SSH there too, say that ML-KEM for SSH is the fix. Never call group 20 or 21 post-quantum: it is a stopgap until ML-KEM is on.
    Links with no protection come before links that are set up. So also name the VPNs in `after_those` with `when` "Check
    that it works": they are set up and lack only proof, a quick check.
 4. **How to fix each?** With each item its `check_first`, then `next_step`, then `how` with the setting itself. A VPN

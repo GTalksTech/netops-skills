@@ -2,7 +2,7 @@
 # Script:       classic.py
 # Purpose:      Which classical key exchanges and keys in use today NSA and NIST want replaced first, in plain words. The list
 #               and its sources are in settings/classical.yaml.
-# Usage:        f["classical"] = classic.of(f, certificates)   # None when there is nothing to say
+# Usage:        f["classical"] = classic.of(f, certificates, classic.ssh_lines(device, platform))   # None: nothing to say
 #               # {class: now, soon or later, what: [names], say: a sentence, fix: what to do until ML-KEM is on, or None,
 #               #  groups: {key exchange: [IKE group numbers, None = one that is not shown]}}
 #               classic.key(certificate row)                    # {class, say} or None
@@ -13,9 +13,12 @@
 #               - A group the saved output does not show is never guessed: then only a weak one that is shown is reported.
 #               - P-384 and P-521 (groups 20 and 21) are a stopgap: still approved, and not post-quantum.
 # ============================================================
+import re
+
 import catalog
 import findings as fd
 import nextstep
+import plancheck
 import pqcrank
 from vpnproof import PHASES
 
@@ -25,7 +28,7 @@ GROUPS, SSH = RULES["groups"], RULES["ssh"]
 BY = {(NOW, "nsa"): "which NSA wants replaced immediately and NIST no longer allows", (NOW, "nist"): "which NIST no longer allows",
       (SOON, "nsa"): "which NSA wants replaced quickly and NIST disallows after 2027",
       (SOON, "nist"): "which NIST disallows after 2027",
-      (SOON, "curve"): "one of the elliptic curves NSA wants replaced quickly, though not named by it"}
+      (SOON, "curve"): "a type of elliptic curve NSA wants replaced quickly, though its statement does not name this one"}
 # what the page says once, in short, and the workbook in full
 SHORT = "Groups 20 and 21 (P-384, P-521) are a stopgap, not the goal: NIST deprecates them after 2028."
 ABOUT = ("On December 30, 2026, NSA, CISA and NIST asked everyone to replace some classical algorithms before the rest: DSA and old "
@@ -81,11 +84,20 @@ def of_vpn(ends):
     return out
 
 
-def _of_ssh(f):
+def ssh_lines(device, platform):
+    """Every saved line that says which key exchanges the device's SSH server allows, not only the ones an answer quotes."""
+    cfg = platform["uses"].get("ssh") or {}
+    rx = [cfg["decides"]] if cfg.get("decides") else []
+    rx += [r["regex"] for r in plancheck.change_facts(platform).get("ssh_list", {}).get("saved", [])]
+    files = [x["file"] for a in device["answer_for"] if a["use"] == "ssh" for x in a["look_in"] if x["saved"]]
+    return [ln.strip() for f in files for ln in fd._saved_lines(device, f) or [] if any(re.search(r, ln.strip()) for r in rx)]
+
+
+def _of_ssh(lines):
     """The older key exchanges in the lines that show SSH. A line that turns one off does not count. A curve to replace soon gets
     no fix, so it stands in the workbook only: a client picks from the whole list, and the fix is ML-KEM on that same list."""
-    words = [w.split("@")[0] for e in f["evidence"] if not e["text"].startswith(("no ", "unset ")) and not e["text"].endswith(" off")
-             for w in e["text"].replace(",", " ").replace(":", " ").split()]
+    words = [w.split("@")[0] for text in lines if not text.startswith(("no ", "unset ")) and not text.endswith(" off")
+             for w in text.replace(",", " ").replace(":", " ").split()]
     cls, weak = _worst({w: SSH[w] for w in dict.fromkeys(words) if w in SSH})
     if not cls:
         return None
@@ -125,11 +137,11 @@ def _of_keys(certificates):
         "fix": f"Replace {what} now, {new}." if dsa else f"As a stopgap, replace {what} at the next renewal and before the end of 2027, {new}."}
 
 
-def of(f, certificates):
-    """What to say of a finding that is still open, or None. certificates: those of its device."""
+def of(f, certificates, ssh=()):
+    """What to say of a finding that is still open, or None. certificates, ssh: those of its device (ssh_lines)."""
     if f["use"] not in ("vpn", "ssh", "certificates") or f["status"] in (None, fd.CONFIRMED, fd.NO_CHANGE):
         return None
     if f["use"] == "certificates":
         return _of_keys(certificates)
-    got = f["vpn"].get("classical") if f.get("vpn") else _of_ssh(f)
+    got = f["vpn"].get("classical") if f.get("vpn") else _of_ssh(ssh)
     return got and {**got, **({"class": None, "say": None, "fix": None} if pqcrank.vpn_state(f) in pqcrank.PARTLY else {})}

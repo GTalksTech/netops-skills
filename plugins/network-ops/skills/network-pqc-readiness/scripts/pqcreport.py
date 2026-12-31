@@ -234,11 +234,14 @@ def _first(rep, items, book):
 
 def _older(rep):
     """What NSA and NIST say of the older algorithms, with their pages, when this network has one of them."""
-    found = [f["classical"] for f in rep["findings"] if (f.get("classical") or {}).get("fix")]
+    found = [(f, f["classical"]) for f in rep["findings"] if (f.get("classical") or {}).get("say")]
     if not found:
         return ""
-    to, stopgap = classic.RULES["sources"], f"{escape(classic.SHORT)} " if any(c["groups"] for c in found) else ""
-    return (f"<p class=small>What to replace before the rest: {stopgap}<a href=\"{escape(to['nsa'])}\">NSA statement</a>, <a href=\"{escape(to['nist'])}\">NIST dates</a>.</p>")
+    to, said = classic.RULES["sources"], f"{escape(classic.SHORT)} " if any(c["groups"] and c["fix"] for _, c in found) else ""
+    ssh = [f["device"] for f, c in found if f["use"] == "ssh" and not c["fix"]]
+    if ssh:
+        said += f"SSH on {say._n(len(ssh), 'device')} also offers P-256 or a similar curve, which NSA wants gone quickly. ML-KEM does that. "
+    return (f"<p class=small><strong>NSA and NIST:</strong> {said}<a href=\"{escape(to['nsa'])}\">NSA statement</a>, <a href=\"{escape(to['nist'])}\">NIST dates</a>.</p>")
 
 
 def _checks(rep):
@@ -251,7 +254,7 @@ def _after(rep, items, book):
     """Everything after the top five, one row each, and what nobody has to touch."""
     titles, rest = rep["use_titles"], items[say.TOP:]
     out = "".join(f"<tr><td>{escape(i['what'])}</td><td>{escape(i['when'] or '')}</td><td>"
-                  + (f"{_check_first(i)} <strong>Do:</strong> " if i["check_first"] else "") + escape(i["next_step"])
+                  + (f"{_check_first(i)} <strong>Do:</strong> " if i["check_first"] else "") + _code(i["next_step"])
                   + "".join(f" {_code(h['how'])}" for h in i["how"][:1]) + "</td></tr>" for i in rest[:MAX_AFTER])
     more = len(rest) - MAX_AFTER
     out = "<h2>After those</h2>" + (f"<table class=after><tr><th>What</th><th>When</th><th>Do</th></tr>{out}</table>" if out else

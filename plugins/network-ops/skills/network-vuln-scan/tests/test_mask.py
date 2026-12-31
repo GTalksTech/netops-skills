@@ -114,6 +114,13 @@ def test_a_key_exchange_is_no_key():
     assert mask(text, prose=True) == text
 
 
+def test_a_vpn_communitys_name_stays_in_prose_and_an_snmp_community_does_not():
+    kept = "In VPN community `PQC-fw-01`, use group 20."
+    assert mask(kept, prose=True) == kept
+    assert "s3cr3t-Str1ng" not in mask("the SNMP community s3cr3t-Str1ng is on the VPN router", prose=True)
+    assert "s3cr3t-Str1ng" not in mask("snmp-server community s3cr3t-Str1ng RO", prose=True)
+
+
 def test_detail_is_masked_but_prose_is_kept():
     r = result("X", "fail", "line vty 0 4: password 7 Sx60detail; VTP mode server with no password on a switch",
                ["password 7 Sx61evidence"])

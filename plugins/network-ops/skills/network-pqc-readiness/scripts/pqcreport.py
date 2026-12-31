@@ -240,7 +240,7 @@ def _older(rep):
     to, said = classic.RULES["sources"], f"{escape(classic.SHORT)} " if any(c["groups"] and c["fix"] for _, c in found) else ""
     ssh = [f["device"] for f, c in found if f["use"] == "ssh" and not c["fix"]]
     if ssh:
-        said += f"SSH on {say._n(len(ssh), 'device')} also offers P-256 or a similar curve, which NSA wants gone quickly. ML-KEM does that. "
+        said += f"SSH on {say._n(len(ssh), 'device')} offers P-256 or a similar curve, which NSA wants gone quickly. ML-KEM for SSH fixes that. "
     return (f"<p class=small><strong>NSA and NIST:</strong> {said}<a href=\"{escape(to['nsa'])}\">NSA statement</a>, <a href=\"{escape(to['nist'])}\">NIST dates</a>.</p>")
 
 

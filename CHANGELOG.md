@@ -22,6 +22,8 @@ The check now reads which Diffie-Hellman groups each VPN allows and ranks by tha
 - **Certificates and host keys** no longer all "can wait": P-256 and Ed25519 keys are due by the end of 2027, and a DSA key goes to
   the top of the list.
 
+Also fixed: on a Check Point, a "how to fix it" text could show `<hidden>` in place of the VPN community's name.
+
 What changes for you: the order in your next report can differ. The workbook has a new column with the groups of each VPN, and
 one for certificates.
 

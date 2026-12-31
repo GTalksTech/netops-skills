@@ -175,7 +175,7 @@ def test_every_saved_ssh_line_counts_not_only_the_quoted_one(make, audit):  # no
                          classic.ssh_lines(d, platforms[kind_]))
         assert got["what"] == ["curve25519-sha256", "ecdh-sha2-nistp256"], name
     page = page_of(audit(repo, lab.ssh(HQ, support=lab.support("26.1.1")))[1])
-    assert "SSH on 2 devices also offers P-256 or a similar curve" in page
+    assert "SSH on 2 devices offers P-256 or a similar curve" in page
 
 
 @pytest.mark.parametrize("kind, size, cls", [("DSA", 1024, "now"), ("RSA", 1024, "now"), ("RSA", 2048, None), ("ECDSA", 256, "soon"),

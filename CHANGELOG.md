@@ -5,6 +5,25 @@ What's new in the network-ops plugin, newest first.
 To update, run `/plugin` in Claude Code, open the **Marketplaces** tab, select `netops-skills` and choose **Update
 marketplace**. Then start Claude Code again.
 
+## 0.5.5 (2026-12-31)
+
+**Snapshot: a device that refuses its config command is no longer counted as OK**
+
+A read-only account with too few rights could log in, have its config refused, and still show as OK. The report now has
+a warning for that device with the likely fix, and the commit message counts it separately, such as
+`3 ok, 0 failed, 4 with rejected config`. This works on every platform.
+
+**Snapshot: Check Point with LLDP off no longer commits a change on every run**
+
+`show lldp peers` printed the time in its warnings, so every run looked like a change. The time is now hidden. Your
+first snapshot after this update shows that one change, then it stays quiet.
+
+Tested on output recorded from real gateways, not on a live Check Point.
+
+Thank you to [willowquant](https://github.com/willowquant) for both fixes
+([#159](https://github.com/GTalksTech/netops-skills/pull/159),
+[#160](https://github.com/GTalksTech/netops-skills/pull/160)).
+
 ## 0.5.4 (2026-12-29)
 
 **Vuln scan: Check Point gateways**

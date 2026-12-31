@@ -80,6 +80,14 @@ def test_gaia_route_age_and_interface_counters_are_hidden():
     assert not same(b, b.replace("1500", "9000"), prof=GAIA)
 
 
+def test_gaia_lldp_off_warnings_hide_the_clock():
+    # R82.10, LLDP off: show lldp peers prefixes both warnings with the current time
+    a = ("2026-12-29T15:39:40 [WARN/control] unable to connect to socket /var/run//lldpd.socket: No such file or directory\n"
+         "2026-12-29T15:39:40 [WARN/lldpctl] not able to get the list of interfaces. Unable to connect to lldpd daemon\n")
+    assert same(a, a.replace("15:39:40", "15:40:02"), prof=GAIA)
+    assert not same(a, a.replace("lldpd.socket", "lldpd.sock"), prof=GAIA)
+
+
 def test_fortigate_ospf_dead_time_is_masked():
     a = "OSPF process 0, VRF 0:\nNeighbor ID     Pri   State           Dead Time   Address         Interface\n10.255.0.1        1   Full/DR         00:00:35    10.0.1.1        port2\n"
     assert same(a, a.replace("00:00:35", "00:00:31"), prof=FGT)

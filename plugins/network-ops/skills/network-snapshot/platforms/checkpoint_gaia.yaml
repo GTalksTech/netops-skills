@@ -98,6 +98,9 @@ mask:
   # show lldp peers: how long the neighbor has been there
   - pattern: '^(Interface: .*, Time:) .*$'
     replace: '\1 --'
+  # show lldp peers, LLDP off: lldpd warnings start with the current time
+  - pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?= \[WARN/)'
+    replace: '--'
   # show ospf neighbors: the dead time and the error count. ID, priority, state and addresses stay
   - pattern: '^(\d+\.\d+\.\d+\.\d+ +\d+ +\S+) +\d+ +(\S+ +\S+) +\d+ *$'
     replace: '\1 -- \2 --'

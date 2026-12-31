@@ -17,6 +17,7 @@
 | `commit`, `first_snapshot` | The git commit for this run (null when nothing changed) | See special cases |
 | `changed` | Committed files changed, per device (`M` / `A` / `D` plus file) | Read the real diff and explain it in network terms |
 | `unchanged` | Devices with no committed change | One line with the count |
+| `warnings` | Only when a device rejected its first profile command (usually the config): the device's warning and fix | Report with the failures |
 | `unsupported_commands` | Committed commands the device rejected | Group by device type. Routers rejecting switch commands, and virtual images rejecting hardware commands, is normal |
 | `no_data_commands` | Committed commands accepted with nothing to show (`% BGP not active`) | Coverage line only; not an error |
 | `skipped_by_when` | Commands not run because the config does not use that feature | Usually not worth mentioning; say so if the user asks why a feature's output is missing |

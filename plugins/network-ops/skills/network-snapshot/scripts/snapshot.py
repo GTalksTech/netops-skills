@@ -555,6 +555,12 @@ def run(args):
         mark.write_text("Secret values in this repo are redacted by network-snapshot (ADR 0005).\n"
                         + (HISTORY_WARNING + "\n" if had_history else ""), encoding="utf-8")
 
+    warnings = {}
+    for name, (d, res) in results.items():
+        first = profiles[d["device_type"]]["commands"][0]["cmd"]
+        if first in res["unsupported"]:
+            warnings[name] = f"{first} was rejected, and its output was not saved. Set up a read-only account as in network-setup/references/accounts.md."
+
     stamp = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
     target = f"site {args.site}" if args.site else f"device {args.device}" if args.device else "all"
     git(repo, "add", "-A")
@@ -563,7 +569,8 @@ def run(args):
     changed = [l.split("\t", 1) for l in git(repo, "diff", "--cached", "--name-status").splitlines() if l]
     commit = None
     if changed:
-        msg = f"snapshot {stamp} {target}: {len(results)} ok, {len(failures)} failed"
+        msg = (f"snapshot {stamp} {target}: {len(results) - len(warnings)} ok, {len(failures)} failed"
+               + (f", {len(warnings)} with rejected config" if warnings else ""))
         git(repo, "-c", "user.name=network-snapshot", "-c", "user.email=network-snapshot@localhost",
             "commit", "-q", "-m", msg)
         commit = git(repo, "rev-parse", "--short", "HEAD").strip()
@@ -581,6 +588,7 @@ def run(args):
         "up_less_than_24h": recent,
         "changed": by_device, "unchanged": sorted(n for n in results if n not in by_device),
         "unsupported_commands": unsupported,
+        **({"warnings": warnings} if warnings else {}),
         "no_data_commands": no_data,
         "skipped_by_when": skipped,
         "privilege": {n: p for n, p in privilege.items() if p is not None},

@@ -14,6 +14,7 @@
 # ============================================================
 import re
 
+import classic
 import findings as fd
 import nextstep
 import releases
@@ -402,7 +403,7 @@ class Vpns:
         vid = " <-> ".join(sorted(e["id"] for e in ends) + ([peer] if peer else []))
         return self._row(got, status, name, reject, vpn={
             "id": vid, "pair": sorted(e["id"] for e in ends) + ([peer] if peer else []),
-            "mismatch": _no_common_size(ends, live) if edge else None,
+            "mismatch": _no_common_size(ends, live) if edge else None, "classical": classic.of_vpn([e["phases"] for e in ends]),
             "no_policy": [{"device": e["device"], "tunnel": e["tunnel"]} for e in ends if e["no_policy"] and not live],
             "known_as": self._known_as(ends, edge), "paired": paired, "far_end": far,
             "live": {p: {k: v[k] for k in ("method", "device")} for p, v in live.items()}, "live_pre_shared_key": key,

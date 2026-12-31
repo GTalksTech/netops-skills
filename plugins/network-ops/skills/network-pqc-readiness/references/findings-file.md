@@ -163,7 +163,11 @@ null), `no_policy` (the FortiGate tunnels that no firewall policy uses, so they 
 You never rank. In the report's JSON `findings` is in order, and each has `rank` (1 is first), `rank_step`
 (1 to 5) and `rank_reason` in plain words:
 
-1. Unprotected links that cross the internet or a carrier, with data that must stay private for more than 5 years.
+1. What NSA and NIST want replaced first (`settings/classical.yaml` has both sources and the dates), then unprotected links that
+   cross the internet or a carrier with data that must stay private for more than 5 years. The order in this step: Diffie-Hellman
+   groups 1, 2, 5, 22 to 25 and DSA keys, also inside the network; then VPNs that cross and allow an elliptic curve
+   other than P-384 and P-521, such as groups 19 and 31; then the rest by the privacy answer. It holds only for
+   links that neither ML-KEM nor a post-quantum pre-shared key protects.
 2. Other unprotected links that cross the internet or a carrier: VPNs whose data does not have to stay private that long,
    SSH, web admin and TLS inspection. A post-quantum pre-shared key that is optional (`ppk` without `required`, `set ppk allow`) and known
    at only one end leaves a VPN unprotected, in step 1 or 2: a far end without the key can still connect.
@@ -172,7 +176,7 @@ You never rank. In the report's JSON `findings` is in order, and each has `rank`
    one with a post-quantum pre-shared key in place of ML-KEM that both ends have, that the known end demands, or that live
    output shows in use. What lacks only proof has `Check that it works` in `when`.
 4. Everything inside the network.
-5. Certificates and host keys, as their own list.
+5. Certificates and host keys, as their own list, those on P-256, Ed25519 or a short key first.
 
 Within a step, what can be done today comes before what needs an upgrade or the vendor, and turning on ML-KEM comes before
 a pre-shared key that only bridges the time until ML-KEM is there.
@@ -184,6 +188,8 @@ key, such as plain syslog. Null means it is not set up at all. The top-level
 
 Each finding also has its `next_step`, one or two sentences on what to do next, `when` it can be done, and `key`, the name `readiness.py plan
 --item` takes. You write neither.
+`classical` holds the older algorithm the script found, or null: `class` (`now`, `soon` or `later`), `what`, `groups` (the IKE
+groups of each key exchange, null for one the saved output does not show), `say` and `fix`.
 
 At the top level the script adds:
 

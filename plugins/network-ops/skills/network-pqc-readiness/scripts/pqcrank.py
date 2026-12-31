@@ -13,8 +13,13 @@
 #                 settings/uses.yaml: TLS inspection) and for the connections of a router that SD-WAN controllers
 #                 run (controller_mode in its platform file). Every other use counts as inside until a saved line
 #                 shows it crosses.
+#               - Step 1 opens with the classical algorithms NSA and NIST want gone now (classic.py), also inside the network:
+#                 "most vulnerable and should be mitigated immediately". Then VPNs that cross on an elliptic curve NSA wants
+#                 replaced quickly, before the engineer's privacy answer: "High-value assets should be prioritized over other
+#                 assets, assuming algorithms and exposure are the same". The statement and NIST's page: settings/classical.yaml.
+#                 For SSH such a curve settles only the order within its step: it is one of several a client can pick.
 #               - "Not sure" and no answer both rank as yes. Only VPNs are asked about, so nothing else
-#                 reaches step 1: unprotected SSH, web admin or MACsec that crosses is step 2.
+#                 reaches step 1 by them: unprotected SSH, web admin or MACsec that crosses is step 2.
 #               - Steps 1 to 3 are about links that cross. A link that is proven to stay inside is step 4,
 #                 whatever its status.
 #               - A VPN with post-quantum encryption in only the data tunnel, on only one end, or whose
@@ -44,7 +49,8 @@ import nextstep
 from vpnfacts import NO, NOT_SURE, YES
 from vpnproof import PHASES, first_is_old, first_only
 
-STEPS = {1: "Unprotected links that cross the internet or a carrier, with data that must stay private for more than 5 years",
+STEPS = {1: "What NSA and NIST want replaced first, and unprotected links that cross the internet or a carrier with data that must "
+            "stay private for more than 5 years",
          2: "Other unprotected links that cross the internet or a carrier",
          3: "Links set up for post-quantum encryption, but not completely or not proven",
          4: "Inside the network",
@@ -102,6 +108,9 @@ def vpn_state(f):
     return SET if said and all(e["phases"] for e in vpn["ends"] if e["judged"]) else OPEN
 
 
+NOW, SOON, REST = 0, 2, 3               # the order within step 1. NOW + 1: the same inside the network
+
+
 def _place(f):
     """(step, why, tie-break within the step) of one finding; step None when there is nothing to do."""
     if f["status"] in (None, fd.CONFIRMED, fd.NO_CHANGE):
@@ -109,23 +118,29 @@ def _place(f):
         return None, {None: f"It runs without protection: {off['what']}. There is no encryption here to make post-quantum." if off else
                       "It is not configured on this device, so there is nothing to change for post-quantum.", fd.CONFIRMED: "Post-quantum encryption is confirmed in use."}.get(
             f["status"], "It does not have to change."), ()
+    old = f.get("classical") or {}
+    cls, said = old.get("class"), f" {old['say']}" if old.get("fix") else ""
     if f["use"] == "certificates":
+        if cls == "now":
+            return 1, f"{old['say'].strip()} The rest of its certificates and host keys can follow after the links.", (NOW + 1, 0, 0, 0)
         return 5, ("Certificates and host keys prove identity. Traffic recorded today is not exposed by them later, so they "
-                   "come last."), ()
+                   "come last." + said), (0 if cls else 1,)
     vpn, protection = f.get("vpn"), vpn_state(f)
     crosses = vpn["crosses"] if vpn else f.get("crosses") or {
         "answer": "unknown", "why": "it is not settled whether this device has a VPN"}
     if crosses["answer"] == "no":
-        return 4, f"It stays inside the network: {crosses['why']}. {PROTECTION[protection]}", (0, 0, URGENCY[protection])
+        return 1 if cls == "now" else 4, f"It stays inside the network: {crosses['why']}. {PROTECTION[protection]}{said}", (
+            NOW + 1, 0, 0, URGENCY[protection], 0 if cls == "soon" else 1)
     where = "It crosses the internet or a carrier." if crosses["answer"] == "yes" else \
         f"What it crosses is not known ({crosses['why']}), so it ranks as crossing the internet."
     tie = (1 if crosses["answer"] == "unknown" else 0, URGENCY[protection])
     if not vpn:
-        return SET_UP if protection in PARTLY else 2, f"{where} {PROTECTION[protection]}", (0, *tie)
+        return SET_UP if protection in PARTLY else 1 if cls == "now" else 2, f"{where} {PROTECTION[protection]}{said}", (
+            NOW if cls == "now" else REST, 0, *tie, 0 if cls == "soon" else 1)
     private = vpn["privacy"]["answer"]
-    tie = ([YES, NOT_SURE, None, NO].index(private), *tie)
-    step = SET_UP if protection in PARTLY else 2 if private == NO else 1
-    return step, f"{where} {PROTECTION[protection]} {PRIVACY[private]}", tie
+    tie = ({"now": NOW, "soon": SOON}.get(cls, REST), [YES, NOT_SURE, None, NO].index(private), *tie)
+    step = SET_UP if protection in PARTLY else 2 if private == NO and cls not in ("now", "soon") else 1
+    return step, f"{where} {PROTECTION[protection]}{said} {PRIVACY[private]}", tie
 
 
 def rank(findings, uses):

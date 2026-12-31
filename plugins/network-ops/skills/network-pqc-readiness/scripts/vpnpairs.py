@@ -61,12 +61,19 @@ def _sizes(lines):
     return {m.group(1) for m in named if m} | {SIZES[w] for w in words if w in SIZES}
 
 
-def _phase(state, file=None, lines=(), why="", only_standard=True, fallback=False, older=(), default_shown_by=None):
+def _phase(state, file=None, lines=(), why="", only_standard=True, fallback=False, older=(), default_shown_by=None, groups=(None,)):
     """One key exchange as the saved config sets it. lines: [(number, text)] that set ML-KEM. default_shown_by: the command
-    that shows a default, where the config has no line and a release could turn ML-KEM on by itself."""
+    that shows a default, where the config has no line and a release could turn ML-KEM on by itself. groups: the classical
+    Diffie-Hellman groups it allows by their IKE number, None for one the saved lines do not show, none at all when it makes no
+    exchange of its own (classic.py)."""
     return {"state": state, "lines": [{"file": file, "line": n, "text": mask(t)} for n, t in lines], "why": why,
             "sizes": sorted(_sizes(lines), key=int), "only_standard": only_standard, "fallback": fallback, "older": list(older),
-            "default_shown_by": default_shown_by}
+            "default_shown_by": default_shown_by, "groups": list(groups)}
+
+
+def _groups(values):
+    """The group numbers in the values of settings such as "19 20" or "group-20". None for a setting that is not there."""
+    return list(dict.fromkeys(int(n) if n else None for v in values for n in (re.findall(r"\d+", v or "") or [None])))
 
 
 def _end(device, platform, tunnel, **more):
@@ -177,26 +184,33 @@ class _Cisco:
             return _phase(UNKNOWN, why="the IKEv2 policies match by outside VRF or own address, and the saved config does not "
                                        "settle which one this VPN uses")
 
+        used = [p for policy in policies for p in policy]
+        groups = _groups(x for p in used for x in _after(p, "group") or [None])
+
         def pq(proposal):
             return [(n, c) for n, c in proposal if re.match(r"pqc .*\bmlkem(512|768|1024)\b", c)]
         has = [any(pq(p) for p in policy) for policy in policies]
         if not any(has):
             said = any(re.match(r"(no )?pqc\b", c) for policy in policies for p in policy for _, c in p)
-            return _phase(OFF, why="no IKEv2 proposal in use has a pqc line", default_shown_by=None if said else self.DEFAULTS)
+            return _phase(OFF, why="no IKEv2 proposal in use has a pqc line", default_shown_by=None if said else self.DEFAULTS,
+                          groups=groups)
         if not all(has):
             return _phase(UNKNOWN, why="one IKEv2 policy has a proposal with ML-KEM and another has none, and the saved "
-                                       "config does not settle which one this VPN uses")
-        used = [p for policy in policies for p in policy]
+                                       "config does not settle which one this VPN uses", groups=groups)
         lines = [x for p in used for x in pq(p)]
-        return _phase(ON, self.file, lines, fallback=any(not pq(p) for p in used) or any("optional" in c for _, c in lines))
+        return _phase(ON, self.file, lines, fallback=any(not pq(p) for p in used) or any("optional" in c for _, c in lines),
+                      groups=groups)
 
     def _phases(self, settings, outside):
         """Both key exchanges and the pre-shared key stopgap for one IPsec profile or crypto map entry. outside: see _outside."""
         own = set()
         profile = (_after(settings, "set ikev2-profile") or [None])[0]
         if not profile:
-            old = _phase(OFF, why="it has no IKEv2 profile, so it uses IKEv1, which has no ML-KEM")
-            return {"first_exchange": old, "data_tunnel": old}, {"state": OFF, "line": None}, own, 1
+            why = "it has no IKEv2 profile, so it uses IKEv1, which has no ML-KEM"
+            first = [x for _, h, ch in self.blocks if re.match(r"crypto isakmp policy \d+$", h) for x in _after(ch, "group") or [None]]
+            pfs = [c[len("set pfs"):] for _, c in settings if re.match(r"set pfs\b", c)]
+            return {"first_exchange": _phase(OFF, why=why, groups=_groups(first or [None])),
+                    "data_tunnel": _phase(OFF, why=why, groups=_groups(pfs))}, {"state": OFF, "line": None}, own, 1
         ike, ppk = self._ike(outside), {"state": OFF, "line": None}
         block = self.named(f"crypto ikev2 profile {profile}")
         if block:
@@ -222,6 +236,7 @@ class _Cisco:
         else:
             data = _phase(ike["state"], why=f"set pfs takes its method from the first key exchange, and there {ike['why']}")
             data["follows_first"] = True        # for a change plan: turning on the first turns this on too
+        data["groups"] = ike["groups"] if bare else _groups(re.match(r"set pfs (group\d+)?", c).group(1) for _, c in pfs)
         return {"first_exchange": ike, "data_tunnel": data}, ppk, own, 2
 
     def _far(self, targets):
@@ -359,6 +374,7 @@ class _FortiGate:
         file, entries, hidden = self._table(f"vpn ipsec phase2{suffix}")
         mine = [(n, e) for n, e in entries if _set(e, "phase1name") == tunnel]
         own = {(file, n) for _, e in mine for n, _ in e}
+        groups = _groups(_set(e, "dhgrp") for _, e in mine if _set(e, "pfs") != "disable")
         if not mine:
             return _phase(UNKNOWN, why="no phase 2 entry of this tunnel is saved"), own
         got = []
@@ -369,7 +385,7 @@ class _FortiGate:
                                       "key exchange of its own")
             got.append(one)
         worst = next((g for s in (OFF, UNKNOWN) for g in got if g["state"] == s), None)
-        return worst or {**got[0], "lines": [x for g in got for x in g["lines"]],
+        return {**worst, "groups": groups} if worst else {**got[0], "groups": groups, "lines": [x for g in got for x in g["lines"]],
                          "only_standard": all(g["only_standard"] for g in got), "fallback": any(g["fallback"] for g in got)}, own
 
     def ends(self):
@@ -377,10 +393,10 @@ class _FortiGate:
             file, entries, hidden = self._table(f"vpn ipsec phase1{suffix}")
             for tunnel, e in entries:
                 version = _set(e, "ike-version")
-                first = self._judge(e, file, hidden, "phase 1 entry")
+                first = {**self._judge(e, file, hidden, "phase 1 entry"), "groups": _groups([_set(e, "dhgrp")])}
                 second, own = self._phase2(tunnel, suffix)
                 if version == "1":
-                    first = second = _phase(OFF, why="it uses IKEv1, which has no ML-KEM")
+                    first, second = (_phase(OFF, why="it uses IKEv1, which has no ML-KEM", groups=x["groups"]) for x in (first, second))
                 outer, gw = _set(e, "interface"), _ip(_set(e, "remote-gw"))
                 kind, local = _set(e, "type"), _ip(_set(e, "local-gw"))
                 peers = [gw] if gw and gw != "0.0.0.0" and kind != "dynamic" else []
@@ -498,6 +514,19 @@ class _CheckPoint:
                      rf'\bike-phase-{n}\.multiple-key-exchanges |\bset multiple-key-exchanges ') for n in without]
         return [{"say": say, "pattern": rx} for say, rx in out]
 
+    def _classical(self, lines, number, waits):
+        """The Diffie-Hellman groups of one key exchange. A ready-made suite does not name its own."""
+        if waits[0] or self._value(lines, "encryption-suite") != "custom":
+            return [None]
+        phase, pfs = f"ike-phase-{number}", self._value(lines, "ike-phase-2 ike-p2-use-pfs")
+        if number == 2 and pfs != "true":
+            return [] if pfs == "false" else [None]
+        several = self._value(lines, f"{phase} use-multiple-key-exchanges") == "true"
+        used = [f"{phase} key-exchange-methods"] if several else []
+        if not several or self._value(lines, f"{phase} use-standard-proposal") != "false":
+            used.append(f"{phase} " + ("diffie-hellman-group" if number == 1 else "ike-p2-pfs-dh-grp"))
+        return _groups(self._value(lines, k) for k in used)
+
     def _phase(self, lines, number, waits):
         """One key exchange. waits: _waits()."""
         phase, version = f"ike-phase-{number}", self._value(lines, "encryption-method")
@@ -551,7 +580,8 @@ class _CheckPoint:
             for at, name, address in peers:
                 lines, differ = self._settings(b, name)
                 waits, version = self._waits(b, differ), self._value(lines, "encryption-method")
-                phases = {"first_exchange": self._phase(lines, 1, waits), "data_tunnel": self._phase(lines, 2, waits)}
+                phases = {p: {**self._phase(lines, n, waits), "groups": self._classical(lines, n, waits)}
+                          for p, n in (("first_exchange", 1), ("data_tunnel", 2))}
                 near = [n for n, pairs in self.ips.items() if address and any(ipaddress.ip_address(address) in i.network for i, _ in pairs)]
                 yield _end(self.device, "checkpoint_gaia", m.group(1) if len(peers) == 1 else f"{m.group(1)} ({name})",
                            community=m.group(1) if address or unknown == 1 else None, ikev1_too=version == self.FALLS_BACK,

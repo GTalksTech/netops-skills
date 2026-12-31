@@ -21,7 +21,8 @@
 # Why: NIST IR 8547 (https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf, read 2026-12-23)
 # lists RSA, ECDSA, EdDSA, Diffie-Hellman and elliptic-curve Diffie-Hellman for replacement. Of the
 # symmetric ones it says NIST "does not expect to need to transition away from these standards". A key
-# both ends already share, used with a block cipher or a hash, is symmetric.
+# both ends already share, used with a block cipher or a hash, is symmetric. NIST's transition page has replaced that
+# report's dates since 2026-12-30: settings/classical.yaml.
 vpn:
   title: VPN
   feature: IPsec and SSL VPN

@@ -19,6 +19,7 @@ import re
 from html import escape
 from pathlib import Path
 
+import classic
 import findings
 import nextstep
 import pqcrank
@@ -224,10 +225,23 @@ def _first(rep, items, book):
     if closed:
         asks += (f" The script could not open the vendor's page itself for number {say.names(closed, 5)}. "
                  "Claude read it instead: compare the quote under Proof with the page before you act.")
+    older = _older(rep)
     return "<h2>Do these first</h2>" + (f"<ol class=first>{''.join(out)}</ol>" if out else "") \
         + (f"<p class=small>{asks.strip()}</p>" if asks else "" if out else "<p class=small>Nothing to do first in what was checked.</p>") \
-        + (f"<p class=safe><strong>{escape(SAFELY)}</strong>{_checks(rep)}.</p>" if any(f.get("vpn") for i in shown for f in i["findings"])
+        + older + (f"<p class=safe><strong>{escape(SAFELY)}</strong>{_checks(rep)}.</p>" if any(f.get("vpn") for i in shown for f in i["findings"])
            else "")
+
+
+def _older(rep):
+    """What NSA and NIST say of the older algorithms, with their pages, when this network has one of them."""
+    found = [(f, f["classical"]) for f in rep["findings"] if (f.get("classical") or {}).get("say")]
+    if not found:
+        return ""
+    to, said = classic.RULES["sources"], f"{escape(classic.SHORT)} " if any(c["groups"] and c["fix"] for _, c in found) else ""
+    ssh = [f["device"] for f, c in found if f["use"] == "ssh" and not c["fix"]]
+    if ssh:
+        said += f"SSH on {say._n(len(ssh), 'device')} offers P-256 or a similar curve, which NSA wants gone quickly. ML-KEM for SSH fixes that. "
+    return (f"<p class=small><strong>NSA and NIST:</strong> {said}<a href=\"{escape(to['nsa'])}\">NSA statement</a>, <a href=\"{escape(to['nist'])}\">NIST dates</a>.</p>")
 
 
 def _checks(rep):
@@ -240,7 +254,7 @@ def _after(rep, items, book):
     """Everything after the top five, one row each, and what nobody has to touch."""
     titles, rest = rep["use_titles"], items[say.TOP:]
     out = "".join(f"<tr><td>{escape(i['what'])}</td><td>{escape(i['when'] or '')}</td><td>"
-                  + (f"{_check_first(i)} <strong>Do:</strong> " if i["check_first"] else "") + escape(i["next_step"])
+                  + (f"{_check_first(i)} <strong>Do:</strong> " if i["check_first"] else "") + _code(i["next_step"])
                   + "".join(f" {_code(h['how'])}" for h in i["how"][:1]) + "</td></tr>" for i in rest[:MAX_AFTER])
     more = len(rest) - MAX_AFTER
     out = "<h2>After those</h2>" + (f"<table class=after><tr><th>What</th><th>When</th><th>Do</th></tr>{out}</table>" if out else
@@ -411,8 +425,14 @@ def _certificates(rep, book):
     rows = rep["certificates"]
     none = [f["device"] for f in rep["findings"] if f["use"] == "certificates" and say.is_open(f) and f["device"] not in {c["device"] for c in rows}]
     old = [f"{c['name']} on {c['device']}" for c in rows if c["expires"] and c["expires"] < rep["date"]]
-    return ("<p class=line><strong>Certificates and host keys can wait:</strong> they prove who a device is, so traffic recorded "
-            "today does not expose them later. They need replacing too, after the rest. " + (f"{len(rows)} are listed in the {book}" if len(rows) > 1 else f"One is listed in the {book}"
+    keys = [(c, classic.key(c)) for c in rows]
+    due = [c for c, k in keys if k]
+    dsa = [f"{c['name']} on {c['device']}" for c in due if c["type"] == "DSA"]
+    kinds = say.names(list(dict.fromkeys(f"{c['type']} {c['size'] or ''}".strip() for c in due)))
+    first = (f"{len(due)} {'uses' if len(due) == 1 else 'use'} what NSA or NIST want replaced early ({kinds}): "
+             + (f"replace DSA now ({say.names(dsa)}), any other " if dsa else "replace those ") + "by the end of 2027. ") if due else ""
+    return (f"<p class=line><strong>Certificates and host keys {'come next' if due else 'can wait'}:</strong> they prove who a device is, so traffic "
+            "recorded today does not expose them later. " + (escape(first) or "They need replacing too, after the rest. ") + (f"{len(rows)} are listed in the {book}" if len(rows) > 1 else f"One is listed in the {book}"
             if rows else "The saved output holds no certificate this audit could read, so none is listed") + (f", {len(old)} expired ({escape(say.names(old))})" if old else "")
             + (f". None could be read from {escape(say.names(none, 5))}" if rows and none else "") + ".</p>")
 

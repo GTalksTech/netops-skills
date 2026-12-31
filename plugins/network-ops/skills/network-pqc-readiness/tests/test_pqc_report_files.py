@@ -198,7 +198,7 @@ def test_the_same_step_on_many_devices_is_one_thing_to_do(switches):
     assert item["what"].startswith("SSH on ") and "and 47 more" in item["what"] and len(item["keys"]) == 50
     assert len([r for r in lab.sheet(got) if r["Use of encryption"] == "SSH"]) == 50
     shown = re.sub(r"<style>.*?</style>|<details>.*?</details>|<[^>]+>", " ", page(got), flags=re.S)
-    assert len(shown.split()) < 500                             # 50 devices still make a short page
+    assert len(shown.split()) < 530                             # 50 devices still make a short page
 
 
 def test_a_model_that_never_ran_its_release_comes_first(tmp_path, monkeypatch, capsys):

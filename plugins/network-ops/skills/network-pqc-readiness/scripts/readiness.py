@@ -60,6 +60,7 @@ import yaml  # noqa: E402
 import beforeupgrade  # noqa: E402
 import catalog  # noqa: E402
 import changeplan  # noqa: E402
+import classic  # noqa: E402
 import findings  # noqa: E402
 import missingcommands  # noqa: E402
 import nextstep  # noqa: E402
@@ -207,6 +208,8 @@ def run(args, loc):
         by_name = {d["name"]: d for d in covered}
         for f in result["findings"]:
             f["unprotected"] = unprotected.read(f, by_name[f["device"]], platforms[by_name[f["device"]]["platform"]])
+            d = by_name[f["device"]]
+            f["classical"] = classic.of(f, d["certificates"], classic.ssh_lines(d, platforms[d["platform"]]) if f["use"] == "ssh" else ())
             f["when"], f["next_step"] = nextstep.of(f)
             f["before_upgrade"] = [at_risk[n] for n in nextstep.upgrades(f) if at_risk.get(n)]
         result["findings"] = pqcrank.rank(result["findings"], uses)

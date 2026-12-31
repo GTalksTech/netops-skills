@@ -13,6 +13,7 @@
 # ============================================================
 import io
 
+import classic
 import findings as fd
 import pluginlib  # noqa: F401  (puts the network-ops lib on the path)
 import pqcrank
@@ -33,16 +34,16 @@ TRIES = 9
 FINDINGS = ("Order", "Status", "Use of encryption", "Devices", "Name", "When", "Check first", "What to do next", "How",
             "Why it has this place", "What was found", "Proof", "Works on the running release", "First release that adds it",
             "Planned", "Sources", "Ranking step",
-            "Crosses the internet or a carrier", "Private for more than 5 years", "Lead, not a result", "Change plan key")
+            "Crosses the internet or a carrier", "Private for more than 5 years", "Older key exchange or key in use", "Lead, not a result", "Change plan key")
 SOURCES = ("Order", "Devices", "Use of encryption", "Question", "Answer", "Vendor's words", "Link", "Page date", "Checked",
            "Saved copy", "Copy saved on", "Copy age in days", "Warnings")
-CERTIFICATES = ("Device", "Name", "What it is", "Type", "Size in bits", "Expires", "Expired", "Problem", "File", "Line")
+CERTIFICATES = ("Device", "Name", "What it is", "Type", "Size in bits", "Expires", "Expired", "NSA and NIST", "Problem", "File", "Line")
 SEEN = ("What", "Kind", "Name", "Address", "Model it gives", "Seen from", "Why it is here")
 UNCHECKED = ("What", "Item", "Why", "What to do")
 WIDTHS = {
-    "Findings": dict(zip(FINDINGS, (7, 20, 20, 22, 26, 18, 46, 46, 46, 46, 40, 60, 14, 14, 24, 60, 30, 14, 14, 24, 22))),
+    "Findings": dict(zip(FINDINGS, (7, 20, 20, 22, 26, 18, 46, 46, 46, 46, 40, 60, 14, 14, 24, 60, 30, 14, 14, 40, 24, 22))),
     "Sources": dict(zip(SOURCES, (7, 22, 20, 34, 16, 70, 60, 12, 22, 24, 13, 10, 40))),
-    "Certificates": dict(zip(CERTIFICATES, (22, 28, 24, 12, 10, 12, 10, 50, 34, 8))),
+    "Certificates": dict(zip(CERTIFICATES, (22, 28, 24, 12, 10, 12, 10, 50, 50, 34, 8))),
     "Seen, not audited": dict(zip(SEEN, (16, 18, 28, 18, 28, 50, 50))),
     "Not checked": dict(zip(UNCHECKED, (24, 50, 60, 60)))}
 PARTS = {"running": "Works on the running release", "first_release": "First release that adds it", "planned": "Planned"}
@@ -156,6 +157,16 @@ def _use(rep, f):
     return f["unprotected"]["name"] if f["unprotected"] else rep["feature_titles"][f["use"]]
 
 
+def _classical(f):
+    """The Diffie-Hellman groups of a VPN by key exchange, and what NSA and NIST say of the older ones."""
+    old = f.get("classical")
+    if not old:
+        return None
+    said = {p: ["not shown" if g is None else str(g) for g in groups] for p, groups in old["groups"].items()}
+    return _lines([f"{PHASES[p]}: {'Diffie-Hellman group ' + ', '.join(g) if g else 'no key exchange of its own'}" for p, g in said.items()]
+                  + [old["say"]])
+
+
 def finding_rows(rep):
     out, warned = _tunnel_rows(rep), set()
     for f in rep["findings"]:
@@ -177,7 +188,7 @@ def finding_rows(rep):
             "Ranking step": f"{f['rank_step']}. {pqcrank.STEPS[f['rank_step']]}" if f["rank_step"] else None,
             "Crosses the internet or a carrier": crosses and crosses["answer"],
             "Private for more than 5 years": vpn and (vpn["privacy"]["answer"] or ("nobody answered, ranks as yes" if f["rank"] else "nobody answered")),
-            "Lead, not a result": f["lead"], "Change plan key": f["key"] if say.is_open(f) else None})
+            "Older key exchange or key in use": _classical(f), "Lead, not a result": f["lead"], "Change plan key": f["key"] if say.is_open(f) else None})
     return out
 
 
@@ -185,7 +196,7 @@ def finding_rows(rep):
 def certificate_rows(rep):
     return [{"Device": c["device"], "Name": c["name"], "What it is": c["what"], "Type": c["type"], "Size in bits": c["size"],
              "Expires": c["expires"], "Expired": "yes" if c["expires"] and c["expires"] < rep["date"] else None,
-             "Problem": c["problem"], "File": c["file"], "Line": c["line"]} for c in rep["certificates"]]
+             "NSA and NIST": (classic.key(c) or {}).get("say"), "Problem": c["problem"], "File": c["file"], "Line": c["line"]} for c in rep["certificates"]]
 
 
 def seen_rows(rep):
@@ -238,6 +249,8 @@ def summary_rows(rep, items):
     out += [(f"What \"{s}\" means", w) for s, w in say.STATUS_WORDS.items()]
     out += [(f"What \"{NOT_SET_UP}\" means", "the device does not use this feature, so there is nothing to change for post-quantum"),
             (f"What \"{UNPROTECTED}\" means", "it is on without encryption or without a key, such as plain syslog. A hardening job for today, not a post-quantum one")]
+    out += [("", ""), ("What NSA and NIST say", f"{classic.ABOUT} {classic.SHORT}"), ("NSA statement", classic.RULES["sources"]["nsa"]),
+            ("NIST dates", classic.RULES["sources"]["nist"])]
     return out + [("", ""), ("Limits", "This audit reads saved output only. It may not have found every use of encryption. See the "
                                        "sheets \"Seen, not audited\" and \"Not checked\".")]
 

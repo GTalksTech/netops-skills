@@ -135,6 +135,9 @@ def mask(line, prose=False):
     for i, x in enumerate(low):
         if low[i + 1:i + 3] == ["shared-secret", "profile"] or low[i:i + 2] == ["shared-secret", "profile"]:
             continue                    # EOS: the name of a shared-secret profile follows
+        if prose and x == "community" and "vpn" in low[max(i - 1, 0):i] and "vrf" not in low[max(i - 2, 0):i] \
+                and not any("snmp" in k for k in low):
+            continue                    # "in VPN community X": a Check Point's group of VPN gateways. "vrf vpn community X" is SNMP
         if x in _KEYWORDS and x not in names:
             _hide_after(w, i, hide, prose)
         elif x == "simple" and i and low[i - 1] == "authtype" and i + 1 < len(w) \

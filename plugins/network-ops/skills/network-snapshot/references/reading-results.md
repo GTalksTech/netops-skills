@@ -27,7 +27,7 @@
 | `run` | Seconds and commands sent per device | Only if asked, or if a device is unusually slow |
 | `state` | Per device: `dir`, `files`, `rejected`, `no_data`, `vrfs`, `invalid_vrfs`, `previous` | Mention `invalid_vrfs` (VRF names refused because they contain characters a command must never carry) every time |
 | `hosts` | `file`, `rows`, `kinds` (host / network-device / virtual), `changes` (`new`, `gone`, or null on the first run) | Count, then the new and gone hosts |
-| `health` | Only with `--health` (network-health-check) | Not part of a snapshot summary |
+| `health` | Only with `--health` (network-health-check). A Check Point gateway adds `syslog_warning` when saved `show syslog logs` is within 1 KiB of 512 KiB | Not part of a snapshot summary |
 | `api_failures` | REST API reads that failed: `{device, collector (fmc, checkpoint_mgmt or fortigate_log), error}` | With the failures, each with its fix: a missing stored key or password (`--set-credential`), HTTPS not reachable, a refused user, key or role (references/coverage.md, REST API collectors) |
 | `api` | Only when the inventory has an FMC under `fmc:`, a Check Point gateway or a FortiGate with `api_credential`: `fmc` (per FMC: `ok`, `ftd_devices`, `read_at`, `error`), `checkpoint_mgmt` (per server: `ok`, `gateways` whose VPN settings were saved, `error`), `fortigate_logs` (per FortiGate: `ok`, `source`, `new_rows` this read, `kept_rows`, `truncated`, `partial`, `error`), `problems` (inventory entries left out, and why) | One line per collector; an FTD version change shows in `changed` under the FMC's name (`fmc-device-records.json`) |
 

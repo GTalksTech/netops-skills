@@ -529,6 +529,11 @@ def run(args):
             health[name] = {"dir": str(hdir), "files": sorted(res["health"]), "uptime_s": now,
                             "rejected": res["unsupported_health"],
                             "previous": {"dir": str(pdir), "taken": prev_taken} if pdir.exists() else None}
+            if d["device_type"] == "checkpoint_gaia" and (log := res["health"].get("show-syslog-logs.txt")):
+                n = len(log.encode("utf-8"))
+                if n >= 523264:  # 512 KiB (524288) minus 1 KiB; Gaia can drop the newest lines
+                    health[name]["syslog_warning"] = (
+                        f"syslog output is {n} bytes, near the 512 KiB limit, and may be cut")
     up_file.write_text(json.dumps(last_up, indent=1), encoding="utf-8")
 
     hosts = None

@@ -52,8 +52,10 @@ normal snapshot and commits it; that is expected. The JSON report (also in
 command, so its config was not saved: say so), `reboots`, `up_less_than_24h`,
 `unsupported_commands`, `command_errors`, `commit`, and `health`. Per device, `health` gives
 `dir` (raw output of this run), `rejected` (health commands the device refused) and `previous`
-(the last run's raw output and when it was taken, or null on a first run). Read the previous
-output for every counter check: growth between the two runs is what matters. If `redaction.vpn_keys` is there, tell the
+(the last run's raw output and when it was taken, or null on a first run). A Check Point gateway
+adds `syslog_warning` only when saved `show syslog logs` is within 1 KiB of 512 KiB. Quote that
+warning. Read the previous output for every counter check: growth between the two runs is what
+matters. If `redaction.vpn_keys` is there, tell the
 user first which files held live VPN keys, with its `warning` in plain words.
 
 For each device read two places:

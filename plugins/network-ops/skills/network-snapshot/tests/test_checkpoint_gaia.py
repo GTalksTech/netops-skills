@@ -350,6 +350,25 @@ def test_half_an_answer_from_a_weak_account_is_rejected_not_saved(gaia, capsys, 
     assert not committed(gaia, snapshot.slug(cmd))
 
 
+def test_r82_10_cluster_and_syslog_errors_are_rejected_not_saved(gaia, capsys):
+    # R82.10: "cluster_pro  " is two spaces, and the log path is quoted
+    FakeGaia.outputs.update({
+        "show cluster state":
+            "/bin/cphaprob_start: line 10: /tmp/.CPprofile.sh: No such file or directory\n"
+            "cluster_pro  Failed to show cluster state.\n",
+        "show cluster failover":
+            "/bin/cphaprob_start: line 10: /tmp/.CPprofile.sh: No such file or directory\n"
+            "cluster_pro  Failed to show cluster failover history.\n",
+        "show syslog logs": "cat: '/var/log/messages*': No such file or directory\n"})
+    rep = take(gaia, capsys)
+    assert rep["unsupported_commands"].get("cp-gw-01") == ["show cluster state"]
+    assert rep["health"]["cp-gw-01"]["rejected"] == ["show cluster failover", "show syslog logs"]
+    assert not committed(gaia, "show-cluster-state.txt")
+    health_dir = Path(rep["health"]["cp-gw-01"]["dir"])
+    assert not (health_dir / "show-cluster-failover.txt").exists()
+    assert not (health_dir / "show-syslog-logs.txt").exists()
+
+
 def test_a_rejected_config_warns_and_is_not_counted_as_ok(gaia, capsys):
     FakeGaia.outputs["show configuration"] = CONFIG + "I/O error : Permission denied\n"
     rep = take(gaia, capsys)
@@ -384,3 +403,29 @@ def test_unset_limits_of_a_scheduled_snapshot_are_never_saved(gaia, capsys):
 def test_a_quoted_line_hides_them_a_second_time(line):
     from devicefacts.mask import redact
     assert "PLANTED" not in redact(line)            # a file from before the snapshot hid it, quoted in a report
+
+
+def test_syslog_near_the_512_kib_limit_warns_that_it_may_be_cut(gaia, capsys, monkeypatch):
+    # FakeGaia.send_command scans the whole answer for the prompt on every piece, which is too
+    # slow at 512 KiB. Answer this one command directly.
+    real = FakeGaia.send_command
+
+    def send_command(self, cmd, read_timeout=60, expect_string="mygaia"):
+        if cmd == "show syslog logs":
+            FakeGaia.sent.append(cmd)
+            return FakeGaia.outputs[cmd]
+        return real(self, cmd, read_timeout=read_timeout, expect_string=expect_string)
+
+    monkeypatch.setattr(FakeGaia, "send_command", send_command)
+    # the saved file keeps one trailing newline, so these are 523264 and 523263 bytes
+    FakeGaia.outputs["show syslog logs"] = "x" * 523263 + "\n"
+    rep = take(gaia, capsys)
+    saved = Path(rep["health"]["cp-gw-01"]["dir"]) / "show-syslog-logs.txt"
+    assert saved.stat().st_size == 523264
+    assert rep["health"]["cp-gw-01"]["syslog_warning"] == (
+        "syslog output is 523264 bytes, near the 512 KiB where it appears to stop: the newest entries may be missing")
+    assert "warnings" not in rep
+    FakeGaia.outputs["show syslog logs"] = "x" * 523262 + "\n"
+    rep = take(gaia, capsys)
+    assert (Path(rep["health"]["cp-gw-01"]["dir"]) / "show-syslog-logs.txt").stat().st_size == 523263
+    assert "syslog_warning" not in rep["health"]["cp-gw-01"]

@@ -5,6 +5,21 @@ What's new in the network-ops plugin, newest first.
 To update, run `/plugin` in Claude Code, open the **Marketplaces** tab, select `netops-skills` and choose **Update
 marketplace**. Then start Claude Code again.
 
+## 0.5.7 (2027-01-01)
+
+**Check Point: failed commands and cut logs are no longer read as good answers**
+
+- **More R82.10 errors are recognized:** a cluster or syslog command that fails is now reported as refused. Before, its
+  error text was saved as if it were the answer.
+- **Long logs:** `show syslog logs` appears to stop at 512 KiB, which can drop the newest entries. The health check now
+  warns you when a log is that long.
+
+Tested on error text and log sizes recorded from real R82.10 gateways, not on a live gateway.
+
+Thank you to [willowquant](https://github.com/willowquant) for both fixes
+([#163](https://github.com/GTalksTech/netops-skills/pull/163),
+[#164](https://github.com/GTalksTech/netops-skills/pull/164)).
+
 ## 0.5.6 (2026-12-31)
 
 **Post-quantum check: in line with the new NSA and NIST guidance**

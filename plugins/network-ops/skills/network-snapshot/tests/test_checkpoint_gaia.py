@@ -350,6 +350,25 @@ def test_half_an_answer_from_a_weak_account_is_rejected_not_saved(gaia, capsys, 
     assert not committed(gaia, snapshot.slug(cmd))
 
 
+def test_r82_10_cluster_and_syslog_errors_are_rejected_not_saved(gaia, capsys):
+    # R82.10: "cluster_pro  " is two spaces, and the log path is quoted
+    FakeGaia.outputs.update({
+        "show cluster state":
+            "/bin/cphaprob_start: line 10: /tmp/.CPprofile.sh: No such file or directory\n"
+            "cluster_pro  Failed to show cluster state.\n",
+        "show cluster failover":
+            "/bin/cphaprob_start: line 10: /tmp/.CPprofile.sh: No such file or directory\n"
+            "cluster_pro  Failed to show cluster failover history.\n",
+        "show syslog logs": "cat: '/var/log/messages*': No such file or directory\n"})
+    rep = take(gaia, capsys)
+    assert rep["unsupported_commands"].get("cp-gw-01") == ["show cluster state"]
+    assert rep["health"]["cp-gw-01"]["rejected"] == ["show cluster failover", "show syslog logs"]
+    assert not committed(gaia, "show-cluster-state.txt")
+    health_dir = Path(rep["health"]["cp-gw-01"]["dir"])
+    assert not (health_dir / "show-cluster-failover.txt").exists()
+    assert not (health_dir / "show-syslog-logs.txt").exists()
+
+
 def test_a_rejected_config_warns_and_is_not_counted_as_ok(gaia, capsys):
     FakeGaia.outputs["show configuration"] = CONFIG + "I/O error : Permission denied\n"
     rep = take(gaia, capsys)

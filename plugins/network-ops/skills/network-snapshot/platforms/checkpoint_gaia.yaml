@@ -19,7 +19,7 @@ prompt: '\n(?:\[Global\] )?[\w.-]+(?::[\w.-]+)*(?: \[Xact\])?> ?$'
 # missing, or a cluster answer that is not true. The last one is an R82 fault, for every account.
 invalid_markers: ["CLINFR", "show: command not found", "I/O error : Permission denied",
                   "cpprofile_functions.sh: Permission denied", "Local host is not a FireWall-1 module",
-                  "cat: /var/log/messages"]
+                  "cluster_pro  Failed to show", "cat: '/var/log/messages", "cat: /var/log/messages"]
 no_data_markers: ["HA module not started", "OSPF is not configured", "Local Autonomous System is not configured",
                   "VRRP is not configured"]
 uptime:

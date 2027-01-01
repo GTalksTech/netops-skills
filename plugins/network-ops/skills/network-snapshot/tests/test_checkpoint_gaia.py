@@ -384,3 +384,29 @@ def test_unset_limits_of_a_scheduled_snapshot_are_never_saved(gaia, capsys):
 def test_a_quoted_line_hides_them_a_second_time(line):
     from devicefacts.mask import redact
     assert "PLANTED" not in redact(line)            # a file from before the snapshot hid it, quoted in a report
+
+
+def test_syslog_near_the_512_kib_limit_warns_that_it_may_be_cut(gaia, capsys, monkeypatch):
+    # FakeGaia.send_command scans the whole answer for the prompt on every piece, which is too
+    # slow at 512 KiB. Answer this one command directly.
+    real = FakeGaia.send_command
+
+    def send_command(self, cmd, read_timeout=60, expect_string="mygaia"):
+        if cmd == "show syslog logs":
+            FakeGaia.sent.append(cmd)
+            return FakeGaia.outputs[cmd]
+        return real(self, cmd, read_timeout=read_timeout, expect_string=expect_string)
+
+    monkeypatch.setattr(FakeGaia, "send_command", send_command)
+    # the saved file keeps one trailing newline, so these are 523264 and 523263 bytes
+    FakeGaia.outputs["show syslog logs"] = "x" * 523263 + "\n"
+    rep = take(gaia, capsys)
+    saved = Path(rep["health"]["cp-gw-01"]["dir"]) / "show-syslog-logs.txt"
+    assert saved.stat().st_size == 523264
+    assert rep["health"]["cp-gw-01"]["syslog_warning"] == (
+        "syslog output is 523264 bytes, near the 512 KiB limit, and may be cut")
+    assert "warnings" not in rep
+    FakeGaia.outputs["show syslog logs"] = "x" * 523262 + "\n"
+    rep = take(gaia, capsys)
+    assert (Path(rep["health"]["cp-gw-01"]["dir"]) / "show-syslog-logs.txt").stat().st_size == 523263
+    assert "syslog_warning" not in rep["health"]["cp-gw-01"]

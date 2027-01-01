@@ -533,7 +533,8 @@ def run(args):
                 n = len(log.encode("utf-8"))
                 if n >= 523264:  # 512 KiB (524288) minus 1 KiB; Gaia can drop the newest lines
                     health[name]["syslog_warning"] = (
-                        f"syslog output is {n} bytes, near the 512 KiB limit, and may be cut")
+                        f"syslog output is {n} bytes, near the 512 KiB where it appears to stop: "
+                        "the newest entries may be missing")
     up_file.write_text(json.dumps(last_up, indent=1), encoding="utf-8")
 
     hosts = None

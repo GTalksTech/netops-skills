@@ -423,7 +423,7 @@ def test_syslog_near_the_512_kib_limit_warns_that_it_may_be_cut(gaia, capsys, mo
     saved = Path(rep["health"]["cp-gw-01"]["dir"]) / "show-syslog-logs.txt"
     assert saved.stat().st_size == 523264
     assert rep["health"]["cp-gw-01"]["syslog_warning"] == (
-        "syslog output is 523264 bytes, near the 512 KiB limit, and may be cut")
+        "syslog output is 523264 bytes, near the 512 KiB where it appears to stop: the newest entries may be missing")
     assert "warnings" not in rep
     FakeGaia.outputs["show syslog logs"] = "x" * 523262 + "\n"
     rep = take(gaia, capsys)

@@ -138,8 +138,9 @@ The first snapshot logs in to it. If that fails, `api_failures` says why.
 
 After the inventory is saved, also when the check already says ready, run
 `python <skill folder>/scripts/access.py --failed --commands`. Say what it does: discovery's logins
-already count, so it logs in once to each device not tried yet, then to one device per platform to try
-the commands a snapshot sends, and the refused ones again on up to five more. It changes nothing. List the devices that failed, each with its
+already count, so it logs in once to each device not tried yet. The full list still runs on one device
+per platform, refused commands are still retried on up to five more of that account, and the config
+command is also tried on every device that logged in. It changes nothing. List the devices that failed, each with its
 `reason`. One working device is enough to go on, so don't hold setup up for the rest. If `stopped` is
 not empty, or every login was refused, have the user correct the username or the stored password
 before any rerun: more refused logins could lock the account.
@@ -147,7 +148,8 @@ before any rerun: more refused logins could lock the account.
 - `commands`: per platform, the commands every device in `tried_on` `refused`, with a `note`. Say what a
   snapshot will miss and point to the recipe. `refused_by_some` ran on another device: normal between
   routers and switches, but on two of a kind the account's setup may differ, so say it in one line.
-  After they change the account, rerun with
+  `config_denied` names each other device that could not show its config. `config_read` on the platform
+  row is only the first device. After they change the account, rerun with
   `--device NAME --commands`. Refused commands never hold setup up.
 - `notice`, when not null: relay it once, as written, and go on. `level_unknown`: say each line; never
   call such an account read-only.

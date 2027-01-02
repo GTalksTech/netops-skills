@@ -340,8 +340,8 @@ def test_commands_run_on_one_working_device_per_platform_and_refused_ones_are_li
     # one more login on the chosen devices only, never on one that refused or timed out
     assert sorted(net.tried) == ["10.0.0.1", "10.0.0.2", "10.0.0.2", "10.0.0.3", "10.0.0.3", "10.0.0.4", "10.0.0.4", "10.0.0.5"]
     assert sorted(net.closed) == ["10.0.0.2", "10.0.0.2", "10.0.0.3", "10.0.0.3", "10.0.0.4", "10.0.0.4"]
-    # another device of the platform gets only what the first one refused
-    assert [c for h, c in net.sent if h == "10.0.0.3"] == ["show privilege", "show startup-config", "show ip arp vrf BLUE"]
+    # the other device is asked the config command as well as what the first one refused
+    assert [c for h, c in net.sent if h == "10.0.0.3"] == ["show privilege", "show startup-config", "show ip arp vrf BLUE", "show running-config view full"]
     assert by["cisco_ios"]["tried_on"] == ["r2", "r3"]
     assert all(c.startswith("show ") for _, c in net.sent)
     assert "show ip arp" in [c for _, c in net.sent]                      # device state is part of a default run
@@ -361,7 +361,7 @@ def test_a_command_another_device_takes_is_not_reported_as_refused(net, shell, r
     rep, by = commands(repo, capsys)
     assert by["cisco_ios"]["device"] == "r1" and by["cisco_ios"]["refused"] == [] and by["cisco_ios"]["note"] is None
     assert by["cisco_ios"]["tried_on"] == ["r1", "r4", "r5", "r6", "r7", "r8"]
-    assert [c for h, c in net.sent if h == "10.0.0.8"] == ["show privilege", "show vlan brief"]
+    assert [c for h, c in net.sent if h == "10.0.0.8"] == ["show privilege", "show vlan brief", "show running-config view full"]
 
 
 def test_command_output_is_neither_printed_nor_saved(net, shell, repo, capsys):
@@ -491,3 +491,49 @@ def test_a_command_only_some_devices_refuse_is_listed_apart(net, shell, repo, ca
         self.host, cmd) == ("10.0.0.1", "show startup-config") else send(self, cmd, read_timeout))
     _, by = commands(repo, capsys)
     assert by["cisco_ios"]["refused"] == [] and by["cisco_ios"]["refused_by_some"] == ["show startup-config"]
+
+
+def test_a_narrower_later_account_is_named_even_when_it_shares_the_first_devices_credential(
+        net, shell, repo, capsys, monkeypatch, store):
+    # r1 takes the commands; r2 is the same platform and credential and refuses the config.
+    # Grouping by platform and credential would never ask r2. r4 is a different credential.
+    store[("netops-skills", "monitor")] = SECRET
+    inventory(repo,
+              {"n": 1, "device_type": "cisco_nxos"},
+              {"n": 2, "device_type": "cisco_nxos"},
+              {"n": 3, "device_type": "checkpoint_gaia"},
+              {"n": 4, "device_type": "checkpoint_gaia", "username": "mon", "credential": "monitor"},
+              {"n": 5, "device_type": "cisco_nxos"},
+              {"n": 6, "device_type": "cisco_nxos"},
+              {"n": 7, "device_type": "cisco_nxos"})
+    shell["show configuration"] = CONFIG
+    send = Conn.send_command
+
+    def narrower(self, cmd, read_timeout=60, **kw):
+        out = send(self, cmd, read_timeout)
+        if self.host == "10.0.0.2" and cmd in ("show running-config", "show version", "show inventory"):
+            return "% Permission denied for the role\n"
+        if self.host == "10.0.0.4" and cmd == "show configuration":
+            return "CLINFR0699 not allowed for this role\n"
+        if self.host == "10.0.0.6" and cmd == "show running-config":
+            return "\n"
+        if self.host == "10.0.0.7" and cmd == "show running-config":
+            raise error("ReadTimeout", "Pattern not detected")
+        return out
+
+    monkeypatch.setattr(Conn, "send_command", narrower)
+    _, by = commands(repo, capsys)
+    nx, cp = by["cisco_nxos"], by["checkpoint_gaia"]
+    assert nx["device"] == "r1" and nx["config_read"] is True
+    assert "show running-config" not in nx["refused"] and "show version" not in nx["refused"]
+    assert "show running-config" not in nx["refused_by_some"]
+    assert nx["config_denied"] == [
+        {"device": "r2", "config_read": False, "refused": ["show running-config"]},
+        {"device": "r6", "config_read": False, "refused": []}]
+    assert cp["device"] == "r3" and cp["config_read"] is True and cp["config_denied"] == [
+        {"device": "r4", "config_read": False, "refused": ["show configuration"]}]
+    assert "show running-config" in [c for h, c in net.sent if h == "10.0.0.2"]
+    assert "show running-config" in [c for h, c in net.sent if h == "10.0.0.5"]
+    assert "show configuration" in [c for h, c in net.sent if h == "10.0.0.4"]
+    assert all(d["device"] != "r5" for d in nx["config_denied"])
+    assert all(d["device"] != "r7" for d in nx["config_denied"])

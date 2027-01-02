@@ -4,19 +4,18 @@
 # Purpose:      Try a quick login on every device in the inventory at once and say which ones the
 #               skills can reach, with a reason for each one they can't. Read-only: a login, and the
 #               platform's own command for the account's privilege level where it has one. With
-#               --commands, also what a default snapshot sends, on one device per platform (what it refuses, on up to 5 more of that account; the config command, on every device that logged in).
+#               --commands, also what a default snapshot sends, on one device per platform, and the
+#               config command on every device that logged in.
 # Usage:        python access.py [--repo PATH | --network NAME] [--device NAME ...] [--failed]
 #                                [--commands] [--workers N]
 #                 --device NAME   only this device (repeat for more)
 #                 --failed        only devices with no working login on record (a login discovery
 #                                 made counts as one)
-#                 --commands      then log in once more to one working device per platform and try the
-#                                 snapshot commands; the ones it refuses are tried on up to 5 more of
-#                                 that account (a router refuses switch commands). The config command is
-#                                 also tried on every device that logged in. config_denied names each
-#                                 other device that could not show its config; config_read there is only
-#                                 the first device. Lists what all of them refused; output is thrown
-#                                 away. With --failed, logins on record count too
+#                 --commands      then log in once more to each working device. One per platform gets all the
+#                                 snapshot commands, the others the config command: config_denied names
+#                                 those that did not show it, config_not_checked those that gave no answer.
+#                                 Up to 5 also get what the first one refused (a router refuses switch
+#                                 commands). Output is thrown away. With --failed, logins on record count too
 # Dependencies: netmiko, keyring, pyyaml (network-snapshot's requirements.txt).
 # Author:       G Talks Tech
 # GitHub:       github.com/GTalksTech/netops-skills (plugins/network-ops)
@@ -163,95 +162,86 @@ def try_commands(job, snapshot):
             "no_answer": no_answer, "config_read": seen, "note": " ".join(note) or None}
 
 
-def allowed_elsewhere(refused, jobs, workers, config=None, proven=(), refused_logins=None):
-    """(devices that answered, the commands of `refused` that at least one of them took, the config
-    command's output per device). `config`, when set, is asked in this same login; its output is left
-    out when that read raised. `proven` and `refused_logins` are the lockout gate, as for the first
-    command-check login."""
+def ask_others(asks, workers, proven, refused):
+    """One login to each device of `asks`, [(job, commands)], all in one round so that the lockout gate counts every
+    refused login. The login results, where a value is {command: its output}; a command that gave no answer
+    is left out."""
+    wanted = {id(job): cmds for job, cmds in asks}
+
     def work(conn, job):
-        taken, cfg = [], None
-        cmds = list(refused)
-        if config and config not in cmds:
-            cmds.append(config)
-        for cmd in cmds:
-            try:
-                text = send_read(conn, job.profile, check_command(cmd), 60)
-            except Exception:  # no answer proves nothing: the command stays refused
+        config, out = job.profile["commands"][0], {}
+        for cmd in wanted[id(job)]:
+            try:  # the config can be long: it gets the time a snapshot gives it
+                out[cmd] = send_read(conn, job.profile, check_command(cmd),
+                                     config.get("timeout", 90) if cmd == config["cmd"] else 60)
+            except Exception:  # no answer proves nothing
                 if not conn.is_alive():
                     break
-                continue
-            if cmd in refused and not is_unsupported(text, job.profile):
-                taken.append(cmd)
-            if cmd == config:
-                cfg = text
-        return taken, cfg
+        return out
 
-    done = [r for r in logins.run(jobs, work, workers=workers, proven=proven, refused=refused_logins)
-            if r["status"] == "ok" and r["value"]]
-    return ([r["device"] for r in done], {c for r in done for c in r["value"][0]},
-            {r["device"]: r["value"][1] for r in done if r["value"][1] is not None})
+    return logins.run([job for job, _ in asks], work, workers=workers, proven=proven, refused=refused)
 
 
 def command_check(jobs, results, snapshot, workers, proven, refused):
-    """(the report per platform, the login results): try_commands on the first working device of each
-    platform. What it refused is tried on up to 5 more of that account: one that takes a command shows
-    the account may run it there. The config command is also tried on every other device of the platform
-    whose login worked, including a different account and devices past those 5, in that same login when
-    the device is already one of the 5. config_denied names each of them that could not show a config;
-    config_read on the row is only the first device. A command the first device accepted is not added to
-    refused or refused_by_some. `proven`: the accounts that logged in during this run; any other password
-    may have changed since its login was recorded, so these logins go through the lockout gate too.
-    `refused`: {username: how many logins this run saw refused}."""
-    chosen, more, others = {}, {}, {}
+    """(the report per platform, the login results): try_commands on the first device of each platform with a
+    working login. Then one login to every other device that let the skills in, for the config command: a later
+    account may do less, also under the same credential. Up to MORE_DEVICES of the first device's account are
+    asked what it refused in that same login: one that takes a command shows the account may run it there.
+    `proven`: the accounts that logged in during this run; any other password may have changed since its login
+    was recorded, so these logins go through the lockout gate too. `refused`: {username: how many logins this
+    run saw refused}."""
+    chosen, others = {}, {}
     for job, r in zip(jobs, results):
         if job.profile:
             platform = str(job.device["device_type"])
-            if r["status"] == "ok" and not chosen.get(platform):
-                chosen[platform] = job
-            elif r["status"] == "ok" and job.account == chosen[platform].account:
-                more.setdefault(platform, []).append(job)
-            if r["status"] == "ok" and chosen[platform] is not job:
+            if r["status"] == "ok" and chosen.get(platform):
                 others.setdefault(platform, []).append(job)
+            elif r["status"] == "ok":
+                chosen[platform] = job
             chosen.setdefault(platform, None)
     first = [j for j in chosen.values() if j]
     tried = logins.run(first, None, workers=workers, attempt=lambda j: try_commands(j, snapshot),
                        proven=proven, refused=refused)
-    done = {}
+    done, asks, retry = {}, [], set()
     for job, r in zip(first, tried):
         platform = str(job.device["device_type"])
         t = done[platform] = {"platform": platform, "device": r["device"], "credential": job.credential,
                               **(r["value"] or {**NOT_RUN, "note": f"the commands could not be tried: {r['reason']}"})}
-        t["tried_on"], t["refused_by_some"] = [t["device"]] if r["value"] else [], []
-        cmd = job.profile["commands"][0]["cmd"]
-        follow = more.get(platform, [])[-MORE_DEVICES:] if t["refused"] else []
-        asked = {id(j) for j in follow}
-        configs = {}
-        if follow:
-            names, taken, configs = allowed_elsewhere(t["refused"], follow, workers, cmd, proven, refused)
-            t["tried_on"] += names
-            t["refused_by_some"] = [c for c in t["refused"] if c in taken]
-            t["refused"] = [c for c in t["refused"] if c not in taken]
-            if not t["refused"]:
-                t["note"] = (t["note"] or "").replace(REFUSED_NOTE, "").strip() or None
-        pending = [j for j in others.get(platform, []) if id(j) not in asked]
-        if pending:
-            _, _, found = allowed_elsewhere([], pending, workers, cmd, proven, refused)
-            configs.update(found)
-        denied = []
-        for other in others.get(platform, []):
-            name = str(other.device["name"])
-            text = configs.get(name)
-            if text is None:
-                continue
-            if is_unsupported(text, other.profile):
-                denied.append({"device": name, "config_read": False, "refused": [cmd]})
-            elif not config_seen({"files": {slug(cmd): text}}, other.profile):
-                denied.append({"device": name, "config_read": False, "refused": []})
-        t["config_denied"] = denied
+        t.update(tried_on=[t["device"]] if r["value"] else [], refused_by_some=[], config_denied=[],
+                 config_not_checked=[])
+        config = job.profile["commands"][0]["cmd"]
+        if t["refused"]:
+            retry.update([id(j) for j in others.get(platform, []) if j.account == job.account][-MORE_DEVICES:])
+        asks += [(j, list(dict.fromkeys((t["refused"] if id(j) in retry else []) + [config])))
+                 for j in others.get(platform, [])]
+
+    # what the round above learned about each password counts in this one
+    proven = set(proven) | {j.account for j, r in zip(first, tried) if r["status"] == "ok"}
+    refused = Counter(refused) + Counter(str(r["username"]) for r in tried if r["status"] == "login_refused")
+    answers = ask_others(asks, workers, proven, refused)
+    taken = {}
+    for (job, _), r in zip(asks, answers):
+        platform = str(job.device["device_type"])
+        t, config, out = done[platform], job.profile["commands"][0]["cmd"], r["value"] or {}
+        if r["status"] == "ok" and id(job) in retry:
+            t["tried_on"].append(r["device"])
+            taken.setdefault(platform, set()).update(
+                c for c in t["refused"] if c in out and not is_unsupported(out[c], job.profile))
+        if config not in out:
+            t["config_not_checked"].append({"device": r["device"], "reason":
+                                            r["reason"] or f"'{config}' gave no answer"})
+        elif is_unsupported(out[config], job.profile) or not config_seen({"files": {slug(config): out[config]}}, job.profile):
+            t["config_denied"].append(r["device"])
+    for platform, cmds in taken.items():
+        t = done[platform]
+        t["refused_by_some"] = [c for c in t["refused"] if c in cmds]
+        t["refused"] = [c for c in t["refused"] if c not in cmds]
+        if not t["refused"]:
+            t["note"] = (t["note"] or "").replace(REFUSED_NOTE, "").strip() or None
     return [done.get(p) or {"platform": p, "device": None, "credential": None, **NOT_RUN, "tried_on": [],
-                            "refused_by_some": [], "config_denied": [],
+                            "refused_by_some": [], "config_denied": [], "config_not_checked": [],
                             "note": "No device of this platform let the login in, so its commands were not tried."}
-            for p in chosen], tried
+            for p in chosen], tried + answers
 
 
 def forget_changed(repo, on_record, tried, proven):
@@ -341,8 +331,7 @@ def main(argv=None):
     ap.add_argument("--device", action="append", default=[], metavar="NAME", help="only this device; repeat for more")
     ap.add_argument("--failed", action="store_true", help="only devices with no working login on record")
     ap.add_argument("--commands", action="store_true",
-                    help="also try a snapshot's commands: the full list on one device per platform, "
-                         "refused ones on up to 5 more of that account, and the config command on every device that logged in")
+                    help="also try a snapshot's commands on one device per platform, and the config command on the rest")
     ap.add_argument("--workers", type=int, default=logins.WORKERS, help="logins at once (default %(default)s)")
     args = ap.parse_args(argv)
     try:

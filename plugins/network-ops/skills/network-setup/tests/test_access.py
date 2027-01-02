@@ -527,13 +527,68 @@ def test_a_narrower_later_account_is_named_even_when_it_shares_the_first_devices
     assert nx["device"] == "r1" and nx["config_read"] is True
     assert "show running-config" not in nx["refused"] and "show version" not in nx["refused"]
     assert "show running-config" not in nx["refused_by_some"]
-    assert nx["config_denied"] == [
-        {"device": "r2", "config_read": False, "refused": ["show running-config"]},
-        {"device": "r6", "config_read": False, "refused": []}]
-    assert cp["device"] == "r3" and cp["config_read"] is True and cp["config_denied"] == [
-        {"device": "r4", "config_read": False, "refused": ["show configuration"]}]
+    assert nx["config_denied"] == ["r2", "r6"] and [d["device"] for d in nx["config_not_checked"]] == ["r7"]
+    assert cp["device"] == "r3" and cp["config_read"] is True and cp["config_denied"] == ["r4"]
     assert "show running-config" in [c for h, c in net.sent if h == "10.0.0.2"]
     assert "show running-config" in [c for h, c in net.sent if h == "10.0.0.5"]
     assert "show configuration" in [c for h, c in net.sent if h == "10.0.0.4"]
-    assert all(d["device"] != "r5" for d in nx["config_denied"])
-    assert all(d["device"] != "r7" for d in nx["config_denied"])
+
+
+def test_a_password_changed_since_the_last_run_cannot_lock_the_account_in_the_config_check(net, shell, repo, capsys):
+    """The config check logs in to every device, so it has to count the refusals of the round before it."""
+    inventory(repo, *[{"n": n, "device_type": t} for n, t in enumerate(
+        [t for t in ("cisco_ios", "arista_eos", "cisco_nxos", "aruba_aoscx") for _ in range(5)], 1)])
+    run(repo, capsys)
+    net.tried.clear()
+    net.answers = {f"10.0.0.{n}": error(AUTH, "no") for n in range(1, 21)}
+    rep, _ = commands(repo, capsys, "--failed")
+    assert len(net.tried) == 3
+    assert [s["username"] for s in rep["stopped"]] == ["ro"] and rep["ready"] is False
+
+
+def test_a_second_account_refused_on_several_platforms_is_stopped_once(net, shell, store, repo, capsys):
+    store[("netops-skills", "mon")] = SECRET
+    types_ = ("cisco_ios", "arista_eos", "cisco_nxos")
+    inventory(repo, *[{"n": 1 + i, "device_type": t} for i, t in enumerate(types_)],
+              *[{"n": 10 + i, "device_type": t, "username": "mon", "credential": "mon"}
+                for i, t in enumerate(types_ * 3)])
+    run(repo, capsys)
+    net.tried.clear()
+    net.answers = {f"10.0.0.{n}": error(AUTH, "no") for n in range(10, 19)}
+    rep, by = commands(repo, capsys, "--failed")
+    assert len([h for h in net.tried if int(h.split(".")[-1]) >= 10]) == 3
+    assert [s["username"] for s in rep["stopped"]] == ["mon"]
+    assert sum(len(c["config_not_checked"]) for c in by.values()) == 9
+    assert rep["ready"] is True
+
+
+def test_a_device_whose_config_could_not_be_checked_is_named(net, shell, repo, capsys, monkeypatch):
+    inventory(repo, 1, 2, 3)
+    send = Conn.send_command
+    waited = {}
+
+    def slow(self, cmd, read_timeout=60):
+        waited[self.host, cmd] = read_timeout
+        if self.host == "10.0.0.2" and cmd.startswith("show running-config"):
+            raise error("ReadTimeout", "DEVICE-OUTPUT Pattern not detected")
+        return send(self, cmd, read_timeout)
+
+    monkeypatch.setattr(Conn, "send_command", slow)
+    _, by = commands(repo, capsys)
+    assert by["cisco_ios"]["config_denied"] == []
+    assert [d["device"] for d in by["cisco_ios"]["config_not_checked"]] == ["r2"]
+    assert "DEVICE-OUTPUT" not in str(by)
+    # a long config gets as long as a snapshot gives it
+    assert waited["10.0.0.3", "show running-config view full"] == 90
+
+
+def test_another_accounts_rights_do_not_clear_what_the_first_account_was_refused(net, shell, store, repo, capsys, monkeypatch):
+    store[("netops-skills", "full")] = SECRET
+    inventory(repo, 1, {"n": 2, "username": "full", "credential": "full"})
+    send, config = Conn.send_command, "show running-config view full"
+    monkeypatch.setattr(Conn, "send_command", lambda self, cmd, read_timeout=60: REFUSED if (self.host, cmd) == (
+        "10.0.0.1", config) else send(self, cmd, read_timeout))
+    _, by = commands(repo, capsys)
+    row = by["cisco_ios"]
+    assert row["refused"] == [config] and row["config_read"] is False and row["tried_on"] == ["r1"]
+    assert row["config_denied"] == [] and row["config_not_checked"] == []

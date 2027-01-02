@@ -5,6 +5,25 @@ What's new in the network-ops plugin, newest first.
 To update, run `/plugin` in Claude Code, open the **Marketplaces** tab, select `netops-skills` and choose **Update
 marketplace**. Then start Claude Code again.
 
+## 0.5.8 (2027-01-02)
+
+**Setup: every device is checked for a config it can't show**
+
+Setup tried a snapshot's commands on one device per platform. If that device's account had more rights than the others',
+setup looked fine and the first snapshot then had no config for them. Now it also asks every other device that let it in
+for its config, and names:
+
+- **devices that refuse it,** so you can fix the account before the first snapshot
+- **devices that gave no answer,** with the reason
+
+What changes for you: this is one more login on each device during setup. A wrong password still stops after three
+refused logins across all devices, to keep the account from being locked.
+
+Tested with simulated devices, not on a live network.
+
+Thank you to [willowquant](https://github.com/willowquant) for this one
+([#166](https://github.com/GTalksTech/netops-skills/pull/166)).
+
 ## 0.5.7 (2027-01-01)
 
 **Check Point: failed commands and cut logs are no longer read as good answers**
